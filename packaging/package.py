@@ -5,7 +5,7 @@ import re
 import zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-version = "1.6.1"
+version = re.search(r"^Bundle-Version: (\S+)$", (root / "META-INF" / "MANIFEST.MF").read_text(), re.M)[1]
 source = root / "build" / "sql-ghost-text-experimental.jar"
 output = root / "build" / f"sql-ghost-text-{version}-p2.zip"
 

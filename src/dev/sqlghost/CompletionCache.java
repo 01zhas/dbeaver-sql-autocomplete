@@ -43,7 +43,7 @@ final class CompletionCache<K> implements AutoCloseable {
    synchronized Snapshot snapshot(K key) {
       Entry entry = cached.get(key);
       boolean refresh = !closed && (entry == null || clock.getAsLong() - entry.refreshAfter() >= 0);
-      return new Snapshot(entry == null ? null : entry.names(), refresh);
+      return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh);
    }
 
    synchronized boolean needsRefresh(K key) {
@@ -51,6 +51,10 @@ final class CompletionCache<K> implements AutoCloseable {
    }
 
    void request(K key, Load load, Runnable ready) {
+      requestResult(key, () -> new Loaded(load.get(), false), ready);
+   }
+
+   void requestResult(K key, LoadResult load, Runnable ready) {
       boolean alreadyReady = false;
       synchronized (this) {
          if (closed) return;
@@ -61,14 +65,15 @@ final class CompletionCache<K> implements AutoCloseable {
             if (waiters != null) {
                if (waiters.size() < MAX_WAITERS) waiters.add(ready);
             } else {
-               pending.put(key, new LinkedHashSet<>(List.of(ready)));
+               var expected = new LinkedHashSet<>(List.of(ready));
+               pending.put(key, expected);
                try {
-                  worker.execute(() -> load(key, load));
+                  worker.execute(() -> load(key, load, expected));
                } catch (RejectedExecutionException e) {
                   pending.remove(key);
                   Entry previous = cached.get(key);
                   List<String> names = previous == null ? List.of() : previous.names();
-                  cached.put(key, new Entry(names, clock.getAsLong() + FAILURE_TTL));
+                  cached.put(key, new Entry(names, clock.getAsLong() + FAILURE_TTL, false));
                   if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
                   alreadyReady = true;
                }
@@ -78,24 +83,27 @@ final class CompletionCache<K> implements AutoCloseable {
       if (alreadyReady) ready.run();
    }
 
-   private void load(K key, Load loader) {
+   private void load(K key, LoadResult loader, Set<Runnable> expected) {
       List<String> names = null;
+      boolean complete = false;
       try {
-         List<String> result = loader.get();
+         Loaded loaded = loader.get();
+         List<String> result = loaded.names();
          names = List.copyOf(result.subList(0, Math.min(result.size(), MAX_NAMES)));
+         complete = loaded.complete() && result.size() <= MAX_NAMES;
       } catch (Exception ignored) {
          // Keep the last successful result and retry later.
       }
 
       List<Runnable> waiters;
       synchronized (this) {
+         if (closed || pending.get(key) != expected) return;
          Set<Runnable> waiting = pending.remove(key);
-         if (closed || waiting == null) return;
 
          Entry previous = cached.get(key);
          long ttl = names == null ? FAILURE_TTL : SUCCESS_TTL;
          if (names == null) names = previous == null ? List.of() : previous.names();
-         cached.put(key, new Entry(names, clock.getAsLong() + ttl));
+         cached.put(key, new Entry(names, clock.getAsLong() + ttl, complete));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
          waiters = new ArrayList<>(waiting);
       }
@@ -110,9 +118,16 @@ final class CompletionCache<K> implements AutoCloseable {
       worker.shutdownNow();
    }
 
-   record Snapshot(List<String> names, boolean refresh) {}
+   synchronized void invalidate(java.util.function.Predicate<K> matches) {
+      cached.keySet().removeIf(matches);
+      pending.keySet().removeIf(matches);
+   }
 
-   private record Entry(List<String> names, long refreshAfter) {}
+   record Snapshot(List<String> names, boolean refresh, boolean complete) {}
+   record Loaded(List<String> names, boolean complete) {}
+   interface LoadResult { Loaded get() throws Exception; }
+
+   private record Entry(List<String> names, long refreshAfter, boolean complete) {}
 
    interface Load {
       List<String> get() throws Exception;

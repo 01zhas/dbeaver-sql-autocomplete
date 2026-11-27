@@ -11,7 +11,8 @@ public class ColumnInspectorTest {
          String relationStart = "SELECT * FROM ";
          var tableTarget = SqlCompletionContext.analyze(relationStart, relationStart.length(), false).target();
          check(tableTarget != null && tableTarget.tableSearch(), "Table completion starts after FROM");
-         check(JdbcNames.read(db.getMetaData(), db.getCatalog(), "main", tableTarget, "").contains("sg_column_demo"),
+         String schema = db.getMetaData().supportsSchemasInTableDefinitions() ? db.getSchema() : null;
+         check(JdbcNames.read(db.getMetaData(), db.getCatalog(), schema, tableTarget, "").contains("sg_column_demo"),
             "Empty-prefix metadata lookup should include tables");
          var relation = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_column_demo", false));
          var ref = new ColumnInspector.Ref(relation, "code");

@@ -38,11 +38,15 @@ final class SqlHistory {
    );
    private final LinkedHashMap<SqlHistory.Key, SqlHistory.Learned> entries = new LinkedHashMap<>(16, 0.75F, true);
    private long revision;
+   private volatile java.util.Map<String, java.util.Map<String, Integer>> statementCounts = java.util.Map.of();
    private long aliasCacheRevision = -1;
    private final LinkedHashMap<AliasKey, List<String>> aliasCache = new LinkedHashMap<>(16, 0.75f, true);
 
    synchronized void clear(String connection) {
-      if (entries.keySet().removeIf(key -> key.connection().equals(connection))) revision++;
+      if (entries.keySet().removeIf(key -> key.connection().equals(connection))) {
+         revision++;
+         rebuildStatementCounts();
+      }
    }
 
    synchronized void remember(String connection, String sql) {
@@ -58,12 +62,21 @@ final class SqlHistory {
          }
          persistable &= !SENSITIVE_START.matcher(text).find();
       }
+      if (sql.indexOf('\n') >= 0 || sql.indexOf('\r') >= 0) {
+         String statement = sql.strip();
+         if (statement.endsWith(";")) statement = statement.substring(0, statement.length() - 1).stripTrailing();
+         if (statement.length() <= MAX_LINE_LENGTH && !SENSITIVE_START.matcher(statement).find()
+               && !statement.contains("[")) {
+            record(connection, statement.replaceAll("\\s+", " "), 1, 0, true);
+         }
+      }
       // Alias-only entries reuse the existing history file and contain no SQL values.
       for (AliasSuggestions.Binding binding : AliasSuggestions.bindings(sql)) {
          if (binding.relation().matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) {
             record(connection, "FROM " + binding.relation() + " " + binding.alias(), 1, 0, true);
          }
       }
+      rebuildStatementCounts();
    }
 
    private void rememberLongLine(String connection, String line, boolean persistable) {
@@ -130,6 +143,42 @@ final class SqlHistory {
 
    SqlHistory.Suggestion suggest(String var1, String var2) {
       return this.suggestions(var1, var2).stream().findFirst().orElse(null);
+   }
+
+   synchronized List<Suggestion> recentContinuations(String connection, String statement) {
+      if (connection == null || statement == null) return List.of();
+      String prefix = statement.stripLeading();
+      String normalized = normalize(prefix);
+      if (normalized.length() < MIN_PREFIX_LENGTH) return List.of();
+      List<Suggestion> choices = new ArrayList<>();
+      Set<String> seen = new HashSet<>();
+      for (var entry : entries.reversed().entrySet()) {
+         if (!entry.getKey().connection().equals(connection)
+               || matchingOffset(entry.getKey().normalizedLine(), normalized, true) < 0) continue;
+         String line = entry.getValue().line();
+         String suffix = formatHistorySuffix(prefix, line, originalSuffix(line, normalized.length()));
+         if (suffix != null && !suffix.isBlank() && !repeatsComparison(prefix, suffix) && seen.add(suffix)) {
+            choices.add(new Suggestion(line, suffix));
+            if (choices.size() == CompletionChoices.LIMIT) break;
+         }
+      }
+      return List.copyOf(choices);
+   }
+
+   java.util.Map<String, Integer> statementStarts(String connection) {
+      return connection == null ? java.util.Map.of() : statementCounts.getOrDefault(connection, java.util.Map.of());
+   }
+
+   private void rebuildStatementCounts() {
+      java.util.Map<String, java.util.Map<String, Integer>> counts = new java.util.HashMap<>();
+      for (Learned entry : entries.values()) {
+         if (entry.uses() == 0) continue;
+         String keyword = firstToken(entry.line()).strip().toUpperCase(Locale.ROOT);
+         counts.computeIfAbsent(entry.connection(), ignored -> new java.util.HashMap<>())
+            .merge(keyword, entry.uses(), Integer::sum);
+      }
+      counts.replaceAll((connection, entries) -> java.util.Map.copyOf(entries));
+      statementCounts = java.util.Map.copyOf(counts);
    }
 
    synchronized List<SqlHistory.Suggestion> suggestions(String var1, String var2) {
@@ -429,6 +478,7 @@ final class SqlHistory {
             this.record(var3.connection(), var3.line(), var3.uses(), var3.accepts(), true);
          }
       }
+      rebuildStatementCounts();
    }
 
    static String firstToken(String var0) {

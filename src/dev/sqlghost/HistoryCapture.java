@@ -18,6 +18,10 @@ import org.osgi.framework.BundleContext;
 
 public final class HistoryCapture implements BundleActivator {
    static final SqlHistory HISTORY = new SqlHistory();
+   static final HistoryIndex INDEX = new HistoryIndex();
+   static final PredictionEngine ENGINE = new PredictionEngine(INDEX);
+   static final SchemaGraph GRAPH = new SchemaGraph();
+   static final FeedbackCollector FEEDBACK = new FeedbackCollector(INDEX, GRAPH);
    static final SemanticAliases SEMANTICS = new SemanticAliases();
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
@@ -47,7 +51,9 @@ public final class HistoryCapture implements BundleActivator {
       this.log = Platform.getLog(var1.getBundle());
 
       try {
-         this.historyFile = new HistoryFile(Platform.getStateLocation(var1.getBundle()).toFile().toPath().resolve("learned-sql.tsv"));
+         var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
+         this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
+         FEEDBACK.open(state.resolve("prediction-history.tsv"), error -> this.log.warn("Could not access SQL Ghost prediction history", error));
          HISTORY.restore(this.historyFile.read());
          this.savedRevision = HISTORY.revision();
       } catch (IllegalStateException | IOException var3) {
@@ -70,6 +76,7 @@ public final class HistoryCapture implements BundleActivator {
          QMUtils.unregisterHandler(this.handler);
       } finally {
          active = null;
+         FEEDBACK.close();
          METADATA.close();
          SEMANTICS.close();
          INSPECTOR.close();
@@ -82,6 +89,8 @@ public final class HistoryCapture implements BundleActivator {
 
    static void clearHistory(String connection) {
       HISTORY.clear(connection);
+      FEEDBACK.clear(connection);
+      METADATA.clear(connection);
       HistoryCapture current = active;
       if (current != null && current.writer != null) current.writer.execute(current::saveHistory);
    }
@@ -102,13 +111,22 @@ public final class HistoryCapture implements BundleActivator {
       }
    }
 
+   static String activeSchema(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
+      var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      return defaults == null || defaults.schemaName() == null ? "" : defaults.schemaName();
+   }
+
    private static void remember(DBCStatement var0) {
       if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
       DBCSession var1 = var0.getSession();
       DBCExecutionPurpose var2 = var1.getPurpose();
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
-         HISTORY.remember(var3.getId(), var0.getQueryString());
+         String sql = var0.getQueryString();
+         HISTORY.remember(var3.getId(), sql);
+         var dialect = var1.getDataSource().getSQLDialect();
+         if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(), activeSchema(var1.getExecutionContext()),
+            org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);
       }
    }
 }

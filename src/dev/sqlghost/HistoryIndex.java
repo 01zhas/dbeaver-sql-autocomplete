@@ -1,0 +1,301 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+import org.apache.commons.collections4.trie.PatriciaTrie;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+
+import static dev.sqlghost.RankingConfig.*;
+
+final class HistoryIndex {
+   private static final Pattern NUMBER = Pattern.compile("[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?");
+   private static final Pattern LEXER = Pattern.compile(
+      SqlCompletionContext.TOKEN.pattern().replace("|\\S", "|(?<![\\p{L}0-9_$])[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|\\S"));
+   private static final int MAX_INDEXED_CHARACTERS = 2 * SqlCompletionContext.WINDOW;
+   private final Map<String, ConnectionIndex> connections = new ConcurrentHashMap<>();
+
+   record Site(String clause, String expected, List<String> sources) {}
+   record Lexeme(String token, int start, int end) {}
+   record NGram(String dialect, Site site, List<Integer> prefix) {}
+   record Observation(String connectionId, String dialect, String id, List<String> normalizedTokens, long timestamp,
+         String statementFingerprint, ObservationType observationType) {}
+   enum ObservationType {
+      EXECUTION(EXECUTED), MANUAL_INPUT(MANUAL), ACCEPTANCE(ACCEPTED), PARTIAL_ACCEPTANCE(PARTIAL);
+      final double weight;
+      ObservationType(double weight) { this.weight = weight; }
+   }
+   private record Count(long raw, double session, double shortTerm, double longTerm, long updated, long latest) {
+      Count add(double weight, long now, boolean sessionObservation) {
+         long time = Math.max(now, updated);
+         return new Count(raw + (weight > 0 ? 1 : 0),
+            read(0,time) + (sessionObservation ? PredictionMath.decay(weight, time-now, HALF_LIVES[0]) : 0),
+            read(1,time) + PredictionMath.decay(weight, time-now, HALF_LIVES[1]),
+            read(2,time) + PredictionMath.decay(weight, time-now, HALF_LIVES[2]), time, Math.max(latest, now));
+      }
+      double read(int level, long now) {
+         double value = switch (level) { case 0 -> session; case 1 -> shortTerm; default -> longTerm; };
+         return PredictionMath.decay(value, now - updated, HALF_LIVES[level]);
+      }
+   }
+   private static final Count EMPTY = new Count(0, 0, 0, 0, 0, 0);
+   record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint) {}
+   private static final String DELIMITER = "\u001f";
+   private static final class StatementIndex {
+      final PatriciaTrie<HistoryRecord> statements = new PatriciaTrie<>();
+      final java.util.concurrent.locks.StampedLock publication = new java.util.concurrent.locks.StampedLock();
+      final Map<String, List<HistoryRecord>> recent = new java.util.concurrent.ConcurrentHashMap<>();
+      final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
+
+      void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation, boolean replayable, boolean sessionObservation) {
+         StringBuilder prefix = new StringBuilder();
+         for (int i = 0; i < tokens.size(); i++) {
+            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation);
+            prefix.append(escaped(tokens.get(i))).append(DELIMITER);
+         }
+         if (!replayable) return;
+         long stamp = publication.writeLock();
+         try {
+            String key = prefix.toString();
+            var existing = statements.get(key);
+            statements.put(key, new HistoryRecord(tokens,
+               HistoryIndex.update(existing == null ? EMPTY : existing.counter(), increment, timestamp, newObservation, sessionObservation), key));
+            recent.clear();
+         } finally { publication.unlockWrite(stamp); }
+      }
+
+      List<HistoryRecord> latest(String prefix, long deadline) {
+         long stamp = publication.tryReadLock();
+         if (stamp == 0) return List.of();
+         try {
+            var cached = recent.get(prefix);
+            if (cached != null) return cached;
+            var order = java.util.Comparator.<HistoryRecord>comparingLong(record -> record.counter().latest()).reversed()
+               .thenComparing(java.util.Comparator.<HistoryRecord>comparingLong(record -> record.counter().raw()).reversed())
+               .thenComparing(HistoryRecord::fingerprint);
+            var top = new java.util.PriorityQueue<HistoryRecord>(MAX_CANDIDATES, order.reversed());
+            var view = prefix.isEmpty() ? statements : statements.prefixMap(prefix);
+            for (var record : view.values()) {
+               if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()) return List.of();
+               if (top.size() < MAX_CANDIDATES) top.add(record);
+               else if (order.compare(record, top.element()) < 0) {
+                  top.remove();
+                  top.add(record);
+               }
+            }
+            var result = top.stream().sorted(order).toList();
+            if (recent.size() < MAX_CANDIDATES) recent.putIfAbsent(prefix, result);
+            return result;
+         } finally { publication.unlockRead(stamp); }
+      }
+   }
+
+   private static final class ConnectionIndex {
+      final Object2IntOpenHashMap<String> vocabulary = new Object2IntOpenHashMap<>();
+      final Map<String,Integer> interned = new ConcurrentHashMap<>();
+      final Map<NGram,Int2ObjectOpenHashMap<Count>> ngrams = new ConcurrentHashMap<>();
+      final Map<String,StatementIndex> exact = new ConcurrentHashMap<>();
+      final Map<String,StatementIndex> templates = new ConcurrentHashMap<>();
+      final Map<String,Double> observed = new HashMap<>();
+      volatile long revision;
+   }
+   record Counts(double[] weighted, long[] raw, long[] latest) {}
+   record Evidence(List<Counts> ngrams, Counts template, Counts exact) {}
+
+   void clear(String connection) { connections.remove(connection); }
+
+   void replaceConnection(String connection, List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
+      var replacement = new HistoryIndex();
+      for (var entry : entries) {
+         replacement.observe(connection, entry.dialect(), entry.id(), entry.sql(), entry.timestamp(),
+            entry.type(), sessionIds.contains(entry.id()));
+      }
+      var index = replacement.connections.get(connection);
+      if (index == null) connections.remove(connection);
+      else connections.put(connection, index);
+   }
+
+   static List<Lexeme> tokenize(String sql) {
+      var result = new ArrayList<Lexeme>();
+      var matcher = LEXER.matcher(sql);
+      while (matcher.find()) {
+         String token = matcher.group();
+         if (matcher.group("ignored") != null) {
+            if (token.startsWith("--") || token.startsWith("/*")) continue;
+            token = "STRING";
+         } else if (NUMBER.matcher(token).matches()) token = "NUMBER";
+         else if (matcher.group("quoted") == null) token = key(token);
+         result.add(new Lexeme(token, matcher.start(), matcher.end()));
+      }
+      return List.copyOf(result);
+   }
+
+   static String key(String token) {
+      return token.startsWith("\"") || token.startsWith("`") || token.startsWith("[")
+         ? token : token.toUpperCase(Locale.ROOT);
+   }
+
+   static Site site(String sql, int offset) {
+      var analysis = SqlCompletionContext.analyzeStatement(sql, offset, true);
+      if (analysis == null) return new Site("", "", List.of());
+      var syntax = analysis.syntax();
+      var target = analysis.target();
+      String expected = target == null ? "SYNTAX" : target.tableSearch() ? "TABLE" : "COLUMN";
+      var sources = SqlCompletionContext.sourceSignature(sql, offset);
+      String clause = syntax == null ? "QUALIFIED" : syntax.slot().name();
+      return new Site(clause, expected, sources);
+   }
+
+   void observe(String connection, String dialect, String observationId, String sql, long timestamp, ObservationType type) {
+      observe(connection, dialect, observationId, sql, timestamp, type, true);
+   }
+
+   void restore(String connection, String dialect, String observationId, String sql, long timestamp, ObservationType type) {
+      observe(connection, dialect, observationId, sql, timestamp, type, false);
+   }
+
+   private void observe(String connection, String dialect, String observationId, String sql, long timestamp,
+         ObservationType type, boolean sessionObservation) {
+      if (connection == null || sql.isBlank() || sql.length() > MAX_INDEXED_CHARACTERS) return;
+      var lexemes = tokenize(sql);
+      if (!lexemes.isEmpty() && lexemes.getLast().token().equals(";")) {
+         sql = sql.substring(0, lexemes.getLast().start());
+         lexemes = lexemes.subList(0, lexemes.size()-1);
+      }
+      if (lexemes.isEmpty() || lexemes.size() > MAX_STATEMENT_TOKENS
+            || lexemes.stream().anyMatch(token -> token.token().equals(";"))) return;
+      var exactTokens = lexemes.stream().map(Lexeme::token).toList();
+      var normalized = SqlCompletionContext.normalizeAliases(sql, lexemes);
+      var event = new Observation(connection, dialect, observationId, normalized, timestamp,
+         String.join("\u001f", exactTokens), type);
+      var index = connections.computeIfAbsent(connection, ignored -> new ConnectionIndex());
+      synchronized (index) {
+         double previous = index.observed.getOrDefault(event.id(), 0.0);
+         double increment = type.weight - previous;
+         if (increment <= 0) return;
+         index.observed.put(event.id(), type.weight);
+         index.revision++;
+         try {
+            List<Integer> exactIds = intern(index, exactTokens);
+            List<Integer> templateIds = intern(index, normalized);
+            boolean completed = type == ObservationType.EXECUTION || type == ObservationType.MANUAL_INPUT;
+            index.exact.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment, timestamp, previous == 0, completed, sessionObservation);
+            index.templates.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(normalized, templateIds, increment, timestamp, previous == 0, completed, sessionObservation);
+            for (int i = 0; i < lexemes.size(); i++) {
+               String left = sql.substring(0, lexemes.get(i).start());
+               Site site = site(left, left.length());
+               List<Lexeme> contextLexemes = lexemes.subList(Math.max(0, i-MAX_CONTEXT_LENGTH), i);
+               var scopedPrefix = intern(index, SqlCompletionContext.normalizeAliases(left, contextLexemes));
+               String throughTarget = sql.substring(0, lexemes.get(i).end());
+               var targetKey = SqlCompletionContext.normalizeAliases(throughTarget, lexemes.subList(i, i+1)).getFirst();
+               int targetId = intern(index, List.of(targetKey)).getFirst();
+               for (int order = 0; order <= scopedPrefix.size(); order++) {
+                  var key = new NGram(dialect, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
+                  increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation);
+               }
+            }
+         } finally {
+            index.revision++;
+         }
+      }
+   }
+
+   private static List<Integer> intern(ConnectionIndex index, List<String> tokens) {
+      return tokens.stream().map(token -> index.interned.computeIfAbsent(token, ignored -> {
+         int id = index.vocabulary.size();
+         index.vocabulary.put(token, id);
+         return id;
+      })).toList();
+   }
+
+   private static Count update(Count current, double increment, long timestamp, boolean newObservation, boolean sessionObservation) {
+      Count next = current.add(increment, timestamp, sessionObservation);
+      return newObservation ? next : new Count(current.raw(), next.session(), next.shortTerm(), next.longTerm(), next.updated(), next.latest());
+   }
+
+   private static <K> void increment(Map<K,Int2ObjectOpenHashMap<Count>> rows, K key, int token, double weight, long time, boolean isNew, boolean sessionObservation) {
+      var previous = rows.get(key);
+      var row = previous == null ? new Int2ObjectOpenHashMap<Count>() : new Int2ObjectOpenHashMap<>(previous);
+      row.put(token, update(row.getOrDefault(token, EMPTY), weight, time, isNew, sessionObservation));
+      rows.put(key, row);
+   }
+
+   private static String escaped(String token) {
+      return token.replace("\u001e", "\u001eE").replace(DELIMITER, "\u001eF");
+   }
+
+   private static String canonical(List<String> tokens) {
+      return tokens.isEmpty() ? "" : tokens.stream().map(HistoryIndex::escaped)
+         .collect(java.util.stream.Collectors.joining(DELIMITER, "", DELIMITER));
+   }
+
+   List<HistoryRecord> latest(String connection, String dialect, List<String> prefix, String partial, long deadline) {
+      var index = connection == null ? null : connections.get(connection);
+      var statements = index == null ? null : index.exact.get(dialect);
+      return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+   }
+
+   Evidence lookup(String connection, String dialect, Site site, List<String> exact, List<String> template,
+         List<String> candidates, List<String> normalizedCandidates, long now) {
+      var index = connection == null ? null : connections.get(connection);
+      if (index == null) return emptyEvidence(candidates.size());
+      long revision = index.revision;
+      if ((revision & 1) != 0) return emptyEvidence(candidates.size());
+      List<Integer> templateIds = ids(index, template);
+      List<Integer> targets = ids(index, candidates), normalizedTargets = ids(index, normalizedCandidates);
+      List<Counts> levels = new ArrayList<>();
+      for (int order = 0; order <= Math.min(MAX_CONTEXT_LENGTH, template.size()); order++) {
+         var prefix = templateIds.subList(templateIds.size()-order, templateIds.size());
+         var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, site, prefix));
+         levels.add(read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now));
+      }
+      var result = new Evidence(List.copyOf(levels),
+         prefixCounts(index.templates.get(dialect), template, normalizedTargets, now),
+         prefixCounts(index.exact.get(dialect), exact, targets, now));
+      return revision == index.revision ? result : emptyEvidence(candidates.size());
+   }
+
+   private static Evidence emptyEvidence(int size) {
+      Counts empty = new Counts(new double[size], new long[size], new long[size]);
+      return new Evidence(List.of(), empty, empty);
+   }
+
+   private static List<Integer> ids(ConnectionIndex index, List<String> tokens) {
+      return tokens.stream().map(token -> index.interned.getOrDefault(token, -1)).toList();
+   }
+
+   private static Counts prefixCounts(StatementIndex index, List<String> prefix, List<Integer> targets, long now) {
+      var row = index == null ? null : index.prefixes.get(canonical(prefix));
+      return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), targets, now);
+   }
+
+   private static Counts read(java.util.function.IntFunction<Count> lookup, List<Integer> targets, long now) {
+      double[][] weights = new double[HALF_LIVES.length][targets.size()];
+      long[] raw = new long[targets.size()], latest = new long[targets.size()];
+      for (int i = 0; i < targets.size(); i++) {
+         Count count = lookup.apply(targets.get(i));
+         raw[i] = count.raw();
+         latest[i] = count.latest();
+         for (int level = 0; level < HALF_LIVES.length; level++) weights[level][i] = count.read(level, now);
+      }
+      double totalWeight = 0, mass = 0;
+      for (int level = 0; level < HALF_LIVES.length; level++) {
+         double total = Arrays.stream(weights[level]).sum();
+         if (total > 0) {
+            totalWeight += HISTORY_WEIGHTS[level];
+            mass += HISTORY_WEIGHTS[level] * total;
+         }
+         weights[level] = PredictionMath.normalize(weights[level]);
+      }
+      double[] combined = PredictionMath.mix(weights, HISTORY_WEIGHTS);
+      if (combined == null) combined = new double[targets.size()];
+      else for (int i = 0; i < combined.length; i++) combined[i] *= mass / totalWeight;
+      return new Counts(combined, raw, latest);
+   }
+}

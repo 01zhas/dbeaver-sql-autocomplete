@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 final class SqlSyntax {
@@ -85,6 +86,18 @@ final class SqlSyntax {
    );
    private static final Pattern FUNCTION_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{1,63}");
 
+   // A non-null result owns this stage, even when there is nothing to show.
+   static List<CompletionChoices.Choice> openingChoices(Site site, String linePrefix, boolean explicit,
+         Collection<String> statementKeywords, Map<String, Integer> observations) {
+      if (!explicit && linePrefix.isBlank()) return List.of();
+      if (site == null) return null;
+      return switch (site.slot()) {
+         case START, SELECT_LIST, SELECT_FROM ->
+            choices(site, List.of(), explicit, linePrefix, "", statementKeywords, List.of(), observations);
+         default -> null;
+      };
+   }
+
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2) {
       return choices(var0, var1, var2, "", "");
    }
@@ -102,9 +115,22 @@ final class SqlSyntax {
    }
 
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context, String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches) {
+      return choices(var0, var1, var2, context, dialect, statementKeywords, dialectMatches, Map.of());
+   }
+
+   private static List<CompletionChoices.Choice> choices(Site var0, Collection<String> var1, boolean var2, String context,
+         String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches, Map<String, Integer> observations) {
       if (var0 != null && var0.slot() != SqlSyntax.Slot.RELATION) {
          boolean var3 = var0.slot() == SqlSyntax.Slot.BY || var0.slot() == SqlSyntax.Slot.INTO || var0.slot() == SqlSyntax.Slot.JOIN;
          String var4 = var0.prefix();
+         if (var0.slot() == Slot.SELECT_FROM) {
+            if (var4.length() == 4) return List.of();
+            String keyword = "lower".equals(SqlHistory.keywordStyle(context)) ? "from" : "FROM";
+            String suffix = var4.isEmpty()
+               ? (!context.isEmpty() && Character.isWhitespace(context.charAt(context.length() - 1)) ? "" : " ") + keyword + " "
+               : keyword.substring(var4.length()) + " ";
+            return List.of(new CompletionChoices.Choice(suffix, keyword + "  ·  SQL", null, false));
+         }
          if (var0.slot() == SqlSyntax.Slot.SELECT_LIST || var0.slot() == SqlSyntax.Slot.START && var4.equalsIgnoreCase("SELECT")) {
             boolean lower = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
             String clause = lower ? "* from " : "* FROM ";
@@ -114,9 +140,10 @@ final class SqlSyntax {
          if (!var2 && !var3 && var4.length() < 2 && !(var0.slot() == SqlSyntax.Slot.START && !var4.isEmpty())) {
             return List.of();
          } else {
-            ArrayList var5 = new ArrayList(switch (var0.slot()) {
+            ArrayList<String> var5 = new ArrayList<>(switch (var0.slot()) {
                case START -> START;
                case SELECT_LIST -> List.of();
+               case SELECT_FROM -> List.of();
                case RELATION -> List.of();
                case EXPRESSION -> EXPRESSIONS;
                case CLAUSE -> CLAUSES;
@@ -153,10 +180,14 @@ final class SqlSyntax {
             }
 
             boolean var9 = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
-            List<String> var10 = JdbcNames.suffixes(var5, var4, null, var2 ? 96 : 8);
-            if (var0.slot() == SqlSyntax.Slot.START) {
-               var10 = var10.stream().sorted(java.util.Comparator.comparingInt(s -> (var4 + s).equalsIgnoreCase("SELECT") ? 0 : 1)).toList();
-            }
+            int limit = var2 ? 96 : 8;
+            List<String> var10 = var0.slot() == Slot.START
+               ? var5.stream().distinct().filter(word -> word.length() > var4.length() && word.regionMatches(true, 0, var4, 0, var4.length()))
+                  .sorted(java.util.Comparator.comparingInt((String word) -> statementScore(word, observations)).reversed()
+                     .thenComparing(java.util.Comparator.comparingInt(SqlSyntax::statementPrior).reversed())
+                     .thenComparing(java.util.Comparator.naturalOrder()))
+                  .limit(limit).map(word -> word.substring(var4.length())).toList()
+               : JdbcNames.suffixes(var5, var4, null, limit);
             return var10.stream()
                .map(
                   var2x -> new CompletionChoices.Choice(
@@ -168,6 +199,15 @@ final class SqlSyntax {
       } else {
          return List.of();
       }
+   }
+
+   private static int statementScore(String candidate, Map<String, Integer> observations) {
+      String keyword = SqlHistory.firstToken(candidate);
+      return statementPrior(candidate) + observations.getOrDefault(keyword, 0);
+   }
+
+   private static int statementPrior(String candidate) {
+      return (int) (candidate.equals("SELECT") ? RankingConfig.SELECT_PRIOR : RankingConfig.DEFAULT_PRIOR);
    }
 
    static CompletionChoices.Choice likeTemplate(Site site, String context) {
@@ -188,6 +228,7 @@ final class SqlSyntax {
    static enum Slot {
       START,
       SELECT_LIST,
+      SELECT_FROM,
       RELATION,
       EXPRESSION,
       CLAUSE,

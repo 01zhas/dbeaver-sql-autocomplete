@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${DBEAVER_DIR:?Set DBEAVER_DIR}"
-: "${ECJ_JAR:?Set ECJ_JAR}"
 : "${SQLITE_JAR:?Set SQLITE_JAR}"
 cd "$(dirname "$0")"
 ./build.sh
 output=$(mktemp -d)
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
-classpath=$(find "$DBEAVER_DIR/plugins" -maxdepth 1 -name '*.jar' -print | paste -sd:)
+classpath=$(find "$DBEAVER_DIR/plugins" build/dependencies -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
 classpath="build/sql-ghost-text-experimental.jar:$classpath:$SQLITE_JAR"
 if [[ -n "${POSTGRES_JAR:-}" ]]; then classpath="$classpath:$POSTGRES_JAR"; fi
 if [[ -n "${MYSQL_URL:-}" ]]; then
@@ -18,8 +17,12 @@ if [[ -n "${STARROCKS_URL:-}" ]]; then
   : "${STARROCKS_JDBC_JAR:?Set STARROCKS_JDBC_JAR to the MySQL JDBC driver when STARROCKS_URL is set}"
   classpath="$classpath:$STARROCKS_JDBC_JAR"
 fi
-java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
-for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest; do
+if [[ -n "${ECJ_JAR:-}" ]]; then
+  java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
+else
+  javac --release 21 -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
+fi
+for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
@@ -46,3 +49,14 @@ if [[ "${SQL_GHOST_PERF:-0}" == 1 ]]; then
   java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
 fi
 
+
+if [[ "${SQL_GHOST_QUALITY:-0}" == 1 ]]; then
+  baseline="${SQL_GHOST_BASELINE_JAR:-build/baseline-1.6.3/sql-ghost-text.jar}"
+  [[ -f "$baseline" ]] || { printf '%s\n' 'Set SQL_GHOST_BASELINE_JAR to the original 1.6.3 plugin JAR' >&2; exit 1; }
+  java -cp "$output:$baseline:$classpath" dev.sqlghost.BaselineQualityTest
+  java -cp "$output:$classpath" dev.sqlghost.PredictionQualityTest
+fi
+
+if [[ "${SQL_GHOST_SCALE:-0}" == 1 ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.AdaptiveScaleBenchmark
+fi

@@ -58,6 +58,13 @@ final class CompletionChoices {
          .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();
    }
 
+   static List<Choice> predicateAliases(SqlCompletionContext.Analysis context) {
+      if (context == null || context.visibleAliases().isEmpty()) return List.of();
+      var site = context.syntax();
+      boolean needsSpace = site.slot() == SqlSyntax.Slot.CLAUSE;
+      return aliases(context.visibleAliases(), needsSpace ? "" : site.prefix(), needsSpace ? " " : "");
+   }
+
    static int cycle(int var0, int var1, int var2) {
       return Math.floorMod(var0 + var1, var2);
    }

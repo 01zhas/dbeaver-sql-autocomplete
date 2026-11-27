@@ -40,25 +40,28 @@ final class HistoryFile {
       }
    }
 
-   void write(List<SqlHistory.Learned> var1) throws IOException {
-      Files.createDirectories(this.path.getParent());
-      Path var2 = this.path.getFileSystem().supportedFileAttributeViews().contains("posix")
-         ? Files.createTempFile(this.path.getParent(), "sql-ghost-", ".tmp", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-         : Files.createTempFile(this.path.getParent(), "sql-ghost-", ".tmp");
+   void write(List<SqlHistory.Learned> entries) throws IOException {
+      writeRows(path, entries.stream()
+         .map(entry -> String.join("\t", encode(entry.connection()), encode(entry.line()),
+            Integer.toString(entry.uses()), Integer.toString(entry.accepts())))
+         .toList());
+   }
 
+   static void writeRows(Path path, List<String> rows) throws IOException {
+      Files.createDirectories(path.getParent());
+      Path temporary = path.getFileSystem().supportedFileAttributeViews().contains("posix")
+         ? Files.createTempFile(path.getParent(), "sql-ghost-", ".tmp",
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+         : Files.createTempFile(path.getParent(), "sql-ghost-", ".tmp");
       try {
-         List var3 = var1.stream()
-            .map(var0 -> String.join("\t", encode(var0.connection()), encode(var0.line()), Integer.toString(var0.uses()), Integer.toString(var0.accepts())))
-            .toList();
-         Files.write(var2, var3);
-
+         Files.write(temporary, rows, StandardCharsets.UTF_8);
          try {
-            Files.move(var2, this.path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-         } catch (FileAlreadyExistsException | AtomicMoveNotSupportedException var8) {
-            Files.move(var2, this.path, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+         } catch (FileAlreadyExistsException | AtomicMoveNotSupportedException unsupported) {
+            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
          }
       } finally {
-         Files.deleteIfExists(var2);
+         Files.deleteIfExists(temporary);
       }
    }
 

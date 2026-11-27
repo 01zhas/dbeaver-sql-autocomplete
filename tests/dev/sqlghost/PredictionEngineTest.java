@@ -1,0 +1,130 @@
+package dev.sqlghost;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+public class PredictionEngineTest {
+   private static final long NOW = 10_000_000;
+   private static final String QUERY = "SELECT * FROM Album a WHERE a.Title IS NULL";
+   private static final String PREFIX = "SELECT * FROM Album a WHERE a.Title IS ";
+
+   static void check(boolean condition, String reason) {
+      if (!condition) throw new AssertionError(reason);
+   }
+
+   private static PredictionEngine.SQLContext context(String sql) {
+      return PredictionEngine.context("sample", "sqlite", "main", sql, sql.length(), "1");
+   }
+
+   public static void main(String[] args) throws Exception {
+      check(PredictionEngine.current(2, 2, "editor-2", "editor-2", null), "Current request may render");
+      check(!PredictionEngine.current(1, 2, "editor-2", "editor-2", null), "Old asynchronous result must be discarded");
+      check(!PredictionEngine.current(2, 2, "editor-2", "editor-3", null), "Changed cursor or connection must discard result");
+      check(!PredictionEngine.current(2, 2, "editor-2", "editor-2", "editor-2"), "Esc must suppress unchanged request");
+      var index = new HistoryIndex();
+      var engine = new PredictionEngine(index);
+      var normalized = SqlCompletionContext.normalizeAliases(QUERY, HistoryIndex.tokenize(QUERY));
+      check(normalized.equals(List.of("SELECT","*","FROM","ALBUM","ALIAS_1","WHERE","ALIAS_1",".","TITLE","IS","NULL")),
+         "Scope-aware alias normalization: " + normalized);
+      var literals = HistoryIndex.tokenize("SELECT 3.14, 6e3, 'secret', \"CaseName\"").stream().map(HistoryIndex.Lexeme::token).toList();
+      check(literals.equals(List.of("SELECT","NUMBER",",","NUMBER",",","STRING",",","\"CaseName\"")), "Literal normalization: " + literals);
+      var ctx = context(PREFIX);
+      var keys = List.of("NULL", "NOT");
+      index.observe("sample", "sqlite", "one", QUERY, NOW, HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE);
+      index.observe("sample", "sqlite", "one", QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
+      index.observe("sample", "sqlite", "one", QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
+      var counts = index.lookup("sample", "sqlite", ctx.site(), ctx.tokens(), ctx.normalizedTokens(), keys, keys, NOW).exact();
+      check(counts.raw()[0] == 1, "Deduplicate and keep maximum observation weight");
+      PredictionMathTest.near(counts.weighted()[0], 1);
+      var replay = index.latest("sample", "sqlite", ctx.tokens(), "", System.nanoTime() + Duration.ofSeconds(1).toNanos());
+      check(replay.size() == 1 && replay.getFirst().statementTokens().getLast().equals("NULL"),
+         "Patricia exact history returns complete statements");
+      var indexAfterRestart = new HistoryIndex();
+      indexAfterRestart.restore("sample", "sqlite", "old", QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
+      var restoredSupport = indexAfterRestart.lookup("sample", "sqlite", ctx.site(), ctx.tokens(), ctx.normalizedTokens(), keys, keys,
+         NOW + RankingConfig.SESSION_HALF_LIFE).exact().weighted()[0];
+      check(restoredSupport > .99, "Restored observations must not enter session memory");
+      var expired = index.lookup("sample", "sqlite", ctx.site(), ctx.tokens(), ctx.normalizedTokens(), keys, keys,
+         NOW + RankingConfig.SESSION_HALF_LIFE).exact().weighted()[0];
+      check(expired < .75 && expired > .73, "Lazy multi-horizon decay: " + expired);
+      var isolated = index.lookup("other", "sqlite", ctx.site(), ctx.tokens(), ctx.normalizedTokens(), keys, keys, NOW);
+      check(isolated.exact().raw()[0] == 0, "Connection isolation");
+
+      for (int i = 0; i < 80; i++) index.observe("sample", "sqlite", "execution" + i, QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
+      var candidate = new PredictionEngine.Candidate("NULL", "NULL", PredictionEngine.TokenType.KEYWORD, "NULL", "", false, false);
+      var rival = new PredictionEngine.Candidate("NOT", "NOT", PredictionEngine.TokenType.KEYWORD, "NOT", "", false, false);
+      var ranked = engine.distribution(ctx, List.of(candidate, rival), Map.of(), NOW);
+      check(ranked.getFirst().origins().contains(PredictionEngine.Origin.EXACT_HISTORY), "Explain exact source: " + ranked);
+      check(ConfidenceGate.confident(ranked, .65), "Dominant learned continuation: " + ranked);
+      var empty = engine.predict(ctx, state -> ranked, System.nanoTime() - 1);
+      check(empty.insertionText().isEmpty(), "Expired budget");
+      var completion = engine.predict(ctx, state -> state.leftText().equals(PREFIX) ? ranked : List.of(),
+         System.nanoTime() + Duration.ofSeconds(1).toNanos());
+      check(completion.insertionText().equals("NULL"), "Stop at first lower confidence: " + completion);
+      var invalid = new PredictionEngine.Candidate("wrong", "wrong.", PredictionEngine.TokenType.ALIAS, "wrong", "", false, false);
+      check(engine.distribution(ctx, List.of(invalid), Map.of(), NOW).isEmpty(), "Unknown alias must never be ranked");
+      check(!PredictionEngine.validInsertion(PredictionEngine.context("sample", "sqlite", "main", PREFIX + "NULL", PREFIX.length(), "1"), "NULL"),
+         "Avoid duplicating tokens to right of cursor");
+      var rightNull = PredictionEngine.context("sample", "sqlite", "main", PREFIX + "NULL", PREFIX.length(), "1");
+      check(PredictionEngine.validatedInsertion(rightNull, "NOT NULL").equals("NOT "),
+         "Trim only equal SQL tokens at a right-text overlap");
+      check(!PredictionEngine.validInsertion(ctx, "'previous secret'"), "Reject historical literals");
+
+      var large = new java.util.ArrayList<PredictionEngine.Ranked>();
+      for (int i = 0; i < 160; i++) {
+         var word = new PredictionEngine.Candidate("K" + i, "K" + i, PredictionEngine.TokenType.KEYWORD, "K" + i, "", true, false);
+         large.add(new PredictionEngine.Ranked(word, List.of(PredictionEngine.Origin.GRAMMAR), 1, 0, 0, 0, 1.0/160, 0, 0, 0, 1.0/160));
+      }
+      var bounded = ProbabilityRanker.bounded(large);
+      check(bounded.size() == 65 && bounded.getFirst().candidate().tokenType() == PredictionEngine.TokenType.OTHER, "OTHER retains dropped mass");
+      PredictionMathTest.near(bounded.getFirst().finalScore(), .60);
+      PredictionMathTest.near(bounded.stream().mapToDouble(PredictionEngine.Ranked::finalScore).sum(), 1);
+      check(!ConfidenceGate.confident(bounded, .65), "No rendering OTHER");
+      var table = context("SELECT * FROM pay");
+      var complete = new IdentifierIndex(List.of("payments", "customers"));
+      var matches = complete.matching(table.partialToken(), Long.MAX_VALUE);
+      var tableChoices = PredictionEngine.candidates(table, matches, List.of(), List.of(), true);
+      var tableRank = engine.distribution(table, tableChoices, Map.of(), NOW);
+      check(ConfidenceGate.confident(tableRank, .65) && tableRank.getFirst().candidate().insertionText().equals("ments"),
+         "Verified unique table from complete prefix index");
+      check(!ConfidenceGate.confident(engine.distribution(table,
+         PredictionEngine.candidates(table, matches, List.of(), List.of()), Map.of(), NOW), .65),
+         "A partial metadata index does not prove uniqueness");
+      var weights = Map.of("a", List.of(new SchemaGraph.Edge("b", SchemaGraph.RelationType.OWNERSHIP, 0, 1)),
+         "b", List.of(new SchemaGraph.Edge("a", SchemaGraph.RelationType.OWNERSHIP, 0, 1),
+            new SchemaGraph.Edge("c", SchemaGraph.RelationType.DEPENDENCY, 0, .60)));
+      PredictionMathTest.near(SchemaGraph.score(weights, List.of("a"), "c"), .75 * .60);
+      PredictionMathTest.near(SchemaGraph.score(weights, List.of("a"), "a"), 0);
+      var liveGraph = new SchemaGraph();
+      liveGraph.verifyTables("sample", "main", List.of("Album", "Artist", "Other"));
+      liveGraph.foreignKey("sample", "main.album", "main.artist");
+      for (int i = 0; i < 15; i++) {
+         liveGraph.completed("sample", "main", "SELECT * FROM Album a JOIN Artist ar ON a.ArtistId = ar.ArtistId");
+         liveGraph.completed("sample", "main", "SELECT * FROM Other");
+      }
+      var schema = liveGraph.snapshot("sample");
+      check(schema.get("main.album").stream().anyMatch(edge -> edge.relation() == SchemaGraph.RelationType.OBSERVED_JOIN),
+         "Observed verified join goes into local graph: " + schema);
+      check(liveGraph.snapshot("other").isEmpty(), "Graph connection isolation");
+
+      var path = java.nio.file.Files.createTempDirectory("sqlghost-history");
+      try {
+         var file = new PredictionHistoryFile(path.resolve("history.tsv"));
+         var item = new PredictionHistoryFile.Entry("sample", "sqlite", "id", "SELECT NUMBER", NOW, HistoryIndex.ObservationType.EXECUTION);
+         file.remember(item);
+         file.write();
+         var read = new PredictionHistoryFile(path.resolve("history.tsv"));
+         check(read.read().equals(List.of(item)), "Persist typed observations and original timestamps");
+         read.clear("sample");
+         read.write();
+         check(new PredictionHistoryFile(path.resolve("history.tsv")).read().isEmpty(), "Persistent clear");
+      } catch (java.io.IOException error) {
+         throw new AssertionError(error);
+      } finally {
+         java.nio.file.Files.deleteIfExists(path.resolve("history.tsv"));
+         java.nio.file.Files.deleteIfExists(path);
+      }
+      System.out.println("Prediction indexes, semantic guards and graph formulas passed");
+   }
+}

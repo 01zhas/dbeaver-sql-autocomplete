@@ -15,6 +15,17 @@ final class JdbcNames {
    private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
 
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
+      return load(var0, var1, var2, var3, var4).names();
+   }
+
+   static CompletionCache.Loaded load(DatabaseMetaData metadata, String catalog, String schema, SqlCompletionContext.Target target, String bucket) throws SQLException {
+      boolean[] complete = {false};
+      var names = read(metadata, catalog, schema, target, bucket, complete);
+      return new CompletionCache.Loaded(names, complete[0]);
+   }
+
+   private static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3,
+         String var4, boolean[] complete) throws SQLException {
       SqlCompletionContext.Relation var5 = var3.relation();
       SqlCompletionContext.Name var6 = var5 == null ? null : var5.catalog();
       SqlCompletionContext.Name var7 = var5 == null ? var3.schema() : var5.schema();
@@ -36,7 +47,7 @@ final class JdbcNames {
             try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
                var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
                var36.setString(2, literalPattern(var11, "!") + "%");
-               var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""));
+               var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""), complete);
             }
 
             return var40;
@@ -48,7 +59,7 @@ final class JdbcNames {
                var35.setString(1, var10);
                var35.setString(2, var9 != null ? var9 : var8);
                var35.setString(3, literalPattern(var11, "!") + "%");
-               var39 = boundedNames(var35, var0, 4, var3.prefix().startsWith("\""));
+               var39 = boundedNames(var35, var0, 4, var3.prefix().startsWith("\""), complete);
             }
 
             return var39;
@@ -67,7 +78,7 @@ final class JdbcNames {
                }
 
                var34.setString(var37++, literalPattern(var11, "!") + "%");
-               var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""));
+               var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""), complete);
             }
 
             return var41;
@@ -104,6 +115,7 @@ final class JdbcNames {
                         }
                      }
 
+                     complete[0] = var18.size() < 96 && var19 < 192;
                      return var18;
                   }
                }
@@ -114,12 +126,14 @@ final class JdbcNames {
       }
    }
 
-   private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted) throws SQLException {
+   private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete) throws SQLException {
       var0.setInt(var2, 96);
       ArrayList var3 = new ArrayList(96);
+      int visited = 0;
 
       try (ResultSet var4 = var0.executeQuery()) {
          while (var3.size() < 96 && var4.next()) {
+            visited++;
             String var5 = var4.getString(1);
             if (canInsert(var1, var5, quoted)) {
                var3.add(var5);
@@ -127,6 +141,7 @@ final class JdbcNames {
          }
       }
 
+      complete[0] = visited < 96;
       return var3;
    }
 

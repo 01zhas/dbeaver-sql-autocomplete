@@ -2,8 +2,10 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: SQL Ghost Text for DBeaver
 Bundle-SymbolicName: dev.sqlghost.dbeaver;singleton:=true
-Bundle-Version: 1.6.1
+Bundle-Version: 2.0.0.preview
 Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-ClassPath: .,lib/commons-collections4-4.5.0.jar,
+ lib/fastutil-8.5.16.jar,lib/jgrapht-core-1.5.2.jar
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: dev.sqlghost.HistoryCapture
 Require-Bundle: org.eclipse.core.runtime,org.eclipse.swt,org.eclipse.tex
