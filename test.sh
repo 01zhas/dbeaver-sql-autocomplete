@@ -42,3 +42,7 @@ else
   printf '%s\n' 'MySQL integration skipped (set MYSQL_URL and MYSQL_JDBC_JAR)'
 fi
 
+if [[ "${SQL_GHOST_PERF:-0}" == 1 ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
+fi
+
