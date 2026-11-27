@@ -1,0 +1,193 @@
+package dev.sqlghost;
+
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+final class JdbcNames {
+   private static final String[] TABLE_TYPES = new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "FOREIGN TABLE"};
+   private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
+
+   static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
+      SqlCompletionContext.Relation var5 = var3.relation();
+      SqlCompletionContext.Name var6 = var5 == null ? null : var5.catalog();
+      SqlCompletionContext.Name var7 = var5 == null ? var3.schema() : var5.schema();
+      String var8 = var6 == null ? var1 : identifier(var0, var6);
+      String var9 = var7 == null ? var2 : identifier(var0, var7);
+      if (var7 != null && var6 == null && !var0.supportsSchemasInTableDefinitions() && var0.supportsCatalogsInTableDefinitions()) {
+         var8 = var9;
+         var9 = null;
+      }
+
+      if ((var9 != null || !var0.supportsSchemasInTableDefinitions()) && (var8 != null || !var0.supportsCatalogsInTableDefinitions())) {
+         String var10 = var5 == null ? null : identifier(var0, var5.table());
+         String var11 = identifier(var0, new SqlCompletionContext.Name(var4, var3.prefix().startsWith("\"")));
+         String var12 = var0.getDatabaseProductName();
+         if (var12.equalsIgnoreCase("SQLite") && var10 == null && var0.getDatabaseMinorVersion() >= 37) {
+            String var33 = "SELECT name FROM pragma_table_list WHERE schema = ? AND type IN ('table','view','virtual') AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?";
+
+            List var40;
+            try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
+               var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
+               var36.setString(2, literalPattern(var11, "!") + "%");
+               var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""));
+            }
+
+            return var40;
+         } else if (var12.equalsIgnoreCase("SQLite") && var10 != null) {
+            String var32 = "SELECT name FROM pragma_table_xinfo(?, ?) WHERE hidden <> 1 AND name LIKE ? ESCAPE '!' ORDER BY cid LIMIT ?";
+
+            List var39;
+            try (PreparedStatement var35 = var0.getConnection().prepareStatement(var32)) {
+               var35.setString(1, var10);
+               var35.setString(2, var9 != null ? var9 : var8);
+               var35.setString(3, literalPattern(var11, "!") + "%");
+               var39 = boundedNames(var35, var0, 4, var3.prefix().startsWith("\""));
+            }
+
+            return var39;
+         } else if (var12.equalsIgnoreCase("PostgreSQL") && var9 != null) {
+            String var31 = var10 == null
+               ? "SELECT c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relkind IN ('r','p','v','m','f') AND c.relname LIKE ? ESCAPE '!' ORDER BY c.relname LIMIT ?"
+               : "SELECT a.attname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped AND a.attname LIKE ? ESCAPE '!' ORDER BY a.attnum LIMIT ?";
+
+            List var41;
+            try (PreparedStatement var34 = var0.getConnection().prepareStatement(var31)) {
+               var34.setQueryTimeout(2);
+               var34.setString(1, var9);
+               int var37 = 2;
+               if (var10 != null) {
+                  var34.setString(var37++, var10);
+               }
+
+               var34.setString(var37++, literalPattern(var11, "!") + "%");
+               var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""));
+            }
+
+            return var41;
+         } else if (var5 == null && var4.length() < 2) {
+            return List.of();
+         } else {
+            String var13 = var0.getSearchStringEscape();
+            String var14 = var9 == null ? null : literalPattern(var9, var13);
+            if (var9 != null && var14 == null) {
+               return List.of();
+            } else {
+               String var15 = literalPattern(var11, var13);
+               if (var15 == null) {
+                  return List.of();
+               } else {
+                  String var16 = var15 + "%";
+                  String var17 = var10 == null ? var16 : literalPattern(var10, var13);
+                  if (var17 == null) {
+                     return List.of();
+                  } else {
+                     ArrayList var18 = new ArrayList(96);
+                     int var19 = 0;
+
+                     try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, var17, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
+                        while (var18.size() < 96 && var19 < 192 && var20.next()) {
+                           var19++;
+                           String var21 = var20.getString("TABLE_NAME");
+                           String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
+                           if (canInsert(var0, var22, var3.prefix().startsWith("\""))
+                              && var22.regionMatches(true, 0, var4, 0, var4.length())
+                              && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
+                              && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
+                              && (var10 == null || sameScope(var0, var10, var21))) {
+                              var18.add(var22);
+                           }
+                        }
+                     }
+
+                     return var18;
+                  }
+               }
+            }
+         }
+      } else {
+         return List.of();
+      }
+   }
+
+   private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted) throws SQLException {
+      var0.setInt(var2, 96);
+      ArrayList var3 = new ArrayList(96);
+
+      try (ResultSet var4 = var0.executeQuery()) {
+         while (var3.size() < 96 && var4.next()) {
+            String var5 = var4.getString(1);
+            if (canInsert(var1, var5, quoted)) {
+               var3.add(var5);
+            }
+         }
+      }
+
+      return var3;
+   }
+
+   private static boolean canInsert(DatabaseMetaData var0, String var1, boolean quoted) throws SQLException {
+      if (quoted) return var1 != null && var1.length() <= 128;
+      return var1 != null
+         && var1.length() <= 128
+         && UNQUOTED.matcher(var1).matches()
+         && var1.equals(identifier(var0, new SqlCompletionContext.Name(var1, false)));
+   }
+
+   private static boolean sameScope(DatabaseMetaData var0, String var1, String var2) throws SQLException {
+      return var1.equals(var2) || var2 != null && !var0.storesUpperCaseIdentifiers() && !var0.storesLowerCaseIdentifiers() && var1.equalsIgnoreCase(var2);
+   }
+
+   static String literalPattern(String var0, String var1) {
+      if (var1 != null && !var1.isEmpty()) {
+         return var0.replace(var1, var1 + var1).replace("%", var1 + "%").replace("_", var1 + "_");
+      } else {
+         return var0.indexOf(95) < 0 && var0.indexOf(37) < 0 ? var0 : null;
+      }
+   }
+
+   private static String identifier(DatabaseMetaData var0, SqlCompletionContext.Name var1) throws SQLException {
+      if (var1.quoted()) {
+         return var1.text();
+      } else if (var0.storesLowerCaseIdentifiers()) {
+         return var1.text().toLowerCase(Locale.ROOT);
+      } else {
+         return var0.storesUpperCaseIdentifiers() ? var1.text().toUpperCase(Locale.ROOT) : var1.text();
+      }
+   }
+
+   static String suffix(List<String> var0, String var1) {
+      return suffix(var0, var1, null);
+   }
+
+   static String suffix(List<String> var0, String var1, String var2) {
+      return suffixes(var0, var1, var2).stream().findFirst().orElse("");
+   }
+
+   static List<String> suffixes(List<String> var0, String var1, String var2) {
+      return suffixes(var0, var1, var2, 8);
+   }
+
+   static List<String> suffixes(List<String> var0, String var1, String var2, int var3) {
+      ArrayList var4 = new ArrayList();
+
+      for (String var6 : var0) {
+         if (var6.length() > var1.length() && var6.regionMatches(!var1.startsWith("\""), 0, var1, 0, var1.length())) {
+            var4.add(var6.substring(var1.length()));
+         }
+      }
+
+      var4.sort(
+         Comparator.<String, Boolean>comparing(var1x -> !var1x.equalsIgnoreCase(var2))
+            .thenComparingInt(String::length)
+            .thenComparing(String.CASE_INSENSITIVE_ORDER)
+      );
+      return var4.stream().distinct().limit(var3).toList();
+   }
+}

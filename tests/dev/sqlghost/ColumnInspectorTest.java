@@ -1,0 +1,86 @@
+package dev.sqlghost;
+
+import java.sql.*;
+
+public class ColumnInspectorTest {
+   private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+   private static void test(Connection db) throws Exception {
+      try (Statement s = db.createStatement()) {
+         s.execute("CREATE TABLE sg_column_demo (code VARCHAR(20) NOT NULL, n INTEGER)");
+         s.execute("INSERT INTO sg_column_demo VALUES ('UPPER', 1), ('lower', 2), ('MiXeD', 3)");
+         var relation = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_column_demo", false));
+         var ref = new ColumnInspector.Ref(relation, "code");
+         var info = ColumnInspector.read(db.getMetaData(), ref);
+         DatabaseMetaData actualMetadata = db.getMetaData();
+         Connection noSchema = (Connection) java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+            if (method.getName().equals("getSchema")) throw new SQLFeatureNotSupportedException("getSchema");
+            try { return method.invoke(db, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+         });
+         DatabaseMetaData noSchemaMetadata = (DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(DatabaseMetaData.class.getClassLoader(), new Class<?>[]{DatabaseMetaData.class}, (proxy, method, args) -> {
+            if (method.getName().equals("getConnection")) return noSchema;
+            try { return method.invoke(actualMetadata, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+         });
+         check(ColumnInspector.read(noSchemaMetadata, ref).text().contains("code"), "Driver without getSchema support");
+         check(info.text().contains("code") && info.text().contains("NULL: No"), "Details: " + info.text());
+         for (int i = 0; i < 8; i++) s.execute("INSERT INTO sg_column_demo VALUES ('EXTRA', 4)");
+         String samples = ColumnInspector.sample(db.getMetaData(), ref, info.type());
+         check(samples.contains("UPPER") && samples.contains("lower") && samples.contains("MiXeD"), "Examples preserve case: " + samples);
+         check(samples.split("\\n", -1).length <= 5, "At most five rows: " + samples);
+         s.execute("DROP TABLE sg_column_demo");
+      }
+   }
+   private static void testSchemas(Connection db) throws Exception {
+      String id = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+      String first = "sg_a_" + id, second = "sg_b_" + id;
+      try (Statement s = db.createStatement()) {
+         s.execute("CREATE SCHEMA " + first);
+         try {
+            s.execute("CREATE SCHEMA " + second);
+            s.execute("CREATE TABLE " + first + ".orders (status VARCHAR(30))");
+            s.execute("CREATE TABLE " + second + ".orders (status INTEGER)");
+            s.execute("CREATE TABLE " + first + ".\"Orders\" (\"Status\" BIGINT)");
+            s.execute("COMMENT ON COLUMN " + first + ".orders.status IS 'first schema description'");
+            s.execute("INSERT INTO " + first + ".orders VALUES ('ACTIVE')");
+            s.execute("INSERT INTO " + second + ".orders VALUES (42)");
+            var left = new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name(first, false), new SqlCompletionContext.Name("orders", false));
+            var right = new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name(second, false), new SqlCompletionContext.Name("orders", false));
+            var leftRef = new ColumnInspector.Ref(left, "status");
+            var rightRef = new ColumnInspector.Ref(right, "status");
+            var l = ColumnInspector.read(db.getMetaData(), leftRef);
+            var r = ColumnInspector.read(db.getMetaData(), rightRef);
+            check(l.text().contains(first + ".orders") && l.text().contains("first schema description"), "First schema: " + l.text());
+            check(r.text().contains(second + ".orders") && !r.text().contains("first schema description"), "Second schema: " + r.text());
+            check(ColumnInspector.sample(db.getMetaData(), leftRef, l.type()).equals("ACTIVE"), "First schema values");
+            check(ColumnInspector.sample(db.getMetaData(), rightRef, r.type()).equals("42"), "Second schema values");
+            var quoted = new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name(first, false), new SqlCompletionContext.Name("Orders", true));
+            var quotedInfo = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(quoted, "Status"));
+            check(quotedInfo.type() == Types.BIGINT, "Quoted identifiers must match case: " + quotedInfo.text());
+         } finally {
+            try { s.execute("DROP SCHEMA IF EXISTS " + second + " CASCADE"); }
+            finally { s.execute("DROP SCHEMA IF EXISTS " + first + " CASCADE"); }
+         }
+      }
+   }
+   private static void testCancellation(Connection db) throws Exception {
+      var request = new ColumnInspector.SampleRequest();
+      var started = new java.util.concurrent.CountDownLatch(1);
+      var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+      try (Statement statement = db.createStatement()) {
+         var result = pool.submit(() -> {
+            request.attach(statement);
+            started.countDown();
+            try { statement.executeQuery("SELECT pg_sleep(15)"); return false; }
+            catch (SQLException expected) { return true; }
+         });
+         check(started.await(5, java.util.concurrent.TimeUnit.SECONDS), "Query did not start");
+         Thread.sleep(300);
+         request.cancel();
+         check(result.get(5, java.util.concurrent.TimeUnit.SECONDS), "Cancellation should interrupt query");
+      } finally { pool.shutdownNow(); }
+   }
+   public static void main(String[] args) throws Exception {
+      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
+      if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
+      System.out.println("Column details and examples passed");
+   }
+}

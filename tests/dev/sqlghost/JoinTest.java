@@ -1,0 +1,76 @@
+package dev.sqlghost;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.List;
+
+public class JoinTest {
+   private static void check(boolean condition, String message) {
+      if (!condition) throw new AssertionError(message);
+   }
+
+   private static void test(Connection db, String schema) throws Exception {
+      var statement = db.createStatement();
+      statement.execute("DROP TABLE IF EXISTS sg_child");
+      statement.execute("DROP TABLE IF EXISTS sg_parent");
+      statement.execute("CREATE TABLE sg_parent (a INTEGER, b INTEGER, PRIMARY KEY(a,b), UNIQUE(a))");
+      statement.execute("CREATE TABLE sg_child (a INTEGER, b INTEGER, CONSTRAINT sg_fk_pair FOREIGN KEY(a,b) REFERENCES sg_parent(a,b), CONSTRAINT sg_fk_single FOREIGN KEY(a) REFERENCES sg_parent(a))");
+      String query = "select * from sg_parent p join sg_child c on ";
+      var site = JoinSuggestions.detect(query, query.length());
+      check(site != null, "JOIN not detected");
+      String qualifiedQuery = "select * from public.sg_parent p join public.sg_child c on ";
+      var qualified = JoinSuggestions.detect(qualifiedQuery, qualifiedQuery.length());
+      check(qualified != null && "public".equals(qualified.leftSchema()) && "public".equals(qualified.rightSchema()), "Qualified JOIN");
+      List<String> values = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, site);
+      check(values.contains("c.\"a\" = p.\"a\" AND c.\"b\" = p.\"b\""), "Composite foreign key: " + values);
+      check(values.contains("c.\"a\" = p.\"a\""), "Single foreign key: " + values);
+      check(values.size() == 2, "Distinct foreign keys: " + values);
+      if (!db.getMetaData().getDatabaseProductName().equalsIgnoreCase("SQLite")) {
+         check(JoinSuggestions.readNamed(db.getMetaData(), db.getCatalog(), schema, site).stream().anyMatch(key -> key.name().equals("sg_fk_pair")), "Named constraint");
+      }
+      statement.execute("CREATE TABLE sg_employee (id INTEGER PRIMARY KEY, manager_id INTEGER, FOREIGN KEY(manager_id) REFERENCES sg_employee(id))");
+      var self = new JoinSuggestions.Site("sg_employee", "worker", "sg_employee", "manager");
+      var selfKeys = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, self);
+      check(selfKeys.stream().anyMatch(key -> key.contains("worker.") && key.contains("manager.")), "Self JOIN must use both aliases: " + selfKeys);
+      statement.execute("DROP TABLE sg_employee");
+      statement.execute("CREATE TABLE sg_unrelated (id INTEGER)");
+      var noLink = new JoinSuggestions.Site("sg_parent", "p", "sg_unrelated", "u");
+      check(JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, noLink).isEmpty(), "Unrelated tables");
+      statement.execute("CREATE TABLE sg_quoted (\"Mixed Name\" INTEGER)");
+      var quoted = SqlCompletionContext.detect("select x.\"Mixed from sg_quoted x", "select x.\"Mixed".length());
+      check(quoted != null, "Incomplete quoted target");
+      var quotedNames = JdbcNames.read(db.getMetaData(), db.getCatalog(), schema, quoted, "Mixed");
+      check(quotedNames.contains("Mixed Name"), "Quoted metadata name: " + quotedNames);
+      statement.execute("CREATE TABLE sg_orders (id INTEGER, customer_id INTEGER, code VARCHAR(20))");
+      statement.execute("CREATE TABLE customers (id BIGINT, code VARCHAR(20), other DATE)");
+      var matching = new JoinSuggestions.Site("sg_orders", "o", "customers", "c");
+      List<String> similar = JoinSuggestions.similar(db.getMetaData(), db.getCatalog(), schema, matching);
+      check(similar.contains("o.\"customer_id\" = c.\"id\""), "Related ID match: " + similar);
+      check(similar.contains("o.\"code\" = c.\"code\""), "Same-name match: " + similar);
+      check(!similar.contains("o.\"id\" = c.\"id\""), "Unrelated generic IDs: " + similar);
+      statement.execute("DROP TABLE customers");
+      statement.execute("DROP TABLE sg_orders");
+      statement.execute("DROP TABLE sg_quoted");
+      statement.execute("DROP TABLE sg_unrelated");
+      statement.execute("DROP TABLE sg_child");
+      statement.execute("DROP TABLE sg_parent");
+   }
+
+   public static void main(String[] args) throws Exception {
+      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db, null); }
+      if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db, "public"); }
+      check(JoinSuggestions.detect("select * from x join y on x.id = ", 33) == null, "Already started expression");
+      String chain = "select * from customers c join orders o on c.id = o.customer_id join items i on ";
+      var sites = JoinSuggestions.detectSites(chain, chain.length());
+      check(sites.size() == 2 && sites.get(0).leftAlias().equals("c") && sites.get(1).leftAlias().equals("o") && sites.get(0).rightAlias().equals("i"), "JOIN chain: " + sites);
+      String finished = chain + "o.id = i.order_id";
+      check(JoinSuggestions.detectSites(finished, finished.length()).isEmpty(), "Completed condition must not suggest another equality");
+      var partial = JoinSuggestions.query("select * from customers c join orders o on o.customer_id = ");
+      check(partial.sites().size() == 1 && "o.customer_id".equals(partial.leftExpression()), "Partial ON: " + partial);
+      check("c.\"id\"".equals(JoinSuggestions.rightSide("o.\"customer_id\" = c.\"id\"", partial.leftExpression())), "Only insert right expression");
+      check(JoinSuggestions.rightSide("o.\"customer_id\" = c.\"id\" AND o.\"other\" = c.\"other\"", partial.leftExpression()) == null, "Do not truncate composite key");
+      String nested = "select * from (select * from customers) c join orders o on ";
+      check(JoinSuggestions.detectSites(nested, nested.length()).isEmpty(), "Nested relation must not be guessed");
+      System.out.println("JOIN foreign key scenarios passed");
+   }
+}

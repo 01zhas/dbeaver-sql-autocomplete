@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<?artifactRepository version='1.1.0'?>
+<repository name='SQL Ghost Text' type='org.eclipse.equinox.p2.artifact.repository.simpleRepository' version='1'>
+  <properties size='2'>
+    <property name='p2.timestamp' value='1795720247110'/>
+    <property name='p2.compressed' value='true'/>
+  </properties>
+  <mappings size='3'>
+    <rule filter='(&amp; (classifier=osgi.bundle))' output='${repoUrl}/plugins/${id}_${version}.jar'/>
+    <rule filter='(&amp; (classifier=binary))' output='${repoUrl}/binary/${id}_${version}'/>
+    <rule filter='(&amp; (classifier=org.eclipse.update.feature))' output='${repoUrl}/features/${id}_${version}.jar'/>
+  </mappings>
+  <artifacts size='2'>
+    <artifact classifier='org.eclipse.update.feature' id='dev.sqlghost.dbeaver.feature' version='0.5.1'>
+      <properties size='5'>
+        <property name='artifact.size' value='362'/>
+        <property name='download.size' value='362'/>
+        <property name='download.checksum.sha-512' value='f1873117ddf700bec54fd67e312cb854666bea84329e1ab61c685d34cb62b76416328c7d9c8214760b9d942f7f30762bdf381f77b867fc3a492fe273f0bda83a'/>
+        <property name='download.checksum.sha-256' value='dba8a5b9701b528a023b5f66682fc88ed38def49cf71be50c314242231be1240'/>
+        <property name='download.contentType' value='application/zip'/>
+      </properties>
+    </artifact>
+    <artifact classifier='osgi.bundle' id='dev.sqlghost.dbeaver' version='0.5.1'>
+      <properties size='4'>
+        <property name='artifact.size' value='71391'/>
+        <property name='download.size' value='71391'/>
+        <property name='download.checksum.sha-512' value='648b3524b9735660449ee56224830423ecc14a2d0928d8d2801a609d34768f2b975fe257d2fc8ff3ba037f996c33dfc7137016e5a220aba4b210d9d82658a5b3'/>
+        <property name='download.checksum.sha-256' value='fe854dab6f3cf66ed032419a0b0bcddb46c3ea85d77af49addaac3dc93061f5e'/>
+      </properties>
+    </artifact>
+  </artifacts>
+</repository>

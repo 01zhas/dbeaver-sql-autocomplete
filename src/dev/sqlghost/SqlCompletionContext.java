@@ -1,0 +1,512 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+final class SqlCompletionContext {
+   static final int WINDOW = 4096;
+   private static final int MAX_TOKENS = 4096;
+   static final Pattern TOKEN = Pattern.compile(
+      "(?<ignored>--[^\\r\\n]*|/\\*(?s:.*?)(?:\\*/|\\z)|'(?:''|\\\\.|[^'\\\\]++|\\\\)*+(?:'|\\z)|(?<dollar>\\$[a-zA-Z_0-9]*\\$)(?s:.*?)(?:\\k<dollar>|\\z))|(?<quoted>\"(?:\"\"|[^\"]++)*+(?:\"|\\z)|`(?:``|[^`]++)*+(?:`|\\z)|\\[(?:\\]\\]|[^\\]]++)*+(?:\\]|\\z))|(?<word>[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*)|\\S"
+   );
+   private static final Set<String> RELATION = Set.of("FROM", "JOIN", "UPDATE", "INTO");
+   private static final Set<String> CLAUSE = Set.of(
+      "SELECT", "WHERE", "ON", "GROUP", "ORDER", "HAVING", "SET", "RETURNING", "QUALIFY", "LIMIT", "OFFSET", "FETCH", "VALUES", "UNION", "INTERSECT", "EXCEPT"
+   );
+   private static final Set<String> NON_ALIAS = Set.of("AS", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "NATURAL", "USING", "LATERAL", "ONLY");
+   private static final Set<String> NON_EXPRESSION = Set.of("LIMIT", "OFFSET", "FETCH", "VALUES", "UNION", "INTERSECT", "EXCEPT");
+   private static final Set<String> EXPRESSION_OPERATORS = Set.of(
+      "AND", "OR", "IS", "LIKE", "ILIKE", "IN", "BETWEEN", "NOT", "COLLATE", "ESCAPE", "AT", "TIME", "ZONE"
+   );
+   private static final Set<String> UNNAMED_VALUES = Set.of("END", "NULL", "TRUE", "FALSE");
+
+   static SqlCompletionContext.Target detect(String var0, int var1) {
+      SqlCompletionContext.Analysis var2 = analyze(var0, var1);
+      return var2 == null ? null : var2.target();
+   }
+
+   static SqlCompletionContext.Analysis analyze(String var0, int var1) {
+      return analyze(var0, var1, false);
+   }
+
+   static SqlCompletionContext.Analysis analyze(String sql, int cursor, boolean explicit) {
+      if (cursor >= 0 && cursor <= sql.length()) {
+         Matcher before = TOKEN.matcher(sql.substring(0, cursor));
+         while (before.find()) {
+            String token = before.group();
+            if (before.end() == cursor && before.group("quoted") != null && token.startsWith("\"")
+                  && !closedDoubleQuote(token)) {
+               String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
+               Analysis analysis = analyzeInternal(masked, cursor, explicit);
+               if (analysis == null || analysis.target() == null) return analysis;
+               Target target = analysis.target();
+               return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns()), analysis.syntax());
+            }
+         }
+      }
+      return analyzeInternal(sql, cursor, explicit);
+   }
+
+   private static boolean closedDoubleQuote(String token) {
+      int quotes = 0;
+      for (int i = token.length() - 1; i >= 0 && token.charAt(i) == '"'; i--) quotes++;
+      return token.length() > 1 && quotes % 2 == 1;
+   }
+
+   private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2) {
+      if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 8192) {
+         SqlCompletionContext.Scope var3 = new SqlCompletionContext.Scope(null);
+         SqlCompletionContext.Scope var4 = var3;
+         SqlCompletionContext.Scope var5 = var3;
+         int var6 = -1;
+         String var7 = "";
+         ArrayList<Token> var8 = new ArrayList<>();
+         Matcher var9 = TOKEN.matcher(var0);
+
+         while (var9.find()) {
+            if (var9.group("ignored") != null) {
+               if (var9.start() < var1 && var1 <= var9.end()) {
+                  return null;
+               }
+            } else {
+               if (var8.size() == MAX_TOKENS) {
+                  return null;
+               }
+
+               String var10 = var9.group();
+               boolean var11 = var9.group("word") != null;
+               boolean var12 = var9.group("quoted") != null;
+               if (var12 && (var10.length() < 2 || var10.charAt(var10.length() - 1) != (var10.charAt(0) == '[' ? 93 : var10.charAt(0)))) {
+                  if (var9.start() < var1) {
+                     return null;
+                  }
+               } else {
+                  if (var9.start() < var1 && var1 < var9.end()) {
+                     return null;
+                  }
+
+                  if (var10.equals(")") && var4.parent() != null) {
+                     var4 = var4.parent();
+                  }
+
+                  if (!var10.equals(";") || var4 != var3) {
+                     SqlCompletionContext.Token var23 = new SqlCompletionContext.Token(var10, var9.end(), var4, var11, var12);
+                     var8.add(var23);
+                     if (var9.end() <= var1) {
+                        var5 = var4;
+                        if (var9.end() == var1 && var11) {
+                           var7 = var10;
+                           var6 = var8.size() - 1;
+                        }
+                     }
+
+                     if (var10.equals("(")) {
+                        var4 = new SqlCompletionContext.Scope(var4);
+                        if (var9.end() <= var1) {
+                           var5 = var4;
+                        }
+                     }
+                  } else {
+                     if (var9.start() < var1) {
+                        var8.clear();
+                        var6 = -1;
+                        var7 = "";
+                        var5 = var3;
+                        continue;
+                     }
+                     break;
+                  }
+               }
+            }
+         }
+
+         int var19 = var6 >= 0 ? var6 - 1 : preceding(var8, var1);
+         SqlCompletionContext.Name var20 = null;
+         if (var19 >= 1 && ((SqlCompletionContext.Token)var8.get(var19)).is(".") && ((SqlCompletionContext.Token)var8.get(var19 - 1)).identifier()) {
+            var20 = ((SqlCompletionContext.Token)var8.get(var19 - 1)).name();
+            var19 -= 2;
+            if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
+               return new SqlCompletionContext.Analysis(null, null);
+            }
+         } else if (var6 < 0 && var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
+            return new SqlCompletionContext.Analysis(null, null);
+         }
+
+         SqlSyntax.Site var21 = var20 == null ? syntax(var8, var19, var5, var7) : null;
+         if (var19 >= 0 && RELATION.contains(((SqlCompletionContext.Token)var8.get(var19)).keyword())) {
+            SqlCompletionContext.Target var22 = !var2 && var7.length() < 2 ? null : new SqlCompletionContext.Target(null, var20, var7, null);
+            return new SqlCompletionContext.Analysis(var22, var21);
+         } else if (var21 != null && var21.slot() != SqlSyntax.Slot.EXPRESSION) {
+            return new SqlCompletionContext.Analysis(null, var21);
+         } else if (var6 < 0 && var20 == null && !var2) {
+            return new SqlCompletionContext.Analysis(null, var21);
+         } else {
+            for (SqlCompletionContext.Scope var13 = var5; var13 != null; var13 = var13.parent()) {
+               Map var14 = relations(var8, var13);
+               SqlCompletionContext.Binding var15 = var20 == null
+                  ? (var14.size() != 1 || !var2 && var7.length() < 2 ? null : (SqlCompletionContext.Binding)var14.values().iterator().next())
+                  : (SqlCompletionContext.Binding)var14.get(var20.key());
+               if (var15 != null) {
+                  SqlCompletionContext.Relation var16 = var15.relation();
+                  List var17 = var15.columns();
+                  if (var17 == null && var16.catalog() == null && var16.schema() == null) {
+                     for (SqlCompletionContext.Scope var18 = var13; var18 != null && var17 == null; var18 = var18.parent()) {
+                        var17 = ctes(var8, var18).get(var16.table().key());
+                     }
+                  }
+
+                  return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17), var21);
+               }
+
+               if (var20 == null && !var14.isEmpty()) {
+                  break;
+               }
+            }
+
+            return new SqlCompletionContext.Analysis(null, var21);
+         }
+      } else {
+         return null;
+      }
+   }
+
+   private static SqlSyntax.Site syntax(List<SqlCompletionContext.Token> var0, int var1, SqlCompletionContext.Scope var2, String var3) {
+      if (var1 < 0) {
+         return new SqlSyntax.Site(var3, SqlSyntax.Slot.START);
+      } else if (((SqlCompletionContext.Token)var0.get(var1)).is("(")) {
+         String var8 = var1 == 0 ? "" : ((SqlCompletionContext.Token)var0.get(var1 - 1)).keyword();
+         SqlSyntax.Slot var9 = previousStartsSubquery(var8) ? SqlSyntax.Slot.START : SqlSyntax.Slot.EXPRESSION;
+         return new SqlSyntax.Site(var3, var9);
+      } else {
+         String var4 = ((SqlCompletionContext.Token)var0.get(var1)).keyword();
+
+         SqlSyntax.Slot var5 = switch (var4) {
+            case "EXPLAIN" -> SqlSyntax.Slot.START;
+            case "GROUP", "ORDER", "PARTITION" -> SqlSyntax.Slot.BY;
+            case "INSERT" -> SqlSyntax.Slot.INTO;
+            case "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "NATURAL" -> SqlSyntax.Slot.JOIN;
+            case "FROM", "JOIN", "UPDATE", "INTO" -> SqlSyntax.Slot.RELATION;
+            default -> inExpression(var0, var1, var2) ? SqlSyntax.Slot.EXPRESSION : SqlSyntax.Slot.CLAUSE;
+         };
+         return new SqlSyntax.Site(var3, var5);
+      }
+   }
+
+   private static boolean previousStartsSubquery(String var0) {
+      return var0.isEmpty() || RELATION.contains(var0) || var0.equals("AS") || var0.equals("EXISTS");
+   }
+
+   private static boolean inExpression(List<SqlCompletionContext.Token> var0, int var1, SqlCompletionContext.Scope var2) {
+      for (SqlCompletionContext.Scope var3 = var2; var3 != null; var3 = var3.parent()) {
+         for (int var4 = var1; var4 >= 0; var4--) {
+            SqlCompletionContext.Token var5 = (SqlCompletionContext.Token)var0.get(var4);
+            if (var5.scope() == var3) {
+               if (RELATION.contains(var5.keyword())) {
+                  return false;
+               }
+
+               if (CLAUSE.contains(var5.keyword())) {
+                  return !NON_EXPRESSION.contains(var5.keyword());
+               }
+            }
+         }
+      }
+
+      return false;
+   }
+
+   private static int preceding(List<SqlCompletionContext.Token> var0, int var1) {
+      for (int var2 = var0.size() - 1; var2 >= 0; var2--) {
+         if (((SqlCompletionContext.Token)var0.get(var2)).end() <= var1) {
+            return var2;
+         }
+      }
+
+      return -1;
+   }
+
+   private static Map<String, SqlCompletionContext.Binding> relations(List<SqlCompletionContext.Token> var0, SqlCompletionContext.Scope var1) {
+      LinkedHashMap var2 = new LinkedHashMap();
+      boolean var3 = false;
+
+      for (int var4 = 0; var4 + 1 < var0.size(); var4++) {
+         SqlCompletionContext.Token var5 = (SqlCompletionContext.Token)var0.get(var4);
+         if (var5.scope() == var1) {
+            String var6 = var5.keyword();
+            if (CLAUSE.contains(var6)) {
+               var3 = false;
+            }
+
+            if (var5.is("FROM")) {
+               var3 = true;
+            }
+
+            if (RELATION.contains(var6) || var3 && var5.is(",")) {
+               int var7 = var4 + 1;
+               if (((SqlCompletionContext.Token)var0.get(var7)).is("LATERAL")) {
+                  var7++;
+               }
+
+               if (var7 < var0.size() && ((SqlCompletionContext.Token)var0.get(var7)).is("(")) {
+                  int var12 = closingParenthesis(var0, var7);
+                  SqlCompletionContext.Token var13 = var12 < 0 ? null : aliasAt(var0, var12 + 1, var1);
+                  if (var13 != null) {
+                     SqlCompletionContext.Name var14 = var13.name();
+                     var2.put(
+                        var14.key(),
+                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12))
+                     );
+                  }
+               } else {
+                  ArrayList var8;
+                  for (var8 = new ArrayList(3);
+                     var7 < var0.size()
+                        && ((SqlCompletionContext.Token)var0.get(var7)).identifier()
+                        && ((SqlCompletionContext.Token)var0.get(var7)).scope() == var1;
+                     var7++
+                  ) {
+                     var8.add(((SqlCompletionContext.Token)var0.get(var7++)).name());
+                     if (var7 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var7)).is(".") || var8.size() == 3) {
+                        break;
+                     }
+                  }
+
+                  if (!var8.isEmpty()
+                     && (var7 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var7)).is("(") && !((SqlCompletionContext.Token)var0.get(var7)).is("."))
+                     )
+                   {
+                     SqlCompletionContext.Name var9 = (SqlCompletionContext.Name)var8.getLast();
+                     SqlCompletionContext.Relation var10 = new SqlCompletionContext.Relation(
+                        var8.size() == 3 ? (SqlCompletionContext.Name)var8.getFirst() : null,
+                        var8.size() >= 2 ? (SqlCompletionContext.Name)var8.get(var8.size() - 2) : null,
+                        var9
+                     );
+                     SqlCompletionContext.Token var11 = aliasAt(var0, var7, var1);
+                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null));
+                  }
+               }
+            }
+         }
+      }
+
+      return var2;
+   }
+
+   private static SqlCompletionContext.Token aliasAt(List<SqlCompletionContext.Token> var0, int var1, SqlCompletionContext.Scope var2) {
+      if (var1 < var0.size() && ((SqlCompletionContext.Token)var0.get(var1)).is("AS")) {
+         var1++;
+      }
+
+      if (var1 >= var0.size()) {
+         return null;
+      } else {
+         SqlCompletionContext.Token var3 = (SqlCompletionContext.Token)var0.get(var1);
+         String var4 = var3.keyword();
+         return var3.scope() == var2 && var3.identifier() && !RELATION.contains(var4) && !CLAUSE.contains(var4) && !NON_ALIAS.contains(var4) ? var3 : null;
+      }
+   }
+
+   private static Map<String, List<String>> ctes(List<SqlCompletionContext.Token> var0, SqlCompletionContext.Scope var1) {
+      HashMap var2 = new HashMap();
+      int var3 = 0;
+
+      while (var3 < var0.size() && ((SqlCompletionContext.Token)var0.get(var3)).scope() != var1) {
+         var3++;
+      }
+
+      if (var3 != var0.size() && ((SqlCompletionContext.Token)var0.get(var3)).is("WITH")) {
+         int var11 = var3 + 1;
+         if (var11 < var0.size() && ((SqlCompletionContext.Token)var0.get(var11)).is("RECURSIVE")) {
+            var11++;
+         }
+
+         while (
+            var11 + 2 < var0.size()
+               && ((SqlCompletionContext.Token)var0.get(var11)).scope() == var1
+               && ((SqlCompletionContext.Token)var0.get(var11)).identifier()
+         ) {
+            SqlCompletionContext.Token var5 = (SqlCompletionContext.Token)var0.get(var11);
+            int var6 = var11 + 1;
+            ArrayList var7 = new ArrayList();
+            if (((SqlCompletionContext.Token)var0.get(var6)).is("(")) {
+               int var8 = closingParenthesis(var0, var6);
+               if (var8 < 0) {
+                  break;
+               }
+
+               for (int var9 = var6 + 1; var9 < var8; var9++) {
+                  SqlCompletionContext.Token var10 = (SqlCompletionContext.Token)var0.get(var9);
+                  if (var10.identifier()) {
+                     var7.add(var10.text());
+                  }
+               }
+
+               var6 = var8 + 1;
+            }
+
+            if (var6 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var6++)).is("AS")) {
+               break;
+            }
+
+            if (var6 < var0.size() && ((SqlCompletionContext.Token)var0.get(var6)).is("NOT")) {
+               var6++;
+            }
+
+            if (var6 < var0.size() && ((SqlCompletionContext.Token)var0.get(var6)).is("MATERIALIZED")) {
+               var6++;
+            }
+
+            if (var6 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var6)).is("(")) {
+               break;
+            }
+
+            int var13 = closingParenthesis(var0, var6);
+            if (var13 < 0) {
+               break;
+            }
+
+            var2.put(var5.name().key(), var7.isEmpty() ? projectedColumns(var0, var6, var13) : List.copyOf(var7));
+            var11 = var13 + 1;
+            if (var11 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var11++)).is(",")) {
+               break;
+            }
+         }
+
+         return var2;
+      } else {
+         return var2;
+      }
+   }
+
+   private static int closingParenthesis(List<SqlCompletionContext.Token> var0, int var1) {
+      SqlCompletionContext.Scope var2 = ((SqlCompletionContext.Token)var0.get(var1)).scope();
+
+      for (int var3 = var1 + 1; var3 < var0.size(); var3++) {
+         if (((SqlCompletionContext.Token)var0.get(var3)).scope() == var2 && ((SqlCompletionContext.Token)var0.get(var3)).is(")")) {
+            return var3;
+         }
+      }
+
+      return -1;
+   }
+
+   private static List<String> projectedColumns(List<SqlCompletionContext.Token> var0, int var1, int var2) {
+      if (var1 + 1 >= var2) {
+         return List.of();
+      } else {
+         SqlCompletionContext.Scope var3 = ((SqlCompletionContext.Token)var0.get(var1 + 1)).scope();
+         int var4 = var1 + 1;
+
+         while (var4 < var2 && (((SqlCompletionContext.Token)var0.get(var4)).scope() != var3 || !((SqlCompletionContext.Token)var0.get(var4)).is("SELECT"))) {
+            var4++;
+         }
+
+         ArrayList var5 = new ArrayList();
+         ArrayList var6 = new ArrayList();
+
+         for (int var7 = var4 + 1; var7 < var2; var7++) {
+            SqlCompletionContext.Token var8 = (SqlCompletionContext.Token)var0.get(var7);
+            if (var8.scope() == var3) {
+               if (var8.is("FROM") || CLAUSE.contains(var8.keyword())) {
+                  break;
+               }
+
+               if (var7 != var4 + 1 || !var8.is("DISTINCT") && !var8.is("ALL")) {
+                  if (var8.is(",")) {
+                     addProjectedColumn(var5, var6);
+                     var6.clear();
+                  } else {
+                     var6.add(var8);
+                  }
+               }
+            }
+         }
+
+         addProjectedColumn(var5, var6);
+         return List.copyOf(var5);
+      }
+   }
+
+   private static void addProjectedColumn(List<String> var0, List<SqlCompletionContext.Token> var1) {
+      if (!var1.isEmpty() && ((SqlCompletionContext.Token)var1.getLast()).identifier()) {
+         SqlCompletionContext.Token var2 = (SqlCompletionContext.Token)var1.getLast();
+         if (!UNNAMED_VALUES.contains(var2.keyword())) {
+            int var3 = var1.size();
+            SqlCompletionContext.Token var4 = var3 < 2 ? null : (SqlCompletionContext.Token)var1.get(var3 - 2);
+            boolean var5 = var3 % 2 == 1;
+
+            for (int var6 = 0; var5 && var6 < var3; var6++) {
+               var5 = var6 % 2 == 0 ? ((SqlCompletionContext.Token)var1.get(var6)).identifier() : ((SqlCompletionContext.Token)var1.get(var6)).is(".");
+            }
+
+            if (var5
+               || var4 != null
+                  && (
+                     var4.is("AS")
+                        || var4.is(")")
+                        || var4.identifier() && !EXPRESSION_OPERATORS.contains(var4.keyword()) && var2.end() - var2.text().length() > var4.end()
+                  )) {
+               var0.add(var2.text());
+            }
+         }
+      }
+   }
+
+   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) {
+      boolean atQualifiedColumnStart() {
+         return this.syntax == null && this.target != null && !this.target.tableSearch() && this.target.prefix().isEmpty();
+      }
+   }
+
+   private record Binding(SqlCompletionContext.Relation relation, List<String> columns) {
+   }
+
+   record Name(String text, boolean quoted) {
+      String key() {
+         return this.quoted ? this.text : this.text.toLowerCase(Locale.ROOT);
+      }
+   }
+
+   record Relation(SqlCompletionContext.Name catalog, SqlCompletionContext.Name schema, SqlCompletionContext.Name table) {
+   }
+
+   private record Scope(SqlCompletionContext.Scope parent) {
+   }
+
+   record Target(SqlCompletionContext.Relation relation, SqlCompletionContext.Name schema, String prefix, List<String> localColumns) {
+      boolean tableSearch() {
+         return this.relation == null;
+      }
+   }
+
+   private record Token(String text, int end, SqlCompletionContext.Scope scope, boolean word, boolean quoted) {
+      boolean is(String var1) {
+         return !this.quoted && this.text.equalsIgnoreCase(var1);
+      }
+
+      boolean identifier() {
+         return this.word || this.quoted;
+      }
+
+      SqlCompletionContext.Name name() {
+         String var1 = this.text;
+         if (this.quoted) {
+            char var2 = this.text.charAt(0) == '[' ? 93 : this.text.charAt(0);
+            var1 = this.text.substring(1, this.text.length() - 1).replace("" + var2 + var2, var2 + "");
+         }
+
+         return new SqlCompletionContext.Name(var1, this.quoted);
+      }
+
+      String keyword() {
+         return this.word ? this.text.toUpperCase(Locale.ROOT) : "";
+      }
+   }
+}

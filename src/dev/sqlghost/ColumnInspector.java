@@ -1,0 +1,235 @@
+package dev.sqlghost;
+
+import java.sql.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import org.jkiss.dbeaver.model.exec.*;
+import org.jkiss.dbeaver.model.exec.jdbc.JDBCSession;
+import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
+
+/** On-demand JDBC column inspection. Values are kept only in memory. */
+final class ColumnInspector implements AutoCloseable {
+   record Ref(SqlCompletionContext.Relation relation, String column) {}
+   record Info(String text, int type) {}
+   private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
+   private record Examples(long at, int rows, int timeout, String text) {}
+   private record CachedInfo(long at, Info info) {}
+   private final ExecutorService worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+      new ArrayBlockingQueue<>(16), r -> { Thread t = new Thread(r, "SQL Ghost column details"); t.setDaemon(true); return t; },
+      new ThreadPoolExecutor.AbortPolicy());
+   private final Map<Key, CachedInfo> infos = Collections.synchronizedMap(new LinkedHashMap<>(32, .75f, true) {
+      protected boolean removeEldestEntry(Map.Entry<Key, CachedInfo> e) { return size() > 128; }
+   });
+   private final Map<Key, Examples> examples = Collections.synchronizedMap(new LinkedHashMap<>(32, .75f, true) {
+      protected boolean removeEldestEntry(Map.Entry<Key, Examples> e) { return size() > 64; }
+   });
+
+   private final Map<Key, List<Consumer<Info>>> pendingInfo = new HashMap<>();
+
+   void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
+      if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
+      Key key = key(context, ref);
+      List<Consumer<Info>> batch;
+      synchronized (pendingInfo) {
+         CachedInfo cached = infos.get(key);
+         if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) { done.accept(cached.info()); return; }
+         List<Consumer<Info>> waiting = pendingInfo.get(key);
+         if (waiting != null) { waiting.add(done); return; }
+         batch = new ArrayList<>(List.of(done));
+         pendingInfo.put(key, batch);
+      }
+      try {
+         worker.execute(() -> {
+            Info result;
+            try (DBCSession session = open(context)) {
+               result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref) : new Info("JDBC metadata unavailable", Types.OTHER);
+               synchronized (pendingInfo) {
+                  if (pendingInfo.get(key) == batch) infos.put(key, new CachedInfo(System.nanoTime(), result));
+               }
+            } catch (Exception e) { result = new Info("Could not load column details: " + message(e), Types.OTHER); }
+            finishInfo(key, batch, result);
+         });
+      } catch (RejectedExecutionException e) {
+         finishInfo(key, batch, new Info("Too many requests. Try again.", Types.OTHER));
+      }
+   }
+   private void finishInfo(Key key, List<Consumer<Info>> batch, Info result) {
+      List<Consumer<Info>> waiting;
+      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : batch; }
+      if (waiting != null) for (Consumer<Info> consumer : waiting) consumer.accept(result);
+   }
+
+   static final class SampleRequest {
+      private volatile boolean cancelled;
+      private volatile Statement statement;
+      void cancel() {
+         cancelled = true;
+         Statement current = statement;
+         if (current != null) {
+            Thread canceller = new Thread(() -> { try { current.cancel(); } catch (SQLException ignored) { } }, "SQL Ghost cancel examples");
+            canceller.setDaemon(true);
+            canceller.start();
+         }
+      }
+      void attach(Statement current) throws SQLException {
+         statement = current;
+         if (cancelled) throw new SQLException("Cancelled");
+      }
+   }
+
+   SampleRequest examples(DBCExecutionContext context, Ref ref, int type, int limit, int timeout, Consumer<String> done) {
+      SampleRequest request = new SampleRequest();
+      if (context == null || !context.isConnected()) { done.accept("Connection unavailable"); return request; }
+      Key key = key(context, ref);
+      Examples cached = examples.get(key);
+      if (cached != null && cached.rows() == limit && cached.timeout() == timeout && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(5)) { done.accept(cached.text()); return request; }
+      try {
+         worker.execute(() -> {
+            if (request.cancelled) return;
+            String result;
+            try (DBCSession session = open(context)) {
+               if (request.cancelled) return;
+               result = session instanceof JDBCSession jdbc ? sample(jdbc.getMetaData(), ref, type, limit, timeout, request) : "JDBC connection unavailable";
+               if (!request.cancelled) examples.put(key, new Examples(System.nanoTime(), limit, timeout, result));
+            } catch (Exception e) { result = "Could not load examples: " + message(e); }
+            if (!request.cancelled) done.accept(result);
+         });
+      } catch (RejectedExecutionException e) { done.accept("Too many requests. Try again."); }
+      return request;
+   }
+   void clearInfo(DBCExecutionContext context, Ref ref) {
+      if (context == null) return;
+      synchronized (pendingInfo) {
+         Key key = key(context, ref);
+         infos.remove(key);
+         pendingInfo.remove(key);
+      }
+   }
+   void clearExamples(DBCExecutionContext context, Ref ref) { if (context != null) examples.remove(key(context, ref)); }
+   private static Key key(DBCExecutionContext context, Ref ref) {
+      var defaults = context.getContextDefaults();
+      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref);
+   }
+   private static DBCSession open(DBCExecutionContext context) throws Exception {
+      return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
+   }
+   static Info read(DatabaseMetaData md, Ref ref) throws SQLException {
+      var rel = ref.relation();
+      String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
+      String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
+      if (!md.supportsSchemasInTableDefinitions() && md.supportsCatalogsInTableDefinitions() && rel.schema() != null && rel.catalog() == null) {
+         catalog = schema;
+         schema = null;
+      }
+      String table = identifier(md, rel.table());
+      String column = ref.column();
+      String escape = md.getSearchStringEscape();
+      String tablePattern = JdbcNames.literalPattern(table, escape), colPattern = JdbcNames.literalPattern(column, escape);
+      if (tablePattern == null || colPattern == null) return new Info("Column details unavailable", Types.OTHER);
+      try (ResultSet rows = md.getColumns(catalog, schema == null ? null : JdbcNames.literalPattern(schema, escape), tablePattern, colPattern)) {
+         while (rows.next()) {
+            String foundTable = rows.getString("TABLE_NAME");
+            String foundColumn = rows.getString("COLUMN_NAME");
+            String foundSchema = rows.getString("TABLE_SCHEM");
+            String foundCatalog = rows.getString("TABLE_CAT");
+            if (foundTable == null || foundColumn == null) continue;
+            if (rel.table().quoted() ? !table.equals(foundTable) : !table.equalsIgnoreCase(foundTable)) continue;
+            if (!column.equals(foundColumn)) continue;
+            if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
+            if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
+            String type = rows.getString("TYPE_NAME");
+            int size = rows.getInt("COLUMN_SIZE"), scale = rows.getInt("DECIMAL_DIGITS"), sqlType = rows.getInt("DATA_TYPE");
+            String nullable = switch (rows.getInt("NULLABLE")) { case DatabaseMetaData.columnNoNulls -> "No"; case DatabaseMetaData.columnNullable -> "Yes"; default -> "Unknown"; };
+            StringBuilder qualified = new StringBuilder();
+            if (rel.catalog() != null) qualified.append(rel.catalog().text()).append('.');
+            if (rel.schema() != null) qualified.append(rel.schema().text()).append('.');
+            else if (foundSchema != null && !foundSchema.isBlank()) qualified.append(foundSchema).append('.');
+            else if (foundCatalog != null && !foundCatalog.isBlank()) qualified.append(foundCatalog).append('.');
+            qualified.append(foundTable);
+            StringBuilder text = new StringBuilder(column).append("\nTable: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
+            if (size > 0 && size < 1000000) text.append("  (size ").append(size).append(scale > 0 ? ", scale " + scale : "").append(")");
+            text.append("\nNULL: ").append(nullable);
+            String def = rows.getString("COLUMN_DEF"), remarks = rows.getString("REMARKS");
+            if (def != null && !def.isBlank()) text.append("\nDefault: ").append(def);
+            if (remarks != null && !remarks.isBlank()) text.append("\n\n").append(remarks);
+            try (ResultSet keys = md.getPrimaryKeys(catalog, schema, table)) {
+               while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
+            } catch (SQLException ignored) { }
+            appendForeignKeys(md, catalog, schema, table, column, text);
+            return new Info(text.toString(), sqlType);
+         }
+      }
+      return new Info("No metadata available for " + column, Types.OTHER);
+   }
+   private static void appendForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
+      try {
+         if ("SQLite".equalsIgnoreCase(md.getDatabaseProductName())) {
+            try (var q = md.getConnection().prepareStatement("SELECT \"table\", \"from\", \"to\" FROM pragma_foreign_key_list(?, ?)")) {
+               q.setString(1, table); q.setString(2, schema == null ? "main" : schema);
+               try (ResultSet keys = q.executeQuery()) {
+                  while (keys.next()) if (column.equalsIgnoreCase(keys.getString(2)))
+                     text.append("\nForeign key → ").append(keys.getString(1)).append(keys.getString(3) == null ? "" : "." + keys.getString(3));
+               }
+            }
+         } else try (ResultSet keys = md.getImportedKeys(catalog, schema, table)) {
+            while (keys.next()) if (column.equalsIgnoreCase(keys.getString("FKCOLUMN_NAME")))
+               text.append("\nForeign key → ").append(keys.getString("PKTABLE_NAME")).append(".").append(keys.getString("PKCOLUMN_NAME"));
+         }
+      } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
+   }
+   static String sample(DatabaseMetaData md, Ref ref, int type) throws SQLException {
+      return sample(md, ref, type, 5, 3);
+   }
+   static String sample(DatabaseMetaData md, Ref ref, int type, int requestedLimit, int requestedTimeout) throws SQLException {
+      return sample(md, ref, type, requestedLimit, requestedTimeout, null);
+   }
+   private static String sample(DatabaseMetaData md, Ref ref, int type, int requestedLimit, int requestedTimeout, SampleRequest request) throws SQLException {
+      int limit = Math.max(1, Math.min(20, requestedLimit));
+      int timeout = Math.max(1, Math.min(15, requestedTimeout));
+      if (Set.of(Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB, Types.CLOB, Types.NCLOB, Types.SQLXML, Types.ARRAY, Types.STRUCT).contains(type)) return "Examples unavailable for this data type";
+      String quote = md.getIdentifierQuoteString();
+      if (quote == null || quote.isBlank()) throw new SQLException("Identifier quoting unavailable");
+      var rel = ref.relation();
+      List<String> parts = new ArrayList<>();
+      if (rel.catalog() != null && md.supportsCatalogsInTableDefinitions()) parts.add(quoted(quote, identifier(md, rel.catalog())));
+      if (rel.schema() != null) parts.add(quoted(quote, identifier(md, rel.schema())));
+      parts.add(quoted(quote, identifier(md, rel.table())));
+      String sql = "SELECT " + quoted(quote, ref.column()) + " FROM " + String.join(".", parts);
+      try (Statement statement = md.getConnection().createStatement()) {
+         if (request != null) request.attach(statement);
+         statement.setMaxRows(limit);
+         statement.setMaxFieldSize(512);
+         statement.setQueryTimeout(timeout);
+         try (ResultSet rows = statement.executeQuery(sql)) {
+            int actualType = rows.getMetaData().getColumnType(1);
+            if (Set.of(Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB, Types.CLOB, Types.NCLOB, Types.SQLXML, Types.ARRAY, Types.STRUCT, Types.OTHER).contains(actualType)) return "Examples unavailable for this data type";
+            List<String> values = new ArrayList<>();
+            while (values.size() < limit && rows.next()) {
+               String value = rows.getString(1);
+               if (value == null) value = "NULL (SQL)";
+               else if (value.isEmpty()) value = "'' (empty string)";
+               else if (value.equals("NULL")) value = "'NULL' (text)";
+               else { value = value.replace("\r", " ").replace("\n", " "); if (value.length() > 160) value = value.substring(0, 160) + "…"; }
+               values.add(value);
+            }
+            return values.isEmpty() ? "No rows" : String.join("\n", values);
+         }
+      }
+   }
+   private static String safeCatalog(DatabaseMetaData md) throws SQLException {
+      try { return md.getConnection().getCatalog(); } catch (SQLException | AbstractMethodError e) { return null; }
+   }
+   private static String safeSchema(DatabaseMetaData md) throws SQLException {
+      try { return md.getConnection().getSchema(); } catch (SQLException | AbstractMethodError e) { return null; }
+   }
+   private static String identifier(DatabaseMetaData md, SqlCompletionContext.Name name) throws SQLException {
+      if (name.quoted()) return name.text();
+      if (md.storesLowerCaseIdentifiers()) return name.text().toLowerCase(Locale.ROOT);
+      if (md.storesUpperCaseIdentifiers()) return name.text().toUpperCase(Locale.ROOT);
+      return name.text();
+   }
+   private static String quoted(String quote, String name) { return quote + name.replace(quote, quote + quote) + quote; }
+   private static String message(Exception e) { String m = e.getMessage(); return m == null ? e.getClass().getSimpleName() : m.replace('\n', ' '); }
+   public void close() { worker.shutdownNow(); infos.clear(); examples.clear(); }
+}

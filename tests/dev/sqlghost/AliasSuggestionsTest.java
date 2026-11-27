@@ -1,0 +1,88 @@
+package dev.sqlghost;
+
+import java.util.List;
+
+public class AliasSuggestionsTest {
+   private static AliasSuggestions.Site site(String text) {
+      int cursor = text.indexOf('|');
+      return AliasSuggestions.detect(text.replace("|", ""), cursor);
+   }
+
+   private static void check(boolean condition, Object message) {
+      if (!condition) throw new AssertionError(message);
+   }
+
+   public static void main(String[] args) {
+      var users = site("select * from users |");
+      check(users != null && users.table().equals("users"), users);
+      check(AliasSuggestions.suggest(users, List.of()).get(0).equals("u"), "users → u");
+      var reserved = site("select * from inventory_notes |");
+      check(!AliasSuggestions.suggest(reserved, List.of()).contains("in"), "reserved SQL keyword");
+      var orders = site("select * from sales.customer_orders as |");
+      check(orders != null && orders.relation().equals("sales.customer_orders"), orders);
+      check(AliasSuggestions.suggest(orders, List.of()).get(0).equals("co"), "customer_orders → co");
+      var camel = site("select * from CustomerOrder |");
+      check(AliasSuggestions.suggest(camel, List.of()).get(0).equals("co"), "CamelCase");
+      var collision = site("select * from clients c join customer_orders | on true");
+      check(collision != null, "JOIN target");
+      check(!AliasSuggestions.suggest(collision, List.of("c")).contains("c"), "collision");
+      var selectComma = site("select field_one, u from users |");
+      check(AliasSuggestions.suggest(selectComma, List.of()).get(0).equals("u"), "SELECT column is not an alias collision");
+      var commaTarget = site("select * from customers c, orders |");
+      check(commaTarget != null && commaTarget.table().equals("orders") && commaTarget.used().contains("c"), "comma target");
+      check(site("select a, orders | from customers") == null, "SELECT comma is not a table");
+      var same = site("select * from users u join users | on true");
+      check(!AliasSuggestions.suggest(same, List.of()).contains("u"), "self join collision");
+      check(AliasSuggestions.suggest(same, List.of()).contains("u2"), "numeric alternative");
+      var quotedCollision = site("select * from users \"u\" join users | on true");
+      check(!AliasSuggestions.suggest(quotedCollision, List.of()).contains("u"), "quoted alias collision");
+      var uppercase = site("select * from users U|");
+      check(AliasSuggestions.suggest(uppercase, List.of()).contains("U2"), "uppercase typed prefix");
+      var typed = site("select * from customer_orders c|");
+      check(typed != null && AliasSuggestions.suggest(typed, List.of("cust")).contains("cust"), "typed prefix");
+      check(site("select * from users|") == null, "table name is not alias");
+      check(site("select * from users AS |") != null, "explicit AS");
+      check(site("select * from users\n |") != null, "line break before alias");
+      check(site("select * from users AS (|") == null, "parenthesized expression is not an alias");
+      check(AliasSuggestions.bindings("select * from 'secret' AS bad").isEmpty(), "do not learn literal as table");
+      check(site("select * from users WHERE|") == null, "keyword is not alias");
+      check(site("select 'from users |'") == null, "string literal");
+      check(site("select * from users -- alias |") == null, "comment");
+      check(site("select * from (select * from users) |") == null, "subquery");
+      var quoted = site("select * from \"Sales\".\"CustomerOrders\" |");
+      check(quoted != null && quoted.table().equals("CustomerOrders"), quoted);
+      var outer = site("select * from users u where exists (select * from orders |)");
+      check(outer != null && !outer.used().contains("u"), "nested scope");
+      var future = site("select * from users | join users u on true");
+      check(future != null && future.used().contains("u"), "later aliases");
+
+      check(AliasSuggestions.bindings("select * from customers c, orders o").contains(new AliasSuggestions.Binding("orders", "o")),
+         "learn comma join alias");
+      check(AliasSuggestions.bindings("select * from users u where u.name = 'Joe'").contains(new AliasSuggestions.Binding("users", "u")),
+         "learn alias when query ends with literal");
+      check(AliasSuggestions.bindings("select * from users u -- note").contains(new AliasSuggestions.Binding("users", "u")),
+         "learn alias when query ends with comment");
+      var history = new SqlHistory();
+      history.remember("db", "select * from sales.customer_orders as orders");
+      history.remember("db", "select * from sales.customer_orders as orders");
+      history.remember("other", "select * from sales.customer_orders other_alias");
+      var learned = history.learnedAliases("db", "sales.customer_orders");
+      check(learned.equals(List.of("orders")), learned);
+      check(AliasSuggestions.suggest(orders, learned).get(0).equals("orders"), "history first");
+      history.clear("db");
+      check(history.learnedAliases("db", "sales.customer_orders").isEmpty(), "clearing invalidates alias cache");
+      history.remember("db", "select * from sales.customer_orders as orders");
+      var multiline = new SqlHistory();
+      multiline.remember("db", "select 'private' as value\nfrom sales.customer_orders\nas cust");
+      var restoredMultiline = new SqlHistory();
+      restoredMultiline.restore(multiline.snapshot());
+      check(restoredMultiline.learnedAliases("db", "sales.customer_orders").equals(List.of("cust")),
+         "multiline and literal history must survive restart");
+      check(restoredMultiline.snapshot().stream().noneMatch(entry -> entry.line().contains("private")),
+         "alias learning must not persist SQL literals");
+      var restored = new SqlHistory();
+      restored.restore(history.snapshot());
+      check(restored.learnedAliases("db", "sales.customer_orders").equals(List.of("orders")), "restore");
+      System.out.println("Alias suggestions passed");
+   }
+}

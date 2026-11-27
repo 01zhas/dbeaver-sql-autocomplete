@@ -1,0 +1,129 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+
+final class CompletionChoices {
+   static final int LIMIT = 8;
+
+   static List<CompletionChoices.Choice> combine(List<String> var0, String var1, String var2, List<SqlHistory.Suggestion> var3) {
+      return combine(var0, var1, var2, var3, 8);
+   }
+
+   static List<CompletionChoices.Choice> combine(List<String> var0, String var1, String var2, List<SqlHistory.Suggestion> var3, int var4) {
+      ArrayList var5 = new ArrayList(Math.min(var4, var0.size() + var3.size()));
+      HashSet var6 = new HashSet();
+
+      List<String> rankedNames = new ArrayList<>(var0);
+      rankedNames.sort(Comparator.comparingInt(suffix -> historyRank(suffix, var3)));
+      for (String var8 : rankedNames) {
+         if (var5.size() == var4) {
+            break;
+         }
+         String var9 = var1.startsWith("\"") ? var8 : switch (var8.charAt(0)) {
+            case '"', '[', '`' -> var8;
+            default -> var8.toLowerCase(Locale.ROOT);
+         };
+         if (var6.add(var9)) {
+            var5.add(new CompletionChoices.Choice(var8, var1 + var8 + "  ·  " + var2, null, true));
+         }
+      }
+
+      for (SqlHistory.Suggestion var11 : var3) {
+         if (var5.size() == var4) {
+            break;
+         }
+
+         if (var6.add(var11.suffix().toLowerCase(Locale.ROOT))) {
+            String label = "…" + var11.suffix();
+            var5.add(new CompletionChoices.Choice(var11.suffix(), label + "  ·  History", var11, false));
+         }
+      }
+
+      return List.copyOf(var5);
+   }
+
+   private static int historyRank(String suffix, List<SqlHistory.Suggestion> history) {
+      for (int i = 0; i < history.size(); i++) {
+         if (SqlHistory.firstToken(history.get(i).suffix()).equalsIgnoreCase(suffix)) return i;
+      }
+      return history.size();
+   }
+
+   static int cycle(int var0, int var1, int var2) {
+      return Math.floorMod(var0 + var1, var2);
+   }
+
+   static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
+      if (var0.isEmpty()) {
+         return -1;
+      } else {
+         return var1 == null ? 0 : Math.max(0, var0.indexOf(var1));
+      }
+   }
+
+   static List<CompletionChoices.Choice> withSyntax(List<CompletionChoices.Choice> var0, List<CompletionChoices.Choice> var1, int var2) {
+      if (!var1.isEmpty() && var0.size() < var2) {
+         ArrayList<Choice> var3 = new ArrayList<>(var0);
+
+         for (CompletionChoices.Choice var5 : var1) {
+            if (var3.stream().noneMatch(var1x -> var1x.suffix().equalsIgnoreCase(var5.suffix()))) {
+               var3.add(var5);
+               if (var3.size() == var2) {
+                  break;
+               }
+            }
+         }
+
+         return List.copyOf(var3);
+      } else {
+         return var0;
+      }
+   }
+
+   static List<CompletionChoices.Choice> filter(List<CompletionChoices.Choice> var0, String var1) {
+      String var2 = var1.strip().toLowerCase(Locale.ROOT);
+      if (var2.isEmpty()) {
+         return var0;
+      } else {
+         ArrayList<Match> var3 = new ArrayList<>();
+
+         for (CompletionChoices.Choice var5 : var0) {
+            String var6 = var5.label().toLowerCase(Locale.ROOT);
+            int var7 = var6.indexOf(var2);
+            if (var7 >= 0) {
+               var3.add(new CompletionChoices.Match(var5, Math.min(var7, 100)));
+            } else {
+               int var8 = 0;
+
+               for (int var9 = 0; var9 < var2.length() && var8 >= 0; var9++) {
+                  int var10 = var6.indexOf(var2.charAt(var9), var8);
+                  var8 = var10 < 0 ? -1 : var10 + 1;
+               }
+
+               if (var8 >= 0) {
+                  var3.add(new CompletionChoices.Match(var5, 1000 + var8));
+               }
+            }
+         }
+
+         var3.sort(Comparator.comparingInt(CompletionChoices.Match::score));
+         return var3.stream().map(CompletionChoices.Match::choice).toList();
+      }
+   }
+
+   record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column, int cursorBack) {
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier) {
+         this(suffix, label, learned, identifier, null, 0);
+      }
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column) {
+         this(suffix, label, learned, identifier, column, 0);
+      }
+   }
+
+   private record Match(CompletionChoices.Choice choice, int score) {
+   }
+}

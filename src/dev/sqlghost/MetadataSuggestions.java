@@ -1,0 +1,195 @@
+package dev.sqlghost;
+
+import java.util.List;
+import java.util.Locale;
+import org.jkiss.dbeaver.model.exec.DBCCachedContextDefaults;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults;
+import org.jkiss.dbeaver.model.exec.DBCExecutionPurpose;
+import org.jkiss.dbeaver.model.exec.DBCSession;
+import org.jkiss.dbeaver.model.exec.jdbc.JDBCDatabaseMetaData;
+import org.jkiss.dbeaver.model.exec.jdbc.JDBCSession;
+import org.jkiss.dbeaver.model.impl.jdbc.JDBCExecutionContext;
+import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
+import org.jkiss.dbeaver.model.struct.DBSInstance;
+
+final class MetadataSuggestions implements AutoCloseable {
+   private final CompletionCache<MetadataSuggestions.Lookup> cache = new CompletionCache<>(128, 6, System::nanoTime);
+
+   private final CompletionCache<JoinLookup> joins = new CompletionCache<>(128, 6, System::nanoTime);
+
+   Result findJoin(String connection, DBCExecutionContext context, List<JoinSuggestions.Site> sites, Runnable ready) {
+      if (!(context instanceof JDBCExecutionContext) || !context.isConnected())
+         return new Result(List.of(), List.of(), null);
+      var defaults = context.getContextDefaults();
+      var cachedDefaults = defaults == null ? null : defaults.getCachedDefault();
+      String catalog = cachedDefaults == null ? null : cachedDefaults.catalogName();
+      String schema = cachedDefaults == null ? null : cachedDefaults.schemaName();
+      JoinLookup lookup = new JoinLookup(connection, context.getContextId(), catalog, schema, sites);
+      var snapshot = joins.snapshot(lookup);
+      List<String> names = snapshot.names();
+      Runnable refresh = snapshot.refresh() ? () -> joins.request(lookup, () -> loadJoin(context, lookup), ready) : null;
+      return new Result(names == null ? List.of() : names, names == null ? List.of() : names, refresh);
+   }
+
+   private static List<String> loadJoin(DBCExecutionContext context, JoinLookup lookup) throws Exception {
+      if (!context.isConnected()) return List.of();
+      var monitor = new VoidProgressMonitor();
+      var owner = context.getOwnerInstance();
+      var metadataContext = owner == null ? null : owner.getDefaultContext(monitor, true);
+      if (metadataContext == null || !metadataContext.isConnected()) metadataContext = context;
+      try (var session = metadataContext.openSession(monitor, DBCExecutionPurpose.META, "SQL Ghost metadata")) {
+         if (!(session instanceof JDBCSession jdbc)) return List.of();
+         var metadata = jdbc.getMetaData();
+         String catalog = lookup.catalog();
+         String schema = lookup.schema();
+         if (catalog == null && metadata.supportsCatalogsInTableDefinitions()) catalog = jdbc.getCatalog();
+         if (schema == null && metadata.supportsSchemasInTableDefinitions()) schema = jdbc.getSchema();
+         List<String> result = new java.util.ArrayList<>();
+         for (JoinSuggestions.Site site : lookup.sites()) {
+            List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site);
+            List<String> keys = foreignKeys.stream().map(JoinSuggestions.ForeignKey::condition).toList();
+            for (JoinSuggestions.ForeignKey key : foreignKeys) result.add("F:" + key.condition() + "\t" + key.name());
+            for (String candidate : JoinSuggestions.similar(metadata, catalog, schema, site))
+               if (!keys.contains(candidate) && !keys.contains(reverseCondition(candidate))) result.add("M:" + candidate);
+         }
+         result.sort(java.util.Comparator.comparing(value -> value.startsWith("F:") ? 0 : 1));
+         return result.stream().distinct().toList();
+      }
+   }
+
+   private static String reverseCondition(String value) {
+      String[] parts = value.split(" = ", 2);
+      return parts.length == 2 ? parts[1] + " = " + parts[0] : value;
+   }
+
+   private record JoinLookup(String connection, long context, String catalog, String schema, List<JoinSuggestions.Site> sites) {}
+
+   MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
+      if (var3.localColumns() != null) {
+         return new MetadataSuggestions.Result(JdbcNames.suffixes(var3.localColumns(), var3.prefix(), var4), var3.localColumns(), null);
+      } else if (var2 instanceof JDBCExecutionContext && var2.isConnected()) {
+         DBCExecutionContextDefaults var6 = var2.getContextDefaults();
+         DBCCachedContextDefaults var7 = var6 == null ? null : var6.getCachedDefault();
+         String var8 = var7 == null ? null : var7.catalogName();
+         String var9 = var7 == null ? null : var7.schemaName();
+         String requestedPrefix = var3.prefix();
+         boolean quoted = requestedPrefix.startsWith("\"");
+         String var10 = quoted ? requestedPrefix.substring(1).replace("\"\"", "\"") : requestedPrefix;
+         int var11 = var3.tableSearch() ? Math.min(2, var10.length()) : 0;
+         int var12 = Math.min(var10.length(), 32);
+
+         for (int var16 : new int[]{var11, var12}) {
+            String var17 = quoted ? var10.substring(0, var16) : var10.substring(0, var16).toLowerCase(Locale.ROOT);
+            MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(var1, var2.getContextId(), var8, var9, var3.relation(), var3.schema(), var17, quoted);
+            var snapshot = this.cache.snapshot(var18);
+            List var19 = snapshot.names();
+            MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
+            Runnable refresh = snapshot.refresh() ? () -> this.cache.request(var18, () -> load(request), var5) : null;
+            if (var19 == null) {
+               return new MetadataSuggestions.Result(List.of(), List.of(), refresh);
+            }
+
+            if (quoted) {
+               var19 = ((List<String>) var19).stream()
+                  .map(name -> "\"" + name.replace("\"", "\"\"") + "\"").toList();
+            }
+            List var20 = JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
+            if (!var20.isEmpty() || var19.size() < 96) {
+               return new MetadataSuggestions.Result(var20, var19, refresh);
+            }
+         }
+
+         return new MetadataSuggestions.Result(List.of(), List.of(), null);
+      } else {
+         return new MetadataSuggestions.Result(List.of(), List.of(), null);
+      }
+   }
+
+   private static List<String> load(MetadataSuggestions.Request var0) throws Exception {
+      DBCExecutionContext var1 = var0.context();
+      if (!var1.isConnected()) {
+         return List.of();
+      } else {
+         VoidProgressMonitor var2 = new VoidProgressMonitor();
+         DBSInstance var3 = var1.getOwnerInstance();
+         DBCExecutionContext var4 = var3 == null ? null : var3.getDefaultContext(var2, true);
+         if (var4 == null || !var4.isConnected()) {
+            var4 = var1;
+         }
+
+         DBCSession var5 = var4.openSession(var2, DBCExecutionPurpose.META, "SQL Ghost metadata");
+
+         List var11;
+         label74: {
+            List var7;
+            try {
+               if (var5 instanceof JDBCSession var6) {
+                  MetadataSuggestions.Lookup var14 = var0.lookup();
+                  JDBCDatabaseMetaData var8 = var6.getMetaData();
+                  String var9 = var14.catalog();
+                  String var10 = var14.schema();
+                  if (var9 == null && var8.supportsCatalogsInTableDefinitions()) {
+                     var9 = var6.getCatalog();
+                  }
+
+                  if (var10 == null && var8.supportsSchemasInTableDefinitions()) {
+                     var10 = var6.getSchema();
+                  }
+
+                  var11 = JdbcNames.read(var8, var9, var10, var0.target(), var14.bucket());
+                  break label74;
+               }
+
+               var7 = List.of();
+            } catch (Throwable var13) {
+               if (var5 != null) {
+                  try {
+                     var5.close();
+                  } catch (Throwable var12) {
+                     var13.addSuppressed(var12);
+                  }
+               }
+
+               throw var13;
+            }
+
+            if (var5 != null) {
+               var5.close();
+            }
+
+            return var7;
+         }
+
+         if (var5 != null) {
+            var5.close();
+         }
+
+         return var11;
+      }
+   }
+
+   @Override
+   public void close() {
+      this.cache.close();
+      this.joins.close();
+   }
+
+   private record Lookup(
+      String connection,
+      long context,
+      String catalog,
+      String schema,
+      SqlCompletionContext.Relation relation,
+      SqlCompletionContext.Name explicitSchema,
+      String bucket,
+      boolean quoted
+   ) {
+   }
+
+   private record Request(MetadataSuggestions.Lookup lookup, DBCExecutionContext context, SqlCompletionContext.Target target) {
+   }
+
+   record Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded) {
+   }
+}

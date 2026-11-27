@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin>
+    <extension point="org.jkiss.dbeaver.sql.editorAddIns">
+        <addIn id="dev.sqlghost.dbeaver.inline" class="dev.sqlghost.GhostTextAddIn"/>
+    </extension>
+    <extension point="org.eclipse.ui.preferencePages">
+        <page id="dev.sqlghost.preferences" name="SQL Ghost Text" class="dev.sqlghost.GhostPreferences"/>
+    </extension>
+    <extension point="org.eclipse.ui.commands">
+        <category id="dev.sqlghost.commands" name="SQL Ghost Text"/>
+        <command id="dev.sqlghost.show" name="Show SQL Ghost Text Suggestions" categoryId="dev.sqlghost.commands"/>
+        <command id="dev.sqlghost.clear" name="Clear SQL Ghost Text History for Current Connection" categoryId="dev.sqlghost.commands"/>
+    </extension>
+    <extension point="org.eclipse.ui.bindings">
+        <key commandId="dev.sqlghost.show" sequence="M1+M3+G" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.textEditorScope"/>
+    </extension>
+</plugin>

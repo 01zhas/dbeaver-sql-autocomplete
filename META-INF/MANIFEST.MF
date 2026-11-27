@@ -1,0 +1,16 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: SQL Ghost Text for DBeaver
+Bundle-SymbolicName: dev.sqlghost.dbeaver;singleton:=true
+Bundle-Version: 1.6.0
+Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-ActivationPolicy: lazy
+Bundle-Activator: dev.sqlghost.HistoryCapture
+Require-Bundle: org.eclipse.core.runtime,org.eclipse.swt,org.eclipse.tex
+ t,org.eclipse.jface,org.eclipse.jface.text,org.eclipse.ui,org.eclipse.u
+ i.workbench.texteditor,org.jkiss.dbeaver.model,org.jkiss.dbeaver.model.
+ jdbc,org.jkiss.dbeaver.model.sql,org.jkiss.dbeaver.ui.editors.base,org.
+ jkiss.dbeaver.ui.editors.sql,
+ org.eclipse.core.commands,org.eclipse.equinox.preferences
+Import-Package: org.osgi.framework
+

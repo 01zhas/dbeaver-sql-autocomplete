@@ -1,0 +1,187 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+final class SqlSyntax {
+   private static final List<String> START = List.of(
+      "SELECT",
+      "WITH",
+      "INSERT INTO",
+      "UPDATE",
+      "DELETE FROM",
+      "CREATE TABLE",
+      "CREATE VIEW",
+      "ALTER TABLE",
+      "DROP TABLE",
+      "EXPLAIN",
+      "TRUNCATE TABLE",
+      "BEGIN",
+      "COMMIT",
+      "ROLLBACK"
+   );
+   private static final List<String> CLAUSES = List.of(
+      "FROM",
+      "WHERE",
+      "JOIN",
+      "LEFT JOIN",
+      "RIGHT JOIN",
+      "CROSS JOIN",
+      "INNER JOIN",
+      "ON",
+      "GROUP BY",
+      "ORDER BY",
+      "HAVING",
+      "LIMIT",
+      "OFFSET",
+      "UNION",
+      "UNION ALL",
+      "RETURNING",
+      "SET",
+      "VALUES"
+   );
+   private static final List<String> EXPRESSIONS = List.of(
+      "AS",
+      "ALL",
+      "DISTINCT",
+      "CASE",
+      "WHEN",
+      "THEN",
+      "ELSE",
+      "END",
+      "NULL",
+      "TRUE",
+      "FALSE",
+      "AND",
+      "OR",
+      "NOT",
+      "IN",
+      "BETWEEN",
+      "LIKE",
+      "IS NULL",
+      "IS NOT NULL",
+      "DESC",
+      "ASC",
+      "COUNT(",
+      "SUM(",
+      "AVG(",
+      "MIN(",
+      "MAX(",
+      "COALESCE(",
+      "NULLIF(",
+      "CAST(",
+      "LOWER(",
+      "UPPER(",
+      "ROUND(",
+      "ABS(",
+      "TRIM(",
+      "SUBSTRING(",
+      "EXISTS (",
+      "CURRENT_DATE",
+      "CURRENT_TIMESTAMP"
+   );
+   private static final Pattern FUNCTION_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{1,63}");
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2) {
+      return choices(var0, var1, var2, "", "");
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context) {
+      return choices(var0, var1, var2, context, "");
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context, String dialect) {
+      return choices(var0, var1, var2, context, dialect, List.of());
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context, String dialect, Collection<String> statementKeywords) {
+      return choices(var0, var1, var2, context, dialect, statementKeywords, List.of());
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context, String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches) {
+      if (var0 != null && var0.slot() != SqlSyntax.Slot.RELATION) {
+         boolean var3 = var0.slot() == SqlSyntax.Slot.BY || var0.slot() == SqlSyntax.Slot.INTO || var0.slot() == SqlSyntax.Slot.JOIN;
+         String var4 = var0.prefix();
+         if (!var2 && !var3 && var4.length() < 2) {
+            return List.of();
+         } else {
+            ArrayList var5 = new ArrayList(switch (var0.slot()) {
+               case START -> START;
+               case RELATION -> List.of();
+               case EXPRESSION -> EXPRESSIONS;
+               case CLAUSE -> CLAUSES;
+               case BY -> List.of("BY");
+               case INTO -> List.of("INTO");
+               case JOIN -> List.of("JOIN");
+            });
+            if (var0.slot() == SqlSyntax.Slot.START && !var4.isEmpty() && statementKeywords != null) {
+               for (String keyword : statementKeywords) {
+                  if (keyword != null && keyword.length() <= 64 && keyword.matches("[A-Za-z][A-Za-z_]*(?: [A-Za-z_]+)*")) {
+                     var5.add(keyword.toUpperCase(Locale.ROOT));
+                  }
+               }
+            }
+            if (var0.slot() == SqlSyntax.Slot.EXPRESSION && !var4.isEmpty()) {
+               var5.addAll(CLAUSES);
+               if (dialectMatches != null) {
+                  for (String match : dialectMatches) {
+                     if (match != null && match.length() <= 64 && match.matches("[A-Za-z][A-Za-z_]*(?: [A-Za-z_]+)*")) var5.add(match.toUpperCase(Locale.ROOT));
+                  }
+               }
+               if (dialect != null && dialect.toLowerCase(Locale.ROOT).contains("postgres")) var5.add("ILIKE");
+               int var6 = 0;
+
+               for (String var8 : var1 == null ? List.<String>of() : var1) {
+                  if (++var6 > 768) {
+                     break;
+                  }
+
+                  if (var8 != null && var8.regionMatches(true, 0, var4, 0, var4.length()) && FUNCTION_NAME.matcher(var8).matches()) {
+                     var5.add(var8.toUpperCase(Locale.ROOT) + "(");
+                  }
+               }
+            }
+
+            boolean var9 = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
+            List<String> var10 = JdbcNames.suffixes(var5, var4, null, var2 ? 96 : 8);
+            return var10.stream()
+               .map(
+                  var2x -> new CompletionChoices.Choice(
+                     var9 ? var2x.toLowerCase(Locale.ROOT) : var2x, var4 + (var9 ? var2x.toLowerCase(Locale.ROOT) : var2x) + "  ·  SQL", null, false
+                  )
+               )
+               .toList();
+         }
+      } else {
+         return List.of();
+      }
+   }
+
+   static CompletionChoices.Choice likeTemplate(Site site, String context) {
+      if (site == null || site.slot() != Slot.EXPRESSION || site.prefix().isEmpty()) return null;
+      String prefix = site.prefix();
+      if (!"LIKE".regionMatches(true, 0, prefix, 0, prefix.length()) || prefix.length() >= 4) return null;
+      String before = context.substring(0, context.length() - prefix.length());
+      if (!before.matches("(?is).*\\b(?:where|having|on)\\b.*[\\p{L}_][\\p{L}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{N}_$]*)?\\s+")) return null;
+      boolean lower = prefix.equals(prefix.toLowerCase(Locale.ROOT));
+      String keyword = lower ? "like" : "LIKE";
+      String suffix = keyword.substring(prefix.length()) + " '%%'";
+      return new CompletionChoices.Choice(suffix, keyword + " '%%'  ·  Template", null, false, null, 2);
+   }
+
+   record Site(String prefix, SqlSyntax.Slot slot) {
+   }
+
+   static enum Slot {
+      START,
+      RELATION,
+      EXPRESSION,
+      CLAUSE,
+      BY,
+      INTO,
+      JOIN;
+   }
+}

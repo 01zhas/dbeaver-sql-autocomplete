@@ -1,0 +1,114 @@
+package dev.sqlghost;
+
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.Platform;
+import org.jkiss.dbeaver.model.DBPDataSourceContainer;
+import org.jkiss.dbeaver.model.exec.DBCExecutionPurpose;
+import org.jkiss.dbeaver.model.exec.DBCSession;
+import org.jkiss.dbeaver.model.exec.DBCStatement;
+import org.jkiss.dbeaver.model.qm.QMExecutionHandler;
+import org.jkiss.dbeaver.model.qm.QMUtils;
+import org.osgi.framework.BundleActivator;
+import org.osgi.framework.BundleContext;
+
+public final class HistoryCapture implements BundleActivator {
+   static final SqlHistory HISTORY = new SqlHistory();
+   static final SemanticAliases SEMANTICS = new SemanticAliases();
+   static final MetadataSuggestions METADATA = new MetadataSuggestions();
+   static final ColumnInspector INSPECTOR = new ColumnInspector();
+   private static volatile HistoryCapture active;
+   private HistoryFile historyFile;
+   private ScheduledExecutorService writer;
+   private ILog log;
+   private long savedRevision;
+   private boolean saveFailed;
+   private final QMExecutionHandler handler = (QMExecutionHandler)Proxy.newProxyInstance(
+      QMExecutionHandler.class.getClassLoader(),
+      new Class[]{QMExecutionHandler.class},
+      (proxy, method, args) -> switch (method.getName()) {
+         case "toString", "getHandlerName" -> "SQL Ghost Text";
+         case "equals" -> proxy == args[0];
+         case "hashCode" -> System.identityHashCode(proxy);
+         case "handleStatementExecuteEnd" -> {
+            if (args[2] == null) remember((DBCStatement) args[0]);
+            yield null;
+         }
+         default -> null;
+      }
+   );
+
+   public void start(BundleContext var1) {
+      active = this;
+      this.log = Platform.getLog(var1.getBundle());
+
+      try {
+         this.historyFile = new HistoryFile(Platform.getStateLocation(var1.getBundle()).toFile().toPath().resolve("learned-sql.tsv"));
+         HISTORY.restore(this.historyFile.read());
+         this.savedRevision = HISTORY.revision();
+      } catch (IllegalStateException | IOException var3) {
+         this.log.warn("Could not read SQL Ghost Text history", var3);
+      }
+
+      QMUtils.registerHandler(this.handler);
+      if (this.historyFile != null) {
+         this.writer = Executors.newSingleThreadScheduledExecutor(var0 -> {
+            Thread var1x = new Thread(var0, "SQL Ghost Text history");
+            var1x.setDaemon(true);
+            return var1x;
+         });
+         this.writer.scheduleWithFixedDelay(this::saveHistory, 5L, 5L, TimeUnit.SECONDS);
+      }
+   }
+
+   public void stop(BundleContext var1) {
+      try {
+         QMUtils.unregisterHandler(this.handler);
+      } finally {
+         active = null;
+         METADATA.close();
+         SEMANTICS.close();
+         INSPECTOR.close();
+         if (this.writer != null) {
+            this.writer.shutdown();
+            this.saveHistory();
+         }
+      }
+   }
+
+   static void clearHistory(String connection) {
+      HISTORY.clear(connection);
+      HistoryCapture current = active;
+      if (current != null && current.writer != null) current.writer.execute(current::saveHistory);
+   }
+
+   private synchronized void saveHistory() {
+      long var1 = HISTORY.revision();
+      if (var1 != this.savedRevision) {
+         try {
+            this.historyFile.write(HISTORY.snapshot());
+            this.savedRevision = var1;
+            this.saveFailed = false;
+         } catch (IOException var4) {
+            if (!this.saveFailed) {
+               this.log.warn("Could not save SQL Ghost Text history", var4);
+               this.saveFailed = true;
+            }
+         }
+      }
+   }
+
+   private static void remember(DBCStatement var0) {
+      if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
+      DBCSession var1 = var0.getSession();
+      DBCExecutionPurpose var2 = var1.getPurpose();
+      if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
+         DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
+         HISTORY.remember(var3.getId(), var0.getQueryString());
+      }
+   }
+}

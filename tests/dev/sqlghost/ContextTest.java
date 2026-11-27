@@ -1,0 +1,41 @@
+package dev.sqlghost;
+
+public class ContextTest {
+   private static SqlCompletionContext.Target target(String sql) {
+      int cursor = sql.indexOf('|');
+      String text = sql.replace("|", "");
+      var analysis = SqlCompletionContext.analyze(text, cursor, true);
+      return analysis == null ? null : analysis.target();
+   }
+
+   private static void relation(String sql, String expected) {
+      var actual = target(sql);
+      if (actual == null || actual.relation() == null || !expected.equals(actual.relation().table().text()))
+         throw new AssertionError(sql + " expected " + expected + " got " + actual);
+   }
+
+   public static void main(String[] args) {
+      relation("select u.| from public.users u", "users");
+      relation("select * from sales.orders as t where t.|", "orders");
+      relation("select (select i.| from items i) from users u", "items");
+      relation("select (select u.| from items i) from users u", "users");
+      relation("select x.| from (select id from users) x", "x");
+      var cte = target("with a as (select id from users), b as (select id from a) select b.| from b");
+      if (cte == null || !cte.localColumns().contains("id")) throw new AssertionError("CTE: " + cte);
+      if (target("select missing.| from users u") != null) throw new AssertionError("unknown alias");
+      var schema = target("select u.| from sales.users u");
+      if (!"sales".equals(schema.relation().schema().text())) throw new AssertionError("schema");
+      var quoted = target("select \"U\".| from \"Sales\".\"Users\" \"U\"");
+      if (quoted == null || !quoted.relation().table().quoted() || !"Users".equals(quoted.relation().table().text()))
+         throw new AssertionError("quoted relation: " + quoted);
+      var partialQuoted = target("select u.\"Cust| from users u");
+      if (partialQuoted == null || !"\"Cust".equals(partialQuoted.prefix()))
+         throw new AssertionError("Incomplete quoted column: " + partialQuoted);
+      if (!JdbcNames.suffixes(java.util.List.of("\"Customer Name\"", "\"customer\""), "\"Cust", null).equals(java.util.List.of("omer Name\"")))
+         throw new AssertionError("Quoted identifiers must match case sensitively");
+      String longSql = "SELECT " + "col,".repeat(1200) + " cus";
+      if (longSql.length() > 8192 || SqlCompletionContext.analyze(longSql, longSql.length(), true) == null)
+         throw new AssertionError("Long query should retain completion context");
+      System.out.println("SQL context scenarios passed");
+   }
+}
