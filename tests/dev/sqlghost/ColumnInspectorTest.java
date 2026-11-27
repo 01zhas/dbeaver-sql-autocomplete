@@ -8,6 +8,11 @@ public class ColumnInspectorTest {
       try (Statement s = db.createStatement()) {
          s.execute("CREATE TABLE sg_column_demo (code VARCHAR(20) NOT NULL, n INTEGER)");
          s.execute("INSERT INTO sg_column_demo VALUES ('UPPER', 1), ('lower', 2), ('MiXeD', 3)");
+         String relationStart = "SELECT * FROM ";
+         var tableTarget = SqlCompletionContext.analyze(relationStart, relationStart.length(), false).target();
+         check(tableTarget != null && tableTarget.tableSearch(), "Table completion starts after FROM");
+         check(JdbcNames.read(db.getMetaData(), db.getCatalog(), "main", tableTarget, "").contains("sg_column_demo"),
+            "Empty-prefix metadata lookup should include tables");
          var relation = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_column_demo", false));
          var ref = new ColumnInspector.Ref(relation, "code");
          var info = ColumnInspector.read(db.getMetaData(), ref);

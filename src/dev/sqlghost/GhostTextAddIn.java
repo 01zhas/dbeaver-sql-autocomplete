@@ -209,8 +209,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
 
          this.automaticPickerRevision = -1L;
-         List var21 = var20 == null ? List.of()
-            : HistoryCapture.HISTORY.suggestions(var1.connection(), var1.prefix());
+         boolean allowHistory = var20 == null || var20.syntax() == null
+            || var20.syntax().slot() != SqlSyntax.Slot.START && var20.syntax().slot() != SqlSyntax.Slot.SELECT_LIST;
+         List var21 = !allowHistory ? List.of() : var20 == null ? List.of()
+            : HistoryCapture.HISTORY.suggestions(var1.connection(), var1.prefix(), false);
          SqlCompletionContext.Target var6 = var20 == null ? null : var20.target();
          String var7 = var21.isEmpty() ? null : SqlHistory.firstToken(((SqlHistory.Suggestion)var21.getFirst()).suffix());
          MetadataSuggestions.Result var8 = var6 == null
@@ -264,6 +266,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
+         if (var20 != null && var13 != null && (var13.slot() == SqlSyntax.Slot.EXPRESSION
+               || var13.slot() == SqlSyntax.Slot.CLAUSE && java.util.Set.of("WHERE", "ON", "HAVING").contains(var13.prefix().toUpperCase(java.util.Locale.ROOT)))) {
+            boolean clauseWord = var13.slot() == SqlSyntax.Slot.CLAUSE;
+            List<CompletionChoices.Choice> aliases = CompletionChoices.aliases(var20.visibleAliases(), clauseWord ? "" : var13.prefix(), clauseWord ? " " : "");
+            var18 = CompletionChoices.withSyntax(aliases, var18, var16);
+         }
          AliasSuggestions.Site aliasSite = aliasSite(var3);
          if (aliasSite != null) {
             var semantic = HistoryCapture.SEMANTICS.find(new SemanticAliases.Request(this.editor, var1.revision(), var3), this.metadataReady);
@@ -481,17 +489,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       });
    }
 
-   private static String qualifier(String prefix) {
-      var matcher = java.util.regex.Pattern.compile("([A-Za-z_][A-Za-z0-9_$]*)\\.[A-Za-z0-9_$]*$").matcher(prefix);
-      return matcher.find() ? matcher.group(1) : null;
-   }
-
    private void showPicker(GhostTextAddIn.Context var1, List<CompletionChoices.Choice> var2, boolean var3) {
       if (this.picker == null) {
          int var4 = var1.offset();
          Point var5 = this.widget.getLocationAtOffset(var4);
          Point var6 = this.widget.toDisplay(var5.x, var5.y + this.widget.getLineHeight(var4));
-         this.picker = new SuggestionPicker(this.widget.getShell(), var6, var2, !this.automaticPicker, this.editor.getExecutionContext(), qualifier(var1.prefix()), var2x -> this.display.asyncExec(() -> {
+         this.picker = new SuggestionPicker(this.widget.getShell(), var6, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> this.display.asyncExec(() -> {
             if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
                this.widget.setFocus();
                if (var1.equals(this.currentContext())) {

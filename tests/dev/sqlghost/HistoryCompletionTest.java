@@ -86,6 +86,13 @@ public class HistoryCompletionTest {
       for (var suggestion : joins.suggestions("db", "on a.id = b.id"))
          if (suggestion.suffix().stripLeading().startsWith("=")) throw new AssertionError("Repeated comparison: " + suggestion);
 
+      var contextHistory = new SqlHistory();
+      contextHistory.remember("db", "SELECT * FROM Album a WHERE a.Title");
+      if (!contextHistory.suggestions("db", "SELECT * FROM ghost_catalog_0033 gco WHERE", false).isEmpty())
+         throw new AssertionError("Parsed query context must not borrow continuation from unrelated table/alias");
+      if (contextHistory.suggestions("db", "SELECT * FROM Album a WHERE a.", false).isEmpty())
+         throw new AssertionError("Exact-context history should remain available");
+
       var restored = new SqlHistory();
       restored.restore(longHistory.snapshot());
       if (!suffix(restored, "sele").startsWith("ct field_0000")) throw new AssertionError("History restore");

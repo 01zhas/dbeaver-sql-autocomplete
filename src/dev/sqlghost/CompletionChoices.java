@@ -53,6 +53,11 @@ final class CompletionChoices {
       return history.size();
    }
 
+   static List<Choice> aliases(List<String> aliases, String prefix, String separator) {
+      return aliases.stream().filter(alias -> alias.regionMatches(true, 0, prefix, 0, prefix.length()))
+         .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();
+   }
+
    static int cycle(int var0, int var1, int var2) {
       return Math.floorMod(var0 + var1, var2);
    }

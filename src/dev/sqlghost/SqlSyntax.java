@@ -105,11 +105,18 @@ final class SqlSyntax {
       if (var0 != null && var0.slot() != SqlSyntax.Slot.RELATION) {
          boolean var3 = var0.slot() == SqlSyntax.Slot.BY || var0.slot() == SqlSyntax.Slot.INTO || var0.slot() == SqlSyntax.Slot.JOIN;
          String var4 = var0.prefix();
-         if (!var2 && !var3 && var4.length() < 2) {
+         if (var0.slot() == SqlSyntax.Slot.SELECT_LIST || var0.slot() == SqlSyntax.Slot.START && var4.equalsIgnoreCase("SELECT")) {
+            boolean lower = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
+            String clause = lower ? "* from " : "* FROM ";
+            String suffix = var0.slot() == SqlSyntax.Slot.START ? " " + clause : clause;
+            return List.of(new CompletionChoices.Choice(suffix, suffix.strip() + "  ·  SQL template", null, false));
+         }
+         if (!var2 && !var3 && var4.length() < 2 && !(var0.slot() == SqlSyntax.Slot.START && !var4.isEmpty())) {
             return List.of();
          } else {
             ArrayList var5 = new ArrayList(switch (var0.slot()) {
                case START -> START;
+               case SELECT_LIST -> List.of();
                case RELATION -> List.of();
                case EXPRESSION -> EXPRESSIONS;
                case CLAUSE -> CLAUSES;
@@ -147,6 +154,9 @@ final class SqlSyntax {
 
             boolean var9 = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
             List<String> var10 = JdbcNames.suffixes(var5, var4, null, var2 ? 96 : 8);
+            if (var0.slot() == SqlSyntax.Slot.START) {
+               var10 = var10.stream().sorted(java.util.Comparator.comparingInt(s -> (var4 + s).equalsIgnoreCase("SELECT") ? 0 : 1)).toList();
+            }
             return var10.stream()
                .map(
                   var2x -> new CompletionChoices.Choice(
@@ -177,6 +187,7 @@ final class SqlSyntax {
 
    static enum Slot {
       START,
+      SELECT_LIST,
       RELATION,
       EXPRESSION,
       CLAUSE,

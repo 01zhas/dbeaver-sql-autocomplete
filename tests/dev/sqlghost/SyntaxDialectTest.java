@@ -14,6 +14,13 @@ public class SyntaxDialectTest {
       check(result.equals(expected), "Template and cursor: " + result);
    }
    public static void main(String[] args) {
+      var singleLetter = SqlSyntax.choices(new SqlSyntax.Site("S", SqlSyntax.Slot.START), List.of("SHOW", "SET"), false, "S", "sqlite");
+      check(!singleLetter.isEmpty() && singleLetter.getFirst().suffix().equalsIgnoreCase("ELECT"), "S should prefer SELECT: " + singleLetter);
+      check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.START), List.of(), false).isEmpty(), "Do not suggest statements before typing");
+      check(SqlSyntax.choices(new SqlSyntax.Site("SELECT", SqlSyntax.Slot.START), List.of(), false, "SELECT", "sqlite").getFirst().suffix().equals(" * FROM "),
+         "SELECT should continue with * FROM");
+      check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST), List.of(), false, "SELECT ", "sqlite").getFirst().suffix().equals("* FROM "),
+         "SELECT plus space should continue with * FROM");
       template("select * from users where name li", "select * from users where name like '%AbC%'");
       template("SELECT * FROM users WHERE name LI", "SELECT * FROM users WHERE name LIKE '%AbC%'");
       String comment = "select * from users -- where name li";

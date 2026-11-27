@@ -20,6 +20,20 @@ public class ContextTest {
       relation("select (select i.| from items i) from users u", "items");
       relation("select (select u.| from items i) from users u", "users");
       relation("select x.| from (select id from users) x", "x");
+      String afterFrom = "SELECT * FROM ";
+      var tableSearch = SqlCompletionContext.analyze(afterFrom, afterFrom.length(), false);
+      if (tableSearch == null || tableSearch.target() == null || !tableSearch.target().tableSearch())
+         throw new AssertionError("Table names should be available immediately after FROM: " + tableSearch);
+      String afterWhere = "SELECT * FROM ghost_catalog_0033 gco WHERE";
+      var where = SqlCompletionContext.analyze(afterWhere, afterWhere.length(), false);
+      if (where == null || !where.visibleAliases().contains("gco")) throw new AssertionError("Visible alias after WHERE: " + where);
+      var aliasChoice = CompletionChoices.aliases(where.visibleAliases(), "", " ");
+      if (aliasChoice.isEmpty() || !aliasChoice.getFirst().suffix().equals(" gco.")) throw new AssertionError("Alias completion: " + aliasChoice);
+      String afterWhereSpace = afterWhere + " ";
+      where = SqlCompletionContext.analyze(afterWhereSpace, afterWhereSpace.length(), false);
+      if (where == null || !where.visibleAliases().contains("gco")) throw new AssertionError("Alias should remain visible after WHERE space: " + where);
+      if (!CompletionChoices.aliases(where.visibleAliases(), "", "").getFirst().suffix().equals("gco."))
+         throw new AssertionError("Alias completion after whitespace");
       var cte = target("with a as (select id from users), b as (select id from a) select b.| from b");
       if (cte == null || !cte.localColumns().contains("id")) throw new AssertionError("CTE: " + cte);
       if (target("select missing.| from users u") != null) throw new AssertionError("unknown alias");

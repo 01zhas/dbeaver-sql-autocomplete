@@ -141,12 +141,13 @@ final class SqlCompletionContext {
 
          SqlSyntax.Site var21 = var20 == null ? syntax(var8, var19, var5, var7) : null;
          if (var19 >= 0 && RELATION.contains(((SqlCompletionContext.Token)var8.get(var19)).keyword())) {
-            SqlCompletionContext.Target var22 = !var2 && var7.length() < 2 ? null : new SqlCompletionContext.Target(null, var20, var7, null);
+            SqlCompletionContext.Target var22 = new SqlCompletionContext.Target(null, var20, var7, null);
             return new SqlCompletionContext.Analysis(var22, var21);
          } else if (var21 != null && var21.slot() != SqlSyntax.Slot.EXPRESSION) {
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21,
+               var21.slot() == SqlSyntax.Slot.CLAUSE ? visibleAliases(var8, var5) : List.of());
          } else if (var6 < 0 && var20 == null && !var2) {
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21, visibleAliases(var8, var5));
          } else {
             for (SqlCompletionContext.Scope var13 = var5; var13 != null; var13 = var13.parent()) {
                Map var14 = relations(var8, var13);
@@ -170,7 +171,7 @@ final class SqlCompletionContext {
                }
             }
 
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21, visibleAliases(var8, var5));
          }
       } else {
          return null;
@@ -187,6 +188,8 @@ final class SqlCompletionContext {
       } else {
          String var4 = ((SqlCompletionContext.Token)var0.get(var1)).keyword();
 
+         if (var4.equals("SELECT") && var3.isEmpty()) return new SqlSyntax.Site(var3, SqlSyntax.Slot.SELECT_LIST);
+
          SqlSyntax.Slot var5 = switch (var4) {
             case "EXPLAIN" -> SqlSyntax.Slot.START;
             case "GROUP", "ORDER", "PARTITION" -> SqlSyntax.Slot.BY;
@@ -197,6 +200,12 @@ final class SqlCompletionContext {
          };
          return new SqlSyntax.Site(var3, var5);
       }
+   }
+
+   private static List<String> visibleAliases(List<SqlCompletionContext.Token> tokens, SqlCompletionContext.Scope scope) {
+      java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>();
+      for (SqlCompletionContext.Scope current = scope; current != null; current = current.parent()) aliases.addAll(relations(tokens, current).keySet());
+      return List.copyOf(aliases);
    }
 
    private static boolean previousStartsSubquery(String var0) {
@@ -459,7 +468,8 @@ final class SqlCompletionContext {
       }
    }
 
-   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) {
+   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases) {
+      Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) { this(target, syntax, List.of()); }
       boolean atQualifiedColumnStart() {
          return this.syntax == null && this.target != null && !this.target.tableSearch() && this.target.prefix().isEmpty();
       }

@@ -71,8 +71,6 @@ final class JdbcNames {
             }
 
             return var41;
-         } else if (var5 == null && var4.length() < 2) {
-            return List.of();
          } else {
             String var13 = var0.getSearchStringEscape();
             String var14 = var9 == null ? null : literalPattern(var9, var13);

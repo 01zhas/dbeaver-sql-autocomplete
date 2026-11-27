@@ -133,12 +133,16 @@ final class SqlHistory {
    }
 
    synchronized List<SqlHistory.Suggestion> suggestions(String var1, String var2) {
+      return suggestions(var1, var2, true);
+   }
+
+   synchronized List<SqlHistory.Suggestion> suggestions(String var1, String var2, boolean scanEarlierTokens) {
       String var3 = normalize(var2.stripLeading());
       if (var1 != null && var3.length() >= 3 && !var3.startsWith("--") && !var3.startsWith("/*")) {
          List var4 = this.find(var1, var3, true);
          if (!var4.isEmpty()) {
             return present(var2, var4);
-         } else {
+         } else if (scanEarlierTokens) {
             int var5 = 0;
 
             for (int var6 = Math.max(1, var3.length() - 96); var6 <= var3.length() - 6; var6++) {
@@ -155,7 +159,7 @@ final class SqlHistory {
             }
 
             return List.of();
-         }
+         } else return List.of();
       } else {
          return List.of();
       }
