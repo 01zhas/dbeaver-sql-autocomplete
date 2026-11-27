@@ -1,4 +1,8 @@
-# SQL Ghost Text 1.6.0
+# SQL Ghost Text — DBeaver SQL Autocomplete
+
+SQL Ghost Text is a DBeaver SQL autocomplete plugin with inline suggestions, database metadata, column examples, table aliases, and JOIN suggestions.
+
+Текущая версия: **1.6.0**.
 
 Плагин для DBeaver предлагает продолжения SQL из метаданных, локальной истории и SQL-синтаксиса. Для простых запросов с JOIN он может предложить условие по внешним ключам, включая составные ключи.
 
