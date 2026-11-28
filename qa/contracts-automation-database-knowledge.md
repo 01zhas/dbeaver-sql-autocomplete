@@ -59,26 +59,26 @@
 |---|---|---|
 | DBK-001 | Функция без пользовательской истории | QA-DBK-002 |
 | DBK-002 | StarRocks get_json_string | QA-DBK-002 |
-| DBK-003 | Функция с несколькими перегрузками | LIVE-DBK-003 |
-| DBK-004 | Функция без аргументов | LIVE-DBK-004 |
+| DBK-003 | Функция с несколькими перегрузками | LIVE-DBK-003, QA-DBK-003 |
+| DBK-004 | Функция без аргументов | LIVE-DBK-004, QA-DBK-004 |
 | DBK-005 | Функция с optional arguments | LIVE-DBK-005 |
-| DBK-006 | Variadic function | LIVE-DBK-006 |
-| DBK-007 | Aggregate function | LIVE-DBK-007 |
-| DBK-008 | Window function | LIVE-DBK-008 |
-| DBK-009 | Table function | LIVE-DBK-009 |
+| DBK-006 | Variadic function | LIVE-DBK-006, QA-DBK-006 |
+| DBK-007 | Aggregate function | LIVE-DBK-007, QA-DBK-007 |
+| DBK-008 | Window function | LIVE-DBK-008, QA-DBK-008 |
+| DBK-009 | Table function | LIVE-DBK-009, QA-DBK-009 |
 | DBK-010 | User-defined function | LIVE-DBK-010 |
 | DBK-011 | Изоляция функций разных СУБД | QA-DBK-011 |
 | DBK-012 | Различия StarRocks и MySQL | QA-DBK-011 |
 | DBK-013 | Функция неподдерживаемой версии | QA-DBK-013 |
 | DBK-014 | Неизвестная версия сервера | QA-DBK-013 |
 | DBK-015 | Нижний и верхний регистр функций | QA-DBK-015 |
-| DBK-016 | Совместимый тип аргумента | LIVE-DBK-016 |
-| DBK-017 | Несовместимый тип аргумента | LIVE-DBK-017 |
-| DBK-018 | Неизвестный тип аргумента | LIVE-DBK-018 |
-| DBK-019 | Вложенные вызовы функций | LIVE-DBK-019 |
-| DBK-020 | Запятая внутри строкового аргумента | LIVE-DBK-020 |
+| DBK-016 | Совместимый тип аргумента | LIVE-DBK-016, QA-DBK-016 |
+| DBK-017 | Несовместимый тип аргумента | LIVE-DBK-017, QA-DBK-017 |
+| DBK-018 | Неизвестный тип аргумента | LIVE-DBK-018, QA-DBK-018 |
+| DBK-019 | Вложенные вызовы функций | LIVE-DBK-019, QA-DBK-019 |
+| DBK-020 | Запятая внутри строкового аргумента | LIVE-DBK-020, QA-DBK-020 |
 | DBK-021 | Отсутствие дублирования скобок | QA-DBK-021 |
 | DBK-022 | Отсутствие выдуманных JSONPath | QA-DBK-022 |
 | DBK-023 | Недоступность системного каталога | LIVE-DBK-023 |
 | DBK-024 | Инвалидация после смены подключения | LIVE-DBK-024 |
-| DBK-025 | Диалектные операторы, типы и шаблоны | LIVE-DBK-025 |
+| DBK-025 | Диалектные операторы, типы и шаблоны | LIVE-DBK-025, QA-DBK-025 |

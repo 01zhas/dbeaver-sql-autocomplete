@@ -162,6 +162,69 @@ class DatabaseCapabilityAcceptanceTest {
       return SqlCompletionContext.functionCall(marked.replace("|", ""), marked.indexOf('|'));
    }
 
+   @Test
+   @DisplayName("QA-DBK-007 QA-DBK-008 QA-DBK-009 function kinds respect SQL context")
+   void filtersFunctionKindsInPopupAndAutomaticSuggestions() {
+      var snapshot = new DatabaseCapabilities.Snapshot("postgresql", "16", "", List.of(
+         "sum_qa\tpg_catalog\tAGGREGATE_FUNCTION\tinteger\tbigint\tNATIVE",
+         "rank_qa\tpg_catalog\tWINDOW_FUNCTION\t\tbigint\tNATIVE",
+         "series_qa\tpg_catalog\tTABLE_FUNCTION\tinteger\tinteger\tNATIVE",
+         "mystery_qa\tpg_catalog\tUNKNOWN\t?\tUnknown\tNATIVE"), List.of(), true);
+      var aggregate = markedContext("SELECT sum_q|", "postgresql");
+      assertEquals("a(", snapshot.best(aggregate, Long.MAX_VALUE));
+      var where = markedContext("SELECT x FROM t WHERE sum_q|", "postgresql");
+      assertEquals("", snapshot.best(where, Long.MAX_VALUE));
+      assertEquals(List.of(), snapshot.popup(where, Long.MAX_VALUE));
+      assertEquals(List.of(), snapshot.popup(markedContext("SELECT rank_q|", "postgresql"), Long.MAX_VALUE));
+      assertEquals("a", snapshot.best(markedContext("SELECT rank_q|() OVER ()", "postgresql"), Long.MAX_VALUE));
+      assertEquals("a(", snapshot.best(markedContext("SELECT * FROM series_q|", "postgresql"), Long.MAX_VALUE));
+      assertEquals(List.of(), snapshot.popup(markedContext("SELECT series_q|", "postgresql"), Long.MAX_VALUE));
+      assertEquals("", snapshot.best(markedContext("SELECT mystery_q|", "postgresql"), Long.MAX_VALUE));
+   }
+
+   @ParameterizedTest
+   @CsvSource({
+      "postgresql,SELECT x FROM t GROUP B|,Y",
+      "sqlite,SELECT x FROM t WHERE x is nu|,ll",
+      "mysql,SELECT x FROM t WHERE x IS No|,T NULL",
+      "postgresql,SELECT x FROM t WHERE x IS NOT NU|,LL",
+      "sqlite,SELECT caSe| FROM t,' WHEN '",
+      "postgresql,SELECT CAS|T(x AS int),EMPTY",
+      "postgresql,SELECT CAS|(x AS int),T",
+      "postgresql,SELECT x FROM t WHERE x BET|,WEEN ",
+      "postgresql,SELECT x FROM t WHERE EXIS|,TS (",
+      "mysql,SELECT sum(x) OV|,ER (",
+      "postgresql,SELECT sum(x) OVER (PARTITION B|),Y",
+      "postgresql,SELECT x FROM t GROUP BY GROUPING|,' SETS ('",
+      "sqlite,SELECT x FROM t GROUP BY GROUPING|,EMPTY",
+      "mysql,SELECT x FROM t GROUP BY GROUPING|,EMPTY",
+      "postgresql,SELECT x FROM t GROUP B| BY x,EMPTY"
+   })
+   @DisplayName("QA-DBK-025 dialect templates and right text")
+   void completesVerifiedSyntax(String dialect, String sql, String expected) {
+      var choice = SqlSyntax.dialectTemplate(markedContext(sql, dialect));
+      assertEquals(expected.equals("EMPTY") ? "" : expected.stripTrailing(),
+         choice == null ? "" : choice.suffix().stripTrailing());
+   }
+
+   @Test
+   @DisplayName("QA-DBK-025 Tab and Right Arrow use the existing template acceptance path")
+   void templateAcceptanceUsesExistingTokenFragments() {
+      var choice = SqlSyntax.dialectTemplate(markedContext("SELECT CA|", "postgresql"));
+      // CAST and CASE share this prefix.
+      assertEquals(null, choice);
+      choice = SqlSyntax.dialectTemplate(markedContext("SELECT CAS|E", "postgresql"));
+      assertEquals(null, choice);
+      choice = SqlSyntax.dialectTemplate(markedContext("SELECT CASE|", "postgresql"));
+      assertEquals(" WHEN ", choice.suffix());
+      assertEquals(" WHEN", GhostKeyAcceptance.nextTokenFragment("SELECT CASE", choice.suffix()));
+      assertEquals(0, choice.cursorBack());
+   }
+
+   private static PredictionEngine.SQLContext markedContext(String sql, String dialect) {
+      return PredictionEngine.context("db", dialect, "", sql.replace("|", ""), sql.indexOf('|'), "test");
+   }
+
    private static String complete(String product, String version, String dialect, String sql, int cursor) throws Exception {
       return DatabaseCapabilities.builtInCompletion(product, version, dialect, sql, cursor);
    }

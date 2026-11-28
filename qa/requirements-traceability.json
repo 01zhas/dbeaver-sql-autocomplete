@@ -1883,7 +1883,8 @@
     "requirementId": "DBK-007",
     "description": "Aggregate function",
     "testIds": [
-      "LIVE-DBK-007"
+      "LIVE-DBK-007",
+      "QA-DBK-007"
     ],
     "priority": "P1",
     "required": true,
@@ -1893,7 +1894,8 @@
     "requirementId": "DBK-008",
     "description": "Window function",
     "testIds": [
-      "LIVE-DBK-008"
+      "LIVE-DBK-008",
+      "QA-DBK-008"
     ],
     "priority": "P1",
     "required": true,
@@ -1903,7 +1905,8 @@
     "requirementId": "DBK-009",
     "description": "Table function",
     "testIds": [
-      "LIVE-DBK-009"
+      "LIVE-DBK-009",
+      "QA-DBK-009"
     ],
     "priority": "P1",
     "required": true,
@@ -2068,7 +2071,8 @@
     "requirementId": "DBK-025",
     "description": "Диалектные операторы, типы и шаблоны",
     "testIds": [
-      "LIVE-DBK-025"
+      "LIVE-DBK-025",
+      "QA-DBK-025"
     ],
     "priority": "P1",
     "required": true,

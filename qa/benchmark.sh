@@ -25,7 +25,11 @@ case "$mode" in
     classpath="$classpath:build/qa-benchmark/*"
     processors="build/qa-benchmark/jmh-generator-annprocess-1.37.jar:build/qa-benchmark/jmh-core-1.37.jar"
     javac --release 21 -cp "$classpath" -processorpath "$processors" -d "$classes" tests/performance/*.java
-    java -cp "$classes:$classpath" org.openjdk.jmh.Main '^dev\.sqlghost\.PredictionBenchmark\.' \
+    runtime="$classpath"
+    if [[ -n "${SQL_GHOST_BENCH_BUNDLE:-}" ]]; then
+      runtime="$SQL_GHOST_BENCH_BUNDLE:${classpath#*:}"
+    fi
+    java -cp "$classes:$runtime" org.openjdk.jmh.Main '^dev\.sqlghost\.PredictionBenchmark\.' \
       -foe true -prof gc -rf json -rff "$output/headless-jmh.json" "$@"
     ;;
   memory|soak)

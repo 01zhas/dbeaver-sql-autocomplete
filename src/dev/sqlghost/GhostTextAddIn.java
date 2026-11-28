@@ -327,6 +327,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                return;
             }
          }
+         if (!var2 && statement != null && site != null && SqlSyntax.dialectTemplatePrefix(site.prefix()) && System.nanoTime() < deadline) {
+            var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
+               statement.sql(), statement.cursor(), "");
+            var template = SqlSyntax.dialectTemplate(context);
+            if (template != null) {
+               present(var1, var3, List.of(template), false, false);
+               return;
+            }
+         }
          if (!var2 && var1.endsLine() && statement != null && var20 != null) {
             predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerColumnPicker);
             return;
@@ -368,11 +377,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
-         if (statement != null && var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && var13.prefix().length() >= 2) {
+         if (statement != null && var13 != null && var13.prefix().length() >= 2) {
             var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(), statement.sql(), statement.cursor(), "");
             var capabilities = DatabaseCapabilities.snapshot(var1.connection(), this.editor.getExecutionContext(), var1.dialect(),
                List.copyOf(this.editor.getSQLDialect().getFunctions()), var13.prefix(), this.metadataReady);
             var18 = CompletionChoices.withSyntax(capabilities.popup(context, deadline), var18, var16);
+            var template = SqlSyntax.dialectTemplate(context);
+            if (template != null) var18 = CompletionChoices.withSyntax(List.of(template), var18, var16);
          }
          if (statement != null && System.nanoTime() < deadline) {
             var call = SqlCompletionContext.functionCall(statement.sql(), statement.cursor());
@@ -469,7 +480,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       String dialect = editorContext.dialect();
       String schema = editorContext.schema();
       String statementId = (modelOffset - statement.cursor()) + ":" + schema;
-      List<String> functions = List.copyOf(editor.getSQLDialect().getFunctions());
+      List<String> functions = List.of();
       List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
       var capabilities = DatabaseCapabilities.snapshot(editorContext.connection(), editor.getExecutionContext(), dialect,

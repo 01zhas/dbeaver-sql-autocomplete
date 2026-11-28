@@ -159,7 +159,8 @@ final class DatabaseCapabilities {
          if ("starrocks".equals(product) && starRocksPackMatches(version) && (!automatic || complete)) {
             var names = STARROCKS_NAMES.matching(prefix, deadline);
             if (names == null) return List.of();
-            for (String name : names) matches.addAll(STARROCKS_BY_NAME.getOrDefault(name, List.of()));
+            for (String name : names) for (var descriptor : STARROCKS_BY_NAME.getOrDefault(name, List.of()))
+               if (allowedKind(context, descriptor.kind(), automatic)) matches.add(descriptor);
          }
          if (prefix.toLowerCase(Locale.ROOT).startsWith(bucket) && (!automatic || complete)) {
             for (String row : encoded) {
@@ -169,7 +170,7 @@ final class DatabaseCapabilities {
                   matches.add(descriptor);
             }
          }
-         if (!automatic) {
+         if (!automatic && allowedKind(context, Kind.UNKNOWN, false)) {
             for (String name : dialect) {
                if (name == null || !NAME.matcher(name).matches() || !matches(prefix, name)
                      || matches.stream().anyMatch(existing -> existing.name().equalsIgnoreCase(name))) continue;
@@ -254,17 +255,39 @@ final class DatabaseCapabilities {
    }
 
    private static boolean functionSite(PredictionEngine.SQLContext context) {
-      if (context == null || context.parser().syntax() == null || context.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION
-            || context.partialToken().length() < 2 || !NAME.matcher(context.partialToken()).matches() || context.tokens().isEmpty())
-         return false;
-      return EXPRESSION_START.contains(context.tokens().getLast());
+      if (context == null || context.parser().syntax() == null || context.partialToken().length() < 2
+            || !NAME.matcher(context.partialToken()).matches() || context.tokens().isEmpty()) return false;
+      String last = context.tokens().getLast();
+      return context.parser().syntax().slot() == SqlSyntax.Slot.EXPRESSION && EXPRESSION_START.contains(last)
+         || context.parser().syntax().slot() == SqlSyntax.Slot.RELATION && Set.of("FROM", "JOIN").contains(last)
+         || last.equals("CALL");
    }
 
    private static boolean allowedKind(PredictionEngine.SQLContext context, Kind kind, boolean automatic) {
-      if (kind == Kind.SCALAR_FUNCTION) return true;
-      if (automatic) return false;
-      return kind == Kind.UNKNOWN || ((kind == Kind.AGGREGATE_FUNCTION || kind == Kind.WINDOW_FUNCTION)
-         && Set.of("SELECT", "DISTINCT", "ALL").contains(context.tokens().getLast()));
+      String last = context.tokens().getLast();
+      if (last.equals("CALL")) return !automatic && kind == Kind.PROCEDURE;
+      if (context.parser().syntax().slot() == SqlSyntax.Slot.RELATION) return kind == Kind.TABLE_FUNCTION;
+      boolean selectList = Set.of("SELECT", "DISTINCT", "ALL").contains(last);
+      return switch (kind) {
+         case SCALAR_FUNCTION -> true;
+         case AGGREGATE_FUNCTION -> selectList || last.equals("HAVING");
+         case WINDOW_FUNCTION -> selectList && existingOver(context.rightText());
+         case UNKNOWN -> !automatic;
+         case TABLE_FUNCTION, PROCEDURE -> false;
+      };
+   }
+
+   private static boolean existingOver(String right) {
+      var tokens = HistoryIndex.tokenize(right);
+      if (tokens.isEmpty() || !tokens.getFirst().token().equals("(")) return false;
+      int depth = 0;
+      for (int i = 0; i < tokens.size(); i++) {
+         String token = tokens.get(i).token();
+         if (token.equals("(")) depth++;
+         if (token.equals(")") && --depth == 0)
+            return i + 1 < tokens.size() && tokens.get(i + 1).token().equals("OVER");
+      }
+      return false;
    }
 
    private static String insertion(PredictionEngine.SQLContext context, String name) {

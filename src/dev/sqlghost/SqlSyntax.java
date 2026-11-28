@@ -222,6 +222,81 @@ final class SqlSyntax {
       return new CompletionChoices.Choice(suffix, keyword + " '%%'  ·  Template", null, false, null, 2);
    }
 
+   private static final java.util.Set<String> WINDOW_CALLS = java.util.Set.of(
+      "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
+
+   private static final List<String> TEMPLATE_TOKENS = List.of(
+      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN");
+
+   static boolean dialectTemplatePrefix(String prefix) {
+      return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()
+         .anyMatch(word -> word.regionMatches(true, 0, prefix, 0, prefix.length()));
+   }
+
+   static CompletionChoices.Choice dialectTemplate(PredictionEngine.SQLContext context) {
+      if (context == null || context.parser().syntax() == null || context.tokens().isEmpty()) return null;
+      String dialect = context.dialect().toLowerCase(Locale.ROOT);
+      boolean postgres = dialect.contains("postgres");
+      boolean starrocks = dialect.contains("starrocks");
+      if (!postgres && !starrocks && !dialect.contains("mysql") && !dialect.contains("sqlite")) return null;
+      String prefix = context.partialToken();
+      if (prefix.isEmpty() || !prefix.matches("[A-Za-z]+")) return null;
+      if (!context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return null;
+      var words = context.tokens();
+      String last = words.getLast();
+      String previous = words.size() >= 2 ? words.get(words.size() - 2) : "";
+      String keyword = null;
+      var slot = context.parser().syntax().slot();
+      if (slot == Slot.BY && (last.equals("GROUP") || last.equals("ORDER")
+            || last.equals("PARTITION") && words.size() >= 3 && previous.equals("(")
+               && words.get(words.size() - 3).equals("OVER"))) keyword = "BY";
+      else if (slot == Slot.EXPRESSION || slot == Slot.CLAUSE) {
+         if (last.equals("IS")) {
+            keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT NULL" : "NULL";
+         } else if (previous.equals("IS") && last.equals("NOT")) keyword = "NULL";
+         else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks)) keyword = "GROUPING SETS (";
+         else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks)
+               && words.size() >= 3 && words.get(words.size() - 3).equals("GROUP")) keyword = "SETS (";
+         else if (last.equals("CASE")) keyword = "WHEN";
+         else if (last.equals(")") && windowCall(words) && java.util.Set.of("SELECT", "ORDER").contains(activeClause(words))) keyword = "OVER (";
+         else if (slot == Slot.EXPRESSION && java.util.Set.of("SELECT", "DISTINCT", "ALL", "WHERE", "HAVING",
+                  "ON", "AND", "OR", "NOT", "THEN", "ELSE", ",", "(", "=").contains(last)) {
+            var matches = List.of("CASE WHEN ", "CAST(", "EXISTS (").stream()
+               .filter(value -> value.regionMatches(true, 0, prefix, 0, prefix.length()))
+               .filter(value -> !context.rightText().stripLeading().startsWith("(") || value.endsWith("(")).toList();
+            if (matches.size() == 1) keyword = matches.getFirst();
+         } else if (prefix.length() >= 2
+               && java.util.Set.of("WHERE", "ON", "HAVING").contains(activeClause(words))
+               && (last.matches("[A-Z_][A-Z0-9_]*") || last.equals(")"))) keyword = "BETWEEN ";
+      }
+      if (keyword == null || keyword.length() <= prefix.length()
+            || !keyword.regionMatches(true, 0, prefix, 0, prefix.length())) return null;
+      if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) keyword = keyword.toLowerCase(Locale.ROOT);
+      String suffix = PredictionEngine.validatedInsertion(context, keyword.substring(prefix.length()));
+      return suffix.isEmpty() ? null : new CompletionChoices.Choice(suffix, keyword.strip() + "  ·  SQL template", null, false);
+   }
+
+   private static String activeClause(List<String> words) {
+      int depth = 0;
+      for (int i = words.size() - 1; i >= 0; i--) {
+         String word = words.get(i);
+         if (word.equals(")")) depth++;
+         else if (word.equals("(") && depth-- == 0) return "";
+         else if (depth == 0 && java.util.Set.of("SELECT", "FROM", "WHERE", "ON", "HAVING", "GROUP", "ORDER").contains(word))
+            return word;
+      }
+      return "";
+   }
+
+   private static boolean windowCall(List<String> words) {
+      int depth = 0;
+      for (int i = words.size() - 1; i > 0; i--) {
+         if (words.get(i).equals(")")) depth++;
+         if (words.get(i).equals("(") && --depth == 0) return WINDOW_CALLS.contains(words.get(i - 1));
+      }
+      return false;
+   }
+
    record Site(String prefix, SqlSyntax.Slot slot) {
    }
 

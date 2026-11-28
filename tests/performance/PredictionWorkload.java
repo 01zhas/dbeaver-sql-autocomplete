@@ -25,11 +25,43 @@ final class PredictionWorkload {
          history.observe(connection, "sqlite", "q-" + i, "SELECT * FROM " + table,
             START_MS + i, HistoryIndex.ObservationType.EXECUTION);
       }
+      for (int i = 0; i < 2; i++)
+         history.observe("template", "sqlite", "template-" + i, "SELECT * FROM Album al WHERE al.Title = ''",
+            START_MS + i, HistoryIndex.ObservationType.EXECUTION);
       now = START_MS + observations;
       var names = new ArrayList<String>(catalogSize);
       names.add(RELATION);
       for (int i = 1; i < catalogSize; i++) names.add("catalog_table_" + i);
       metadata = new IdentifierIndex(names);
+   }
+
+   private static final String NORMALIZED = "SELECT * FROM Album a WHERE a.";
+   private static final String FUNCTION = "SELECT get_json_s";
+
+   String normalized() {
+      var context = PredictionEngine.context("template", "sqlite", "main", NORMALIZED, NORMALIZED.length(), "benchmark");
+      var result = engine.predictTemplate(context, (state, expected) ->
+         PredictionEngine.candidates(state, expected.equals("TITLE") ? List.of("Title") : List.of(),
+            List.of(), List.of(), true), deadline(), null, null).insertionText();
+      if (!result.isEmpty() && !result.equals("Title =")) throw new AssertionError(result);
+      return result;
+   }
+
+   String function() {
+      String result = DatabaseCapabilities.builtInCompletion("StarRocks", "3.5.8", "mysql", FUNCTION, FUNCTION.length());
+      if (!result.isEmpty() && !result.equals("tring(")) throw new AssertionError(result);
+      return result;
+   }
+
+   String coldMetadata() {
+      var context = PredictionEngine.context("qa-cold", "sqlite", "main", SQL, SQL.length(), "benchmark");
+      String result = engine.predict(context, state -> List.of(), deadline()).insertionText();
+      if (!result.isEmpty()) throw new AssertionError(result);
+      return result;
+   }
+
+   private static long deadline() {
+      return System.nanoTime() + RankingConfig.TIME_BUDGET_MS * 1_000_000L;
    }
 
    String suggest(boolean exact, boolean longDocument) {

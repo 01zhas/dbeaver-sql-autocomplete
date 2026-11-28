@@ -50,16 +50,35 @@ public class PredictionBenchmark {
       return suggest(false);
    }
 
-   private String suggest(boolean exact) {
-      String result = workload.suggest(exact, longDocument);
+   @Benchmark
+   public String normalizedReplay() {
+      return record(workload.normalized());
+   }
+
+   @Benchmark
+   public String functionCompletion() {
+      return record(workload.function());
+   }
+
+   // This measures the response before metadata arrives, separate from useful warm completions.
+   @Benchmark
+   public String coldMetadataPrediction() {
+      return workload.coldMetadata();
+   }
+
+   private String record(String result) {
       requests++;
       if (!result.isEmpty()) useful++;
       return result;
    }
 
+   private String suggest(boolean exact) {
+      return record(workload.suggest(exact, longDocument));
+   }
+
    @TearDown
    public void verifyWorkload() {
-      if (requests == 0 || useful < requests * 0.8) {
+      if (requests > 0 && useful < requests * 0.8) {
          throw new AssertionError("Workload useful continuations: " + useful + "/" + requests);
       }
    }
