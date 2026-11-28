@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
@@ -29,6 +30,7 @@ final class DatabaseCapabilities {
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
    private static final IdentifierIndex STARROCKS_NAMES = new IdentifierIndex(STARROCKS.stream().map(Descriptor::name).toList());
+   private static final Map<String, List<Descriptor>> STARROCKS_BY_NAME = starRocksByName();
    private static final Snapshot EMPTY = new Snapshot("", "", "", List.of(), List.of(), false);
 
    enum Kind { SCALAR_FUNCTION, AGGREGATE_FUNCTION, WINDOW_FUNCTION, TABLE_FUNCTION, PROCEDURE, UNKNOWN }
@@ -88,10 +90,10 @@ final class DatabaseCapabilities {
          if (!functionSite(context) || System.nanoTime() >= deadline) return List.of();
          String prefix = context.partialToken();
          var matches = new ArrayList<Descriptor>();
-         if ("starrocks".equals(product) && starRocksPackMatches(version)) {
+         if ("starrocks".equals(product) && starRocksPackMatches(version) && (!automatic || complete)) {
             var names = STARROCKS_NAMES.matching(prefix, deadline);
             if (names == null) return List.of();
-            if (!names.isEmpty()) for (Descriptor descriptor : STARROCKS) if (names.contains(descriptor.name())) matches.add(descriptor);
+            for (String name : names) matches.addAll(STARROCKS_BY_NAME.getOrDefault(name, List.of()));
          }
          if (prefix.toLowerCase(Locale.ROOT).startsWith(bucket) && (!automatic || complete)) {
             for (String row : encoded) {
@@ -158,16 +160,31 @@ final class DatabaseCapabilities {
 
    static String builtInCompletion(String product, String version, String dialect, String sql, int cursor) {
       var ctx = PredictionEngine.context("capability-test", dialect, "", sql, cursor, "");
-      return new Snapshot(product(product, version, "", dialect), version, "", List.of(), List.of(), false).best(ctx, Long.MAX_VALUE);
+      String resolved = product(product, version, "", dialect);
+      return new Snapshot(resolved, version, "", List.of(), List.of(), "starrocks".equals(resolved) && starRocksPackMatches(version))
+         .best(ctx, Long.MAX_VALUE);
    }
 
    private static String product(String product, String version, String driver, String dialect) {
-      String known = (product + " " + version).toLowerCase(Locale.ROOT);
-      if (known.contains("starrocks") || "starrocks".equalsIgnoreCase(driver) || "starrocks".equalsIgnoreCase(dialect)) return "starrocks";
-      if (known.contains("doris") || known.contains("mariadb")) return "";
-      if (known.contains("postgresql")) return "postgresql";
-      if (known.contains("sqlite")) return "sqlite";
-      return known.contains("mysql") ? "mysql" : "";
+      String actual = identify(product);
+      if (actual != null) return actual;
+      if (product != null && !product.isBlank()) return "unknown:" + product.strip().toLowerCase(Locale.ROOT);
+      String dialectProduct = identify(dialect);
+      if (dialectProduct != null) return dialectProduct;
+      String driverProduct = identify(driver);
+      return driverProduct == null ? "" : driverProduct;
+   }
+
+   private static String identify(String value) {
+      if (value == null || value.isBlank()) return null;
+      String name = value.toLowerCase(Locale.ROOT);
+      if (name.contains("starrocks")) return "starrocks";
+      if (name.contains("doris")) return "doris";
+      if (name.contains("mariadb")) return "mariadb";
+      if (name.contains("postgresql")) return "postgresql";
+      if (name.contains("sqlite")) return "sqlite";
+      if (name.contains("mysql")) return "mysql";
+      return null;
    }
 
    private static boolean functionSite(PredictionEngine.SQLContext context) {
@@ -214,6 +231,14 @@ final class DatabaseCapabilities {
       } catch (IOException | IllegalArgumentException malformedPack) {
          return List.of();
       }
+   }
+
+   private static Map<String, List<Descriptor>> starRocksByName() {
+      var grouped = new java.util.LinkedHashMap<String, List<Descriptor>>();
+      for (Descriptor descriptor : STARROCKS)
+         grouped.computeIfAbsent(descriptor.name(), ignored -> new ArrayList<>()).add(descriptor);
+      grouped.replaceAll((name, overloads) -> List.copyOf(overloads));
+      return Map.copyOf(grouped);
    }
 
    private static CompletionCache.Loaded load(DBCExecutionContext context, Lookup key) throws Exception {
