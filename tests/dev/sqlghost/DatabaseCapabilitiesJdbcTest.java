@@ -40,7 +40,15 @@ public final class DatabaseCapabilitiesJdbcTest {
       try (var db = DriverManager.getConnection(url); var sql = db.createStatement()) {
          sql.execute("CREATE OR REPLACE FUNCTION sg_catalog_test(integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS 'SELECT $1'");
          sql.execute("CREATE OR REPLACE FUNCTION sg_catalog_test(text) RETURNS text LANGUAGE SQL IMMUTABLE AS 'SELECT $1'");
+         sql.execute("CREATE FUNCTION sg_structured(a numeric(10,2), b text DEFAULT '') RETURNS text LANGUAGE SQL AS 'SELECT b'");
+         sql.execute("CREATE FUNCTION sg_variadic(VARIADIC values_ integer[]) RETURNS integer LANGUAGE SQL AS 'SELECT 1'");
          try {
+            var signatures = nativeRows(db, "postgresql", "sg").stream().map(DatabaseCapabilities::decode)
+               .filter(function -> !function.name().equals("sg_catalog_test"))
+               .collect(java.util.stream.Collectors.toMap(DatabaseCapabilities.Descriptor::name, DatabaseCapabilities.Descriptor::structured));
+            var args = signatures.get("sg_structured").arguments();
+            check(args.size() == 2 && args.getFirst().type().equals("numeric") && args.getLast().optional(), "Structured defaults: " + args);
+            check(signatures.get("sg_variadic").arguments().getFirst().variadic(), "Missing variadic marker");
             var builtins = nativeRows(db, "postgresql", "ab");
             checkRow(builtins, "abs", "SCALAR_FUNCTION", "integer", "integer");
             var functions = nativeRows(db, "postgresql", "sg");
@@ -49,6 +57,8 @@ public final class DatabaseCapabilitiesJdbcTest {
             checkRow(functions, "sg_catalog_test", "SCALAR_FUNCTION", "integer", "integer");
             checkRow(functions, "sg_catalog_test", "SCALAR_FUNCTION", "text", "text");
          } finally {
+            sql.execute("DROP FUNCTION IF EXISTS sg_structured(numeric, text)");
+            sql.execute("DROP FUNCTION IF EXISTS sg_variadic(integer[])");
             sql.execute("DROP FUNCTION IF EXISTS sg_catalog_test(integer)");
             sql.execute("DROP FUNCTION IF EXISTS sg_catalog_test(text)");
          }
@@ -60,7 +70,10 @@ public final class DatabaseCapabilitiesJdbcTest {
          sql.execute("CREATE FUNCTION sg_catalog_test(x INT) RETURNS INT DETERMINISTIC RETURN x + 1");
          try {
             var routines = nativeRows(db, "mysql", "sg");
-            checkRow(routines, "sg_catalog_test", "SCALAR_FUNCTION", "?", "int");
+            checkRow(routines, "sg_catalog_test", "SCALAR_FUNCTION", "x int", "int");
+            var signature = routines.stream().map(DatabaseCapabilities::decode)
+               .filter(function -> function.name().equals("sg_catalog_test")).findFirst().orElseThrow().structured();
+            check(signature.arguments().size() == 1, "JDBC argument metadata: " + signature);
             check(routines.stream().noneMatch(row -> row.toLowerCase(Locale.ROOT).contains("abs\t")),
                "INFORMATION_SCHEMA.ROUTINES was misrepresented as built-in catalog");
             // Built-ins are supplied through JDBC metadata, not INFORMATION_SCHEMA.ROUTINES.

@@ -41,13 +41,40 @@ final class DatabaseCapabilities {
          String driverId, String catalog, String schema) {}
    private record Lookup(DatabaseIdentity identity, long contextId, String bucket) {}
 
+   enum SignatureCompleteness { COMPLETE, PARTIAL, UNKNOWN }
+   record Argument(String name, String type, int position, boolean optional, boolean variadic) {}
+   record FunctionSignature(List<Argument> arguments, String returnType, Kind kind,
+         SignatureCompleteness signatureCompleteness) {
+      FunctionSignature { arguments = List.copyOf(arguments); }
+   }
+
+   private static List<Argument> packArguments(String encoded) {
+      var args = new ArrayList<Argument>();
+      if (!encoded.isEmpty()) for (String type : encoded.split(",")) {
+         if (type.equals("...") && !args.isEmpty()) {
+            var previous = args.removeLast();
+            args.add(new Argument("", previous.type(), previous.position(), false, true));
+         } else {
+            args.add(new Argument("", type.equals("...") ? "" : type, args.size() + 1, false, type.equals("...")));
+         }
+      }
+      return args;
+   }
+
    record Descriptor(String canonicalId, String name, String schema, Kind kind, String arguments, String returnType,
-         Source source, Verification verification, String documentationUrl) {
+         Source source, Verification verification, String documentationUrl, FunctionSignature structured) {
+      Descriptor(String id, String name, String schema, Kind kind, String args, String returns,
+            Source source, Verification verification, String url) {
+         this(id, name, schema, kind, args, returns, source, verification, url,
+            new FunctionSignature(source == Source.KNOWLEDGE_PACK ? packArguments(args) : List.of(), returns, kind,
+               source == Source.KNOWLEDGE_PACK ? SignatureCompleteness.COMPLETE
+                  : args.equals("?") ? SignatureCompleteness.UNKNOWN : SignatureCompleteness.PARTIAL));
+      }
       boolean verified() { return verification == Verification.VERIFIED; }
       String signature() { return name + "(" + (arguments.equals("?") ? "…" : arguments) + ")"; }
       String details() {
          return "Name: " + name + "\nSignature: " + signature() + "\nCategory: " + kind.name().replace('_', ' ')
-            + "\nResult: " + returnType + "\nSource: " + (documentationUrl.isBlank() ? source : documentationUrl);
+            + "\nResult: " + returnType + "\nSignature data: " + structured.signatureCompleteness() + "\nSource: " + (documentationUrl.isBlank() ? source : documentationUrl);
       }
    }
 
@@ -271,7 +298,15 @@ final class DatabaseCapabilities {
    private static boolean nativeFunctions(Connection jdbc, Lookup key, Collection<String> rows) throws SQLException {
       String sql = switch (key.identity().databaseProduct()) {
          case "postgresql" -> """
-            SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid), p.prokind
+            SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid), p.prokind,
+                   ARRAY(SELECT format_type(CASE WHEN p.provariadic <> 0 AND a.pos = p.pronargs
+                                                 THEN p.provariadic ELSE a.type_oid END, NULL)
+                         FROM unnest(p.proargtypes) WITH ORDINALITY a(type_oid, pos) ORDER BY a.pos),
+                   ARRAY(SELECT coalesce(p.proargnames[a.pos], '')
+                         FROM unnest(coalesce(p.proallargtypes, p.proargtypes::oid[]))
+                              WITH ORDINALITY a(type_oid, pos)
+                         WHERE p.proargmodes IS NULL OR p.proargmodes[a.pos] IN ('i','b','v') ORDER BY a.pos),
+                   p.pronargdefaults, p.provariadic <> 0, p.proretset
             FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
             WHERE pg_function_is_visible(p.oid) AND has_function_privilege(p.oid, 'EXECUTE')
               AND left(lower(p.proname), 2) = ?
@@ -286,6 +321,8 @@ final class DatabaseCapabilities {
          default -> "";
       };
       if (sql.isEmpty()) return false;
+      var jdbcArguments = "mysql".equals(key.identity().databaseProduct())
+         ? jdbcArguments(jdbc, key.bucket()) : Map.<String, List<Argument>>of();
       try (var statement = jdbc.prepareStatement(sql)) {
          statement.setQueryTimeout(2);
          statement.setMaxRows(4096);
@@ -294,7 +331,7 @@ final class DatabaseCapabilities {
             int scanned = 0;
             while (scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES && result.next()) {
                scanned++;
-               readNative(result, key, rows);
+               readNative(result, key, rows, jdbcArguments);
             }
             return scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
          }
@@ -307,16 +344,68 @@ final class DatabaseCapabilities {
       return nativeFunctions(jdbc, new Lookup(identity, 0, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
    }
 
-   private static void readNative(ResultSet row, Lookup key, Collection<String> rows) throws SQLException {
+   private static Map<String, List<Argument>> jdbcArguments(Connection jdbc, String bucket) {
+      var arguments = new java.util.HashMap<String, List<Argument>>();
+      try {
+         var metadata = jdbc.getMetaData();
+         String prefix = JdbcNames.literalPattern(bucket, metadata.getSearchStringEscape());
+         if (prefix == null) return Map.of();
+         try (var columns = metadata.getFunctionColumns(jdbc.getCatalog(), null, prefix + "%", "%")) {
+            int scanned = 0;
+            while (columns.next()) {
+               if (++scanned > 4096) return Map.of();
+               String id = columns.getString("FUNCTION_CAT") + "." + columns.getString("FUNCTION_NAME");
+               var args = arguments.computeIfAbsent(id, ignored -> new ArrayList<>());
+               int mode = columns.getInt("COLUMN_TYPE");
+               if (mode == java.sql.DatabaseMetaData.functionColumnIn || mode == java.sql.DatabaseMetaData.functionColumnInOut)
+                  args.add(new Argument(nullToEmpty(columns.getString("COLUMN_NAME")), nullToEmpty(columns.getString("TYPE_NAME")),
+                     columns.getInt("ORDINAL_POSITION"), false, false));
+            }
+         }
+      } catch (SQLException | UnsupportedOperationException unsupported) {
+         return Map.of();
+      }
+      arguments.values().forEach(args -> args.sort(java.util.Comparator.comparingInt(Argument::position)));
+      return arguments;
+   }
+
+   private static Object[] array(ResultSet row, int column) throws SQLException {
+      var value = row.getArray(column);
+      try { return (Object[]) value.getArray(); }
+      finally { value.free(); }
+   }
+
+   private static List<Argument> postgresArguments(ResultSet row) throws SQLException {
+      var types = array(row, 6);
+      var names = array(row, 7);
+      var args = new ArrayList<Argument>();
+      boolean variadic = row.getBoolean(9);
+      int firstOptional = types.length - row.getInt(8);
+      for (int i = 0; i < types.length; i++) {
+         args.add(new Argument(i < names.length ? names[i].toString() : "", types[i].toString(), i + 1,
+            i >= firstOptional, variadic && i == types.length - 1));
+      }
+      return args;
+   }
+
+   private static void readNative(ResultSet row, Lookup key, Collection<String> rows,
+         Map<String, List<Argument>> jdbcArguments) throws SQLException {
       switch (key.identity().databaseProduct()) {
          case "postgresql" -> add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
-            case "f" -> Kind.SCALAR_FUNCTION;
+            case "f" -> row.getBoolean(10) ? Kind.TABLE_FUNCTION : Kind.SCALAR_FUNCTION;
             case "a" -> Kind.AGGREGATE_FUNCTION;
             case "w" -> Kind.WINDOW_FUNCTION;
             case "p" -> Kind.PROCEDURE;
             default -> Kind.UNKNOWN;
-         }, row.getString(3), row.getString(4), Source.NATIVE);
-         case "mysql" -> add(rows, key, row.getString(2), row.getString(1), Kind.SCALAR_FUNCTION, "?", row.getString(3), Source.NATIVE);
+         }, row.getString(3), row.getString(4), Source.NATIVE, postgresArguments(row), SignatureCompleteness.COMPLETE);
+         case "mysql" -> {
+            String name = row.getString(2), schema = row.getString(1);
+            var args = jdbcArguments.get(schema + "." + name);
+            String display = args == null ? "?" : args.stream().map(arg -> (arg.name() + " " + arg.type()).strip())
+               .collect(java.util.stream.Collectors.joining(", "));
+            add(rows, key, name, schema, Kind.SCALAR_FUNCTION, display, row.getString(3), Source.NATIVE,
+               args, SignatureCompleteness.PARTIAL);
+         }
          case "sqlite" -> add(rows, key, row.getString("name"), "", "s".equals(row.getString("type"))
             ? Kind.SCALAR_FUNCTION : Kind.UNKNOWN, row.getString("narg") + " arguments", "Unknown", Source.NATIVE);
          case "starrocks" -> {
@@ -337,14 +426,37 @@ final class DatabaseCapabilities {
    }
 
    private static void add(Collection<String> rows, Lookup key, String name, String schema, Kind kind, String args, String returns, Source source) {
-      if (rows.size() >= CompletionCache.MAX_NAMES || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
-      if (key.identity().databaseProduct().equals("postgresql") && !name.equals(name.toLowerCase(Locale.ROOT))) return;
-      rows.add(String.join("\t", name, safe(schema), kind.name(), safe(args), safe(returns), source.name()));
+      add(rows, key, name, schema, kind, args, returns, source, null, SignatureCompleteness.UNKNOWN);
    }
 
-   private static Descriptor decode(String row) {
+   private static void add(Collection<String> rows, Lookup key, String name, String schema, Kind kind, String args,
+         String returns, Source source, List<Argument> structured, SignatureCompleteness completeness) {
+      if (rows.size() >= CompletionCache.MAX_NAMES || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
+      if (key.identity().databaseProduct().equals("postgresql") && !name.equals(name.toLowerCase(Locale.ROOT))) return;
+      var encoded = new StringBuilder(String.join("\t", name, safe(schema), kind.name(), safe(args), safe(returns), source.name()));
+      if (structured != null) {
+         encoded.append("\t").append(completeness);
+         for (var argument : structured) {
+            encoded.append("\t").append(safe(argument.name())).append("\t").append(safe(argument.type()))
+               .append("\t").append(argument.position()).append("\t").append(argument.optional())
+               .append("\t").append(argument.variadic());
+         }
+      }
+      rows.add(encoded.toString());
+   }
+
+   static Descriptor decode(String row) {
       String[] fields = row.split("\t", -1);
       Source source = Source.valueOf(fields[5]);
+      if (fields.length > 6) {
+         var args = new ArrayList<Argument>();
+         for (int i = 7; i < fields.length; i += 5)
+            args.add(new Argument(fields[i], fields[i + 1], Integer.parseInt(fields[i + 2]),
+               Boolean.parseBoolean(fields[i + 3]), Boolean.parseBoolean(fields[i + 4])));
+         return new Descriptor(fields[1] + "." + fields[0] + "(" + fields[3] + ")", fields[0], fields[1],
+            Kind.valueOf(fields[2]), fields[3], fields[4], source, Verification.VERIFIED, "",
+            new FunctionSignature(args, fields[4], Kind.valueOf(fields[2]), SignatureCompleteness.valueOf(fields[6])));
+      }
       return new Descriptor(fields[1] + "." + fields[0] + "(" + fields[3] + ")", fields[0], fields[1],
          Kind.valueOf(fields[2]), fields[3], fields[4], source,
          source == Source.NATIVE ? Verification.VERIFIED : Verification.UNKNOWN, "");

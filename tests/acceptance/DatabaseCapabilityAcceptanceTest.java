@@ -105,6 +105,28 @@ class DatabaseCapabilityAcceptanceTest {
       }
    }
 
+   @Test
+   @DisplayName("QA-DBK-003 QA-DBK-004 QA-DBK-006 structured pack overloads")
+   void structuredPackOverloads() {
+      var snapshot = new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), false);
+      for (String name : List.of("pi", "get_json_string", "json_array")) {
+         String sql = "SELECT " + name;
+         var context = PredictionEngine.context("db", "mysql", "", sql, sql.length(), "test");
+         var overloads = snapshot.popup(context, Long.MAX_VALUE).getFirst().function().overloads();
+         switch (name) {
+            case "pi" -> assertEquals(List.of(), overloads.getFirst().structured().arguments());
+            case "get_json_string" -> {
+               assertEquals(2, overloads.size());
+               assertEquals(2, overloads.getFirst().structured().arguments().size());
+            }
+            case "json_array" -> assertEquals(true, overloads.stream()
+               .flatMap(value -> value.structured().arguments().stream()).anyMatch(DatabaseCapabilities.Argument::variadic));
+         }
+      }
+      assertEquals(DatabaseCapabilities.SignatureCompleteness.UNKNOWN,
+         DatabaseCapabilities.decode("example\t\tUNKNOWN\t?\tUnknown\tJDBC").structured().signatureCompleteness());
+   }
+
    private static String complete(String product, String version, String dialect, String sql, int cursor) throws Exception {
       return DatabaseCapabilities.builtInCompletion(product, version, dialect, sql, cursor);
    }

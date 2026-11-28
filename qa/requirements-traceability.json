@@ -1840,7 +1840,8 @@
     "requirementId": "DBK-003",
     "description": "Функция с несколькими перегрузками",
     "testIds": [
-      "LIVE-DBK-003"
+      "LIVE-DBK-003",
+      "QA-DBK-003"
     ],
     "priority": "P1",
     "required": true,
@@ -1850,7 +1851,8 @@
     "requirementId": "DBK-004",
     "description": "Функция без аргументов",
     "testIds": [
-      "LIVE-DBK-004"
+      "LIVE-DBK-004",
+      "QA-DBK-004"
     ],
     "priority": "P1",
     "required": true,
@@ -1870,7 +1872,8 @@
     "requirementId": "DBK-006",
     "description": "Variadic function",
     "testIds": [
-      "LIVE-DBK-006"
+      "LIVE-DBK-006",
+      "QA-DBK-006"
     ],
     "priority": "P1",
     "required": true,
