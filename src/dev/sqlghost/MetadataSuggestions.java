@@ -71,14 +71,28 @@ final class MetadataSuggestions implements AutoCloseable {
 
    private record JoinLookup(String connection, long context, String catalog, String schema, List<JoinSuggestions.Site> sites) {}
 
+   record Scope(String connection, long context, String catalog, String schema) {}
+
+   static Scope scope(String connection, DBCExecutionContext context) {
+      if (!(context instanceof JDBCExecutionContext) || !context.isConnected()) return null;
+      var defaults = context.getContextDefaults();
+      var cached = defaults == null ? null : defaults.getCachedDefault();
+      return new Scope(connection, context.getContextId(), cached == null ? null : cached.catalogName(),
+         cached == null ? null : cached.schemaName());
+   }
+
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
+      return find(scope(var1, var2), var2, var3, var4, var5);
+   }
+
+   Result cached(Scope scope, SqlCompletionContext.Target target) {
+      return find(scope, null, target, null, null);
+   }
+
+   private Result find(Scope scope, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       if (var3.localColumns() != null) {
          return new MetadataSuggestions.Result(JdbcNames.suffixes(var3.localColumns(), var3.prefix(), var4), var3.localColumns(), null);
-      } else if (var2 instanceof JDBCExecutionContext && var2.isConnected()) {
-         DBCExecutionContextDefaults var6 = var2.getContextDefaults();
-         DBCCachedContextDefaults var7 = var6 == null ? null : var6.getCachedDefault();
-         String var8 = var7 == null ? null : var7.catalogName();
-         String var9 = var7 == null ? null : var7.schemaName();
+      } else if (scope != null) {
          String requestedPrefix = var3.prefix();
          boolean quoted = requestedPrefix.startsWith("\"");
          String var10 = quoted ? requestedPrefix.substring(1).replace("\"\"", "\"") : requestedPrefix;
@@ -87,11 +101,12 @@ final class MetadataSuggestions implements AutoCloseable {
 
          for (int var16 : new int[]{var11, var12}) {
             String var17 = quoted ? var10.substring(0, var16) : var10.substring(0, var16).toLowerCase(Locale.ROOT);
-            MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(var1, var2.getContextId(), var8, var9, var3.relation(), var3.schema(), var17, quoted);
+            MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(scope.connection(), scope.context(), scope.catalog(),
+               scope.schema(), var3.relation(), var3.schema(), var17, quoted);
             var snapshot = this.cache.snapshot(var18);
             List var19 = snapshot.names();
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
-            Runnable refresh = snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> load(request), var5) : null;
+            Runnable refresh = var2 != null && snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> load(request), var5) : null;
             if (var19 == null) {
                return new MetadataSuggestions.Result(List.of(), List.of(), refresh);
             }
@@ -100,7 +115,7 @@ final class MetadataSuggestions implements AutoCloseable {
                var19 = ((List<String>) var19).stream()
                   .map(name -> "\"" + name.replace("\"", "\"\"") + "\"").toList();
             }
-            List var20 = JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
+            List var20 = var2 == null ? List.of() : JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
             if (snapshot.complete() || var16 == var12 || var19.size() < CompletionCache.MAX_NAMES && var10.isEmpty()) {
                return new MetadataSuggestions.Result(var20, var19, refresh, snapshot.complete());
             }

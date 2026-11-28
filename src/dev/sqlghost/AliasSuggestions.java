@@ -172,11 +172,14 @@ final class AliasSuggestions {
    }
 
    private static void addCandidate(Set<String> candidates, String alias, Site site) {
-      if (alias == null || !alias.matches("[\\p{L}_][\\p{L}\\p{N}_$]*")) return;
-      String lower = alias.toLowerCase(Locale.ROOT);
-      if (RESERVED.contains(alias.toUpperCase(Locale.ROOT)) || site.used().contains(lower)) return;
+      if (!validDeclaration(site, alias)) return;
       if (!alias.startsWith(site.prefix()) || alias.length() <= site.prefix().length()) return;
       candidates.add(alias);
+   }
+
+   static boolean validDeclaration(Site site, String alias) {
+      if (alias == null || !alias.matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*")) return false;
+      return !RESERVED.contains(alias.toUpperCase(Locale.ROOT)) && !site.used().contains(alias.toLowerCase(Locale.ROOT));
    }
 
    private static String alias(List<Token> tokens, int index, int scope, int statement, boolean includeQuoted) {

@@ -84,6 +84,64 @@ final class AutomationAcceptanceTest {
          "new observations are visible immediately without restart");
    }
 
+   @Test
+   void exactReplayPreservesIdentifierSpellingAcrossKeywordCase() {
+      var engine = new PredictionEngine(executed("select * from invoice ix where ix.InvoiceTotal >= 9"));
+      var schema = Map.of("Invoice", List.of("InvoiceTotal"));
+      assertEquals("voice ix where ix.InvoiceTotal >=", replayCached(engine, "select * from In|", schema));
+      assertEquals("voice ix WHERE ix.InvoiceTotal >=", replayCached(engine, "SELECT * FROM IN|", schema));
+      assertEquals(" WHERE ix.InvoiceTotal >=", replayCached(engine, "SeLeCt * FrOm Invoice ix|", schema));
+   }
+
+   @Test
+   void exactReplayDoesNotDuplicateRightTextOrBorrowAnotherTablesColumns() {
+      var schema = Map.of("Invoice", List.of("InvoiceTotal"), "OrderLog", List.of("Status"));
+      var engine = new PredictionEngine(executed("SELECT * FROM Invoice inv WHERE inv.InvoiceTotal = 9"));
+      String left = "SELECT * FROM Invoice inv";
+      String right = " WHERE inv.InvoiceTotal = 9";
+      assertEquals("", replayCached(engine, left + "|" + right, schema));
+
+      var join = new PredictionEngine(executed("SELECT * FROM Invoice inv JOIN OrderLog ol ON ol.Status = 9"));
+      assertEquals("rLog ol ON ol.", replayCached(join, "SELECT * FROM Invoice inv JOIN Orde|",
+         Map.of("Invoice", List.of("Status"), "OrderLog", List.of())));
+      assertEquals("rLog ol ON ol.Status =", replayCached(join, "SELECT * FROM Invoice inv JOIN Orde|", schema));
+   }
+
+   @Test
+   void deadlineReturnsLastValidatedPrefix() {
+      var engine = new PredictionEngine(executed(QUERY));
+      String sql = "SELECT * FROM Al";
+      var context = PredictionEngine.context("a", "sqlite", "main", sql, sql.length(), "editor");
+      long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+      var result = engine.latestExact(context, (state, expected) -> {
+         if (expected.equals("TITLE")) {
+            long remaining;
+            while ((remaining = deadline - System.nanoTime()) > 0)
+               java.util.concurrent.locks.LockSupport.parkNanos(remaining);
+         }
+         return cachedCandidates(state, expected, Map.of("Album", List.of("Title")));
+      }, deadline, true, null, null);
+      assertEquals("bum al WHERE al.", result.insertionText());
+   }
+
+   private static String replayCached(PredictionEngine engine, String markedSql, Map<String,List<String>> schema) {
+      int cursor = markedSql.indexOf('|');
+      var context = PredictionEngine.context("a", "sqlite", "main", markedSql.replace("|", ""), cursor, "editor");
+      assertNotNull(context);
+      return engine.latestExact(context, (state, expected) -> cachedCandidates(state, expected, schema),
+         Long.MAX_VALUE, true, null, null).insertionText();
+   }
+
+   private static List<PredictionEngine.Candidate> cachedCandidates(PredictionEngine.SQLContext state, String expected,
+         Map<String,List<String>> schema) {
+      var target = state.parser().target();
+      List<String> names = target == null ? List.of() : target.tableSearch() ? List.copyOf(schema.keySet())
+         : schema.entrySet().stream().filter(entry -> entry.getKey().equalsIgnoreCase(target.relation().table().text()))
+            .findFirst().map(Map.Entry::getValue).orElse(List.of());
+      return PredictionEngine.candidates(state, names.stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList(),
+         List.of(), List.of(), true);
+   }
+
    private static HistoryIndex executed(String sql) {
       var history = new HistoryIndex();
       for (int i = 0; i < 2; i++)

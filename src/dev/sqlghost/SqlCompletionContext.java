@@ -326,6 +326,12 @@ final class SqlCompletionContext {
       return List.copyOf(path);
    }
 
+   static String visibleQualifier(String sql, int cursor, String token) {
+      var scoped = scopedTokens(sql, cursor);
+      return visibleAliases(scoped.tokens(), scoped.atCursor()).stream()
+         .filter(alias -> HistoryIndex.key(alias).equals(token)).findFirst().orElse(null);
+   }
+
    static boolean twoSourceEqualityJoin(String sql) {
       var scoped = scopedTokens(sql, sql.length());
       var tokens = scoped.tokens();

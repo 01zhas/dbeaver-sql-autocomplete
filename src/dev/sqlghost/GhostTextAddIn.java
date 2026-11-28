@@ -434,6 +434,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       List<String> functions = List.copyOf(editor.getSQLDialect().getFunctions());
       List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
+      var scopeSnapshot = MetadataSuggestions.scope(editorContext.connection(), editor.getExecutionContext());
+      String catalog = HistoryCapture.activeCatalog(editor.getExecutionContext());
       var previous = previousPrediction;
       var names = List.copyOf(verifiedNames);
       var target = analysis.target();
@@ -462,15 +464,37 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }).toList();
             return HistoryCapture.ENGINE.distribution(state, candidates, graph, now);
          };
-         var exact = statement.completeStart()
-            ? HistoryCapture.ENGINE.latestExact(context, state -> rank.apply(state, false), deadline, semantic != null)
-            : PredictionEngine.Result.EMPTY;
+         var missing = new java.util.LinkedHashSet<SqlCompletionContext.Target>();
+         var engine = HistoryCapture.ENGINE;
+         var exact = statement.completeStart() ? engine.latestExact(context, (state, expected) -> {
+            var current = state.parser().target();
+            if (current == null) return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
+            var snapshot = current.equals(target)
+               ? new MetadataSuggestions.Result(List.of(), names, null, completeMetadata)
+               : HistoryCapture.METADATA.cached(scopeSnapshot, current);
+            if (current.localColumns() == null && !snapshot.complete()) {
+               if (missing.size() < 2) missing.add(current);
+               return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
+            }
+            var verified = snapshot.names().stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList();
+            return PredictionEngine.candidates(state, verified, List.of(), keywords, snapshot.complete());
+         }, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
          java.util.function.Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
          var result = exact != PredictionEngine.Result.EMPTY ? exact
-            : HistoryCapture.ENGINE.stabilize(HistoryCapture.ENGINE.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
+            : engine.stabilize(engine.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
             if (!currentPrediction(editorContext, generation)) return;
+            Runnable replayMetadataReady = () -> {
+               if (!ui.isDisposed()) ui.asyncExec(() -> {
+                  if (currentPrediction(editorContext, generation)) scheduleRefresh();
+               });
+            };
+            for (var need : missing) {
+               var metadata = HistoryCapture.METADATA.find(editorContext.connection(), editor.getExecutionContext(),
+                  need, null, replayMetadataReady);
+               if (metadata.loadIfNeeded() != null) metadata.loadIfNeeded().run();
+            }
             if (result.insertionText().isEmpty()) {
                previousPrediction = null;
                present(editorContext, modelOffset, List.of(), false, false);
@@ -669,7 +693,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          EditorSnapshot snapshot = editorSnapshot(offset);
          if (snapshot == null) return;
          HistoryCapture.FEEDBACK.manuallyDelimited(feedbackId, before.connection(), snapshot.dialect(), snapshot.preferences(),
-            before.schema(), snapshot.sql(), snapshot.cursor());
+            HistoryCapture.activeCatalog(editor.getExecutionContext()), before.schema(), snapshot.sql(), snapshot.cursor());
       });
    }
 
@@ -770,7 +794,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       EditorStatement confirmed = editorStatement(modelOffset);
       if (confirmed != null && confirmed.historyPrefix() != null) {
          HistoryCapture.FEEDBACK.confirmed(feedbackId, context.connection(), editor.getSQLDialect().getDialectId(),
-            HistoryCapture.activeSchema(editor.getExecutionContext()), confirmed.historyPrefix(),
+            HistoryCapture.activeCatalog(editor.getExecutionContext()), HistoryCapture.activeSchema(editor.getExecutionContext()),
+            confirmed.historyPrefix(),
             partial ? HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE : HistoryIndex.ObservationType.ACCEPTANCE);
       }
       if (completed && context.connection() != null) {

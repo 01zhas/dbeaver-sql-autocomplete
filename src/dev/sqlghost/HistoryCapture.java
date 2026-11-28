@@ -116,6 +116,11 @@ public final class HistoryCapture implements BundleActivator {
       return defaults == null || defaults.schemaName() == null ? "" : defaults.schemaName();
    }
 
+   static String activeCatalog(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
+      var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
+   }
+
    private static void remember(DBCStatement var0) {
       if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
       DBCSession var1 = var0.getSession();
@@ -125,7 +130,8 @@ public final class HistoryCapture implements BundleActivator {
          String sql = var0.getQueryString();
          HISTORY.remember(var3.getId(), sql);
          var dialect = var1.getDataSource().getSQLDialect();
-         if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(), activeSchema(var1.getExecutionContext()),
+         if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
+            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
             org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);
       }
    }

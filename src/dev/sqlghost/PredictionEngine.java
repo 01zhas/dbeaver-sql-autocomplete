@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import static dev.sqlghost.RankingConfig.*;
@@ -13,7 +14,7 @@ final class PredictionEngine {
    private final HistoryIndex history;
    PredictionEngine(HistoryIndex history) { this.history = history; }
 
-   enum TokenType { KEYWORD, TABLE, COLUMN, ALIAS, CTE, OTHER }
+   enum TokenType { KEYWORD, TABLE, COLUMN, ALIAS, ALIAS_DECLARATION, ALIAS_REFERENCE, OPERATOR, CTE, OTHER }
    enum ParserConfidence { SCOPED_TOKEN_ANALYSIS, INCOMPLETE }
    enum Origin { GRAMMAR, METADATA, EXACT_HISTORY, TEMPLATE, NGRAM, GRAPH }
    record SQLContext(String connectionId, String dialect, String activeSchema, String statement, int cursorOffset,
@@ -211,7 +212,7 @@ final class PredictionEngine {
          case COLUMN -> context.parser().target() != null && !context.parser().target().tableSearch() && candidate.metadataVerified();
          case CTE -> context.parser().target() != null && context.parser().target().localColumns() != null && candidate.metadataVerified();
          case ALIAS -> context.visibleAliases().contains(candidate.token());
-         case OTHER -> false;
+         case ALIAS_DECLARATION, ALIAS_REFERENCE, OPERATOR, OTHER -> false;
       };
    }
 
@@ -224,40 +225,153 @@ final class PredictionEngine {
    }
 
    Result latestExact(SQLContext context, Function<SQLContext, List<Ranked>> rank, long deadline, boolean identifiersConfirmed) {
+      return latestExact(context, (state, token) -> rank.apply(state).stream().map(Ranked::candidate).toList(),
+         deadline, identifiersConfirmed, null, null);
+   }
+
+   Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, boolean identifiersConfirmed, String catalog, String schema) {
       if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
+      int start = context.tokens().size();
       for (var match : history.latest(context.connectionId(), context.dialect(), context.tokens(), context.partialToken(), deadline)) {
+         boolean sameDefaults = java.util.Objects.equals(catalog, match.catalog()) && java.util.Objects.equals(schema, match.schema());
+         boolean identifiersVerified = identifiersConfirmed && sameDefaults;
          var state = context;
-         var validated = new ArrayList<Ranked>();
+         var explanation = new ArrayList<Ranked>();
          String suffix = "";
-         for (int i = context.tokens().size(); i < match.statementTokens().size()
-               && validated.size() < MAX_SUGGESTION_TOKENS; i++) {
-            if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()) return Result.EMPTY;
-            String expected = match.statementTokens().get(i);
+         Candidate previous = null;
+         var words = match.statementTokens();
+         int offset = start;
+         if (!expired(deadline) && !context.partialToken().isEmpty() && offset < words.size()
+               && HistoryIndex.key(context.partialToken()).equals(words.get(offset))) {
+            if (context.parser().target() != null && !context.parser().target().tableSearch() && identifiersVerified
+                  && verifiedTypedIdentifier(context, offered)) {
+               previous = new Candidate(context.partialToken(), "", TokenType.COLUMN, "", "", false, true);
+            }
+            state = simulated(context, "", " ");
+            offset++;
+         }
+         for (int i = offset; state != null && i < words.size() && i - start < MAX_SUGGESTION_TOKENS; i++) {
+            if (expired(deadline)) break;
+            String expected = words.get(i);
             if (isPlaceholder(expected)) break;
-            SQLContext current = state;
-            var candidate = rank.apply(current).stream()
-               .filter(row -> (identifiersConfirmed || row.candidate().tokenType() == TokenType.KEYWORD)
-                  && HistoryIndex.key(row.candidate().token()).equals(expected)
-                  && semanticValid(current, row.candidate())).findFirst().orElse(null);
-            if (candidate == null) break;
+            Candidate candidate;
+            int consumed = 1;
+            if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
+               candidate = qualifier(state, expected);
+               if (candidate != null) consumed++;
+            } else {
+               candidate = null;
+            }
+            if (candidate == null && identifiersVerified) {
+               candidate = aliasDeclaration(state, offered, match.spelling().get(i), previous);
+               if (candidate != null && !HistoryIndex.key(candidate.token()).equals(expected)) candidate = null;
+            }
+            if (candidate == null && previous != null && previous.tokenType() == TokenType.COLUMN) {
+               String operator = i + 1 < words.size() ? expected + words.get(i+1) : "";
+               if (List.of(">=", "<=", "<>", "!=").contains(operator)) {
+                  candidate = replayToken(operator, operator, TokenType.OPERATOR);
+                  consumed++;
+               } else if (List.of("=", "<", ">").contains(expected)) {
+                  candidate = replayToken(expected, expected, TokenType.OPERATOR);
+               }
+            }
+            if (candidate == null) {
+               candidate = candidateAt(state, offered, expected, identifiersVerified);
+               if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
+                  if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
+                  consumed++;
+               }
+            }
+            if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
+            String part = candidate.insertionText();
             boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-            String part = candidate.candidate().insertionText();
-            String addition = virtualSpace && Character.isJavaIdentifierPart(part.charAt(0)) ? " " + part : part;
-            String nextSuffix = suffix + addition;
+            String nextSuffix = suffix + (virtualSpace && !part.startsWith(" ") ? " " : "") + part;
             if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
+            if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
+                  && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
             char last = nextSuffix.charAt(nextSuffix.length() - 1);
-            String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' ? " " : "";
-            var next = context(context.connectionId(), context.dialect(), context.activeSchema(),
-               context.leftText() + nextSuffix + boundary + context.rightText(),
-               context.cursorOffset() + nextSuffix.length() + boundary.length(), context.scopeId());
-            if (next == null) break;
-            validated.add(candidate);
+            String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
+            var next = simulated(context, nextSuffix, boundary);
+            if (next == null || expired(deadline)) break;
+            explanation.add(replayEvidence(candidate));
             suffix = nextSuffix;
             state = next;
+            previous = candidate;
+            i += consumed - 1;
          }
-         if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(validated));
+         if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
+         if (expired(deadline)) break;
       }
       return Result.EMPTY;
+   }
+
+   private static Candidate aliasDeclaration(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String alias, Candidate previous) {
+      if (context.parser().target() != null && context.parser().target().tableSearch()) return null;
+      var site = AliasSuggestions.detect(context.statement(), context.cursorOffset());
+      if (site == null || site.object() == null || alias.length() <= site.prefix().length()
+            || !AliasSuggestions.validDeclaration(site, alias) || lexicalScore(site.prefix(), alias) == 0) return null;
+      if (site.object().schema() == null && context.visibleCTEs().contains(site.object().table().key())) return null;
+      if (previous == null || previous.tokenType() != TokenType.TABLE) {
+         String table = context.leftText().substring(site.tableStart(), site.tableEnd());
+         if (!verifiedIdentifierBeforeCursor(context, offered, table, site.tableEnd(), TokenType.TABLE)) return null;
+      }
+      return replayToken(alias, alias.substring(site.prefix().length()), TokenType.ALIAS_DECLARATION);
+   }
+
+   private static boolean verifiedTypedIdentifier(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered) {
+      return verifiedIdentifierBeforeCursor(context, offered, context.partialToken(), context.cursorOffset(), TokenType.COLUMN);
+   }
+
+   private static boolean verifiedIdentifierBeforeCursor(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String name, int end, TokenType kind) {
+      int cut = name.offsetByCodePoints(name.length(), -1);
+      if (cut == 0 && name.charAt(0) == '"') return false;
+      String left = context.leftText().substring(0, end - name.length() + cut);
+      var probe = context(context.connectionId(), context.dialect(), context.activeSchema(), left, left.length(), context.scopeId());
+      return probe != null && offered.apply(probe, HistoryIndex.key(name)).stream().anyMatch(candidate ->
+         candidate.tokenType() == kind && candidate.metadataVerified()
+            && HistoryIndex.key(candidate.token()).equals(HistoryIndex.key(name)) && semanticValid(probe, candidate));
+   }
+
+   private static Candidate candidateAt(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String expected, boolean identifiersVerified) {
+      var matches = offered.apply(context, expected).stream().filter(candidate ->
+         (identifiersVerified || candidate.tokenType() == TokenType.KEYWORD)
+         && HistoryIndex.key(candidate.token()).equals(expected) && semanticValid(context, candidate))
+         .distinct().limit(2).toList();
+      return matches.size() == 1 ? matches.getFirst() : null;
+   }
+
+   private static Candidate qualifier(SQLContext state, String expected) {
+      if (state.parser().syntax() == null || state.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION) return null;
+      String previous = state.tokens().isEmpty() ? "" : state.tokens().getLast();
+      if (!List.of("WHERE", "ON", "HAVING", "AND", "OR", "=", "<", ">").contains(previous)) return null;
+      String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);
+      if (name == null || lexicalScore(state.partialToken(), name) == 0) return null;
+      String suffix = name.substring(state.partialToken().length()) + ".";
+      var probe = simulated(state, suffix, "");
+      if (probe == null || probe.parser().target() == null || probe.parser().target().tableSearch()) return null;
+      return replayToken(name, suffix, TokenType.ALIAS_REFERENCE);
+   }
+
+   private static Candidate replayToken(String token, String suffix, TokenType kind) {
+      return new Candidate(token, suffix, kind, token, "", true, false);
+   }
+
+   private static Ranked replayEvidence(Candidate candidate) {
+      return new Ranked(candidate, List.of(Origin.EXACT_HISTORY), 1, 1, 0, 0, 0, 1, 0, 0, 1);
+   }
+
+   private static SQLContext simulated(SQLContext context, String insertion, String boundary) {
+      return context(context.connectionId(), context.dialect(), context.activeSchema(),
+         context.leftText() + insertion + boundary + context.rightText(),
+         context.cursorOffset() + insertion.length() + boundary.length(), context.scopeId());
+   }
+
+   private static boolean expired(long deadline) {
+      return System.nanoTime() >= deadline || Thread.currentThread().isInterrupted();
    }
 
    Result predict(SQLContext context, Function<SQLContext, List<Ranked>> rank, long deadline) {

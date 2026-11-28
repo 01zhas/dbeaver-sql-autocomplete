@@ -9,7 +9,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 
 final class FeedbackCollector implements AutoCloseable {
-   private record Pending(String connection, String dialect, String schema, String sql, List<String> tokens,
+   private record Pending(String connection, String dialect, String catalog, String schema, String sql, List<String> tokens,
          long time, HistoryIndex.ObservationType type) {}
    private final HistoryIndex history;
    private final SchemaGraph graph;
@@ -38,7 +38,7 @@ final class FeedbackCollector implements AutoCloseable {
          log = report;
          file = new PredictionHistoryFile(path);
          try {
-            for (var entry : file.read()) history.restore(entry.connection(), entry.dialect(), entry.id(), entry.sql(), entry.timestamp(), entry.type());
+            for (var entry : file.read()) history.observe(entry, false);
          } catch (java.io.IOException error) {
             report.accept(error);
          }
@@ -47,17 +47,22 @@ final class FeedbackCollector implements AutoCloseable {
    }
 
    void confirmed(String editorId, String connection, String dialect, String schema, String sql, HistoryIndex.ObservationType type) {
-      if (connection == null) return;
-      long timestamp = System.currentTimeMillis();
-      enqueue(() -> collect(editorId, connection, dialect, schema, sql, type, timestamp));
+      confirmed(editorId, connection, dialect, null, schema, sql, type);
    }
 
-   private void collect(String editorId, String connection, String dialect, String schema, String sql,
+   void confirmed(String editorId, String connection, String dialect, String catalog, String schema, String sql,
+         HistoryIndex.ObservationType type) {
+      if (connection == null) return;
+      long timestamp = System.currentTimeMillis();
+      enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp));
+   }
+
+   private void collect(String editorId, String connection, String dialect, String catalog, String schema, String sql,
          HistoryIndex.ObservationType type, long timestamp) {
       if (sql.length() > 2 * SqlCompletionContext.WINDOW) return;
       var tokens = HistoryIndex.tokenize(sql).stream().map(HistoryIndex.Lexeme::token).toList();
       if (tokens.isEmpty()) return;
-      var event = new Pending(connection, dialect, schema, sql, tokens, timestamp, type);
+      var event = new Pending(connection, dialect, catalog, schema, sql, tokens, timestamp, type);
       if (type == HistoryIndex.ObservationType.EXECUTION) {
          var matches = pending.entrySet().stream().filter(entry -> extendsStatement(entry.getValue(), event)).toList();
          if (matches.size() == 1) pending.remove(matches.getFirst().getKey());
@@ -74,7 +79,7 @@ final class FeedbackCollector implements AutoCloseable {
    }
 
    void manuallyDelimited(String editorId, String connection, org.jkiss.dbeaver.model.sql.SQLDialect dialect,
-         org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String schema, String sql, int separator) {
+         org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String catalog, String schema, String sql, int separator) {
       enqueue(() -> {
          String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
          if (masked.charAt(separator) != ';') return;
@@ -82,12 +87,14 @@ final class FeedbackCollector implements AutoCloseable {
          if (bounds.end() != separator) return;
          String statement = masked.substring(bounds.start(), separator);
          if (AstConfirmation.completeQuery(statement, dialect, preferences))
-            collect(editorId, connection, dialect.getDialectId(), schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT, System.currentTimeMillis());
+            collect(editorId, connection, dialect.getDialectId(), catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
+               System.currentTimeMillis());
       });
    }
 
    private static boolean extendsStatement(Pending before, Pending after) {
       if (!before.connection().equals(after.connection()) || !before.dialect().equals(after.dialect()) || !before.schema().equals(after.schema())) return false;
+      if (!java.util.Objects.equals(before.catalog(), after.catalog())) return false;
       var prefix = before.tokens();
       if (prefix.getLast().equals(";")) prefix = prefix.subList(0, prefix.size()-1);
       return prefix.size() <= after.tokens().size() && after.tokens().subList(0, prefix.size()).equals(prefix);
@@ -112,8 +119,8 @@ final class FeedbackCollector implements AutoCloseable {
    private void commit(Pending event) {
       if (event == null) return;
       var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(), java.util.UUID.randomUUID().toString(),
-         String.join(" ", event.tokens()), event.time(), event.type());
-      index(entry);
+         HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
+      history.observe(entry, true);
       if (event.type() == HistoryIndex.ObservationType.EXECUTION || event.type() == HistoryIndex.ObservationType.MANUAL_INPUT)
          graph.completed(event.connection(), event.schema(), event.sql());
       if (file != null) {
@@ -123,10 +130,6 @@ final class FeedbackCollector implements AutoCloseable {
          if (!evicted.isEmpty()) sessionIds.retainAll(file.ids());
          dirty = true;
       }
-   }
-
-   private void index(PredictionHistoryFile.Entry entry) {
-      history.observe(entry.connection(), entry.dialect(), entry.id(), entry.sql(), entry.timestamp(), entry.type());
    }
 
    private void save() {
