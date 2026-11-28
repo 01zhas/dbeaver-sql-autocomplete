@@ -3321,7 +3321,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-097",
@@ -3331,6 +3331,15 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "CT-097 sampled malformed suffix inputs",
+          "testFile": "tests/property/EditorRobustnessProperties.java",
+          "testMethod": "malformedInputsFailSafely",
+          "automated": true,
+          "verificationLevel": "jqwik generated malformed-input safety",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Required manual evidence remains blocked."
@@ -3846,6 +3855,15 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "CT-115 locale-independent binding",
+          "testFile": "tests/property/EditorRobustnessProperties.java",
+          "testMethod": "validBindingIsIndependentOfDefaultLocale",
+          "automated": true,
+          "verificationLevel": "jqwik ROOT/en-US/tr-TR binding",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": null
@@ -3976,7 +3994,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-120",
@@ -3986,6 +4004,15 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "CT-120 CT-122 CT-124",
+          "testFile": "tests/property/EditorRobustnessProperties.java",
+          "testMethod": "longJoinInAndNestedExpressionRemainSafe",
+          "automated": true,
+          "verificationLevel": "jqwik 101–250 joins and nested expressions; safe refusal allowed",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Required manual evidence remains blocked."
@@ -4032,7 +4059,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-122",
@@ -4042,6 +4069,15 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "CT-120 CT-122 CT-124",
+          "testFile": "tests/property/EditorRobustnessProperties.java",
+          "testMethod": "longJoinInAndNestedExpressionRemainSafe",
+          "automated": true,
+          "verificationLevel": "jqwik 101–250 item IN list; safe refusal allowed",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Required manual evidence remains blocked."
@@ -4088,7 +4124,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-124",
@@ -4098,6 +4134,15 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "CT-120 CT-122 CT-124",
+          "testFile": "tests/property/EditorRobustnessProperties.java",
+          "testMethod": "longJoinInAndNestedExpressionRemainSafe",
+          "automated": true,
+          "verificationLevel": "jqwik 101–250 nested function calls; safe refusal allowed",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Required manual evidence remains blocked."

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions;
 
 class EditorRobustnessProperties {
    @Property(tries = 32)
-   @Label("PROP-MALFORMED-SQL-FAIL-SAFE")
+   @Label("CT-097 sampled malformed suffixes fail safely")
    void malformedInputsFailSafely(@ForAll @IntRange(min = 0, max = 31) int variant) {
       String[] endings = {"'open", "/* open", "-- hidden", "(SELECT f(a, 'x,y'", "\"open", "`open", "$$open", "'a; b'"};
       String sql = "SELECT a.col FROM public.items a WHERE a.col = " + endings[variant % endings.length];
@@ -17,7 +17,7 @@ class EditorRobustnessProperties {
    }
 
    @Property(tries = 3)
-   @Label("PROP-LOCALE-ROOT")
+   @Label("CT-115 locale-independent binding")
    void validBindingIsIndependentOfDefaultLocale(@ForAll @IntRange(min = 0, max = 2) int selection) {
       Locale[] locales = {Locale.ROOT, Locale.US, Locale.forLanguageTag("tr-TR")};
       Locale original = Locale.getDefault();
