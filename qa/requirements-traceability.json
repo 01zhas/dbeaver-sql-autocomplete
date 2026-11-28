@@ -4345,12 +4345,12 @@
           "testFile": "tests/memory/PredictionMemoryProbe.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Measured JVM heap before initialization. Plugin retained heap requires dominator evidence.",
+          "verificationLevel": "Headless PredictionMemoryProbe, jcmd heap dump and Eclipse MAT object retained sizes",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Measured JVM heap before initialization. Plugin retained heap requires dominator evidence."
+      "blocker": "Headless JVM and per-object retained sizes measured with MAT. Installed plugin retained-heap budget remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-131"
@@ -4382,12 +4382,12 @@
           "testFile": "tests/memory/PredictionMemoryProbe.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Measured post-GC JVM heap with 10,000 restored observations. Plugin retained heap requires dominator evidence.",
+          "verificationLevel": "Headless PredictionMemoryProbe, jcmd heap dump and Eclipse MAT object retained sizes",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Measured post-GC JVM heap with 10,000 restored observations. Plugin retained heap requires dominator evidence."
+      "blocker": "Headless JVM and per-object retained sizes measured with MAT. Installed plugin retained-heap budget remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-132"
@@ -4579,19 +4579,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "FAIL",
       "tests": [
         {
           "testId": "LIVE-CT-138",
-          "testFile": "qa/contracts-160.md",
-          "testMethod": "LIVE-CT-138",
+          "testFile": "qa/PACKAGE-E.md",
+          "testMethod": "Open, type and close an editor, then inspect live heap",
           "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+          "verificationLevel": "DBeaver CE 26.2.4 Linux SWT, live histogram and MAT GC roots",
+          "status": "FAIL",
+          "blocker": "Closed SQLEditor and its add-in remain live after GC. DBeaver/Eclipse toolbar renderer holds the editor on candidate and baseline."
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Closed SQLEditor and its add-in remain live after GC. DBeaver/Eclipse toolbar renderer holds the editor on candidate and baseline."
     },
     "catalogTestIds": [
       "LIVE-CT-138"
@@ -4607,7 +4607,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-139",
@@ -4617,9 +4617,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "SWT-CT-139",
+          "testFile": "qa/PACKAGE-E.md",
+          "testMethod": "Switch to None, disconnect SQLite, inspect live histogram",
+          "automated": false,
+          "verificationLevel": "Installed Linux SWT candidate, SQLite connection and live histogram",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "SQLite JDBC connection disappeared after disconnect. Two bounded metadata cache entries remained until bundle stop. Other datasource lifecycle checks remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-139"
@@ -4813,7 +4822,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-145",
@@ -4823,9 +4832,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-145",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "30-minute headless LARGE, minute-spaced full-GC samples and JFR pauses",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "30-minute headless LARGE post-GC JVM trend measured. Installed plugin retained-heap trend and 8-hour release soak remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-145"
