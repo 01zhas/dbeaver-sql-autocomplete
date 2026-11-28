@@ -83,6 +83,18 @@ MUTATIONS = {
     "MUT-18": ("Break composite Foreign Key", "JoinSuggestions",
                [('String.join(" AND ", conditions)', "conditions.getFirst()")],
                [("JoinTest",)]),
+    "MUT-24": ("Accept all on Right Arrow", "GhostKeyAcceptance",
+               [("case SWT.ARROW_RIGHT -> Action.ACCEPT_NEXT_TOKEN;", "case SWT.ARROW_RIGHT -> Action.ACCEPT_ALL;")],
+               [("MutationContractTest", "ghost-keys")]),
+    "MUT-25": ("Accept one token on Tab", "GhostKeyAcceptance",
+               [("case SWT.TAB -> Action.ACCEPT_ALL;", "case SWT.TAB -> Action.ACCEPT_NEXT_TOKEN;")],
+               [("MutationContractTest", "ghost-keys")]),
+    "MUT-26": ("Split a quoted identifier at whitespace", "GhostKeyAcceptance",
+               [('return suffix.substring(0, matcher.end() - boundary);', 'return suffix.split("\\\\s", 2)[0];')],
+               [("MutationContractTest", "quoted-token")]),
+    "MUT-30": ("Ignore partial-token UTF-16 boundaries", "GhostKeyAcceptance",
+               [(" || Character.isLowSurrogate(suffix.charAt(0))", "")],
+               [("MutationContractTest", "utf16-token")]),
 }
 
 
@@ -141,7 +153,9 @@ def main():
         raise SystemExit(f"Could not verify production dependencies (see {dependency_log})")
     # Compile the control and mutants outside generated package paths.
     classpath = os.pathsep.join((str(sqlite), str(db / "plugins/*"), str(ROOT / "build/dependencies/*")))
-    results = {key: record("BLOCKED", "Mutation omitted by --only") for key in MUTATIONS}
+    required = json.loads((ROOT / "qa/release-manifest.json").read_text())["requiredMutationIds"]
+    results = {key: record("BLOCKED", "Mutation omitted by --only" if key in MUTATIONS
+                           else "No executable mutation and oracle for this contract") for key in required}
 
     with tempfile.TemporaryDirectory(prefix="sqlghost-mutation-") as directory:
         temporary = Path(directory)

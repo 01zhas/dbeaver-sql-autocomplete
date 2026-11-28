@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.eclipse.swt.SWT;
 
 /** Deterministic oracles for mutation sites not covered by the legacy suites. */
 public class MutationContractTest {
@@ -17,7 +18,31 @@ public class MutationContractTest {
          case "invalidate" -> validateCacheInvalidation();
          case "history-cap" -> validateHistoryLimit();
          case "queue-cap" -> validateQueueLimit();
+         case "ghost-keys" -> validateGhostKeys();
+         case "quoted-token" -> validateQuotedToken();
+         case "utf16-token" -> validateUtf16Token();
          default -> throw new IllegalArgumentException(args[0]);
+      }
+   }
+
+   private static void validateGhostKeys() {
+      if (GhostKeyAcceptance.action(SWT.ARROW_RIGHT, 0, true, false, true, true)
+            != GhostKeyAcceptance.Action.ACCEPT_NEXT_TOKEN ||
+          GhostKeyAcceptance.action(SWT.TAB, 0, true, false, true, true)
+            != GhostKeyAcceptance.Action.ACCEPT_ALL) {
+         throw new AssertionError("Right Arrow and Tab must select distinct acceptance actions");
+      }
+   }
+
+   private static void validateQuotedToken() {
+      if (!"\"Customer Name\"".equals(GhostKeyAcceptance.nextTokenFragment("SELECT ", "\"Customer Name\" FROM t"))) {
+         throw new AssertionError("A quoted identifier is one SQL token");
+      }
+   }
+
+   private static void validateUtf16Token() {
+      if (!GhostKeyAcceptance.nextTokenFragment("SELECT \ud83d", "\ude80 FROM t").isEmpty()) {
+         throw new AssertionError("A caret between surrogate halves must not accept Ghost Text");
       }
    }
 
