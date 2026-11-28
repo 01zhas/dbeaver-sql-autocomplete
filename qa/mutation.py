@@ -62,7 +62,7 @@ MUTATIONS = {
                [("MutationContractTest", "history-cap")]),
     "MUT-12": ("Remove queue limit", "CompletionCache",
                [("new ArrayBlockingQueue<>(queueSize)", "new java.util.concurrent.LinkedBlockingQueue<>()")],
-               [("CompletionCacheTest",)]),
+               [("MutationContractTest", "queue-cap"), ("CompletionCacheTest",)]),
     "MUT-13": ("Retain closed editors", "GhostTextAddIn",
                [("this.widget.removeModifyListener(this.onModify);", "// keep editor modify listener attached"),
                 ("GhostPreferences.STORE.removePropertyChangeListener(preferencesChanged);",

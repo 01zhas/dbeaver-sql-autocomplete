@@ -16,7 +16,29 @@ public class MutationContractTest {
          case "literal" -> validateLiteralRedaction();
          case "invalidate" -> validateCacheInvalidation();
          case "history-cap" -> validateHistoryLimit();
+         case "queue-cap" -> validateQueueLimit();
          default -> throw new IllegalArgumentException(args[0]);
+      }
+   }
+
+   private static void validateQueueLimit() throws Exception {
+      var release = new CountDownLatch(1);
+      try (var cache = new CompletionCache<String>(4, 1, () -> 0L)) {
+         var active = new CountDownLatch(1);
+         cache.request("active", () -> {
+            active.countDown();
+            release.await();
+            return List.of("active");
+         }, () -> {});
+         if (!active.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("No active loader");
+         cache.request("queued", () -> List.of("queued"), () -> {});
+         var callbacks = new AtomicInteger();
+         cache.request("overflow", () -> List.of("overflow"), callbacks::incrementAndGet);
+         if (callbacks.get() != 1 || cache.needsRefresh("overflow")) {
+            throw new AssertionError("Saturated queue must reject the third request and set retry backoff");
+         }
+      } finally {
+         release.countDown();
       }
    }
 
