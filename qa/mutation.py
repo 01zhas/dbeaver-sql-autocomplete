@@ -83,6 +83,23 @@ MUTATIONS = {
     "MUT-18": ("Break composite Foreign Key", "JoinSuggestions",
                [('String.join(" AND ", conditions)', "conditions.getFirst()")],
                [("JoinTest",)]),
+    "MUT-19": ("Disable learned alias provider", "AliasSuggestions",
+               [("return suggest(scoped, aliases).stream().filter(learned::contains).toList();", "return List.of();")],
+               [("MutationContractTest", "learned-alias")]),
+    "MUT-20": ("Require history for verified database function", "DatabaseCapabilities",
+               [("var matches = matching(context, deadline, true);",
+                 "var matches = matching(context, deadline, true).stream().filter(match -> !match.verified()).toList();")],
+               [("MutationContractTest", "cold-function")]),
+    "MUT-21": ("Ignore database product identity", "DatabaseCapabilities",
+               [("String actual = identify(product);", "String actual = identify(dialect);")],
+               [("MutationContractTest", "database-product")]),
+    "MUT-22": ("Ignore function version constraints", "DatabaseCapabilities",
+               [(r'return version != null && version.matches("3\\.5\\.8(?:[-+].*)?");', "return true;")],
+               [("MutationContractTest", "function-version")]),
+    "MUT-23": ("Mix function catalogs between connections", "DatabaseCapabilities",
+               [("var key = new Lookup(id, context.getContextId(), bucket);",
+                 'var key = new Lookup(new DatabaseIdentity("", product, id.databaseVersion(), dialect, driverId, id.catalog(), id.schema()), 0, bucket);')],
+               [("MutationContractTest", "isolated-function-cache")]),
     "MUT-24": ("Accept all on Right Arrow", "GhostKeyAcceptance",
                [("case SWT.ARROW_RIGHT -> Action.ACCEPT_NEXT_TOKEN;", "case SWT.ARROW_RIGHT -> Action.ACCEPT_ALL;")],
                [("MutationContractTest", "ghost-keys")]),
@@ -92,6 +109,16 @@ MUTATIONS = {
     "MUT-26": ("Split a quoted identifier at whitespace", "GhostKeyAcceptance",
                [('return suffix.substring(0, matcher.end() - boundary);', 'return suffix.split("\\\\s", 2)[0];')],
                [("MutationContractTest", "quoted-token")]),
+    "MUT-27": ("Ignore historical replay scope", "PredictionEngine",
+               [("return java.util.Objects.equals(catalog, match.catalog()) && java.util.Objects.equals(schema, match.schema());",
+                 "return true;")],
+               [("MutationContractTest", "replay-scope")]),
+    "MUT-28": ("Return EMPTY for all ambiguous contexts", "PredictionEngine",
+               [("var ranked = rank.apply(current);", "var ranked = rank.apply(current);\n         if (ranked.size() > 1) return Result.EMPTY;")],
+               [("PredictionEngineTest",)]),
+    "MUT-29": ("Disable capability cache bounds", "DatabaseCapabilities",
+               [("new CompletionCache<>(64, 4, System::nanoTime)", "new CompletionCache<>(Integer.MAX_VALUE, 4, System::nanoTime)")],
+               [("MutationContractTest", "bounded-function-cache")]),
     "MUT-30": ("Ignore partial-token UTF-16 boundaries", "GhostKeyAcceptance",
                [(" || Character.isLowSurrogate(suffix.charAt(0))", "")],
                [("MutationContractTest", "utf16-token")]),
@@ -152,7 +179,7 @@ def main():
     if run(["bash", "packaging/fetch-dependencies.sh"], dependency_log, timeout=300) != 0:
         raise SystemExit(f"Could not verify production dependencies (see {dependency_log})")
     # Compile the control and mutants outside generated package paths.
-    classpath = os.pathsep.join((str(sqlite), str(db / "plugins/*"), str(ROOT / "build/dependencies/*")))
+    classpath = os.pathsep.join((str(sqlite), str(db / "plugins/*"), str(ROOT / "build/dependencies/*"), str(ROOT / "resources")))
     required = json.loads((ROOT / "qa/release-manifest.json").read_text())["requiredMutationIds"]
     results = {key: record("BLOCKED", "Mutation omitted by --only" if key in MUTATIONS
                            else "No executable mutation and oracle for this contract") for key in required}
