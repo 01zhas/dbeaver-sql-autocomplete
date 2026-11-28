@@ -114,6 +114,26 @@ public class CompletionCacheTest {
          cache.close();
          check(cache.lookup("new-connection") == null, "Close must release cached snapshots");
       }
+      try (var cache = new CompletionCache<String>(2, 1, clock::get)) {
+         CountDownLatch running = new CountDownLatch(1);
+         CountDownLatch cancelled = new CountDownLatch(1);
+         cache.request("closing-editor", () -> {
+            running.countDown();
+            try {
+               new CountDownLatch(1).await();
+            } catch (InterruptedException expected) {
+               cancelled.countDown();
+            }
+            return List.of("stale");
+         }, () -> { throw new AssertionError("Disposed editor received metadata"); });
+         await(running);
+         cache.invalidate("closing-editor"::equals);
+         await(cancelled);
+         CountDownLatch next = new CountDownLatch(1);
+         cache.request("next-editor", () -> List.of("fresh"), next::countDown);
+         await(next);
+         check(cache.lookup("closing-editor") == null, "Disposed editor must stay out of the cache");
+      }
       System.out.println("Nonblocking metadata cache scenarios passed");
    }
 }

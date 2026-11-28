@@ -64,7 +64,7 @@ final class ColumnInspector implements AutoCloseable {
    }
    private void finishInfo(Key key, List<Consumer<Info>> batch, Info result) {
       List<Consumer<Info>> waiting;
-      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : batch; }
+      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : null; }
       if (waiting != null) for (Consumer<Info> consumer : waiting) consumer.accept(result);
    }
 
@@ -99,7 +99,9 @@ final class ColumnInspector implements AutoCloseable {
             try (DBCSession session = open(context)) {
                if (request.cancelled) return;
                result = session instanceof JDBCSession jdbc ? sample(jdbc.getMetaData(), ref, type, limit, timeout, request) : "JDBC connection unavailable";
-               if (!request.cancelled) examples.put(key, new Examples(System.nanoTime(), limit, timeout, result));
+               synchronized (pendingInfo) {
+                  if (!request.cancelled && context.isConnected()) examples.put(key, new Examples(System.nanoTime(), limit, timeout, result));
+               }
             } catch (Exception e) { result = "Could not load examples: " + message(e); }
             if (!request.cancelled) done.accept(result);
          });
@@ -239,5 +241,20 @@ final class ColumnInspector implements AutoCloseable {
    }
    private static String quoted(String quote, String name) { return quote + name.replace(quote, quote + quote) + quote; }
    private static String message(Exception e) { String m = e.getMessage(); return m == null ? e.getClass().getSimpleName() : m.replace('\n', ' '); }
-   public void close() { worker.shutdownNow(); infos.clear(); examples.clear(); }
+   void release(DBCExecutionContext context) {
+      synchronized (pendingInfo) {
+         pendingInfo.keySet().removeIf(key -> key.context() == context);
+         infos.keySet().removeIf(key -> key.context() == context);
+         examples.keySet().removeIf(key -> key.context() == context);
+      }
+   }
+
+   public void close() {
+      worker.shutdownNow();
+      synchronized (pendingInfo) {
+         pendingInfo.clear();
+         infos.clear();
+         examples.clear();
+      }
+   }
 }

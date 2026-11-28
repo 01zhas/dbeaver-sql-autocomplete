@@ -38,6 +38,17 @@ public final class HistoryCapture implements BundleActivator {
          case "toString", "getHandlerName" -> "SQL Ghost Text";
          case "equals" -> proxy == args[0];
          case "hashCode" -> System.identityHashCode(proxy);
+         case "handleContextClose" -> {
+            var context = (org.jkiss.dbeaver.model.exec.DBCExecutionContext) args[0];
+            var source = context.getDataSource();
+            if (source != null) {
+               String connection = source.getContainer().getId();
+               METADATA.clear(connection);
+               DatabaseCapabilities.invalidate(connection);
+            }
+            INSPECTOR.release(context);
+            yield null;
+         }
          case "handleStatementExecuteEnd" -> {
             if (args[2] == null) remember((DBCStatement) args[0]);
             yield null;

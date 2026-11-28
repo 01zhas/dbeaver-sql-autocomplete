@@ -102,15 +102,21 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          var1.run();
       }
    };
-   private final Runnable metadataReady = () -> {
-      if (!this.display.isDisposed()) {
-         this.display.asyncExec(() -> {
-            if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
-               this.scheduleRefresh();
-            }
-         });
-      }
-   };
+   private final Runnable metadataReady = metadataCallback(this);
+
+   private static Runnable metadataCallback(GhostTextAddIn addIn) {
+      var owner = new java.lang.ref.WeakReference<>(addIn);
+      return () -> {
+         var current = owner.get();
+         if (current != null && !current.display.isDisposed()) {
+            current.display.asyncExec(() -> {
+               if (current.enabled && current.widget != null && !current.widget.isDisposed()) {
+                  current.scheduleRefresh();
+               }
+            });
+         }
+      };
+   }
 
    public void init(SQLEditor var1) {
       this.editor = var1;
@@ -147,15 +153,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    public void cleanup(SQLEditor var1) {
+      this.enabled = false;
       HistoryCapture.FEEDBACK.finish(feedbackId);
+      HistoryCapture.SEMANTICS.release(var1);
       cancelPrediction();
       predictor.shutdownNow();
-      this.enabled = false;
       this.cancelMetadata();
       GhostPreferences.STORE.removePropertyChangeListener(preferencesChanged);
       if (handlers != null) {
          handlers.deactivateHandler(showCommand);
          handlers.deactivateHandler(clearCommand);
+         handlers = null;
+         showCommand = null;
+         clearCommand = null;
       }
       this.closePicker();
       if (this.widget != null && !this.widget.isDisposed()) {
@@ -165,9 +175,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          this.widget.removePaintListener(this.painter);
          this.widget.removeListener(15, this.onFocusIn);
          this.widget.removeListener(16, this.onFocusOut);
-         this.viewer.removeVerifyKeyListener(this.onKey);
       }
-
+      if (this.viewer != null) this.viewer.removeVerifyKeyListener(this.onKey);
+      this.preview = null;
+      this.choices = null;
+      this.dismissed = null;
+      this.previousPrediction = null;
       this.widget = null;
       this.viewer = null;
       this.inlinePainter = null;

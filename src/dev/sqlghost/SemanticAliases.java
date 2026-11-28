@@ -58,5 +58,7 @@ final class SemanticAliases implements AutoCloseable {
       }, ready) : null;
       return new MetadataSuggestions.Result(aliases, aliases, refresh);
    }
+   void release(SQLEditor editor) { cache.invalidate(request -> request.editor() == editor); }
+
    public void close() { cache.close(); }
 }
