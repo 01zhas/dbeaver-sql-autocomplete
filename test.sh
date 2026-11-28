@@ -149,6 +149,6 @@ if [[ "${SQL_GHOST_SCALE:-0}" == 1 ]]; then
 fi
 
 if [[ "$mode" == standard ]]; then
-  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_release_gate.py'
+  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_*.py'
   run_junit "$@"
 fi
