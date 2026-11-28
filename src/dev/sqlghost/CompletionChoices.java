@@ -127,12 +127,16 @@ final class CompletionChoices {
       }
    }
 
-   record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column, int cursorBack) {
+   record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
+         int cursorBack, DatabaseCapabilities.FunctionInfo function) {
       Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier) {
          this(suffix, label, learned, identifier, null, 0);
       }
       Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column) {
          this(suffix, label, learned, identifier, column, 0);
+      }
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column, int cursorBack) {
+         this(suffix, label, learned, identifier, column, cursorBack, null);
       }
    }
 

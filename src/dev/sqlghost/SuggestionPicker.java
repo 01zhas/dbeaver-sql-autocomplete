@@ -156,6 +156,9 @@ final class SuggestionPicker extends PopupDialog {
       int revision = ++selectionRevision;
       info = null; samples.setEnabled(false); samples.setText("Load examples");
       CompletionChoices.Choice choice = selected();
+      if (choice != null && choice.function() != null) {
+         setDetails(choice.function().details()); exampleRows.removeAll(); return;
+      }
       if (choice == null || choice.column() == null) {
          setDetails(choice == null ? "Select a suggestion" : choice.label() + "\nSelect a column to see its metadata."); exampleRows.removeAll(); return;
       }

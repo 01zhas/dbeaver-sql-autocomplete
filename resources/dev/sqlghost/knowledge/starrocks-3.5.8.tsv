@@ -1,0 +1,48 @@
+# databaseProduct=StarRocks
+# sourceVersion=3.5.8
+# sourceCommit=88ffb18f41ea9069bf3ca7a5895bbaa6f49dedc1
+# sourceUrl=https://raw.githubusercontent.com/StarRocks/starrocks/88ffb18f41ea9069bf3ca7a5895bbaa6f49dedc1/gensrc/script/functions.py
+# license=Apache-2.0
+# checksum=sha256:c8f7084712f0682364ea930d32623264ce2dffb162a6d81c85f82374f6d00bb2
+# generatedAt=2026-11-28
+# Copyright 2021-present StarRocks, Inc. All rights reserved.
+# Extracted signature facts. The Apache-2.0 license is bundled in licenses/.
+abs	10040	DOUBLE	DOUBLE
+abs	10041	FLOAT	FLOAT
+abs	10042	LARGEINT	LARGEINT
+abs	10043	BIGINT	LARGEINT
+abs	10044	INT	BIGINT
+abs	10045	SMALLINT	INT
+abs	10046	TINYINT	SMALLINT
+abs	10047	DECIMALV2	DECIMALV2
+abs	100470	DECIMAL32	DECIMAL32
+abs	100471	DECIMAL64	DECIMAL64
+abs	100472	DECIMAL128	DECIMAL128
+ceil	10110	DOUBLE	BIGINT
+cosine_similarity	10102	ARRAY_FLOAT,ARRAY_FLOAT	FLOAT
+get_json_bool	110021	JSON,VARCHAR	BOOLEAN
+get_json_double	110001	VARCHAR,VARCHAR	DOUBLE
+get_json_double	110013	JSON,VARCHAR	DOUBLE
+get_json_int	110000	VARCHAR,VARCHAR	INT
+get_json_int	110012	JSON,VARCHAR	INT
+get_json_int	110022	VARCHAR,VARCHAR	BIGINT
+get_json_int	110023	JSON,VARCHAR	BIGINT
+get_json_object	110015	JSON,VARCHAR	VARCHAR
+get_json_object	110020	VARCHAR,VARCHAR	VARCHAR
+get_json_string	110002	VARCHAR,VARCHAR	VARCHAR
+get_json_string	110014	JSON,VARCHAR	VARCHAR
+json_array	110009	JSON,...	JSON
+json_array	110011		JSON
+json_length	110016	JSON	INT
+json_length	110017	JSON,VARCHAR	INT
+json_object	110008	JSON,...	JSON
+json_object	110010		JSON
+json_query	110005	JSON,VARCHAR	JSON
+md5	120140	VARCHAR	VARCHAR
+parse_json	110003	VARCHAR	JSON
+pi	10010		DOUBLE
+round	10127	DECIMAL128	DECIMAL128
+round	10128	DECIMAL128,INT	DECIMAL128
+round	10130	DOUBLE	BIGINT
+round	10132	DOUBLE,INT	DOUBLE
+sha2	120160	VARCHAR,INT	VARCHAR

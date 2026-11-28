@@ -78,6 +78,7 @@ public final class HistoryCapture implements BundleActivator {
          active = null;
          FEEDBACK.close();
          METADATA.close();
+         DatabaseCapabilities.close();
          SEMANTICS.close();
          INSPECTOR.close();
          if (this.writer != null) {
@@ -122,12 +123,13 @@ public final class HistoryCapture implements BundleActivator {
    }
 
    private static void remember(DBCStatement var0) {
-      if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
       DBCSession var1 = var0.getSession();
       DBCExecutionPurpose var2 = var1.getPurpose();
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
+         if (DatabaseCapabilities.changesCatalog(sql)) DatabaseCapabilities.invalidate(var3.getId());
+         if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          HISTORY.remember(var3.getId(), sql);
          var dialect = var1.getDataSource().getSQLDialect();
          if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),

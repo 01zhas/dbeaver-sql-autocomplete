@@ -1,7 +1,6 @@
 package dev.sqlghost;
 
 import java.io.PrintWriter;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import org.eclipse.jface.text.BadLocationException;
@@ -346,10 +345,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          String var11 = var6 != null && var6.tableSearch() ? "Table" : "Column";
          List<SqlHistory.Suggestion> var12 = var6 != null && var6.tableSearch() ? List.of() : var21;
          SqlSyntax.Site var13 = var20 == null ? null : var20.syntax();
-         Object var14 = var13 == null || var13.slot() != SqlSyntax.Slot.EXPRESSION || var13.prefix().isEmpty() || !var2 && var13.prefix().length() < 2
-            ? List.of()
-            : this.editor.getSQLDialect().getFunctions();
-         List var15 = SqlSyntax.choices(var13, (Collection<String>)var14, var2, var1.prefix(), this.editor.getSQLDialect().getDialectId(),
+         List var15 = SqlSyntax.choices(var13, List.of(), var2, var1.prefix(), this.editor.getSQLDialect().getDialectId(),
             var13 != null && var13.slot() == SqlSyntax.Slot.START ? this.editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
             var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && !var13.prefix().isEmpty()
                ? this.editor.getSQLDialect().getMatchedKeywords(var13.prefix()) : List.of());
@@ -372,6 +368,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
+         if (statement != null && var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && var13.prefix().length() >= 2) {
+            var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(), statement.sql(), statement.cursor(), "");
+            var capabilities = DatabaseCapabilities.snapshot(var1.connection(), this.editor.getExecutionContext(), var1.dialect(),
+               List.copyOf(this.editor.getSQLDialect().getFunctions()), var13.prefix(), this.metadataReady);
+            var18 = CompletionChoices.withSyntax(capabilities.popup(context, deadline), var18, var16);
+         }
          if (!predicateAliases.isEmpty()) var18 = CompletionChoices.withSyntax(predicateAliases, var18, var16);
          AliasSuggestions.Site aliasSite = statement == null ? null : AliasSuggestions.detect(statement.sql(), statement.cursor());
          if (aliasSite != null) {
@@ -438,6 +440,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       List<String> functions = List.copyOf(editor.getSQLDialect().getFunctions());
       List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
+      var capabilities = DatabaseCapabilities.snapshot(editorContext.connection(), editor.getExecutionContext(), dialect,
+         functions, analysis.syntax() == null ? "" : analysis.syntax().prefix(), metadataReady);
       var scopeSnapshot = MetadataSuggestions.scope(editorContext.connection(), editor.getExecutionContext());
       String catalog = HistoryCapture.activeCatalog(editor.getExecutionContext());
       var previous = previousPrediction;
@@ -489,7 +493,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          if (exact == PredictionEngine.Result.EMPTY && statement.completeStart())
             exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);
          java.util.function.Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
-         var result = exact != PredictionEngine.Result.EMPTY ? exact
+         var learned = exact;
+         if (learned == PredictionEngine.Result.EMPTY && !offerColumnPicker) {
+            String function = capabilities.best(context, deadline);
+            if (!function.isEmpty()) learned = new PredictionEngine.Result(function, 1, List.of());
+         }
+         var result = learned != PredictionEngine.Result.EMPTY ? learned
             : offerColumnPicker ? PredictionEngine.Result.EMPTY
             : engine.stabilize(engine.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;

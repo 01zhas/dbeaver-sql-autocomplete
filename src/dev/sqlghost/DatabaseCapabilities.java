@@ -1,0 +1,328 @@
+package dev.sqlghost;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
+import org.jkiss.dbeaver.model.exec.DBCExecutionPurpose;
+import org.jkiss.dbeaver.model.exec.jdbc.JDBCSession;
+import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
+
+/** A read-only function view on the prediction thread. Refreshes use a bounded metadata queue. */
+final class DatabaseCapabilities {
+   private static final Pattern NAME = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]{0,127}");
+   private static final Set<String> EXPRESSION_START = Set.of(
+      "SELECT", "DISTINCT", "ALL", "WHERE", "ON", "HAVING", "QUALIFY", "AND", "OR", "NOT",
+      "THEN", "ELSE", "WHEN", "BY", "RETURNING", "(", ",", "=", "<", ">", "+", "-", "*", "/", "%");
+   private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
+   private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
+   private static final List<Descriptor> STARROCKS = starRocksPack();
+   private static final IdentifierIndex STARROCKS_NAMES = new IdentifierIndex(STARROCKS.stream().map(Descriptor::name).toList());
+   private static final Snapshot EMPTY = new Snapshot("", "", "", List.of(), List.of(), false);
+
+   enum Kind { SCALAR_FUNCTION, AGGREGATE_FUNCTION, WINDOW_FUNCTION, TABLE_FUNCTION, PROCEDURE, UNKNOWN }
+   enum Source { NATIVE, KNOWLEDGE_PACK, DIALECT, JDBC }
+   enum Verification { VERIFIED, SUPPORTED_BY_DIALECT, UNKNOWN }
+
+   record DatabaseIdentity(String connectionId, String databaseProduct, String databaseVersion, String dialectId,
+         String driverId, String catalog, String schema) {}
+   private record Lookup(DatabaseIdentity identity, long contextId, String bucket) {}
+
+   record Descriptor(String canonicalId, String name, String schema, Kind kind, String arguments, String returnType,
+         Source source, Verification verification, String documentationUrl) {
+      boolean verified() { return verification == Verification.VERIFIED; }
+      String signature() { return name + "(" + (arguments.equals("?") ? "…" : arguments) + ")"; }
+      String details() {
+         return "Name: " + name + "\nSignature: " + signature() + "\nCategory: " + kind.name().replace('_', ' ')
+            + "\nResult: " + returnType + "\nSource: " + (documentationUrl.isBlank() ? source : documentationUrl);
+      }
+   }
+
+   record FunctionInfo(List<Descriptor> overloads) {
+      String details() {
+         var head = overloads.getFirst();
+         var details = new StringBuilder(head.details());
+         if (overloads.size() > 1) {
+            details.append("\nOverloads: ").append(overloads.size());
+            for (Descriptor overload : overloads.subList(1, Math.min(7, overloads.size())))
+               details.append("\n").append(overload.signature()).append(" → ").append(overload.returnType());
+         }
+         return details.toString();
+      }
+   }
+
+   record Snapshot(String product, String version, String bucket, List<String> encoded, List<String> dialect, boolean complete) {
+      String best(PredictionEngine.SQLContext context, long deadline) {
+         var matches = matching(context, deadline, true);
+         if (matches.isEmpty()) return "";
+         String name = matches.getFirst().name();
+         if (matches.stream().anyMatch(match -> !match.name().equalsIgnoreCase(name))) return "";
+         return insertion(context, name);
+      }
+
+      List<CompletionChoices.Choice> popup(PredictionEngine.SQLContext context, long deadline) {
+         var grouped = new java.util.LinkedHashMap<String, List<Descriptor>>();
+         for (var function : matching(context, deadline, false))
+            grouped.computeIfAbsent(function.name().toLowerCase(Locale.ROOT), ignored -> new ArrayList<>()).add(function);
+         return grouped.values().stream().limit(24)
+            .map(overloads -> {
+               var function = overloads.getFirst();
+               return new CompletionChoices.Choice(insertion(context, function.name()), function.signature() + "  ·  Function",
+                  null, false, null, 0, new FunctionInfo(List.copyOf(overloads)));
+            })
+            .filter(choice -> !choice.suffix().isEmpty()).toList();
+      }
+
+      private List<Descriptor> matching(PredictionEngine.SQLContext context, long deadline, boolean automatic) {
+         if (!functionSite(context) || System.nanoTime() >= deadline) return List.of();
+         String prefix = context.partialToken();
+         var matches = new ArrayList<Descriptor>();
+         if ("starrocks".equals(product) && starRocksPackMatches(version)) {
+            var names = STARROCKS_NAMES.matching(prefix, deadline);
+            if (names == null) return List.of();
+            if (!names.isEmpty()) for (Descriptor descriptor : STARROCKS) if (names.contains(descriptor.name())) matches.add(descriptor);
+         }
+         if (prefix.toLowerCase(Locale.ROOT).startsWith(bucket) && (!automatic || complete)) {
+            for (String row : encoded) {
+               var descriptor = decode(row);
+               if (matches(prefix, descriptor.name()) && allowedKind(context, descriptor.kind(), automatic)
+                     && (!automatic || descriptor.verified()))
+                  matches.add(descriptor);
+            }
+         }
+         if (!automatic) {
+            for (String name : dialect) {
+               if (name == null || !NAME.matcher(name).matches() || !matches(prefix, name)
+                     || matches.stream().anyMatch(existing -> existing.name().equalsIgnoreCase(name))) continue;
+               matches.add(new Descriptor(name, name, "", Kind.UNKNOWN, "?", "Unknown",
+                  Source.DIALECT, Verification.SUPPORTED_BY_DIALECT, ""));
+            }
+         }
+         if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()) return List.of();
+         var priority = new java.util.LinkedHashMap<String, Descriptor>();
+         matches.stream().sorted(java.util.Comparator.comparing(Descriptor::source)).forEach(function ->
+            priority.putIfAbsent(function.signature() + " → " + function.returnType(), function));
+         return List.copyOf(priority.values());
+      }
+   }
+
+   private DatabaseCapabilities() {}
+
+   static Snapshot snapshot(String connection, DBCExecutionContext context, String dialect, List<String> dialectFunctions,
+         String prefix, Runnable ready) {
+      if (context == null || !context.isConnected() || connection == null) return EMPTY;
+      var source = context.getDataSource();
+      if (source == null || source.getInfo() == null) return EMPTY;
+      var info = source.getInfo();
+      var driver = source.getContainer() == null ? null : source.getContainer().getDriver();
+      String driverId = driver == null ? "" : driver.getId();
+      String product = product(info.getDatabaseProductName(), info.getDatabaseProductVersion(), driverId, dialect);
+      var defaults = context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var id = new DatabaseIdentity(connection, product, info.getDatabaseProductVersion(), dialect, driverId,
+         defaults == null ? null : defaults.catalogName(), defaults == null ? null : defaults.schemaName());
+      if (prefix.length() < 2 || !NAME.matcher(prefix).matches())
+         return new Snapshot(product, id.databaseVersion(), "", List.of(), dialectFunctions, false);
+      String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
+      var key = new Lookup(id, context.getContextId(), bucket);
+      var saved = CACHE.snapshot(key);
+      if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
+         CACHE.requestResult(key, () -> load(context, key), ready);
+      return new Snapshot(product, id.databaseVersion(), bucket, saved.names() == null ? List.of() : saved.names(),
+         dialectFunctions, saved.complete());
+   }
+
+   static void invalidate(String connection) { CACHE.invalidate(key -> key.identity().connectionId().equals(connection)); }
+   static void close() { CACHE.close(); }
+
+   static boolean changesCatalog(String sql) {
+      if (sql == null) return false;
+      var tokens = SqlCompletionContext.TOKEN.matcher(sql);
+      if (!tokens.find()) return false;
+      while (tokens.group("ignored") != null) if (!tokens.find()) return false;
+      return switch (tokens.group().toUpperCase(Locale.ROOT)) {
+         case "SET", "RESET", "USE", "CREATE", "ALTER", "DROP", "GRANT", "REVOKE", "DISCARD" -> true;
+         default -> false;
+      };
+   }
+
+   static String builtInCompletion(String product, String version, String dialect, String sql, int cursor) {
+      var ctx = PredictionEngine.context("capability-test", dialect, "", sql, cursor, "");
+      return new Snapshot(product(product, version, "", dialect), version, "", List.of(), List.of(), false).best(ctx, Long.MAX_VALUE);
+   }
+
+   private static String product(String product, String version, String driver, String dialect) {
+      String known = (product + " " + version).toLowerCase(Locale.ROOT);
+      if (known.contains("starrocks") || "starrocks".equalsIgnoreCase(driver) || "starrocks".equalsIgnoreCase(dialect)) return "starrocks";
+      if (known.contains("doris") || known.contains("mariadb")) return "";
+      if (known.contains("postgresql")) return "postgresql";
+      if (known.contains("sqlite")) return "sqlite";
+      return known.contains("mysql") ? "mysql" : "";
+   }
+
+   private static boolean functionSite(PredictionEngine.SQLContext context) {
+      if (context == null || context.parser().syntax() == null || context.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION
+            || context.partialToken().length() < 2 || !NAME.matcher(context.partialToken()).matches() || context.tokens().isEmpty())
+         return false;
+      return EXPRESSION_START.contains(context.tokens().getLast());
+   }
+
+   private static boolean allowedKind(PredictionEngine.SQLContext context, Kind kind, boolean automatic) {
+      if (kind == Kind.SCALAR_FUNCTION) return true;
+      if (automatic) return false;
+      return kind == Kind.UNKNOWN || ((kind == Kind.AGGREGATE_FUNCTION || kind == Kind.WINDOW_FUNCTION)
+         && Set.of("SELECT", "DISTINCT", "ALL").contains(context.tokens().getLast()));
+   }
+
+   private static String insertion(PredictionEngine.SQLContext context, String name) {
+      String prefix = context.partialToken();
+      String rendered = prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? name.toUpperCase(Locale.ROOT) : name;
+      return PredictionEngine.validatedInsertion(context, rendered.substring(prefix.length()) + "(");
+   }
+
+   private static boolean matches(String prefix, String name) {
+      return name.regionMatches(true, 0, prefix, 0, prefix.length());
+   }
+
+   private static boolean starRocksPackMatches(String version) {
+      return version != null && version.matches("3\\.5\\.8(?:[-+].*)?");
+   }
+
+   private static List<Descriptor> starRocksPack() {
+      try (var stream = DatabaseCapabilities.class.getResourceAsStream("/dev/sqlghost/knowledge/starrocks-3.5.8.tsv")) {
+         if (stream == null) return List.of();
+         try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            var result = new ArrayList<Descriptor>();
+            for (String line; (line = reader.readLine()) != null;) {
+               if (line.startsWith("#") || line.isBlank()) continue;
+               String[] row = line.split("\t", -1);
+               result.add(new Descriptor(row[1], row[0], "", Kind.SCALAR_FUNCTION, row[2], row[3],
+                  Source.KNOWLEDGE_PACK, Verification.VERIFIED, STARROCKS_DOCS));
+            }
+            return List.copyOf(result);
+         }
+      } catch (IOException | IllegalArgumentException malformedPack) {
+         return List.of();
+      }
+   }
+
+   private static CompletionCache.Loaded load(DBCExecutionContext context, Lookup key) throws Exception {
+      if (!context.isConnected()) return new CompletionCache.Loaded(List.of(), false);
+      var id = key.identity();
+      try (var session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost function catalog")) {
+         if (!(session instanceof JDBCSession jdbc)) return new CompletionCache.Loaded(List.of(), false);
+         var rows = new LinkedHashSet<String>();
+         boolean visible = false;
+         try {
+            visible = nativeFunctions(jdbc, key, rows);
+         } catch (SQLException | UnsupportedOperationException denied) {
+            // A missing or restricted catalog is not evidence that a function is unsupported.
+         }
+         if (rows.isEmpty()) {
+            try {
+               var metadata = jdbc.getMetaData();
+               for (String group : List.of(nullToEmpty(metadata.getStringFunctions()), nullToEmpty(metadata.getNumericFunctions()),
+                     nullToEmpty(metadata.getTimeDateFunctions()), nullToEmpty(metadata.getSystemFunctions()))) {
+                  for (String name : group.split(",")) add(rows, key, name.strip(), "", Kind.UNKNOWN, "?", "Unknown", Source.JDBC);
+               }
+            } catch (SQLException | UnsupportedOperationException unsupported) {
+               // Driver-provided lists are optional.
+            }
+         }
+         return new CompletionCache.Loaded(List.copyOf(rows), visible && rows.size() < CompletionCache.MAX_NAMES);
+      }
+   }
+
+   private static boolean nativeFunctions(Connection jdbc, Lookup key, Collection<String> rows) throws SQLException {
+      String sql = switch (key.identity().databaseProduct()) {
+         case "postgresql" -> """
+            SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid), p.prokind
+            FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+            WHERE pg_function_is_visible(p.oid) AND has_function_privilege(p.oid, 'EXECUTE')
+              AND left(lower(p.proname), 2) = ?
+            """;
+         case "mysql" -> """
+            SELECT ROUTINE_SCHEMA, ROUTINE_NAME, DTD_IDENTIFIER
+            FROM INFORMATION_SCHEMA.ROUTINES
+            WHERE ROUTINE_TYPE = 'FUNCTION' AND ROUTINE_SCHEMA = DATABASE() AND LEFT(LOWER(ROUTINE_NAME), 2) = ?
+            """;
+         case "starrocks" -> "SHOW FULL BUILTIN FUNCTIONS";
+         case "sqlite" -> "PRAGMA function_list";
+         default -> "";
+      };
+      if (sql.isEmpty()) return false;
+      try (var statement = jdbc.prepareStatement(sql)) {
+         statement.setQueryTimeout(2);
+         statement.setMaxRows(4096);
+         if (sql.contains("?")) statement.setString(1, key.bucket());
+         try (var result = statement.executeQuery()) {
+            int scanned = 0;
+            while (scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES && result.next()) {
+               scanned++;
+               readNative(result, key, rows);
+            }
+            return scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
+         }
+      }
+   }
+
+   private static void readNative(ResultSet row, Lookup key, Collection<String> rows) throws SQLException {
+      switch (key.identity().databaseProduct()) {
+         case "postgresql" -> add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
+            case "f" -> Kind.SCALAR_FUNCTION;
+            case "a" -> Kind.AGGREGATE_FUNCTION;
+            case "w" -> Kind.WINDOW_FUNCTION;
+            case "p" -> Kind.PROCEDURE;
+            default -> Kind.UNKNOWN;
+         }, row.getString(3), row.getString(4), Source.NATIVE);
+         case "mysql" -> add(rows, key, row.getString(2), row.getString(1), Kind.SCALAR_FUNCTION, "?", row.getString(3), Source.NATIVE);
+         case "sqlite" -> add(rows, key, row.getString("name"), "", "s".equals(row.getString("type"))
+            ? Kind.SCALAR_FUNCTION : Kind.UNKNOWN, row.getString("narg") + " arguments", "Unknown", Source.NATIVE);
+         case "starrocks" -> {
+            String signature = row.getString(1);
+            int open = signature.indexOf('(');
+            if (open < 1 || !signature.endsWith(")")) return;
+            Kind kind = switch (row.getString(3).toLowerCase(Locale.ROOT)) {
+               case "scalar" -> Kind.SCALAR_FUNCTION;
+               case "aggregate" -> Kind.AGGREGATE_FUNCTION;
+               case "table" -> Kind.TABLE_FUNCTION;
+               default -> Kind.UNKNOWN;
+            };
+            add(rows, key, signature.substring(0, open), "", kind, signature.substring(open + 1, signature.length() - 1),
+               row.getString(2), Source.NATIVE);
+         }
+         default -> {}
+      }
+   }
+
+   private static void add(Collection<String> rows, Lookup key, String name, String schema, Kind kind, String args, String returns, Source source) {
+      if (rows.size() >= CompletionCache.MAX_NAMES || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
+      if (key.identity().databaseProduct().equals("postgresql") && !name.equals(name.toLowerCase(Locale.ROOT))) return;
+      rows.add(String.join("\t", name, safe(schema), kind.name(), safe(args), safe(returns), source.name()));
+   }
+
+   private static Descriptor decode(String row) {
+      String[] fields = row.split("\t", -1);
+      Source source = Source.valueOf(fields[5]);
+      return new Descriptor(fields[1] + "." + fields[0] + "(" + fields[3] + ")", fields[0], fields[1],
+         Kind.valueOf(fields[2]), fields[3], fields[4], source,
+         source == Source.NATIVE ? Verification.VERIFIED : Verification.UNKNOWN, "");
+   }
+
+   private static String nullToEmpty(String value) { return value == null ? "" : value; }
+
+   private static String safe(String value) {
+      if (value == null) return "";
+      return value.substring(0, Math.min(256, value.length())).replaceAll("[\\p{Cntrl}]", " ");
+   }
+}

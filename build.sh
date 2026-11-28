@@ -19,5 +19,6 @@ mkdir -p "$output/plugin/lib"
 cp build/dependencies/*.jar "$output/plugin/lib/"
 cp -R packaging/licenses "$output/plugin/"
 cp -r "$output/classes/dev" "$output/plugin/"
+cp -R resources/. "$output/plugin/"
 
 jar --create --file build/sql-ghost-text-experimental.jar --no-manifest -C "$output/plugin" .
