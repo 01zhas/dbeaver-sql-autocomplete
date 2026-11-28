@@ -53,6 +53,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
          {"Automatic", "auto"}, {"Only when requested", "manual"}, {"Off", "off"}
       }, suggestions));
       Label shortcut = new Label(suggestions, SWT.WRAP); shortcut.setText("Show suggestions: " + WelcomeDialog.shortcut());
+      Label ghostKeys = new Label(suggestions, SWT.WRAP);
+      ghostKeys.setText("Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
       Button keys = new Button(suggestions, SWT.PUSH); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
       Composite history = group("History");

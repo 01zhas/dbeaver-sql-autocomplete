@@ -569,57 +569,60 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
-   private void keyPressed(VerifyEvent var1) {
-      if (var1.doit) {
-         if (var1.character == ';' || ";".equals(var1.text)) trackManualCompletion();
-         int var2 = var1.stateMask & SWT.MODIFIER_MASK;
-         if (var2 == SWT.SHIFT && (var1.keyCode == SWT.TAB || var1.character == '\t') && this.automaticPicker && this.picker != null) {
-            this.picker.loadSamples();
-            var1.doit = false;
+   private void keyPressed(VerifyEvent event) {
+      if (!event.doit || widget == null || widget.isDisposed()) return;
+      if (event.character == ';' || ";".equals(event.text)) trackManualCompletion();
+
+      int key = event.character == '\t' ? SWT.TAB : event.keyCode;
+      int modifiers = event.stateMask & SWT.MODIFIER_MASK;
+      var focus = picker == null ? null : display.getFocusControl();
+      boolean popupFocused = focus != null && focus.getShell() == picker.getShell();
+      boolean writable = viewer.isEditable() && widget.getEditable() && !widget.getBlockSelection()
+         && widget.getSelectionRanges().length == 2 && widget.getSelectionCount() == 0;
+      if (writable && !popupFocused && automaticPicker && picker != null) {
+         if (modifiers == SWT.SHIFT && key == SWT.TAB) {
+            picker.loadSamples();
+            event.doit = false;
             return;
          }
-         
-            if (var2 != 196608
-               || this.choices == null
-               || !this.choices.context().equals(this.currentContext())
-               || this.choices.choices().size() <= 1
-               || var1.keyCode != 16777218 && var1.keyCode != 16777217) {
-               if (var2 == 0 && var1.keyCode == 27) {
-                  var1.doit = this.preview == null && this.picker == null;
-                  this.dismissed = this.currentContext();
-                  if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
-                     HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.DISMISSED);
-                  this.clear();
-               } else {
-                  if (var2 == 0 && this.automaticPicker && this.picker != null) {
-                     if (var1.keyCode != 16777218 && var1.keyCode != 16777217) {
-                        if ((var1.keyCode == 13 || var1.keyCode == 16777296 || var1.keyCode == 9) && this.picker.acceptSelection()) {
-                           var1.doit = false;
-                           return;
-                        }
-                     } else if (this.picker.moveSelection(var1.keyCode == 16777218 ? 1 : -1)) {
-                        var1.doit = false;
-                        return;
-                     }
-                  }
-
-                  GhostTextAddIn.Preview var7 = this.preview;
-                  if (var7 != null && Objects.equals(var7.context(), this.currentContext()) && (!var7.nativePaint() || this.inlinePainter.hasContentToShow())) {
-                     boolean var5 = var2 == 262144 && var1.keyCode == 16777220;
-                     boolean var6 = var2 == 0 && (var1.keyCode == 16777220 || var1.keyCode == 9 || var1.character == '\t');
-                     if (var5 || var6) {
-                        var1.doit = false;
-                        this.insert(var7.context(), var7.choice(), var5);
-                     }
-                  }
-               }
-            } else {
-               var1.doit = false;
-               int var4 = var1.keyCode == 16777218 ? 1 : -1;
-               this.selected = CompletionChoices.cycle(this.selected, var4, this.choices.choices().size());
-               this.showChoice();
+         if (modifiers == 0) {
+            if (key == SWT.ESC) {
+               dismissed = currentContext();
+               clear();
+               event.doit = false;
+               return;
             }
+            if (key == SWT.ARROW_DOWN || key == SWT.ARROW_UP) {
+               if (picker.moveSelection(key == SWT.ARROW_DOWN ? 1 : -1)) {
+                  event.doit = false;
+                  return;
+               }
+            } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB) && picker.acceptSelection()) {
+               event.doit = false;
+               return;
+            }
+         }
+      }
 
+      Preview shown = preview;
+      Context context = writable && !popupFocused && modifiers == 0 && shown != null ? currentContext() : null;
+      boolean visible = shown != null && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
+      var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
+         shown != null && shown.context().equals(context));
+      switch (action) {
+         case DISMISS_STALE -> clearPreview();
+         case DISMISS -> {
+            dismissed = context;
+            if (GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) {
+               HistoryCapture.FEEDBACK.interaction(context.connection(), FeedbackCollector.UxEvent.DISMISSED);
+            }
+            clear();
+            event.doit = false;
+         }
+         case ACCEPT_ALL, ACCEPT_NEXT_TOKEN -> {
+            if (insert(context, shown.choice(), action == GhostKeyAcceptance.Action.ACCEPT_NEXT_TOKEN)) event.doit = false;
+         }
+         case PASS_THROUGH -> { }
       }
    }
 
@@ -698,31 +701,53 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.automaticPicker = false;
    }
 
-   private void insert(GhostTextAddIn.Context var1, CompletionChoices.Choice var2, boolean var3) {
-      String var4 = var2.suffix();
-      String var5 = var3 ? SqlHistory.firstToken(var4) : var4;
-      int var6 = var1.offset();
-      int var7 = this.widget.getCharCount();
-      this.clear();
-      this.widget.replaceTextRange(var6, 0, var5);
-      int var8 = this.widget.getCharCount() - var7;
-      if (var8 > 0) {
-         this.widget.setSelection(var6 + var8 - (var3 ? 0 : Math.min(var2.cursorBack(), var8)));
-         this.widget.showSelection();
-         if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
-         int caret = this.widget.getCaretOffset();
-         int modelOffset = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(caret) : caret;
-         EditorStatement confirmed = editorStatement(modelOffset);
-         if (confirmed != null && confirmed.historyPrefix() != null) {
-            HistoryCapture.FEEDBACK.confirmed(feedbackId, var1.connection(), editor.getSQLDialect().getDialectId(),
-               HistoryCapture.activeSchema(editor.getExecutionContext()), confirmed.historyPrefix(), var3 ? HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE : HistoryIndex.ObservationType.ACCEPTANCE);
+   private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {
+      String suffix = choice.suffix();
+      String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
+      if (inserted.isEmpty()) return false;
+      boolean completed = inserted.length() == suffix.length();
+      int offset = context.offset();
+      int before = widget.getCharCount();
+      clear();
+      var undo = viewer.getUndoManager();
+      if (undo != null) undo.beginCompoundChange();
+      try {
+         widget.replaceTextRange(offset, 0, inserted);
+         int added = widget.getCharCount() - before;
+         if (added <= 0) return false;
+         int end = offset + added;
+         int cursorBack = completed ? Math.min(choice.cursorBack(), added) : 0;
+         widget.setSelection(end - cursorBack);
+         widget.showSelection();
+         if (!completed && added == inserted.length() && widget.getTextRange(offset, added).equals(inserted)) {
+            Context after = currentContext();
+            if (after != null && after.revision() == context.revision() + 1 && after.offset() == end
+                  && Objects.equals(after.connection(), context.connection()) && after.dialect().equals(context.dialect())
+                  && Objects.equals(after.schema(), context.schema())) {
+               String remaining = suffix.substring(added);
+               show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
+                  choice.column(), choice.cursorBack()), end);
+            }
+            scheduleRefresh();
          }
-         if (var1.connection() != null && var2.learned() != null) {
-            HistoryCapture.HISTORY.accept(var1.connection(), var2.learned());
-         } else if (var1.connection() != null && var2.identifier() && var8 == var4.length()) {
-            HistoryCapture.HISTORY.acceptIdentifier(var1.connection(), var1.prefix() + var5);
-         }
+      } finally {
+         if (undo != null) undo.endCompoundChange();
       }
+
+      if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return true;
+      int caret = widget.getCaretOffset();
+      int modelOffset = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(caret) : caret;
+      EditorStatement confirmed = editorStatement(modelOffset);
+      if (confirmed != null && confirmed.historyPrefix() != null) {
+         HistoryCapture.FEEDBACK.confirmed(feedbackId, context.connection(), editor.getSQLDialect().getDialectId(),
+            HistoryCapture.activeSchema(editor.getExecutionContext()), confirmed.historyPrefix(),
+            partial ? HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE : HistoryIndex.ObservationType.ACCEPTANCE);
+      }
+      if (completed && context.connection() != null) {
+         if (choice.learned() != null) HistoryCapture.HISTORY.accept(context.connection(), choice.learned());
+         else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(context.connection(), context.prefix() + inserted);
+      }
+      return true;
    }
 
    private void cancelMetadata() {
