@@ -39,7 +39,7 @@ MUTATIONS = {
                 ('else if (matcher.group("quoted") == null) token = key(token);', "else token = key(token);")],
                [("PredictionEngineTest",)]),
     "MUT-06": ("Ignore statement boundaries", "SqlCompletionContext",
-               [('if (word.equals(";")) {', "if (false) {")],
+               [("if (symbol == ';') {", "if (false) {")],
                [("ContextTest",), ("TypingFlowTest",), ("MutationContractTest", "boundary")]),
     "MUT-07": ("Leak historical literals", "HistoryIndex",
                [('token = "STRING";', "token = matcher.group();")],

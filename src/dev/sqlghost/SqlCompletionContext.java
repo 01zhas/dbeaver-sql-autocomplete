@@ -26,6 +26,7 @@ final class SqlCompletionContext {
       "AND", "OR", "IS", "LIKE", "ILIKE", "IN", "BETWEEN", "NOT", "COLLATE", "ESCAPE", "AT", "TIME", "ZONE"
    );
    private static final Set<String> UNNAMED_VALUES = Set.of("END", "NULL", "TRUE", "FALSE");
+   private static final Set<String> SET_OPERATORS = Set.of("UNION", "INTERSECT", "EXCEPT", "ALL", "DISTINCT");
    private static final Set<String> SELECT_CONTINUES = Set.of(
       "SELECT", "DISTINCT", "ALL", "FROM", "JOIN", "ON", "AS", "WHERE", "AND", "OR", "BY",
       "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "NOT", "BETWEEN", "LIKE", "IS", "IN",
@@ -66,34 +67,40 @@ final class SqlCompletionContext {
    static Statement activeStatement(String sql, int cursor, java.util.function.BiPredicate<Integer,Integer> confirmedBoundary) {
       int start = 0;
       int depth = 0;
-      String first = "";
-      String previous = "";
+      boolean firstSelect = false;
+      int previousStart = 0, previousEnd = 0;
       Matcher tokens = TOKEN.matcher(sql);
       while (tokens.find()) {
-         if (tokens.group("ignored") != null) continue;
-         String word = tokens.group().toUpperCase(Locale.ROOT);
+         if (tokens.start("ignored") >= 0) continue;
+         int offset = tokens.start(), end = tokens.end();
+         int length = end - offset;
+         char symbol = length == 1 ? sql.charAt(offset) : 0;
          if (depth == 0) {
-            if (word.equals(";")) {
-               if (tokens.start() >= cursor) return new Statement(start, tokens.start());
-               start = tokens.end();
-               first = previous = "";
+            if (symbol == ';') {
+               if (offset >= cursor) return new Statement(start, offset);
+               start = end;
+               firstSelect = false;
+               previousStart = previousEnd = 0;
                continue;
             }
-            boolean selectStart = word.equals("SELECT")
-               ? !Set.of("UNION", "INTERSECT", "EXCEPT", "ALL", "DISTINCT").contains(previous)
-               : tokens.end() == cursor && "SELECT".startsWith(word)
-                  && !SELECT_CONTINUES.contains(previous) && canEndStatement(previous);
-            // shortcut: recover adjacent SELECTs while editing; other statements need a delimiter.
-            if (first.equals("SELECT") && selectStart && startsNewLine(sql, tokens.start())) {
-               if (!confirmedBoundary.test(start, tokens.start())) return null;
-               if (tokens.start() >= cursor) return new Statement(start, tokens.start());
-               start = tokens.start();
+            boolean select = length == 6 && sql.regionMatches(true, offset, "SELECT", 0, length);
+            if (firstSelect && (select || end == cursor && length < 6 && sql.regionMatches(true, offset, "SELECT", 0, length))
+                  && startsNewLine(sql, offset)) {
+               String previous = sql.substring(previousStart, previousEnd).toUpperCase(Locale.ROOT);
+               boolean selectStart = select ? !SET_OPERATORS.contains(previous)
+                  : !SELECT_CONTINUES.contains(previous) && canEndStatement(previous);
+               if (selectStart) {
+                  if (!confirmedBoundary.test(start, offset)) return null;
+                  if (offset >= cursor) return new Statement(start, offset);
+                  start = offset;
+               }
             }
-            if (first.isEmpty()) first = word;
+            if (previousEnd == 0) firstSelect = select;
          }
-         if (word.equals("(")) depth++;
-         if (word.equals(")") && depth > 0) depth--;
-         previous = word;
+         if (symbol == '(') depth++;
+         if (symbol == ')' && depth > 0) depth--;
+         previousStart = offset;
+         previousEnd = end;
       }
       return new Statement(start, sql.length());
    }
@@ -140,19 +147,17 @@ final class SqlCompletionContext {
    }
 
    static Analysis analyzeStatement(String sql, int cursor, boolean explicit) {
-      if (cursor >= 0 && cursor <= sql.length()) {
-         Matcher before = TOKEN.matcher(sql.substring(0, cursor));
-         while (before.find()) {
-            String token = before.group();
-            if (before.end() == cursor && before.group("quoted") != null && token.startsWith("\"")
-                  && !closedDoubleQuote(token)) {
-               String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
-               Analysis analysis = analyzeInternal(masked, cursor, explicit);
-               if (analysis == null || analysis.target() == null) return analysis;
-               Target target = analysis.target();
-               return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns()), analysis.syntax());
-            }
-         }
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      Matcher before = TOKEN.matcher(sql).region(0, cursor);
+      while (before.find()) {
+         if (before.end() != cursor || before.start("quoted") < 0 || sql.charAt(before.start()) != '"') continue;
+         String token = before.group();
+         if (closedDoubleQuote(token)) continue;
+         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
+         Analysis analysis = analyzeInternal(masked, cursor, explicit);
+         if (analysis == null || analysis.target() == null) return analysis;
+         Target target = analysis.target();
+         return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns()), analysis.syntax());
       }
       return analyzeInternal(sql, cursor, explicit);
    }
@@ -164,7 +169,7 @@ final class SqlCompletionContext {
    }
 
    private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2) {
-      if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 8192) {
+      if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 2 * WINDOW) {
          SqlCompletionContext.Scope var3 = new SqlCompletionContext.Scope(null);
          SqlCompletionContext.Scope var4 = var3;
          SqlCompletionContext.Scope var5 = var3;
