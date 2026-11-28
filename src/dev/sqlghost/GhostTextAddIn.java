@@ -374,6 +374,38 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                List.copyOf(this.editor.getSQLDialect().getFunctions()), var13.prefix(), this.metadataReady);
             var18 = CompletionChoices.withSyntax(capabilities.popup(context, deadline), var18, var16);
          }
+         if (statement != null && System.nanoTime() < deadline) {
+            var call = SqlCompletionContext.functionCall(statement.sql(), statement.cursor());
+            if (call != null) {
+               var execution = editor.getExecutionContext();
+               var capabilities = DatabaseCapabilities.snapshot(var1.connection(), execution, var1.dialect(),
+                  List.of(), call.name(), metadataReady);
+               var signature = capabilities.arguments(call);
+               if (signature != null) {
+                  var arguments = new java.util.ArrayList<CompletionChoices.Choice>();
+                  arguments.add(new CompletionChoices.Choice("", call.name() + "  ·  Argument "
+                     + (call.argumentIndex() + 1), null, false, null, 0, signature));
+                  int pending = 0;
+                  var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
+                     statement.sql(), statement.cursor(), "");
+                  for (Object item : var18) {
+                     if (System.nanoTime() >= deadline) break;
+                     var choice = (CompletionChoices.Choice) item;
+                     if (choice.column() == null || choice.learned() != null
+                           || !PredictionEngine.validInsertion(context, choice.suffix())) continue;
+                     var info = HistoryCapture.INSPECTOR.cachedInfo(execution, choice.column());
+                     if (info == null) {
+                        if (pending++ < 8) HistoryCapture.INSPECTOR.inspect(execution, choice.column(),
+                           loaded -> { if (!loaded.typeName().isBlank()) metadataReady.run(); });
+                     } else if (signature.compatibility(info.typeName()) == DatabaseCapabilities.Compatibility.COMPATIBLE) {
+                        arguments.add(new CompletionChoices.Choice(choice.suffix(), choice.label() + "  ·  Compatible argument",
+                           null, true, choice.column(), 0, signature));
+                     }
+                  }
+                  var18 = CompletionChoices.withSyntax(arguments, var18, var16);
+               }
+            }
+         }
          if (!predicateAliases.isEmpty()) var18 = CompletionChoices.withSyntax(predicateAliases, var18, var16);
          AliasSuggestions.Site aliasSite = statement == null ? null : AliasSuggestions.detect(statement.sql(), statement.cursor());
          if (aliasSite != null) {

@@ -1973,7 +1973,8 @@
     "requirementId": "DBK-016",
     "description": "Совместимый тип аргумента",
     "testIds": [
-      "LIVE-DBK-016"
+      "LIVE-DBK-016",
+      "QA-DBK-016"
     ],
     "priority": "P1",
     "required": true,
@@ -1983,7 +1984,8 @@
     "requirementId": "DBK-017",
     "description": "Несовместимый тип аргумента",
     "testIds": [
-      "LIVE-DBK-017"
+      "LIVE-DBK-017",
+      "QA-DBK-017"
     ],
     "priority": "P1",
     "required": true,
@@ -1993,7 +1995,8 @@
     "requirementId": "DBK-018",
     "description": "Неизвестный тип аргумента",
     "testIds": [
-      "LIVE-DBK-018"
+      "LIVE-DBK-018",
+      "QA-DBK-018"
     ],
     "priority": "P1",
     "required": true,
@@ -2003,7 +2006,8 @@
     "requirementId": "DBK-019",
     "description": "Вложенные вызовы функций",
     "testIds": [
-      "LIVE-DBK-019"
+      "LIVE-DBK-019",
+      "QA-DBK-019"
     ],
     "priority": "P1",
     "required": true,
@@ -2013,7 +2017,8 @@
     "requirementId": "DBK-020",
     "description": "Запятая внутри строкового аргумента",
     "testIds": [
-      "LIVE-DBK-020"
+      "LIVE-DBK-020",
+      "QA-DBK-020"
     ],
     "priority": "P1",
     "required": true,

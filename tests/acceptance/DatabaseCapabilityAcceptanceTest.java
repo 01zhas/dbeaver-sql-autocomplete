@@ -127,6 +127,41 @@ class DatabaseCapabilityAcceptanceTest {
          DatabaseCapabilities.decode("example\t\tUNKNOWN\t?\tUnknown\tJDBC").structured().signatureCompleteness());
    }
 
+   @Test
+   @DisplayName("QA-DBK-016 QA-DBK-017 QA-DBK-018 typed and unknown arguments")
+   void matchesOnlyConfirmedArgumentTypes() {
+      var snapshot = new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), false);
+      var call = new SqlCompletionContext.FunctionCall("get_json_string", 0);
+      var function = snapshot.arguments(call);
+      assertEquals(2, function.overloads().size());
+      assertEquals(DatabaseCapabilities.Compatibility.COMPATIBLE, function.compatibility("VARCHAR"));
+      assertEquals(DatabaseCapabilities.Compatibility.COMPATIBLE, function.compatibility("JSON"));
+      assertEquals(DatabaseCapabilities.Compatibility.INCOMPATIBLE, function.compatibility("INTEGER"));
+      assertEquals(DatabaseCapabilities.Compatibility.UNKNOWN, function.compatibility(""));
+      assertEquals(null, new DatabaseCapabilities.Snapshot("starrocks", "", "", List.of(), List.of(), false).arguments(call));
+      assertEquals(true, function.details().contains("Current argument: 1"));
+   }
+
+   @Test
+   @DisplayName("QA-DBK-019 QA-DBK-020 nested functions and literal commas")
+   void detectsArgumentWithExistingSqlTokens() {
+      assertEquals(new SqlCompletionContext.FunctionCall("get_json_string", 1),
+         call("SELECT get_json_string(concat('a,b', 'c'), /* , */ |)"));
+      assertEquals(new SqlCompletionContext.FunctionCall("concat", 0),
+         call("SELECT get_json_string(concat(e.pay|, 'x'), '$.id') FROM events e"));
+      assertEquals(null, call("SELECT get_json_string((SELECT x| FROM other), 'arg') FROM events e"));
+      assertEquals(null, call("SELECT other.get_json_string(e.pay|) FROM events e"));
+      String sql = "SELECT get_json_string(e.pay), 1 FROM events e";
+      int cursor = sql.indexOf("pay") + 3;
+      var context = PredictionEngine.context("db", "mysql", "", sql, cursor, "editor");
+      assertEquals("payload", context.partialToken() + PredictionEngine.validatedInsertion(context, "load"));
+      assertEquals("events", context.parser().target().relation().table().text());
+   }
+
+   private static SqlCompletionContext.FunctionCall call(String marked) {
+      return SqlCompletionContext.functionCall(marked.replace("|", ""), marked.indexOf('|'));
+   }
+
    private static String complete(String product, String version, String dialect, String sql, int cursor) throws Exception {
       return DatabaseCapabilities.builtInCompletion(product, version, dialect, sql, cursor);
    }

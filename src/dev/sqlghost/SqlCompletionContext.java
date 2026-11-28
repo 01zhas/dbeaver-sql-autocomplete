@@ -31,6 +31,32 @@ final class SqlCompletionContext {
       "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "NOT", "BETWEEN", "LIKE", "IS", "IN",
       "CASE", "WHEN", "THEN", "ELSE");
 
+   record FunctionCall(String name, int argumentIndex) {}
+
+   static FunctionCall functionCall(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || cursor > 2 * WINDOW) return null;
+      var tokens = HistoryIndex.tokenize(sql.substring(0, cursor));
+      int depth = 0, argument = 0;
+      for (int i = tokens.size() - 1; i >= 0; i--) {
+         switch (tokens.get(i).token()) {
+            case ")" -> depth++;
+            case "(" -> {
+               if (depth > 0) { depth--; continue; }
+               if (i == 0 || i > 1 && tokens.get(i - 2).token().equals(".")) return null;
+               String name = tokens.get(i - 1).token();
+               if (CLAUSE.contains(name) || EXPRESSION_OPERATORS.contains(name)
+                     || Set.of("EXISTS", "OVER", "CAST", "AS").contains(name)
+                     || !name.matches("[A-Z_][A-Z0-9_]{1,127}")) return null;
+               return new FunctionCall(name.toLowerCase(Locale.ROOT), argument);
+            }
+            case "," -> { if (depth == 0) argument++; }
+            case "SELECT", "FROM", "WHERE", "JOIN", ";" -> { if (depth == 0) return null; }
+            default -> {}
+         }
+      }
+      return null;
+   }
+
    record Statement(int start, int end) {}
 
    static Statement activeStatement(String sql, int cursor) {

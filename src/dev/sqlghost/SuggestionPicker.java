@@ -240,6 +240,7 @@ final class SuggestionPicker extends PopupDialog {
    boolean acceptSelection() {
       CompletionChoices.Choice choice = selected();
       if (choice == null) return false;
+      if (choice.suffix().isEmpty()) return true;
       close(); accept.accept(choice); return true;
    }
 }

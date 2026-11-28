@@ -78,7 +78,24 @@ final class DatabaseCapabilities {
       }
    }
 
-   record FunctionInfo(List<Descriptor> overloads) {
+   record FunctionInfo(List<Descriptor> overloads, int argumentIndex) {
+      FunctionInfo(List<Descriptor> overloads) { this(overloads, -1); }
+
+      Compatibility compatibility(String actualType) {
+         if (actualType == null || actualType.isBlank()) return Compatibility.UNKNOWN;
+         boolean unknown = false;
+         for (var overload : overloads) {
+            var signature = overload.structured();
+            var args = signature.arguments();
+            Argument expected = argumentIndex < args.size() ? args.get(argumentIndex)
+               : !args.isEmpty() && args.getLast().variadic() ? args.getLast() : null;
+            if (expected == null || expected.type().isBlank()) {
+               unknown |= signature.signatureCompleteness() != SignatureCompleteness.COMPLETE || expected != null;
+            } else if (expected.type().equalsIgnoreCase(actualType)) return Compatibility.COMPATIBLE;
+         }
+         return unknown ? Compatibility.UNKNOWN : Compatibility.INCOMPATIBLE;
+      }
+
       String details() {
          var head = overloads.getFirst();
          var details = new StringBuilder(head.details());
@@ -87,11 +104,33 @@ final class DatabaseCapabilities {
             for (Descriptor overload : overloads.subList(1, Math.min(7, overloads.size())))
                details.append("\n").append(overload.signature()).append(" → ").append(overload.returnType());
          }
+         if (argumentIndex >= 0) details.append("\nCurrent argument: ").append(argumentIndex + 1);
          return details.toString();
       }
    }
 
+   enum Compatibility { COMPATIBLE, INCOMPATIBLE, UNKNOWN }
+
    record Snapshot(String product, String version, String bucket, List<String> encoded, List<String> dialect, boolean complete) {
+      FunctionInfo arguments(SqlCompletionContext.FunctionCall call) {
+         var overloads = new LinkedHashSet<Descriptor>();
+         if (call.name().startsWith(bucket)) for (String row : encoded) {
+            if (!row.startsWith(call.name() + "\t")) continue;
+            var descriptor = decode(row);
+            if (descriptor.verified()) overloads.add(descriptor);
+         }
+         if ("starrocks".equals(product) && starRocksPackMatches(version))
+            overloads.addAll(STARROCKS_BY_NAME.getOrDefault(call.name(), List.of()));
+         var applicable = overloads.stream().filter(descriptor -> {
+            var signature = descriptor.structured();
+            var args = signature.arguments();
+            return signature.signatureCompleteness() != SignatureCompleteness.COMPLETE
+               || call.argumentIndex() < args.size() || !args.isEmpty() && args.getLast().variadic()
+               || call.argumentIndex() == 0 && args.isEmpty();
+         }).toList();
+         return applicable.isEmpty() ? null : new FunctionInfo(applicable, call.argumentIndex());
+      }
+
       String best(PredictionEngine.SQLContext context, long deadline) {
          var matches = matching(context, deadline, true);
          if (matches.isEmpty()) return "";

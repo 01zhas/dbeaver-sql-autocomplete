@@ -11,7 +11,9 @@ import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 /** On-demand JDBC column inspection. Values are kept only in memory. */
 final class ColumnInspector implements AutoCloseable {
    record Ref(SqlCompletionContext.Relation relation, String column) {}
-   record Info(String text, int type) {}
+   record Info(String text, int type, String typeName) {
+      Info(String text, int type) { this(text, type, ""); }
+   }
    private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
    private record Examples(long at, int rows, int timeout, String text) {}
    private record CachedInfo(long at, Info info) {}
@@ -27,6 +29,12 @@ final class ColumnInspector implements AutoCloseable {
 
    private final Map<Key, List<Consumer<Info>>> pendingInfo = new HashMap<>();
 
+   Info cachedInfo(DBCExecutionContext context, Ref ref) {
+      if (context == null || !context.isConnected()) return null;
+      var cached = infos.get(key(context, ref));
+      return cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10) ? cached.info() : null;
+   }
+
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
       if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
       Key key = key(context, ref);
@@ -35,7 +43,7 @@ final class ColumnInspector implements AutoCloseable {
          CachedInfo cached = infos.get(key);
          if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) { done.accept(cached.info()); return; }
          List<Consumer<Info>> waiting = pendingInfo.get(key);
-         if (waiting != null) { waiting.add(done); return; }
+         if (waiting != null) { if (waiting.size() < 16) waiting.add(done); return; }
          batch = new ArrayList<>(List.of(done));
          pendingInfo.put(key, batch);
       }
@@ -157,7 +165,7 @@ final class ColumnInspector implements AutoCloseable {
                while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
             } catch (SQLException ignored) { }
             appendForeignKeys(md, catalog, schema, table, column, text);
-            return new Info(text.toString(), sqlType);
+            return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
       return new Info("No metadata available for " + column, Types.OTHER);
