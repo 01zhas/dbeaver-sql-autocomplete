@@ -29,6 +29,7 @@ final class AliasSuggestions {
       }
    }
    record Binding(String relation, String alias) {}
+   record ResolvedBinding(SqlCompletionContext.Relation relation, String alias) {}
    private record Token(String text, int start, int end, int scope, int statement, boolean identifier, boolean quoted) {
       boolean is(String word) { return !quoted && text.equalsIgnoreCase(word); }
       String name() {
@@ -103,9 +104,18 @@ final class AliasSuggestions {
    }
 
    static List<Binding> bindings(String sql) {
+      return resolvedBindings(sql).stream().map(entry -> {
+         var relation = entry.relation();
+         return new Binding(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+            .filter(java.util.Objects::nonNull).map(name -> name.text().toLowerCase(Locale.ROOT))
+            .collect(java.util.stream.Collectors.joining(".")), entry.alias());
+      }).toList();
+   }
+
+   static List<ResolvedBinding> resolvedBindings(String sql) {
       Scan scan = scan(sql, sql.length(), false);
       if (scan == null) return List.of();
-      List<Binding> result = new ArrayList<>();
+      List<ResolvedBinding> result = new ArrayList<>();
       List<Token> tokens = scan.tokens();
       Set<String> fromScopes = new HashSet<>();
       for (int i = 0; i < tokens.size(); i++) {
@@ -118,7 +128,7 @@ final class AliasSuggestions {
          Relation relation = relation(tokens, i + 1);
          if (relation == null) continue;
          String alias = alias(tokens, relation.next(), token.scope(), token.statement(), false);
-         if (alias != null) result.add(new Binding(relation.key(), alias));
+         if (alias != null) result.add(new ResolvedBinding(relation.identity(), alias));
       }
       return result;
    }
