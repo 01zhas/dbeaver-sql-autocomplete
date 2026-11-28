@@ -45,6 +45,7 @@ public final class HistoryCapture implements BundleActivator {
                String connection = source.getContainer().getId();
                METADATA.clear(connection);
                DatabaseCapabilities.invalidate(connection);
+               GRAPH.clear(connection);
             }
             INSPECTOR.release(context);
             yield null;
@@ -99,12 +100,13 @@ public final class HistoryCapture implements BundleActivator {
       }
    }
 
-   static void clearHistory(String connection) {
+   static boolean clearHistory(String connection) {
+      if (!FEEDBACK.clear(connection)) return false;
       HISTORY.clear(connection);
-      FEEDBACK.clear(connection);
       METADATA.clear(connection);
       HistoryCapture current = active;
       if (current != null && current.writer != null) current.writer.execute(current::saveHistory);
+      return true;
    }
 
    private synchronized void saveHistory() {

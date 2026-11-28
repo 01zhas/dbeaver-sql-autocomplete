@@ -212,8 +212,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var connection = editor.getDataSourceContainer();
       if (connection != null && MessageDialog.openConfirm(widget.getShell(), "SQL Ghost Text",
             "Clear learned history for " + connection.getName() + "?")) {
-         HistoryCapture.clearHistory(connection.getId());
-         clear();
+         if (HistoryCapture.clearHistory(connection.getId())) clear();
+         else MessageDialog.openInformation(widget.getShell(), "SQL Ghost Text", "History is busy. Try again shortly.");
       }
    }
 

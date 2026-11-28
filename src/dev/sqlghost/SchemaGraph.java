@@ -29,14 +29,24 @@ final class SchemaGraph {
 
    record Node(String objectId, PredictionEngine.TokenType objectType) {}
    private record Pair(String source, String target) {}
-   private final Map<String, Catalog> catalogs = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final int MAX_CATALOGS = 64;
+   private static final int MAX_NODES = 512;
+   private static final int MAX_PAIRS = 2048;
+   private final LinkedHashMap<String, Catalog> catalogs = new LinkedHashMap<>(16, .75f, true);
+
+   private synchronized Catalog catalog(String connection, boolean create) {
+      if (connection == null) return null;
+      var catalog = create ? catalogs.computeIfAbsent(connection, ignored -> new Catalog()) : catalogs.get(connection);
+      if (catalogs.size() > MAX_CATALOGS) catalogs.pollFirstEntry();
+      return catalog;
+   }
 
    private static final class Catalog {
-      final Map<String,Node> nodes = new LinkedHashMap<>();
+      final LinkedHashMap<String,Node> nodes = new LinkedHashMap<>();
       final Map<String,List<Edge>> verified = new LinkedHashMap<>();
       final Map<String,Double> sourceCounts = new LinkedHashMap<>();
-      final Map<Pair,Double> cooccurrences = new LinkedHashMap<>();
-      final Map<Pair,Double> joins = new LinkedHashMap<>();
+      final LinkedHashMap<Pair,Double> cooccurrences = new LinkedHashMap<>();
+      final LinkedHashMap<Pair,Double> joins = new LinkedHashMap<>();
       volatile Map<String,List<Edge>> published = Map.of();
       final java.util.concurrent.atomic.AtomicReference<Graph<String,DefaultWeightedEdge>> graph =
          new java.util.concurrent.atomic.AtomicReference<>(asGraph(Map.of()));
@@ -50,33 +60,48 @@ final class SchemaGraph {
 
    void verifyTables(String connection, String schema, List<String> names) {
       if (connection == null) return;
-      var catalog = catalogs.computeIfAbsent(connection, ignored -> new Catalog());
+      var catalog = catalog(connection, true);
       synchronized (catalog) {
          for (String name : names) {
             String id = canonical(schema, name.toLowerCase(java.util.Locale.ROOT));
             catalog.nodes.put(id, new Node(id, PredictionEngine.TokenType.TABLE));
          }
+         if (pruneNodes(catalog)) publish(catalog);
       }
    }
 
    void foreignKey(String connection, String foreign, String primary) {
       if (connection == null || foreign.equals(primary)) return;
-      var catalog = catalogs.computeIfAbsent(connection, ignored -> new Catalog());
+      var catalog = catalog(connection, true);
       synchronized (catalog) {
          catalog.nodes.put(foreign, new Node(foreign, PredictionEngine.TokenType.TABLE));
          catalog.nodes.put(primary, new Node(primary, PredictionEngine.TokenType.TABLE));
+         boolean pruned = pruneNodes(catalog);
          var edges = new java.util.ArrayList<>(catalog.verified.getOrDefault(foreign, List.of()));
          var edge = Edge.observed(primary, RelationType.FOREIGN_KEY, 0, 0, 0);
          if (!edges.contains(edge)) {
+            if (edges.size() >= MAX_CANDIDATES) edges.removeFirst();
             edges.add(edge);
             catalog.verified.put(foreign, List.copyOf(edges));
-            publish(catalog);
+            pruned = true;
          }
+         if (pruned) publish(catalog);
       }
    }
 
+   private static boolean pruneNodes(Catalog catalog) {
+      if (catalog.nodes.size() <= MAX_NODES) return false;
+      while (catalog.nodes.size() > MAX_NODES) catalog.nodes.pollFirstEntry();
+      catalog.sourceCounts.keySet().retainAll(catalog.nodes.keySet());
+      catalog.verified.keySet().retainAll(catalog.nodes.keySet());
+      catalog.verified.replaceAll((source, edges) -> edges.stream().filter(edge -> catalog.nodes.containsKey(edge.target())).toList());
+      catalog.cooccurrences.keySet().removeIf(pair -> !catalog.nodes.containsKey(pair.source()) || !catalog.nodes.containsKey(pair.target()));
+      catalog.joins.keySet().retainAll(catalog.cooccurrences.keySet());
+      return true;
+   }
+
    void completed(String connection, String schema, String sql) {
-      var catalog = catalogs.get(connection);
+      var catalog = catalog(connection, false);
       if (catalog == null) return;
       var parsed = SqlCompletionContext.sourceSignature(sql, sql.length());
       synchronized (catalog) {
@@ -89,6 +114,7 @@ final class SchemaGraph {
                if (source.equals(target)) continue;
                var pair = new Pair(source, target);
                catalog.cooccurrences.merge(pair, 1.0, Double::sum);
+               if (catalog.cooccurrences.size() > MAX_PAIRS) catalog.joins.remove(catalog.cooccurrences.pollFirstEntry().getKey());
                if (twoSourceJoin) catalog.joins.merge(pair, 1.0, Double::sum);
             }
          }
@@ -118,14 +144,14 @@ final class SchemaGraph {
    }
 
    Map<String,List<Edge>> snapshot(String connection) {
-      var catalog = connection == null ? null : catalogs.get(connection);
+      var catalog = catalog(connection, false);
       return catalog == null ? Map.of() : catalog.published;
    }
 
-   void clear(String connection) { catalogs.remove(connection); }
+   synchronized void clear(String connection) { catalogs.remove(connection); }
 
    Graph<String,DefaultWeightedEdge> snapshotGraph(String connection) {
-      var catalog = connection == null ? null : catalogs.get(connection);
+      var catalog = catalog(connection, false);
       return catalog == null ? EMPTY_GRAPH : catalog.graph.get();
    }
 

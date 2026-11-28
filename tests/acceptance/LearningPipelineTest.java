@@ -50,6 +50,60 @@ final class LearningPipelineTest {
       }
    }
 
+   @Test void missingDefaultSchemaStillDeduplicatesAcceptanceAndExecution() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.collector.confirmed("editor", "connection-a", "sqlite", null, SQL,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         pipeline.collector.confirmed(null, "connection-a", "sqlite", null, SQL,
+            HistoryIndex.ObservationType.EXECUTION);
+         pipeline.await();
+         assertEquals(1, pipeline.count("connection-a", SQL));
+         pipeline.collector.finish("editor");
+         pipeline.await();
+         assertEquals(1, pipeline.history.stats().observations());
+      }
+   }
+
+   @Test void collectorBoundsTheQueueAndPreservesEveryAdmittedExecution() throws Exception {
+      Path parentFile = Files.createFile(workspace.resolve("not-a-directory"));
+      var writing = new java.util.concurrent.CountDownLatch(1);
+      var resume = new java.util.concurrent.CountDownLatch(1);
+      var model = new HistoryIndex();
+      try (var collector = new FeedbackCollector(model, new SchemaGraph())) {
+         collector.open(parentFile.resolve("history.tsv"), failure -> {
+            if (failure instanceof java.io.IOException) {
+               writing.countDown();
+               try { resume.await(10, TimeUnit.SECONDS); }
+               catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+         });
+         assertTrue(collector.confirmed(null, "connection-a", "sqlite", null, SQL, HistoryIndex.ObservationType.EXECUTION));
+         var flush = collector.flush();
+         try {
+            assertTrue(writing.await(5, TimeUnit.SECONDS));
+            int admitted = 0;
+            for (int i = 0; i < FeedbackCollector.MAX_QUEUED * 2; i++) {
+               if (collector.confirmed(null, "connection-a", "sqlite", null, SQL, HistoryIndex.ObservationType.EXECUTION)) admitted++;
+            }
+            assertTrue(admitted > 0 && admitted <= FeedbackCollector.MAX_QUEUED);
+            assertEquals(FeedbackCollector.MAX_QUEUED * 2 - admitted, collector.stats().rejected());
+            resume.countDown();
+            flush.get(5, TimeUnit.SECONDS);
+            collector.barrier().get(15, TimeUnit.SECONDS);
+            assertEquals(1 + admitted, model.stats().observations());
+         } finally {
+            resume.countDown();
+         }
+      }
+   }
+
+   @Test void graphReleasesOldCatalogsDuringDatasourceChurn() {
+      var graph = new SchemaGraph();
+      for (int i = 0; i < 65; i++) graph.foreignKey("connection-" + i, "child", "parent");
+      assertTrue(graph.snapshotGraph("connection-0").edgeSet().isEmpty());
+      assertEquals(1, graph.snapshotGraph("connection-64").edgeSet().size());
+   }
+
    @Test void learn004_sameQueryInEditorsDoesNotCreateDuplicateObservations() throws Exception {
       try (var pipeline = new Pipeline()) {
          pipeline.collector.confirmed("editor-a", "connection-a", "sqlite", "catalog", "main", SQL,

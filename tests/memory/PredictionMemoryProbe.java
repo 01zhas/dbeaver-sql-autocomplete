@@ -30,6 +30,7 @@ public final class PredictionMemoryProbe {
    }
 
    public static void main(String[] args) throws Exception {
+      boolean continuous = "1".equals(System.getenv("SQL_GHOST_CONTINUOUS_INGEST"));
       Profile profile = Profile.valueOf(args[0]);
       long durationSeconds = Long.parseLong(args[1]);
       if (durationSeconds <= 0) throw new IllegalArgumentException("Duration must be positive");
@@ -51,6 +52,10 @@ public final class PredictionMemoryProbe {
       int graphVertices = 0, graphEdges = 0;
       int maxCacheEntries = 0, maxPending = 0, maxQueued = 0;
       long journalBytes, totalAllocated;
+      int peakFeedbackQueue = 0;
+      long submitted = 0;
+      long executions = 0;
+      long refusals = 0;
       var heapSamples = new ArrayList<Long>();
       long started;
       long elapsed;
@@ -76,12 +81,17 @@ public final class PredictionMemoryProbe {
             throw new AssertionError("Journal did not preserve the newest " + expected + " observations");
          }
          var history = new HistoryIndex();
-         for (var entry : restored) history.observe(entry, false);
+         var graphs = new SchemaGraph();
+         var feedback = new FeedbackCollector(history, graphs);
+         var failures = new java.util.concurrent.ConcurrentLinkedQueue<Exception>();
+         if (continuous) {
+            feedback.open(journalPath, failures::add);
+            feedback.barrier().get(30, TimeUnit.SECONDS);
+         } else for (var entry : restored) history.observe(entry, false);
          indexStats = history.stats();
          if (indexStats.observations() != retained || indexStats.exactStatements() != retained)
             throw new AssertionError("Restored index must match bounded journal");
          var workload = new PredictionWorkload(history, profile.observations, profile.catalog, false);
-         var graphs = new SchemaGraph();
          for (int i = 0; i < profile.contexts; i++) {
             String connection = "qa-" + i;
             graphs.foreignKey(connection, "items", "catalog");
@@ -100,6 +110,33 @@ public final class PredictionMemoryProbe {
             for (int i = 0; i < profile.contexts; i++) {
                cache.request((batch * profile.contexts + i) % 256, () -> List.of("catalog"), () -> {});
             }
+            if (continuous && feedback.stats().queued() < 64) {
+               for (int i = 0; i < 4; i++) {
+                  String connection = "qa-" + (batch * 4 + i) % profile.contexts;
+                  String editor = "editor-" + (batch * 4 + i) % profile.contexts;
+                  String table = i == 0 && connection.equals("qa-0") ? "qa_invoice_summary" : "live_table_" + (batch * 4 + i);
+                  String sql = "SELECT * FROM " + table;
+                  graphs.verifyTables(connection, "main", List.of(table, "catalog"));
+                  if (batch % 32 == 0) graphs.foreignKey(connection, "main." + table, "main.catalog");
+                  if (i == 1) {
+                     if (feedback.confirmed(editor, connection, "sqlite", "main", sql, HistoryIndex.ObservationType.ACCEPTANCE)) submitted++;
+                     else refusals++;
+                  }
+                  var type = i == 3 ? HistoryIndex.ObservationType.MANUAL_INPUT : HistoryIndex.ObservationType.EXECUTION;
+                  if (feedback.confirmed(editor, connection, "sqlite", "main", sql, type)) {
+                     submitted++;
+                     executions++;
+                  } else refusals++;
+                  if (i == 3) feedback.finish(editor);
+                  if (i == 2 && batch % 512 == 0) {
+                     cache.invalidate(key -> key % profile.contexts == 2 % profile.contexts);
+                     graphs.clear(connection);
+                  }
+                  if (i == 2 && profile.contexts > 1 && batch % 2048 == 0 && !feedback.clear(connection))
+                     throw new AssertionError("Clear history did not enter the queue");
+               }
+            }
+            peakFeedbackQueue = Math.max(peakFeedbackQueue, feedback.stats().queued());
             batch++;
             var cacheStats = cache.stats();
             maxCacheEntries = Math.max(maxCacheEntries, cacheStats.entries());
@@ -125,6 +162,27 @@ public final class PredictionMemoryProbe {
          } while (System.nanoTime() - started < duration);
          elapsed = System.nanoTime() - started;
          totalAllocated = threads.getTotalThreadAllocatedBytes() - allocationStart;
+         if (continuous) {
+            feedback.flush().get(60, TimeUnit.SECONDS);
+            feedback.close();
+            if (!feedback.awaitClosed(60, TimeUnit.SECONDS)) throw new AssertionError("Feedback worker did not stop");
+            if (!failures.isEmpty()) throw new AssertionError("Feedback worker failures", failures.peek());
+            if (refusals != 0 || feedback.stats().rejected() != 0) throw new AssertionError("Unexpected event refusal");
+            var finalEntries = new PredictionHistoryFile(journalPath).read();
+            retained = finalEntries.size();
+            indexStats = history.stats();
+            journalBytes = Files.size(journalPath);
+            if (indexStats.observations() != retained || retained > RankingConfig.MAX_HISTORY_STATEMENTS)
+               throw new AssertionError("Index and bounded journal diverged");
+            if (executions > 0 && finalEntries.stream().noneMatch(entry -> entry.sql().contains("live_table_")))
+               throw new AssertionError("Live feedback was not published");
+            graphVertices = graphEdges = 0;
+            for (int i = 0; i < profile.contexts; i++) {
+               var graph = graphs.snapshotGraph("qa-" + i);
+               graphVertices += graph.vertexSet().size();
+               graphEdges += graph.edgeSet().size();
+            }
+         } else feedback.close();
          long finalHeap = heapAfterCooldown();
          heapSamples.add(finalHeap);
          maxObservedHeap = Math.max(maxObservedHeap, finalHeap);
@@ -167,6 +225,10 @@ public final class PredictionMemoryProbe {
            "requestedSeconds": %d,
            "elapsedSeconds": %.3f,
            "observationsReceived": %d,
+           "continuousIngest": %s,
+           "feedbackEventsSubmitted": %d,
+           "executionOrManualEventsSubmitted": %d,
+           "peakFeedbackQueue": %d,
            "journalEntriesRetained": %d,
            "metadataObjects": %d,
            "consecutiveRequestsPerBatch": %d,
@@ -193,16 +255,17 @@ public final class PredictionMemoryProbe {
            "peakObservedPostGcHeapBytes": %d,
            "peakObservedThreads": %d,
            "gcPausesInRecording": %d,
+           "gcPauseP50Ms": %.3f,
            "gcPauseP95Ms": %.3f,
            "gcPauseP99Ms": %.3f,
            "maxGcPauseInRecordingMs": %.3f
          }
-         """, status, profile, durationSeconds, elapsed / 1e9, profile.observations, retained, profile.catalog,
+         """, status, profile, durationSeconds, elapsed / 1e9, profile.observations, continuous, submitted, executions, peakFeedbackQueue, retained, profile.catalog,
          profile.contexts, total, useful, (double) allocatedBytes / total, journalBytes,
          indexStats.observations(), indexStats.tokens(), indexStats.ngramRows(), indexStats.exactStatements(),
          indexStats.templateStatements(), graphVertices, graphEdges, maxCacheEntries, maxPending, maxQueued,
          (double) useful / total, totalAllocated / (elapsed / 1e9), heapBefore, heapSamples,
-         maxObservedHeap, peakThreads, pauses.size(), percentile(pauses, .95), percentile(pauses, .99), percentile(pauses, 1));
+         maxObservedHeap, peakThreads, pauses.size(), percentile(pauses, .50), percentile(pauses, .95), percentile(pauses, .99), percentile(pauses, 1));
       Files.writeString(output.resolve("headless-" + name + "-memory.json"), json);
       if (!status.equals("PASS")) throw new AssertionError("Useful predictions: " + useful + "/" + total);
    }

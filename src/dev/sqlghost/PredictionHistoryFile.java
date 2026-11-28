@@ -27,7 +27,7 @@ final class PredictionHistoryFile {
    PredictionHistoryFile(Path path) { this.path = path; }
 
    List<Entry> read() throws IOException {
-      if (!Files.isRegularFile(path)) return List.of();
+      if (path == null || !Files.isRegularFile(path)) return List.of();
       try (var reader = new BufferedReader(new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8))) {
          for (int read = 0; read <= RankingConfig.MAX_HISTORY_STATEMENTS; read++) {
             String line = reader.readLine();
@@ -46,9 +46,9 @@ final class PredictionHistoryFile {
       return List.copyOf(entries);
    }
 
-   java.util.Set<String> remember(Entry entry) {
+   List<Entry> remember(Entry entry) {
       entries.addLast(entry);
-      var affected = new java.util.HashSet<String>();
+      var affected = new ArrayList<Entry>(2);
       if (counts.merge(entry.connection(), 1, Integer::sum) > RankingConfig.MAX_HISTORY_PER_CONNECTION) {
          var iterator = entries.iterator();
          while (iterator.hasNext()) {
@@ -64,9 +64,9 @@ final class PredictionHistoryFile {
       return affected;
    }
 
-   private void removed(Entry entry, java.util.Set<String> affected) {
+   private void removed(Entry entry, List<Entry> affected) {
       counts.computeIfPresent(entry.connection(), (key, count) -> count > 1 ? count-1 : null);
-      affected.add(entry.connection());
+      affected.add(entry);
    }
 
    java.util.Set<String> ids() {
@@ -83,6 +83,7 @@ final class PredictionHistoryFile {
    }
 
    void write() throws IOException {
+      if (path == null) return;
       var rows = new ArrayList<String>();
       rows.add(VERSION);
       for (Entry entry : entries) rows.add(String.join("\t", encode(entry.connection()), encode(entry.dialect()),
