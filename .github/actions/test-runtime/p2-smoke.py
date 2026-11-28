@@ -11,6 +11,14 @@ from urllib.parse import unquote, urlsplit
 import zipfile
 
 
+def digest(path):
+    content = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            content.update(block)
+    return content.digest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
@@ -45,9 +53,8 @@ def main():
             path = Path(relative_location)
             if os.name == "nt" and uri.scheme == "file" and relative_location.startswith("/"):
                 path = Path(relative_location[1:])
-            with (app / path).open("rb") as artifact_file:
-                if hashlib.file_digest(artifact_file, "sha256").digest() != expected:
-                    raise RuntimeError("Installed plugin bytes do not match the p2 ZIP")
+            if digest(app / path) != expected:
+                raise RuntimeError("Installed plugin bytes do not match the p2 ZIP")
 
         feature = "dev.sqlghost.dbeaver.feature.feature.group"
         director("-listInstalledRoots")
@@ -59,8 +66,7 @@ def main():
         director("-installIU", f"{feature}/{version}")
         verify_active()
 
-    with artifact.open("rb") as stream:
-        print("P2 director install/uninstall/reinstall verified exact artifact", hashlib.file_digest(stream, "sha256").hexdigest())
+    print("P2 director install/uninstall/reinstall verified exact artifact", digest(artifact).hex())
     print("Diagnostic only. Use the release matrix for editor, Windows 11 and migration evidence.")
 
 

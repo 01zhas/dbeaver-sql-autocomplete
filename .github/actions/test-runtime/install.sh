@@ -26,9 +26,13 @@ import hashlib
 from pathlib import Path
 import sys
 
-with Path(sys.argv[1]).open("rb") as stream:
-    if hashlib.file_digest(stream, "sha256").hexdigest() != sys.argv[2]:
-        raise SystemExit(f"Checksum mismatch for {Path(sys.argv[1]).name}")
+path = Path(sys.argv[1])
+digest = hashlib.sha256()
+with path.open("rb") as stream:
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
+if digest.hexdigest() != sys.argv[2]:
+    raise SystemExit(f"Checksum mismatch for {path.name}")
 PY
 }
 

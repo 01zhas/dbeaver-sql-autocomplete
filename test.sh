@@ -13,6 +13,10 @@ esac
 : "${DBEAVER_DIR:?Set DBEAVER_DIR}"
 : "${SQLITE_JAR:?Set SQLITE_JAR}"
 if [[ "$mode" == integration ]]; then
+  if [[ "${1:-}" == --containers ]]; then
+    shift
+    exec "${QA_MAVEN:-mvn}" --batch-mode --no-transfer-progress -f tests/integration/pom.xml test "$@"
+  fi
   for variable in POSTGRES_URL POSTGRES_JAR MYSQL_URL MYSQL_JDBC_JAR STARROCKS_URL STARROCKS_JDBC_JAR; do
     if [[ "${QA_INTEGRATION_SCOPE:-full}" == scheduled && "$variable" == STARROCKS_* ]]; then
       continue

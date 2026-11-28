@@ -44,6 +44,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "test-results")
+    parser.add_argument("--diagnostics", type=Path, help="Report-keyed JSON of supporting diagnostic measurements")
     args = parser.parse_args()
     artifact = args.artifact.resolve()
     output = args.output.resolve()
@@ -89,6 +90,10 @@ def main():
     if tests.get("ADM-PERSIST-UTF8", {}).get("status") == "FAIL":
         evidence["reports"]["defects"] = {"status": "PASS", "source": "junit.xml", "openIssues": [
             {"id": "ADM-PERSIST-UTF8", "priority": "P1", "detail": "Truncated UTF-8 aborts valid history restoration"}]}
+    if args.diagnostics:
+        source = json.loads(args.diagnostics.read_text(encoding="utf-8"))
+        for key, observations in source.items():
+            evidence["reports"][key]["diagnostics"] = observations
     if digest != hashlib.sha256(artifact.read_bytes()).hexdigest() or commit != subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip():
         raise SystemExit("Candidate changed during the test run")
