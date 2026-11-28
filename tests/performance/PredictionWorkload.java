@@ -11,6 +11,8 @@ final class PredictionWorkload {
    private static final String RELATION = "qa_invoice_summary";
    private static final String EXPECTED = "summary";
    private static final String SQL = "SELECT * FROM qa_invoice_";
+   private static final String ACTIVE_100K = activeStatement(100_000);
+   private static final String ACTIVE_1M = activeStatement(1_000_000);
    private static final String FILLER = "SELECT 1;\n".repeat(10_000);
 
    private final HistoryIndex history = new HistoryIndex();
@@ -38,11 +40,27 @@ final class PredictionWorkload {
    private static final String NORMALIZED = "SELECT * FROM Album a WHERE a.";
    private static final String FUNCTION = "SELECT get_json_s";
 
-   String normalized() {
+   private static String activeStatement(int length) {
+      String prefix = "SELECT 1 /*";
+      String tail = "*/ FROM qa_invoice_";
+      return prefix + "x".repeat(length - prefix.length() - tail.length()) + tail;
+   }
+
+   String longActive(boolean megabyte) {
+      String statement = megabyte ? ACTIVE_1M : ACTIVE_100K;
+      var context = PredictionEngine.context("qa-0", "sqlite", "main", statement, statement.length(), "benchmark");
+      // The current editor analysis window cannot establish a binding in this statement.
+      if (context != null) throw new AssertionError("Expected safe refusal outside analysis window");
+      return "";
+   }
+
+   String normalized() { return normalized(deadline()); }
+
+   String normalized(long deadline) {
       var context = PredictionEngine.context("template", "sqlite", "main", NORMALIZED, NORMALIZED.length(), "benchmark");
       var result = engine.predictTemplate(context, (state, expected) ->
          PredictionEngine.candidates(state, expected.equals("TITLE") ? List.of("Title") : List.of(),
-            List.of(), List.of(), true), deadline(), null, null).insertionText();
+            List.of(), List.of(), true), deadline, null, null).insertionText();
       if (!result.isEmpty() && !result.equals("Title =")) throw new AssertionError(result);
       return result;
    }
@@ -65,7 +83,10 @@ final class PredictionWorkload {
    }
 
    String suggest(boolean exact, boolean longDocument) {
-      long deadline = System.nanoTime() + RankingConfig.TIME_BUDGET_MS * 1_000_000L;
+      return suggest(exact, longDocument, deadline());
+   }
+
+   String suggest(boolean exact, boolean longDocument, long deadline) {
       String statement = SQL;
       if (longDocument) {
          String document = FILLER + SQL;

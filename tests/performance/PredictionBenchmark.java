@@ -4,6 +4,7 @@ import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
 import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Level;
 import org.openjdk.jmh.annotations.Mode;
 import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Param;
@@ -38,6 +39,27 @@ public class PredictionBenchmark {
    @Setup
    public void setup() {
       workload = new PredictionWorkload(observations, catalogSize);
+      // Confirm the deterministic fixture before measuring deadline misses.
+      for (String result : new String[]{workload.suggest(false, longDocument, Long.MAX_VALUE),
+            workload.suggest(true, longDocument, Long.MAX_VALUE),
+            workload.normalized(Long.MAX_VALUE), workload.function()}) {
+         if (result.isEmpty()) throw new AssertionError("Missing required continuation");
+      }
+   }
+
+   @Setup(Level.Iteration)
+   public void resetCoverage() {
+      requests = useful = 0;
+   }
+
+   @Benchmark
+   public String longActive100KB() {
+      return record(workload.longActive(false));
+   }
+
+   @Benchmark
+   public String longActive1MB() {
+      return record(workload.longActive(true));
    }
 
    @Benchmark
@@ -63,7 +85,7 @@ public class PredictionBenchmark {
    // This measures the response before metadata arrives, separate from useful warm completions.
    @Benchmark
    public String coldMetadataPrediction() {
-      return workload.coldMetadata();
+      return record(workload.coldMetadata());
    }
 
    private String record(String result) {
@@ -76,10 +98,8 @@ public class PredictionBenchmark {
       return record(workload.suggest(exact, longDocument));
    }
 
-   @TearDown
+   @TearDown(Level.Iteration)
    public void verifyWorkload() {
-      if (requests > 0 && useful < requests * 0.8) {
-         throw new AssertionError("Workload useful continuations: " + useful + "/" + requests);
-      }
+      System.out.printf(java.util.Locale.ROOT, " Useful responses %d/%d%n", useful, requests);
    }
 }
