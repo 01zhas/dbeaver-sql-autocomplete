@@ -1,0 +1,106 @@
+name: SQL Ghost QA
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '10 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - run: ./test.sh smoke
+      - run: ./test.sh standard
+      - run: ./test.sh acceptance
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: regression-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    services:
+      postgres:
+        image: postgres:16.4
+        env:
+          POSTGRES_USER: agent
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U agent'
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 20
+      mysql:
+        image: mysql:8.4.0
+        env:
+          MYSQL_ROOT_PASSWORD: local-test-only
+          MYSQL_DATABASE: sqlghost_test
+          MYSQL_USER: sqlghost
+          MYSQL_PASSWORD: local-test-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd 'mysqladmin ping -h localhost'
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - name: Verified integration drivers
+        run: |
+          mkdir -p "$RUNNER_TEMP/jdbc"
+          cd "$RUNNER_TEMP/jdbc"
+          curl -fsSL --retry 3 -O https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar
+          curl -fsSL --retry 3 -O https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar
+          sha256sum -c <<'CHECKSUMS'
+          69020b3bd20984543e817393f2e6c01a890ef2e37a77dd11d6d8508181d079ab  postgresql-42.7.5.jar
+          d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5  mysql-connector-j-8.4.0.jar
+          CHECKSUMS
+          printf 'POSTGRES_JAR=%s\nMYSQL_JDBC_JAR=%s\n' \
+            "$PWD/postgresql-42.7.5.jar" "$PWD/mysql-connector-j-8.4.0.jar" >> "$GITHUB_ENV"
+      - run: ./test.sh acceptance
+        env:
+          JQWIK_TRIES_DEFAULT: '2000'
+      - run: ./test.sh integration
+        if: always()
+        env:
+          QA_INTEGRATION_SCOPE: scheduled
+          POSTGRES_URL: jdbc:postgresql://localhost:5432/agent
+          MYSQL_URL: jdbc:mysql://localhost:3306/sqlghost_test?allowPublicKeyRetrieval=true&sslMode=DISABLED
+          MYSQL_USER: sqlghost
+          MYSQL_PASSWORD: local-test-only
+      - run: ./test.sh mutation
+        if: always()
+      - run: bash qa/mutation-pit.sh
+        if: always()
+      - run: ./test.sh memory
+        if: always()
+      - run: ./test.sh soak
+        if: always()
+        env:
+          SQL_GHOST_SOAK_SECONDS: '7200'
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn

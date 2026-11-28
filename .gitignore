@@ -5,3 +5,7 @@
 .project
 .classpath
 .settings/
+
+/test-results/
+__pycache__/
+.jqwik-database

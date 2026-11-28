@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Run fixed SQL-specific mutations against isolated, locally compiled classes."""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = ROOT / "src/dev/sqlghost"
+TESTS = ROOT / "tests/dev/sqlghost"
+
+# An absent oracle is a release blocker even when the mutation can be compiled.
+MUTATIONS = {
+    "MUT-01": ("Remove scope validation", "PredictionEngine",
+               [("case ALIAS -> context.visibleAliases().contains(candidate.token());", "case ALIAS -> true;")],
+               [("PredictionEngineTest",), ("MutationContractTest", "scope")]),
+    "MUT-02": ("Mix connection histories", "HistoryIndex",
+               [("var index = connection == null ? null : connections.get(connection);",
+                 "var index = connection == null ? null : connections.values().stream().findFirst().orElse(null);")],
+               [("PredictionEngineTest",)]),
+    "MUT-03": ("Always return EMPTY", "PredictionEngine",
+               [("return generated.isEmpty() ? Result.EMPTY : new Result(insertion, probability, List.copyOf(generated));",
+                 "return Result.EMPTY;")],
+               [("PredictionEngineTest",)]),
+    "MUT-04": ("Ignore SQL case folding", "PredictionEngine",
+               [("candidate.regionMatches(true, 0, prefix, 0, prefix.length())",
+                 "candidate.regionMatches(false, 0, prefix, 0, prefix.length())")],
+               [("MutationContractTest", "ignore-case")]),
+    "MUT-05": ("Lowercase quoted identifiers", "HistoryIndex",
+               [('? token : token.toUpperCase(Locale.ROOT);', '? token.toLowerCase(Locale.ROOT) : token.toUpperCase(Locale.ROOT);'),
+                ('else if (matcher.group("quoted") == null) token = key(token);', "else token = key(token);")],
+               [("PredictionEngineTest",)]),
+    "MUT-06": ("Ignore statement boundaries", "SqlCompletionContext",
+               [('if (word.equals(";")) {', "if (false) {")],
+               [("ContextTest",), ("TypingFlowTest",), ("MutationContractTest", "boundary")]),
+    "MUT-07": ("Leak historical literals", "HistoryIndex",
+               [('token = "STRING";', "token = matcher.group();")],
+               [("PredictionEngineTest",), ("MutationContractTest", "literal")]),
+    "MUT-08": ("Duplicate existing right text", "PredictionEngine",
+               [("int overlap = Math.min(proposed.size(), right.size())", "int overlap = 0")],
+               [("PredictionEngineTest",)]),
+    "MUT-09": ("Accept stale predictions", "PredictionEngine",
+               [("request == latest && snapshot.equals(live) && !snapshot.equals(dismissed)",
+                 "!snapshot.equals(dismissed)")],
+               [("PredictionEngineTest",)]),
+    "MUT-10": ("Disable cache invalidation", "CompletionCache",
+               [("cached.keySet().removeIf(matches);", "// do not invalidate cached lookups"),
+                ("pending.keySet().removeIf(matches);", "// do not invalidate pending loads")],
+               [("MutationContractTest", "invalidate")]),
+    "MUT-11": ("Remove history limit", "PredictionHistoryFile",
+               [("if (counts.merge(entry.connection(), 1, Integer::sum) > RankingConfig.MAX_HISTORY_PER_CONNECTION) {",
+                 "if (counts.merge(entry.connection(), 1, Integer::sum) > Integer.MAX_VALUE) {"),
+                ("if (entries.size() > RankingConfig.MAX_HISTORY_STATEMENTS)", "if (entries.size() > Integer.MAX_VALUE)")],
+               [("MutationContractTest", "history-cap")]),
+    "MUT-12": ("Remove queue limit", "CompletionCache",
+               [("new ArrayBlockingQueue<>(queueSize)", "new java.util.concurrent.LinkedBlockingQueue<>()")],
+               [("CompletionCacheTest",)]),
+    "MUT-13": ("Retain closed editors", "GhostTextAddIn",
+               [("this.widget.removeModifyListener(this.onModify);", "// keep editor modify listener attached"),
+                ("GhostPreferences.STORE.removePropertyChangeListener(preferencesChanged);",
+                 "// keep closed editor reachable from preferences")],
+               []),
+    "MUT-14": ("Block UI Thread with JDBC", "CompletionCache",
+               [("worker.execute(() -> load(key, load, expected));", "load(key, load, expected);")],
+               [("CompletionCacheTest",)]),
+    "MUT-15": ("Ignore metadata errors", "CompletionCache",
+               [("// Keep the last successful result and retry later.", "names = List.of();\n         complete = true;")],
+               [("CompletionCacheTest",)]),
+    "MUT-16": ("Disable cancellation", "GhostTextAddIn",
+               [("if (prediction != null) prediction.cancel(true);", "// leave prediction running")],
+               []),
+    "MUT-17": ("Double-count observations", "HistoryIndex",
+               [("double increment = type.weight - previous;", "double increment = type.weight;")],
+               [("PredictionEngineTest",)]),
+    "MUT-18": ("Break composite Foreign Key", "JoinSuggestions",
+               [('String.join(" AND ", conditions)', "conditions.getFirst()")],
+               [("JoinTest",)]),
+}
+
+
+def run(command, log, timeout=90):
+    with log.open("w", encoding="utf-8") as out:
+        try:
+            completed = subprocess.run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
+                                       timeout=timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(exc, file=out)
+            return None
+    return completed.returncode
+
+
+def class_contents(bundle):
+    with zipfile.ZipFile(bundle) as jar:
+        return {name: jar.read(name) for name in jar.namelist() if name.startswith("dev/sqlghost/") and name.endswith(".class")}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_artifact(artifact, control_classes):
+    with zipfile.ZipFile(artifact) as archive:
+        plugin = [name for name in archive.namelist() if re.fullmatch(r"plugins/dev\.sqlghost\.dbeaver_[\w.]+\.jar", name)]
+        if len(plugin) != 1 or class_contents(io.BytesIO(archive.read(plugin[0]))) != control_classes:
+            raise ValueError("Artifact plugin classes do not match the unmutated build")
+    return digest(artifact)
+
+
+def record(status, detail, source=""):
+    return {"status": status, "detail": detail, "source": source}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=os.environ.get("DBEAVER_DIR"))
+    parser.add_argument("--sqlite", type=Path, default=os.environ.get("SQLITE_JAR"))
+    parser.add_argument("--artifact", type=Path)
+    parser.add_argument("--output", type=Path, default=ROOT / "test-results")
+    parser.add_argument("--only", action="append", choices=MUTATIONS)
+    args = parser.parse_args()
+    if args.db is None or args.sqlite is None:
+        parser.error("Set DBEAVER_DIR and SQLITE_JAR or pass --db and --sqlite")
+    db, sqlite = args.db.resolve(), args.sqlite.resolve()
+    if not (db / "plugins").is_dir() or not sqlite.is_file():
+        parser.error("DBeaver plugins and SQLite JDBC JAR must exist")
+
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    output = args.output.resolve()
+    logs = output / "failures" / "mutation"
+    logs.mkdir(parents=True, exist_ok=True)
+    dependency_log = logs / "dependencies.log"
+    if run(["bash", "packaging/fetch-dependencies.sh"], dependency_log, timeout=300) != 0:
+        raise SystemExit(f"Could not verify production dependencies (see {dependency_log})")
+    # Compile the control and mutants outside generated package paths.
+    classpath = os.pathsep.join((str(sqlite), str(db / "plugins/*"), str(ROOT / "build/dependencies/*")))
+    results = {key: record("BLOCKED", "Mutation omitted by --only") for key in MUTATIONS}
+
+    with tempfile.TemporaryDirectory(prefix="sqlghost-mutation-") as directory:
+        temporary = Path(directory)
+        clean, compiled_tests = temporary / "control", temporary / "tests"
+        clean.mkdir()
+        compiled_tests.mkdir()
+        control_log = logs / "compile-control.log"
+        code = run(["javac", "--release", "21", "-cp", classpath, "-d", str(clean),
+                    *map(str, sorted(SOURCES.glob("*.java")))], control_log)
+        if code != 0:
+            raise SystemExit(f"Could not compile control (see {control_log})")
+        control_classes = {item.relative_to(clean).as_posix(): item.read_bytes() for item in clean.rglob("*.class")}
+        artifact_hash = validate_artifact(args.artifact.resolve(), control_classes) if args.artifact else None
+        test_classpath = os.pathsep.join((str(compiled_tests), str(clean), classpath))
+        test_log = logs / "compile-tests.log"
+        code = run(["javac", "--release", "21", "-cp", test_classpath, "-d", str(compiled_tests),
+                    *map(str, sorted(TESTS.glob("*.java"))),
+                    str(ROOT / "tests/mutation/MutationContractTest.java")], test_log)
+        if code != 0:
+            raise SystemExit(f"Could not compile tests (see {test_log})")
+
+        controls = {}
+        for mutation_id in args.only or MUTATIONS:
+            description, class_name, patches, tests = MUTATIONS[mutation_id]
+            mutation_log = logs / f"{mutation_id}-compile.log"
+            original = (SOURCES / f"{class_name}.java").read_text()
+            changed = original
+            for old, new in patches:
+                if old not in changed:
+                    results[mutation_id] = record("INFRASTRUCTURE_ERROR", f"{description}: patch no longer applies")
+                    break
+                changed = changed.replace(old, new)
+            else:
+                variant = temporary / mutation_id
+                variant.mkdir()
+                source = variant / f"{class_name}.java"
+                source.write_text(changed)
+                code = run(["javac", "--release", "21", "-cp", test_classpath, "-d", str(variant), str(source)], mutation_log)
+                if code != 0:
+                    results[mutation_id] = record("INFRASTRUCTURE_ERROR", f"{description}: could not compile",
+                                                  str(mutation_log.relative_to(output)))
+                elif not tests:
+                    results[mutation_id] = record("BLOCKED", f"{description}: real editor lifecycle oracle missing",
+                                                  str(mutation_log.relative_to(output)))
+                else:
+                    saw_infrastructure_error = False
+                    valid_controls = 0
+                    for test, *parameters in tests:
+                        label = "-".join([test, *parameters])
+                        control = logs / f"control-{label}.log"
+                        cache_key = (test, *parameters)
+                        java = f"dev.sqlghost.{test}"
+                        if cache_key not in controls:
+                            controls[cache_key] = run(["java", "-cp", test_classpath, java, *parameters], control)
+                        if controls[cache_key] != 0:
+                            continue
+                        valid_controls += 1
+                        observed = logs / f"{mutation_id}-{label}.log"
+                        code = run(["java", "-cp", os.pathsep.join((str(variant), test_classpath)), java, *parameters], observed, timeout=30)
+                        if code == 1 and re.search(r"^Exception in thread \"main\" java\.lang\.AssertionError:",
+                                                   observed.read_text(), re.M):
+                            results[mutation_id] = record("PASS", f"{description}: killed by {label}", str(observed.relative_to(output)))
+                            break
+                        if code != 0:
+                            saw_infrastructure_error = True
+                    else:
+                        status = "BLOCKED" if not valid_controls else "INFRASTRUCTURE_ERROR" if saw_infrastructure_error else "FAIL"
+                        reason = {"BLOCKED": "no passing control", "INFRASTRUCTURE_ERROR": "unexpected process failure",
+                                  "FAIL": "survived existing oracles"}[status]
+                        results[mutation_id] = record(status, f"{description}: {reason}")
+            print(mutation_id, results[mutation_id]["status"], results[mutation_id]["detail"])
+
+    status = "PASS" if all(entry["status"] == "PASS" for entry in results.values()) else "FAIL" if any(
+        entry["status"] == "FAIL" for entry in results.values()) else "BLOCKED"
+    report = {
+        "schemaVersion": 1, "commit": commit, "artifactSha256": artifact_hash,
+        "workingTreeClean": subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True) == "",
+        "status": status, "mutations": results,
+    }
+    (output / "mutation-report.json").write_text(json.dumps(report, indent=2) + "\n")
+    if status != "PASS":
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

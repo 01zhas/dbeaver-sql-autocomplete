@@ -1,0 +1,705 @@
+[
+  {
+    "requirementId": "ALGO-2.0",
+    "description": "Full adaptive algorithm and semantic integration",
+    "testIds": [
+      "ACCEPT-ALGO-2.0"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-01",
+    "description": "Открывать список по команде и давать локальные подсказки во время загрузки схемы. После загрузки дополнять тот же список, сохраняя фильтр и выбранный вариант, если он ещё доступен",
+    "testIds": [
+      "LIVE-FR-01",
+      "LIVE-UF-10",
+      "LIVE-UF-27"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-02",
+    "description": "Объединять одинаковые запросы метаданных. Привязывать ответ к подключению, схеме и текущему выбору. При вытеснении или ошибке завершать ожидание. Предоставить обновление карточки",
+    "testIds": [
+      "LIVE-FR-02",
+      "LIVE-UF-12",
+      "LIVE-UF-24",
+      "LIVE-UF-25",
+      "LIVE-UF-28"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-03",
+    "description": "Предоставить инструкцию диагностики с активной версией DBeaver, областью конфигурации и записью runtime-бандла. Использовать штатную установку и обновление p2",
+    "testIds": [
+      "LIVE-FR-03",
+      "LIVE-UF-01",
+      "LIVE-UF-03"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-04",
+    "description": "После alias-точка показывать колонки именно этой таблицы. В строке списка видны имя и тип, в карточке — полное имя, алиас, NULL, описание, default, PK и цель FK при наличии. Поиск по имени, типу и описанию. Сохранять навигацию стрелками, Enter и Esc",
+    "testIds": [
+      "LIVE-FR-04",
+      "LIVE-UF-08",
+      "LIVE-UF-11",
+      "LIVE-UF-12",
+      "LIVE-UF-13"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-05",
+    "description": "Читать примеры только по команде, по умолчанию до 5 строк. Отображать исходный регистр, различать SQL NULL, пустую строку и текст NULL. Дать обновить, отменить и отключить чтение. Значения хранить только в памяти текущего контекста",
+    "testIds": [
+      "LIVE-FR-05",
+      "LIVE-UF-14",
+      "LIVE-UF-15",
+      "LIVE-UF-16",
+      "LIVE-UF-17"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-06",
+    "description": "После ON предлагать полный предикат по внешнему ключу, включая составной. При нескольких связях показывать разные условия с именем ограничения. Поддержать цепочку из трёх таблиц и self JOIN с разными алиасами",
+    "testIds": [
+      "LIVE-FR-06",
+      "LIVE-UF-19",
+      "LIVE-UF-20"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-07",
+    "description": "При отсутствии FK предлагать пары по имени сущности и совместимому типу. При вводе левой части равенства сузить список до правых колонок. Показывать основание рекомендации. Одинаковые общие имена id сами по себе недостаточны",
+    "testIds": [
+      "LIVE-FR-07",
+      "LIVE-UF-21"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-08",
+    "description": "Определять диалект по активному редактору DBeaver. Учитывать его синтаксис, кавычки и функции при предложении вариантов. Для неизвестного JDBC-диалекта оставить базовые SQL-подсказки",
+    "testIds": [
+      "LIVE-FR-08",
+      "LIVE-UF-22",
+      "LIVE-UF-30"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-09",
+    "description": "В контексте текстового предиката предложить шаблон LIKE '%%', после принятия поставить курсор между процентами. Сохранять стиль ключевых слов и регистр значений",
+    "testIds": [
+      "LIVE-FR-09",
+      "ADM-LIKE-CURSOR"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-10",
+    "description": "Обновить 1.1.0 штатным способом с сохранением совместимой истории, алиасов, режима работы и настроек примеров. Очистка истории одного подключения действует только на него",
+    "testIds": [
+      "LIVE-FR-10",
+      "LIVE-UF-02",
+      "LIVE-UF-29"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-11",
+    "description": "В Preferences → SQL Ghost Text сгруппировать параметры по задачам «Подсказки», «История» и «Примеры данных». Показать действующее сочетание вызова списка и переход в настройки клавиш DBeaver. При отключённых примерах сделать лимиты недоступными для редактирования, сохранив их значения",
+    "testIds": [
+      "LIVE-FR-11",
+      "LIVE-UF-05"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-12",
+    "description": "Проверять лимиты при вводе, указывать допустимый диапазон возле поля и разрешать сохранение после исправления. Поддержать Cancel и штатное восстановление значений по умолчанию",
+    "testIds": [
+      "LIVE-FR-12",
+      "LIVE-UF-05"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-13",
+    "description": "При первом открытии SQL-редактора в новом рабочем пространстве показать однократное немодальное приветствие с версией активного плагина и действующей клавишей вызова. Дать попробовать выбор колонки на встроенном SQL-примере без подключения, перейти в настройки или закрыть окно. Из настроек приветствие можно открыть повторно",
+    "testIds": [
+      "LIVE-FR-13",
+      "LIVE-UF-04"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "FR-14",
+    "description": "При обновлении существующей установки сохранять пользовательские параметры и предоставлять приветствие по запросу. Из обоих окон открывать инструкцию диагностики FR-03. Та же инструкция должна быть доступна рядом с архивом установки на случай, если плагин не загрузился",
+    "testIds": [
+      "LIVE-FR-14",
+      "LIVE-UF-02",
+      "LIVE-UF-03",
+      "LIVE-UF-04"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-01",
+    "description": "Current statement",
+    "testIds": [
+      "ADM-SQL-LIMITS",
+      "PROP-DOCUMENT-BOUNDARIES",
+      "PROP-SCOPED-BINDINGS"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-02",
+    "description": "Connection isolation",
+    "testIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-17"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-03",
+    "description": "Alias scope",
+    "testIds": [
+      "PROP-SCOPED-BINDINGS",
+      "LIVE-UF-22"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-04",
+    "description": "Case folding",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-05",
+    "description": "Quoted identifier semantics",
+    "testIds": [
+      "PROP-QUOTED-BINDINGS",
+      "LIVE-UF-30"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-06",
+    "description": "Historical literal privacy",
+    "testIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UF-23"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-07",
+    "description": "Confirmed history relevance",
+    "testIds": [
+      "ADM-HISTORY"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-08",
+    "description": "No learning from unconfirmed suggestions",
+    "testIds": [
+      "ACCEPT-PE-08"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-09",
+    "description": "Time decay",
+    "testIds": [
+      "ACCEPT-PE-09"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-10",
+    "description": "Suppress ambiguity",
+    "testIds": [
+      "ADM-AMBIGUOUS"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-11",
+    "description": "Mandatory positive suggestions",
+    "testIds": [
+      "ADM-OPENING",
+      "ADM-AMBIGUOUS",
+      "PROP-SCOPED-BINDINGS"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-12",
+    "description": "Confidence-limited length",
+    "testIds": [
+      "ACCEPT-PE-12"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-13",
+    "description": "Preserve right-side SQL",
+    "testIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UNDO-REDO"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-14",
+    "description": "Reject stale results",
+    "testIds": [
+      "ADM-LIFECYCLE",
+      "LIVE-UF-28"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-15",
+    "description": "No unverified metadata identifiers",
+    "testIds": [
+      "ADM-AMBIGUOUS"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-16",
+    "description": "Clear history influence",
+    "testIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-29"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-17",
+    "description": "Retain compatible history across restart",
+    "testIds": [
+      "ADM-PERSIST-CORRUPT",
+      "ADM-PERSIST-UTF8",
+      "LIVE-UF-02"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-18",
+    "description": "Bounded indexes and caches",
+    "testIds": [
+      "ADM-HISTORY-LIMITS",
+      "ACCEPT-PE-18"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PE-19",
+    "description": "No JDBC/network in prediction",
+    "testIds": [
+      "ACCEPT-PE-19"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PE-20",
+    "description": "Statistical work outside UI thread",
+    "testIds": [
+      "ACCEPT-PE-20"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "PERF-01",
+    "description": "100 КБ SQL, 200 таблиц по 30 колонок, 20 прогревов и 200 вводов на фиксированном стенде",
+    "testIds": [
+      "LIVE-PERF-01"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PERF-02",
+    "description": "Тёплый кэш, 200 открытий списка",
+    "testIds": [
+      "LIVE-PERF-02"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PERF-03",
+    "description": "Задержка метаданных 3 с, потеря сети, восстановление",
+    "testIds": [
+      "LIVE-PERF-03"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PERF-04",
+    "description": "Быстро сменить 100 колонок, два окна и два подключения при задержке",
+    "testIds": [
+      "LIVE-PERF-04"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "PERF-05",
+    "description": "Длинный комментарий, 100+ колонок, 20 строк по 160+ символов, 150% масштаб",
+    "testIds": [
+      "LIVE-PERF-05"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "SOURCE-160",
+    "description": "Authoritative catalog and execution of all 160 contracts",
+    "testIds": [
+      "CATALOG-160"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-01",
+    "description": "Чистый профиль, установить архив, перезапустить DBeaver, открыть SQL-редактор и вызвать Ctrl+Alt+G",
+    "testIds": [
+      "LIVE-UF-01"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-02",
+    "description": "Установить 1.1.0, сохранить нетипичные настройки и историю в двух подключениях, обновить до проверяемой версии, перезапустить дважды",
+    "testIds": [
+      "LIVE-UF-02"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-03",
+    "description": "Windows: на копии установки воспроизвести старый p2-профиль после обновления DBeaver, установить плагин и пройти диагностику",
+    "testIds": [
+      "LIVE-UF-03"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-04",
+    "description": "В новом workspace открыть два SQL-редактора без подключения, выполнить пример приветствия клавиатурой, закрыть и дважды перезапустить",
+    "testIds": [
+      "LIVE-UF-04"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-05",
+    "description": "Проверить Automatic, Only when requested, Off; Apply, Cancel, Restore Defaults, переназначение горячей клавиши",
+    "testIds": [
+      "LIVE-UF-05"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-06",
+    "description": "С пустой историей и подключением ввести `sel`, принять Tab; повторить с `SEL` и с обученным длинным `SELECT * FROM …`",
+    "testIds": [
+      "LIVE-UF-06"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-07",
+    "description": "Повторить UF-06 со встроенным списком DBeaver включённым и выключенным, проверить Tab, Enter, Esc",
+    "testIds": [
+      "LIVE-UF-07"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-08",
+    "description": "Начать `select * from orders o where o.`, вызвать список и стрелками выбрать колонку. Повторить для `o.cu` и с курсором внутри строки",
+    "testIds": [
+      "LIVE-UF-08"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-09",
+    "description": "В выбранном тексте SQL, в блочном выделении и в редакторе только для чтения вызвать подсказки и нажать Tab",
+    "testIds": [
+      "LIVE-UF-09"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-10",
+    "description": "При медленной загрузке (3 с) открыть список по известному локальному префиксу, отфильтровать и выбрать второй пункт, дождаться метаданных",
+    "testIds": [
+      "LIVE-UF-10"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-11",
+    "description": "В списке колонок искать по имени, типу и слову из описания. Перемещаться стрелками, очистить фильтр, вызвать пустой результат",
+    "testIds": [
+      "LIVE-UF-11"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-12",
+    "description": "Открыть `a.` и `b.` для двух одноимённых таблиц разных схем и разных типов, затем переключить активную схему при открытом окне",
+    "testIds": [
+      "LIVE-UF-12"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-13",
+    "description": "Для колонки с описанием, default, PK и FK проверить карточку, длинный комментарий и колонку без описания",
+    "testIds": [
+      "LIVE-UF-13"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-14",
+    "description": "В колонке с тестовыми значениями включить лимит 6, выбрать её, нажать Shift+Tab, повторить, обновить",
+    "testIds": [
+      "LIVE-UF-14"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-15",
+    "description": "Загрузить примеры из пустой таблицы, колонки без прав SELECT, неподдерживаемого типа и при разрыве связи",
+    "testIds": [
+      "LIVE-UF-15"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-16",
+    "description": "Задержать запрос примеров, нажать Cancel; повторить и сменить колонку, закрыть окно и редактор",
+    "testIds": [
+      "LIVE-UF-16"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-17",
+    "description": "В двух соединениях создать одинаковые имена таблиц с различными маркерами, загрузить примеры и переключаться между ними",
+    "testIds": [
+      "LIVE-UF-17"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-18",
+    "description": "Обучить `customers c`, выполнить запрос; затем начать новый `FROM customers ` и открыть подсказки. Повторить после перезапуска и при занятом `c`",
+    "testIds": [
+      "LIVE-UF-18"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-19",
+    "description": "Набрать `JOIN … ON ` для одной связи, нескольких FK, составного ключа, self JOIN и цепочки из трёх таблиц",
+    "testIds": [
+      "LIVE-UF-19"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-20",
+    "description": "Ввести `a.id = b.id` полностью, вызвать ghost и список; повторить со сходным SQL в истории",
+    "testIds": [
+      "LIVE-UF-20"
+    ],
+    "priority": "P0",
+    "required": true
+  },
+  {
+    "requirementId": "UF-21",
+    "description": "Для таблиц без FK проверить `customer_id` и `customers.id` совместимых и несовместимых типов; отдельно `orders.id` и `payments.id`",
+    "testIds": [
+      "LIVE-UF-21"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-22",
+    "description": "Ввести строковый литерал, двойные и обратные кавычки, `--` и `/* */`, CTE, вложенный SELECT, несколько операторов через `;`",
+    "testIds": [
+      "LIVE-UF-22"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-23",
+    "description": "Выучить длинный запрос с литералом, набрать начало и последовательно принимать фрагменты; закрыть и восстановить редактор",
+    "testIds": [
+      "LIVE-UF-23"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-24",
+    "description": "Не подключаться к БД или отключить сеть в процессе набора. Продолжить работу из истории, затем восстановить соединение",
+    "testIds": [
+      "LIVE-UF-24"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-25",
+    "description": "Изменить колонку через ALTER TABLE, нажать Refresh column details и повторить поиск",
+    "testIds": [
+      "LIVE-UF-25"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-26",
+    "description": "Проверить светлую и тёмную темы, масштаб 100% и 150%, маленькое окно и второй монитор. Пройти весь поток без мыши",
+    "testIds": [
+      "LIVE-UF-26"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-27",
+    "description": "В режиме ручного вызова открыть список, быстро набрать фильтр, удалить его, сменить выбор, кликнуть мимо и вернуться",
+    "testIds": [
+      "LIVE-UF-27"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-28",
+    "description": "Открыть два редактора с разными соединениями, вызвать подсказку в каждом, быстро переключить вкладку и закрыть первую",
+    "testIds": [
+      "LIVE-UF-28"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-29",
+    "description": "Отключить обучение, выполнить запрос и принять подсказку, перезапустить. Затем очистить историю одного соединения",
+    "testIds": [
+      "LIVE-UF-29"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UF-30",
+    "description": "SQL содержит Unicode-имена, кириллицу, спецсимволы и quoted mixed-case имена",
+    "testIds": [
+      "LIVE-UF-30"
+    ],
+    "priority": "P2",
+    "required": true
+  },
+  {
+    "requirementId": "UX-DESIGN",
+    "description": "Keyboard, theme, viewport and privacy acceptance",
+    "testIds": [
+      "LIVE-UF-26",
+      "LIVE-UF-14",
+      "LIVE-UF-27"
+    ],
+    "priority": "P1",
+    "required": true
+  },
+  {
+    "requirementId": "UX-UNDO-REDO",
+    "description": "Undo and redo preserve entire document and caret",
+    "testIds": [
+      "LIVE-UNDO-REDO"
+    ],
+    "priority": "P1",
+    "required": true
+  }
+]

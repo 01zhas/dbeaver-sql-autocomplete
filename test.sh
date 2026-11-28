@@ -1,13 +1,52 @@
 #!/usr/bin/env bash
 set -euo pipefail
+mode=${1:-legacy}
+if [[ $# -gt 0 ]]; then shift; fi
+cd "$(dirname "$0")"
+case "$mode" in
+  release) exec "${QA_PYTHON:-python3}" qa/release-gate.py "$@" ;;
+  memory|soak) exec bash qa/benchmark.sh "$mode" "$@" ;;
+  mutation) exec "${QA_PYTHON:-python3}" qa/mutation.py "$@" ;;
+  smoke|legacy|standard|acceptance|integration|performance) ;;
+  *) printf 'Unknown test suite %s\n' "$mode" >&2; exit 2 ;;
+esac
 : "${DBEAVER_DIR:?Set DBEAVER_DIR}"
 : "${SQLITE_JAR:?Set SQLITE_JAR}"
-cd "$(dirname "$0")"
-./build.sh
+if [[ "$mode" == integration ]]; then
+  for variable in POSTGRES_URL POSTGRES_JAR MYSQL_URL MYSQL_JDBC_JAR STARROCKS_URL STARROCKS_JDBC_JAR; do
+    if [[ "${QA_INTEGRATION_SCOPE:-full}" == scheduled && "$variable" == STARROCKS_* ]]; then
+      continue
+    fi
+    if [[ -z "${!variable:-}" ]]; then
+      printf 'BLOCKED: integration requires %s\n' "$variable" >&2
+      exit 2
+    fi
+  done
+fi
 output=$(mktemp -d)
-trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
-classpath=$(find "$DBEAVER_DIR/plugins" build/dependencies -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
-classpath="build/sql-ghost-text-experimental.jar:$classpath:$SQLITE_JAR"
+trap '"${QA_PYTHON:-python3}" -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
+bundle=build/sql-ghost-text-experimental.jar
+dependencies=build/dependencies
+if [[ -n "${QA_ARTIFACT:-}" ]]; then
+  bundle="$output/candidate.jar"
+  "${QA_PYTHON:-python3}" - "$QA_ARTIFACT" "$bundle" <<'PY'
+import re, sys
+from pathlib import Path
+from zipfile import ZipFile
+with ZipFile(sys.argv[1]) as site:
+    candidates = [p for p in site.namelist() if re.fullmatch(r"plugins/dev[.]sqlghost[.]dbeaver_[^/]+[.]jar", p)]
+    if len(candidates) != 1:
+        raise SystemExit("Expected one SQL Ghost Text bundle in QA_ARTIFACT")
+    Path(sys.argv[2]).write_bytes(site.read(candidates[0]))
+PY
+  dependencies="$output/lib"
+  mkdir -p "$dependencies"
+  unzip -jq "$bundle" 'lib/*.jar' -d "$dependencies"
+else
+  ./build.sh
+fi
+classpath=$(find "$DBEAVER_DIR/plugins" "$dependencies" -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
+classpath="$bundle:$classpath:$SQLITE_JAR"
 if [[ -n "${POSTGRES_JAR:-}" ]]; then classpath="$classpath:$POSTGRES_JAR"; fi
 if [[ -n "${MYSQL_URL:-}" ]]; then
   : "${MYSQL_JDBC_JAR:?Set MYSQL_JDBC_JAR when MYSQL_URL is set}"
@@ -17,15 +56,38 @@ if [[ -n "${STARROCKS_URL:-}" ]]; then
   : "${STARROCKS_JDBC_JAR:?Set STARROCKS_JDBC_JAR to the MySQL JDBC driver when STARROCKS_URL is set}"
   classpath="$classpath:$STARROCKS_JDBC_JAR"
 fi
+run_junit() {
+  local result=0
+  bash qa/junit.sh "$output" "$classpath" "$@" || result=$?
+  "${QA_PYTHON:-python3}" qa/junit-report.py "$output/junit-reports" "${QA_RESULTS_DIR:-test-results}"
+  return "$result"
+}
+if [[ "$mode" == acceptance ]]; then
+  run_junit "$@"
+  exit
+fi
 if [[ -n "${ECJ_JAR:-}" ]]; then
   java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
 else
   javac --release 21 -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
 fi
+if [[ "$mode" == smoke ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.ContextTest
+  java -cp "$output:$classpath" dev.sqlghost.TypingFlowTest
+  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_release_gate.py'
+  exit
+fi
+if [[ "$mode" == performance ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
+  bash qa/benchmark.sh performance "$@"
+  exit
+fi
 for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest
+  java -cp "$output:$classpath" dev.sqlghost.JoinTest
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.JoinTest "$POSTGRES_URL"
 else
@@ -59,4 +121,9 @@ fi
 
 if [[ "${SQL_GHOST_SCALE:-0}" == 1 ]]; then
   java -cp "$output:$classpath" dev.sqlghost.AdaptiveScaleBenchmark
+fi
+
+if [[ "$mode" == standard ]]; then
+  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_release_gate.py'
+  run_junit "$@"
 fi
