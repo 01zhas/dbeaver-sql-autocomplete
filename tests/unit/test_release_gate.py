@@ -44,9 +44,6 @@ class ReleaseGateTest(unittest.TestCase):
         m = self.policy
         trace = release_gate.load_json(ROOT / "qa/requirements-traceability.json")
         tests = {test: PASS.copy() for row in trace for test in row["testIds"]}
-        catalog = [f"CONTRACT-{i:03}" for i in range(160)]
-        tests["CATALOG-160"].update(contractIds=catalog, catalogSha256="b" * 64)
-        tests.update({key: PASS.copy() for key in catalog})
         spec = m["compatibility"]
         cells = {}
         for os in spec["platforms"]:
@@ -60,11 +57,15 @@ class ReleaseGateTest(unittest.TestCase):
         before.update(coverageByContext=dict.fromkeys(scenarios, .8))
         after = deepcopy(before)
         after.update(top1Accuracy=.6, coverageByContext=dict.fromkeys(scenarios, 1))
+        preview = {key: .4 for key in m["quality"]["previewImprovementMetrics"]}
+        after.update(dict.fromkeys(m["quality"]["candidateMetrics"], .6))
+        after["learningVisibilityLatencyMs"] = 10
         profiles = {}
         for key, fields in m["memory"]["profiles"].items():
             profiles[key] = {**PASS, **fields, "retainedMiB": 12, "allocationBytesPerPrediction": 10,
                              "activeThreads": 3, "pendingTasks": 0, "cacheSize": 12, "historyIndexSize": 100,
-                             "gcPauseP95Ms": 0, "noOom": True, "noLeaks": True, "boundedQueue": True,
+                             "gcPauseP95Ms": 0, "capabilityRegistrySize": 30, "schemaGraphSize": 30,
+                             "noOom": True, "noLeaks": True, "boundedQueue": True,
                              "boundedCache": True, "closedEditorsReleased": True, "stableRetainedHeap": True}
         return {"schemaVersion": 1, "targetRelease": "2.0.0", "commit": COMMIT,
                 "artifactSha256": release_gate.sha256(self.artifact), "tests": tests,
@@ -77,6 +78,13 @@ class ReleaseGateTest(unittest.TestCase):
                                     "swtMeasured": True, "responsiveWithJdbcDelay": True},
                     "memory": {**PASS, "profiles": profiles},
                     "quality": {**PASS, "baselineJarSha256": m["qualityBaseline"]["jarSha256"],
+                                "previewArtifactSha256": m["previewBaseline"]["artifactSha256"],
+                                "typingCases": 1000, "corpusSha256": "b" * 64,
+                                "queryFamiliesGrouped": True, "matchedCoverage": True, "preview": preview,
+                                "confidenceMethod": m["quality"]["confidenceMethod"],
+                                "improvementLowerBounds": dict.fromkeys(preview, .08),
+                                "learningCurve": {str(n): {"learnedAliasRecall": .5, "historicalReplayCoverage": .5}
+                                                  for n in m["quality"]["learningExecutions"]},
                                 "split": [70, 15, 15], "chronological": True, "futureLeakage": False,
                                 "invalidMandatory": 0, "mandatoryPositivePassRate": 1, "baseline": before,
                                 "candidate": after, "reproducedImprovements": ["top1Accuracy"]},
@@ -162,8 +170,32 @@ class ReleaseGateTest(unittest.TestCase):
         self.verify(1, "quality: column coverage floor")
 
     def test_unexecuted_catalog_contract(self):
-        del self.data["tests"]["CONTRACT-003"]
-        self.verify(1, "CONTRACT-003: contract BLOCKED")
+        del self.data["tests"]["LIVE-CT-005"]
+        self.verify(1, "CT-005: LIVE-CT-005=BLOCKED")
+
+    def test_missing_authoritative_catalog(self):
+        self.policy["contractCatalogs"]["qa/contracts-160.md"]["requiredIds"].pop()
+        self.manifest.write_text(json.dumps(self.policy))
+        self.verify(1, "missing or mismatched authoritative contracts")
+
+    def test_new_behavior_requires_evidence(self):
+        for test, contract in (("QA-AUTO-001", "AUTO-001"), ("QA-KEY-002", "KEY-002"),
+                               ("QA-DBK-013", "DBK-013")):
+            with self.subTest(test=test):
+                self.data["tests"][test] = {"status": "FAIL"}
+                self.verify(1, f"{contract}: {test}=FAIL")
+                self.data["tests"][test] = PASS.copy()
+
+    def test_new_preview_quality_regression(self):
+        self.data["reports"]["quality"]["improvementLowerBounds"]["usefulCoverage"] = 0
+        self.verify(1, "usefulCoverage improvement over preview unproven")
+
+    def test_release_blockers_remain_mandatory(self):
+        for report in ("holdout", "migration", "userAcceptance", "memory", "soak"):
+            with self.subTest(report=report):
+                original = self.data["reports"].pop(report)
+                self.verify(1, f"{report}: report BLOCKED")
+                self.data["reports"][report] = original
 
     def test_p1_defect(self):
         self.data["reports"]["defects"]["openIssues"] = [{"priority": "P1", "id": "CACHE"}]

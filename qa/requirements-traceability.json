@@ -9,6 +9,2064 @@
     "required": true
   },
   {
+    "requirementId": "AUTO-001",
+    "description": "Выученный алиас после двух исполнений",
+    "testIds": [
+      "QA-AUTO-001"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-002",
+    "description": "Алиас доступен без открытия popup",
+    "testIds": [
+      "QA-AUTO-001"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-003",
+    "description": "Алиас сохраняется после перезапуска",
+    "testIds": [
+      "LIVE-AUTO-003"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-004",
+    "description": "Изоляция алиасов подключений",
+    "testIds": [
+      "QA-AUTO-004"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-005",
+    "description": "Конфликт занятых алиасов",
+    "testIds": [
+      "QA-AUTO-005"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-006",
+    "description": "Воспроизведение изученного WHERE",
+    "testIds": [
+      "QA-AUTO-006"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-007",
+    "description": "TABLE → ALIAS → WHERE → COLUMN",
+    "testIds": [
+      "QA-AUTO-007"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-008",
+    "description": "Смена metadata target",
+    "testIds": [
+      "QA-AUTO-006"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-009",
+    "description": "История с разным регистром",
+    "testIds": [
+      "LIVE-AUTO-009"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-010",
+    "description": "Влияние повторных исполнений",
+    "testIds": [
+      "LIVE-AUTO-010"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-011",
+    "description": "Нормализация алиасов",
+    "testIds": [
+      "LIVE-AUTO-011"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-012",
+    "description": "Защита исторических литералов",
+    "testIds": [
+      "QA-AUTO-006"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-013",
+    "description": "Исключение удалённой таблицы",
+    "testIds": [
+      "QA-AUTO-004"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-014",
+    "description": "Безопасный префикс при неполном кеше",
+    "testIds": [
+      "QA-AUTO-004"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-015",
+    "description": "Длинное историческое продолжение",
+    "testIds": [
+      "QA-AUTO-007"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-016",
+    "description": "Обязательная однозначная подсказка",
+    "testIds": [
+      "QA-AUTO-001"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "AUTO-017",
+    "description": "Обучение без перезапуска",
+    "testIds": [
+      "LIVE-AUTO-017"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-018",
+    "description": "Реальный UI-сценарий с алиасом",
+    "testIds": [
+      "LIVE-AUTO-018"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-019",
+    "description": "Полная очистка персонализации",
+    "testIds": [
+      "LIVE-AUTO-019"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "AUTO-020",
+    "description": "Рост Coverage без потери семантики",
+    "testIds": [
+      "LIVE-AUTO-020"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-001",
+    "description": "Дополнение частично введённого ключевого слова",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-002",
+    "description": "Отсутствие автоподсказки на пустой строке",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-003",
+    "description": "Корректное продолжение после SELECT",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-004",
+    "description": "Корректное продолжение после SELECT *",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-005",
+    "description": "Таблицы после FROM",
+    "testIds": [
+      "LIVE-CT-005"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-006",
+    "description": "Таблицы после JOIN",
+    "testIds": [
+      "LIVE-CT-006"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-007",
+    "description": "Допустимые кандидаты в WHERE",
+    "testIds": [
+      "LIVE-CT-007"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-008",
+    "description": "Допустимые кандидаты в GROUP BY",
+    "testIds": [
+      "LIVE-CT-008"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-009",
+    "description": "Допустимые кандидаты в ORDER BY",
+    "testIds": [
+      "LIVE-CT-009"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-010",
+    "description": "Корректное поведение в HAVING",
+    "testIds": [
+      "LIVE-CT-010"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-011",
+    "description": "Функции активного диалекта",
+    "testIds": [
+      "LIVE-CT-011"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-012",
+    "description": "Оконные функции",
+    "testIds": [
+      "LIVE-CT-012"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-013",
+    "description": "Незавершённые SQL-выражения",
+    "testIds": [
+      "LIVE-CT-013"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-014",
+    "description": "Quoted identifiers",
+    "testIds": [
+      "PROP-QUOTED-BINDINGS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-015",
+    "description": "Исключение неподдерживаемых конструкций",
+    "testIds": [
+      "LIVE-CT-015"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-016",
+    "description": "Единственный видимый алиас",
+    "testIds": [
+      "LIVE-CT-016"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-017",
+    "description": "Несколько видимых алиасов",
+    "testIds": [
+      "LIVE-CT-017"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-018",
+    "description": "Колонки принадлежат правильному источнику",
+    "testIds": [
+      "LIVE-CT-018"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-019",
+    "description": "Неизвестный алиас не разрешается",
+    "testIds": [
+      "LIVE-CT-019"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-020",
+    "description": "Изоляция алиасов соседних statements",
+    "testIds": [
+      "PROP-SCOPED-BINDINGS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-021",
+    "description": "Изоляция соседних подзапросов",
+    "testIds": [
+      "LIVE-CT-021"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-022",
+    "description": "Shadowing алиасов",
+    "testIds": [
+      "LIVE-CT-022"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-023",
+    "description": "Коррелированные подзапросы",
+    "testIds": [
+      "LIVE-CT-023"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-024",
+    "description": "Область видимости CTE",
+    "testIds": [
+      "LIVE-CT-024"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-025",
+    "description": "Колонки проекции CTE",
+    "testIds": [
+      "LIVE-CT-025"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-026",
+    "description": "Колонки derived table",
+    "testIds": [
+      "LIVE-CT-026"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-027",
+    "description": "Независимые bindings при Self JOIN",
+    "testIds": [
+      "LIVE-CT-027"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-028",
+    "description": "Одноимённые колонки разных таблиц",
+    "testIds": [
+      "LIVE-CT-028"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-029",
+    "description": "Переименование алиаса",
+    "testIds": [
+      "LIVE-CT-029"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-030",
+    "description": "Удаление источника из запроса",
+    "testIds": [
+      "LIVE-CT-030"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-031",
+    "description": "Разделение по точке с запятой",
+    "testIds": [
+      "PROP-DOCUMENT-BOUNDARIES"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-032",
+    "description": "Точка с запятой внутри строки",
+    "testIds": [
+      "PROP-DOCUMENT-BOUNDARIES"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-033",
+    "description": "Точка с запятой внутри комментария",
+    "testIds": [
+      "LIVE-CT-033"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-034",
+    "description": "Многострочный statement",
+    "testIds": [
+      "LIVE-CT-034"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-035",
+    "description": "Соседние независимые SELECT без разделителя",
+    "testIds": [
+      "LIVE-CT-035"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-036",
+    "description": "UNION ALL",
+    "testIds": [
+      "LIVE-CT-036"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-037",
+    "description": "INTERSECT и EXCEPT",
+    "testIds": [
+      "LIVE-CT-037"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-038",
+    "description": "WITH и основной SELECT",
+    "testIds": [
+      "LIVE-CT-038"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-039",
+    "description": "Вложенные SELECT",
+    "testIds": [
+      "LIVE-CT-039"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-040",
+    "description": "Изоляция scope при обрезанном контексте",
+    "testIds": [
+      "LIVE-CT-040"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-041",
+    "description": "Изоляция истории подключений",
+    "testIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-17"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-042",
+    "description": "Изоляция одноимённых объектов разных схем",
+    "testIds": [
+      "LIVE-CT-042"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-043",
+    "description": "Полное историческое совпадение",
+    "testIds": [
+      "LIVE-CT-043"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-044",
+    "description": "Приоритет актуальной точной истории",
+    "testIds": [
+      "LIVE-CT-044"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-045",
+    "description": "Отсутствие переноса чужих алиасов",
+    "testIds": [
+      "LIVE-CT-045"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-046",
+    "description": "Восстановление алиасов шаблонов",
+    "testIds": [
+      "LIVE-CT-046"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-047",
+    "description": "Отсутствие утечки исторических литералов",
+    "testIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UF-23"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-048",
+    "description": "Влияние подтверждённых наблюдений",
+    "testIds": [
+      "ADM-HISTORY"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-049",
+    "description": "Отсутствие обучения на непринятых подсказках",
+    "testIds": [
+      "LIVE-CT-049"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-050",
+    "description": "Полная очистка истории подключения",
+    "testIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-29"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-051",
+    "description": "Исключение недопустимых кандидатов",
+    "testIds": [
+      "LIVE-CT-051"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-052",
+    "description": "Совместимость с введённым префиксом",
+    "testIds": [
+      "LIVE-CT-052"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-053",
+    "description": "Единственный подтверждённый вариант",
+    "testIds": [
+      "ADM-AMBIGUOUS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-054",
+    "description": "Отказ от необоснованной подсказки",
+    "testIds": [
+      "ADM-AMBIGUOUS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-055",
+    "description": "Детерминированность одинакового состояния",
+    "testIds": [
+      "LIVE-CT-055"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-056",
+    "description": "Независимость от порядка кандидатов",
+    "testIds": [
+      "LIVE-CT-056"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-057",
+    "description": "Устойчивость к нерелевантным объектам",
+    "testIds": [
+      "LIVE-CT-057"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-058",
+    "description": "Влияние релевантной истории",
+    "testIds": [
+      "ADM-HISTORY"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-059",
+    "description": "Отсутствие ложной уникальности после Top-K",
+    "testIds": [
+      "LIVE-CT-059"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-060",
+    "description": "Отсутствие выдуманных идентификаторов",
+    "testIds": [
+      "ADM-AMBIGUOUS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-061",
+    "description": "Пустой кеш",
+    "testIds": [
+      "LIVE-CT-061"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-062",
+    "description": "Медленная загрузка метаданных",
+    "testIds": [
+      "LIVE-CT-062"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-063",
+    "description": "Недоступное подключение",
+    "testIds": [
+      "LIVE-CT-063"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-064",
+    "description": "Изоляция кешей подключений",
+    "testIds": [
+      "LIVE-CT-064"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-065",
+    "description": "Изоляция кешей схем",
+    "testIds": [
+      "LIVE-CT-065"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-066",
+    "description": "Обновление после CREATE TABLE",
+    "testIds": [
+      "LIVE-CT-066"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-067",
+    "description": "Инвалидация после DROP TABLE",
+    "testIds": [
+      "LIVE-CT-067"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-068",
+    "description": "Обновление после ALTER TABLE",
+    "testIds": [
+      "LIVE-CT-068"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-069",
+    "description": "Отбрасывание устаревшего ответа",
+    "testIds": [
+      "LIVE-CT-069"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-070",
+    "description": "Восстановление после ошибки загрузки",
+    "testIds": [
+      "LIVE-CT-070"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-071",
+    "description": "Подтверждённый Foreign Key",
+    "testIds": [
+      "LIVE-CT-071"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-072",
+    "description": "Корректные алиасы в JOIN",
+    "testIds": [
+      "LIVE-CT-072"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-073",
+    "description": "Обратное направление FK",
+    "testIds": [
+      "LIVE-CT-073"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-074",
+    "description": "Составной Foreign Key",
+    "testIds": [
+      "LIVE-CT-074"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-075",
+    "description": "Self JOIN",
+    "testIds": [
+      "LIVE-CT-075"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-076",
+    "description": "Несовместимые типы колонок",
+    "testIds": [
+      "LIVE-CT-076"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-077",
+    "description": "Одноимённые колонки не считаются FK",
+    "testIds": [
+      "LIVE-CT-077"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-078",
+    "description": "Корректная правая часть равенства",
+    "testIds": [
+      "LIVE-CT-078"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-079",
+    "description": "Отсутствие дублирования условия JOIN",
+    "testIds": [
+      "LIVE-CT-079"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-080",
+    "description": "Неоднозначные связи требуют уточнения",
+    "testIds": [
+      "LIVE-CT-080"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-081",
+    "description": "Отображается только недостающий суффикс",
+    "testIds": [
+      "LIVE-CT-081"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-082",
+    "description": "Текст слева не изменяется",
+    "testIds": [
+      "LIVE-CT-082"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-083",
+    "description": "Текст справа не дублируется",
+    "testIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UNDO-REDO"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-084",
+    "description": "Обновление при вводе символа",
+    "testIds": [
+      "LIVE-CT-084"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-085",
+    "description": "Обновление после Backspace",
+    "testIds": [
+      "LIVE-CT-085"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-086",
+    "description": "Tab принимает всю рекомендацию",
+    "testIds": [
+      "LIVE-UF-06"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-087",
+    "description": "Right Arrow принимает следующий токен",
+    "testIds": [
+      "LIVE-UF-06"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-088",
+    "description": "Ctrl+Right сохраняет штатное действие",
+    "testIds": [
+      "LIVE-UF-07"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-089",
+    "description": "Esc скрывает подсказку",
+    "testIds": [
+      "LIVE-UF-07"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-090",
+    "description": "После известного алиаса и точки открывается список",
+    "testIds": [
+      "LIVE-UF-08"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-091",
+    "description": "Отбрасывание устаревшей revision",
+    "testIds": [
+      "ADM-LIFECYCLE",
+      "LIVE-UF-28"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-092",
+    "description": "Смена подключения во время расчёта",
+    "testIds": [
+      "LIVE-CT-092"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-093",
+    "description": "Закрытие редактора во время расчёта",
+    "testIds": [
+      "LIVE-CT-093"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-094",
+    "description": "Изоляция параллельных редакторов",
+    "testIds": [
+      "LIVE-CT-094"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-095",
+    "description": "Одновременное обучение и предсказание",
+    "testIds": [
+      "LIVE-CT-095"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-096",
+    "description": "Случайный повреждённый SQL",
+    "testIds": [
+      "ADM-SQL-LIMITS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-097",
+    "description": "Незакрытые строки, комментарии и скобки",
+    "testIds": [
+      "LIVE-CT-097"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-098",
+    "description": "Большие каталоги метаданных",
+    "testIds": [
+      "LIVE-CT-098"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-099",
+    "description": "Длинные запросы и высокая частота ввода",
+    "testIds": [
+      "LIVE-CT-099"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-100",
+    "description": "Ограниченность кешей и фоновых задач",
+    "testIds": [
+      "LIVE-CT-100"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-101",
+    "description": "SQL полностью в lowercase",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-102",
+    "description": "SQL полностью в UPPERCASE",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-103",
+    "description": "Смешанный регистр SQL keywords",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-104",
+    "description": "Смешанный регистр keywords и identifiers",
+    "testIds": [
+      "LIVE-CT-104"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-105",
+    "description": "Сохранение стиля регистра",
+    "testIds": [
+      "LIVE-CT-105"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-106",
+    "description": "Диалектный case folding identifiers",
+    "testIds": [
+      "LIVE-CT-106"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-107",
+    "description": "Case-sensitive quoted identifiers",
+    "testIds": [
+      "PROP-QUOTED-BINDINGS",
+      "LIVE-UF-30"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-108",
+    "description": "Объекты, отличающиеся только регистром",
+    "testIds": [
+      "LIVE-CT-108"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-109",
+    "description": "Идентификаторы на кириллице",
+    "testIds": [
+      "LIVE-CT-109"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-110",
+    "description": "Китайские и другие Unicode-идентификаторы",
+    "testIds": [
+      "LIVE-CT-110"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-111",
+    "description": "Unicode supplementary characters и UTF-16 offsets",
+    "testIds": [
+      "LIVE-CT-111"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-112",
+    "description": "Идентификаторы с пробелами и спецсимволами",
+    "testIds": [
+      "LIVE-CT-112"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-113",
+    "description": "Экранированные кавычки в идентификаторах",
+    "testIds": [
+      "LIVE-CT-113"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-114",
+    "description": "Незакрытые двойные кавычки и backticks",
+    "testIds": [
+      "LIVE-CT-114"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-115",
+    "description": "Независимость нормализации от системной locale",
+    "testIds": [
+      "ADM-OPENING"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-116",
+    "description": "Граница размера исторического фрагмента",
+    "testIds": [
+      "LIVE-CT-116"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-117",
+    "description": "Граница окна анализа",
+    "testIds": [
+      "LIVE-CT-117"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-118",
+    "description": "SQL длиной 100000–1000000 символов",
+    "testIds": [
+      "ADM-SQL-LIMITS"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-119",
+    "description": "Тысячи независимых statements",
+    "testIds": [
+      "LIVE-CT-119"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-120",
+    "description": "Сотни JOIN",
+    "testIds": [
+      "LIVE-CT-120"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-121",
+    "description": "Сотни или тысячи колонок SELECT",
+    "testIds": [
+      "LIVE-CT-121"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-122",
+    "description": "Большие списки IN",
+    "testIds": [
+      "LIVE-CT-122"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-123",
+    "description": "Вложенные CASE WHEN",
+    "testIds": [
+      "LIVE-CT-123"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-124",
+    "description": "Глубокие цепочки функций",
+    "testIds": [
+      "LIVE-CT-124"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-125",
+    "description": "Несколько взаимосвязанных CTE",
+    "testIds": [
+      "LIVE-CT-125"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-126",
+    "description": "Recursive CTE",
+    "testIds": [
+      "LIVE-CT-126"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-127",
+    "description": "Глубоко вложенные коррелированные подзапросы",
+    "testIds": [
+      "LIVE-CT-127"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-128",
+    "description": "UNION и другие set operations",
+    "testIds": [
+      "LIVE-CT-128"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-129",
+    "description": "Длинные JSON, dollar quotes и комментарии",
+    "testIds": [
+      "LIVE-CT-129"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-130",
+    "description": "Диалектные CAST, JSON, FILTER, QUALIFY",
+    "testIds": [
+      "LIVE-CT-130"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-131",
+    "description": "Память после запуска без истории",
+    "testIds": [
+      "LIVE-CT-131"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-132",
+    "description": "Память после загрузки большой истории",
+    "testIds": [
+      "LIVE-CT-132"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-133",
+    "description": "Ограниченность Token Trie",
+    "testIds": [
+      "LIVE-CT-133"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-134",
+    "description": "Ограниченность N-gram Index",
+    "testIds": [
+      "LIVE-CT-134"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-135",
+    "description": "Ограниченность Schema Graph",
+    "testIds": [
+      "LIVE-CT-135"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-136",
+    "description": "Ограниченность кеша метаданных",
+    "testIds": [
+      "LIVE-CT-136"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-137",
+    "description": "Ограниченность фоновой очереди",
+    "testIds": [
+      "LIVE-CT-137"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-138",
+    "description": "Освобождение закрытых редакторов",
+    "testIds": [
+      "LIVE-CT-138"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-139",
+    "description": "Освобождение ресурсов закрытых подключений",
+    "testIds": [
+      "LIVE-CT-139"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-140",
+    "description": "Очистка всех связанных индексов истории",
+    "testIds": [
+      "LIVE-CT-140"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-141",
+    "description": "Удаление вклада вытесненных наблюдений",
+    "testIds": [
+      "LIVE-CT-141"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-142",
+    "description": "Ограниченность роста при повторных исполнениях",
+    "testIds": [
+      "LIVE-CT-142"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-143",
+    "description": "Удаление listeners закрытого подключения",
+    "testIds": [
+      "LIVE-CT-143"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-144",
+    "description": "Корректное восстановление после перезапуска",
+    "testIds": [
+      "ADM-PERSIST-CORRUPT",
+      "LIVE-UF-02"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "CT-145",
+    "description": "Отсутствие устойчивого роста retained heap",
+    "testIds": [
+      "LIVE-CT-145"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-146",
+    "description": "Вставка большого SQL через Clipboard",
+    "testIds": [
+      "LIVE-CT-146"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-147",
+    "description": "Вставка SQL с CRLF и LF",
+    "testIds": [
+      "LIVE-CT-147"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-148",
+    "description": "Табуляции, пробелы и пустые строки",
+    "testIds": [
+      "LIVE-CT-148"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-149",
+    "description": "Перемещение курсора между участками документа",
+    "testIds": [
+      "LIVE-CT-149"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-150",
+    "description": "Редактирование в середине SQL",
+    "testIds": [
+      "LIVE-CT-150"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-151",
+    "description": "Undo после принятия Ghost Text",
+    "testIds": [
+      "LIVE-UNDO-REDO"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-152",
+    "description": "Redo после Undo",
+    "testIds": [
+      "LIVE-UNDO-REDO"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-153",
+    "description": "Выделение и замена текста",
+    "testIds": [
+      "LIVE-CT-153"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-154",
+    "description": "Быстрый ввод с последовательным Backspace",
+    "testIds": [
+      "LIVE-CT-154"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-155",
+    "description": "Одновременное редактирование нескольких файлов",
+    "testIds": [
+      "LIVE-CT-155"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-156",
+    "description": "Переподключение после сетевого сбоя",
+    "testIds": [
+      "LIVE-CT-156"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-157",
+    "description": "Смена активной схемы",
+    "testIds": [
+      "LIVE-CT-157"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-158",
+    "description": "Повреждённый или частично записанный файл истории",
+    "testIds": [
+      "ADM-PERSIST-UTF8",
+      "ADM-PERSIST-CORRUPT"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "CT-159",
+    "description": "Миграция истории после обновления",
+    "testIds": [
+      "LIVE-UF-02"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "CT-160",
+    "description": "Выгрузка, отключение и повторная активация плагина",
+    "testIds": [
+      "LIVE-CT-160"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-001",
+    "description": "Функция без пользовательской истории",
+    "testIds": [
+      "QA-DBK-002"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-002",
+    "description": "StarRocks get_json_string",
+    "testIds": [
+      "QA-DBK-002"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-003",
+    "description": "Функция с несколькими перегрузками",
+    "testIds": [
+      "LIVE-DBK-003"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-004",
+    "description": "Функция без аргументов",
+    "testIds": [
+      "LIVE-DBK-004"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-005",
+    "description": "Функция с optional arguments",
+    "testIds": [
+      "LIVE-DBK-005"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-006",
+    "description": "Variadic function",
+    "testIds": [
+      "LIVE-DBK-006"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-007",
+    "description": "Aggregate function",
+    "testIds": [
+      "LIVE-DBK-007"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-008",
+    "description": "Window function",
+    "testIds": [
+      "LIVE-DBK-008"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-009",
+    "description": "Table function",
+    "testIds": [
+      "LIVE-DBK-009"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-010",
+    "description": "User-defined function",
+    "testIds": [
+      "LIVE-DBK-010"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-011",
+    "description": "Изоляция функций разных СУБД",
+    "testIds": [
+      "QA-DBK-011"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-012",
+    "description": "Различия StarRocks и MySQL",
+    "testIds": [
+      "QA-DBK-011"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-013",
+    "description": "Функция неподдерживаемой версии",
+    "testIds": [
+      "QA-DBK-013"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-014",
+    "description": "Неизвестная версия сервера",
+    "testIds": [
+      "QA-DBK-013"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-015",
+    "description": "Нижний и верхний регистр функций",
+    "testIds": [
+      "QA-DBK-015"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-016",
+    "description": "Совместимый тип аргумента",
+    "testIds": [
+      "LIVE-DBK-016"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-017",
+    "description": "Несовместимый тип аргумента",
+    "testIds": [
+      "LIVE-DBK-017"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-018",
+    "description": "Неизвестный тип аргумента",
+    "testIds": [
+      "LIVE-DBK-018"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-019",
+    "description": "Вложенные вызовы функций",
+    "testIds": [
+      "LIVE-DBK-019"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-020",
+    "description": "Запятая внутри строкового аргумента",
+    "testIds": [
+      "LIVE-DBK-020"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-021",
+    "description": "Отсутствие дублирования скобок",
+    "testIds": [
+      "QA-DBK-021"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-022",
+    "description": "Отсутствие выдуманных JSONPath",
+    "testIds": [
+      "QA-DBK-022"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "DBK-023",
+    "description": "Недоступность системного каталога",
+    "testIds": [
+      "LIVE-DBK-023"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-024",
+    "description": "Инвалидация после смены подключения",
+    "testIds": [
+      "LIVE-DBK-024"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "DBK-025",
+    "description": "Диалектные операторы, типы и шаблоны",
+    "testIds": [
+      "LIVE-DBK-025"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
     "requirementId": "FR-01",
     "description": "Открывать список по команде и давать локальные подсказки во время загрузки схемы. После загрузки дополнять тот же список, сохраняя фильтр и выбранный вариант, если он ещё доступен",
     "testIds": [
@@ -163,6 +2221,161 @@
     ],
     "priority": "P1",
     "required": true
+  },
+  {
+    "requirementId": "KEY-001",
+    "description": "Tab принимает всю видимую рекомендацию",
+    "testIds": [
+      "QA-KEY-001",
+      "LIVE-UF-06"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "KEY-002",
+    "description": "Right Arrow принимает один токен",
+    "testIds": [
+      "QA-KEY-002",
+      "LIVE-UF-06"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "KEY-003",
+    "description": "Частично введённое слово дополняется",
+    "testIds": [
+      "QA-KEY-003"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-004",
+    "description": "Последовательное принятие токенов",
+    "testIds": [
+      "QA-KEY-004",
+      "LIVE-UF-06"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "KEY-005",
+    "description": "Принятие SQL keyword",
+    "testIds": [
+      "QA-KEY-005"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-006",
+    "description": "Идентификатор с underscore",
+    "testIds": [
+      "QA-KEY-005"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-007",
+    "description": "Quoted identifier с пробелами",
+    "testIds": [
+      "QA-KEY-007"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-008",
+    "description": "Многосимвольный оператор",
+    "testIds": [
+      "QA-KEY-008"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-009",
+    "description": "Unicode и UTF-16",
+    "testIds": [
+      "QA-KEY-009"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-010",
+    "description": "Пробелы и переносы строк",
+    "testIds": [
+      "QA-KEY-010"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "automated"
+  },
+  {
+    "requirementId": "KEY-011",
+    "description": "Штатные клавиши при отсутствии Ghost Text",
+    "testIds": [
+      "QA-KEY-011",
+      "LIVE-UF-07"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "KEY-012",
+    "description": "Устаревшая revision",
+    "testIds": [
+      "QA-KEY-012",
+      "LIVE-UF-28"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "mixed"
+  },
+  {
+    "requirementId": "KEY-013",
+    "description": "Undo после полного принятия",
+    "testIds": [
+      "LIVE-KEY-013"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "KEY-014",
+    "description": "Undo после частичного принятия",
+    "testIds": [
+      "LIVE-KEY-014"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
+  },
+  {
+    "requirementId": "KEY-015",
+    "description": "Конфликт со штатным autocomplete DBeaver",
+    "testIds": [
+      "LIVE-KEY-015"
+    ],
+    "priority": "P1",
+    "required": true,
+    "testType": "manual"
   },
   {
     "requirementId": "PE-01",
@@ -405,7 +2618,7 @@
   },
   {
     "requirementId": "SOURCE-160",
-    "description": "Authoritative catalog and execution of all 160 contracts",
+    "description": "Authoritative catalog and executed mappings for all 160 original contracts",
     "testIds": [
       "CATALOG-160"
     ],

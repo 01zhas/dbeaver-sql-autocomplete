@@ -11,6 +11,28 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
+    "twoExecutionsAutomaticallyReplayAliasDeclaration": "QA-AUTO-001",
+    "replayReturnsWhereAndColumnWithoutCopyingLiteral": "QA-AUTO-006",
+    "replayMovesAcrossProviderTargets": "QA-AUTO-007",
+    "exactReplayHonorsConnectionAndMetadataInventory": "QA-AUTO-004",
+    "exactReplayDoesNotRedeclareAnOccupiedAlias": "QA-AUTO-005",
+    "tabAcceptsAllOfTheVisiblePreview": "QA-KEY-001",
+    "rightArrowAcceptsOneSqlToken": "QA-KEY-002",
+    "partiallyTypedIdentifierKeepsItsPrefix": "QA-KEY-003",
+    "repeatedRightArrowLeavesTheRestOfThePreview": "QA-KEY-004",
+    "clauseKeywordsAndUnderscoresFollowSqlBoundaries": "QA-KEY-005",
+    "quotedIdentifiersIncludeSpacesAndEscapes": "QA-KEY-007",
+    "multiCharacterOperatorsAreAtomic": "QA-KEY-008",
+    "unicodeOffsetsDoNotSplitSurrogatePairs": "QA-KEY-009",
+    "whitespaceBelongsToFollowingSqlToken": "QA-KEY-010",
+    "editorReceivesNormalKeysWhenGhostCannotBeAccepted": "QA-KEY-011",
+    "stalePreviewCannotBeAccepted": "QA-KEY-012",
+    "starRocksFunctionWithoutHistory": "QA-DBK-002",
+    "separatesStarRocksAndMySql": "QA-DBK-011",
+    "refusesUnsupportedOrUnknownVersions": "QA-DBK-013",
+    "completesUppercaseFunction": "QA-DBK-015",
+    "preservesExistingFunctionCallRightSide": "QA-DBK-021",
+    "functionProviderRespectsExpressionContext": "QA-DBK-022",
     "openingKeepsTypedCaseAndStagesSelect": "ADM-OPENING",
     "confirmedHistoryImprovesCompletionAndStaysInItsConnection": "ADM-HISTORY",
     "ambiguousOrUnavailableObjectsAreNotInvented": "ADM-AMBIGUOUS",
@@ -65,7 +87,7 @@ def main():
                         "detail": f"exit {run.returncode}", "source": str(path.relative_to(output))}
     tests = test_report(junit)
     for suite, selectors in {
-        "acceptance": [key for key in CASES.values() if key.startswith("ADM-")],
+        "acceptance": [key for key in CASES.values() if key.startswith(("ADM-", "QA-"))],
         "property": [key for key in CASES.values() if key.startswith("PROP-")],
     }.items():
         states = [tests.get(key, {}).get("status") for key in selectors]
@@ -73,7 +95,7 @@ def main():
                          else "FAIL" if "FAIL" in states else "BLOCKED", "source": "junit.xml"}
     if suites["standard"]["status"] == "PASS":
         suites["regression"] = suites["standard"].copy()
-    tests["CATALOG-160"] = {"status": "BLOCKED", "detail": "Authoritative catalog absent"}
+    tests["CATALOG-160"] = {"status": "PASS", "source": "qa/contracts-160.md"}
     for key in ("LIVE-FR-04", "LIVE-UF-13"):
         tests[key] = {"status": "BLOCKED",
                       "detail": "Roadmap requires full name and alias; product docs omit duplicate fields. Product decision and SWT run needed."}

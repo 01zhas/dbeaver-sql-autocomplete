@@ -21,6 +21,10 @@ REPORT_FILES = {
     "userAcceptance": "user-acceptance.json", "holdout": "holdout-report.json",
     "soak": "soak-report.json", "defects": "defects-report.json",
 }
+CONTRACT_CATALOGS = {
+    "qa/contracts-160.md": {"CT": 160},
+    "qa/contracts-automation-database-knowledge.md": {"AUTO": 20, "KEY": 15, "DBK": 25},
+}
 
 
 def load_json(path):
@@ -153,6 +157,7 @@ class Gate:
             if not passed:
                 self.blockers.append(f"{key}: {', '.join(unresolved)}")
             self.coverage.append({**req, "status": state, "tests": states})
+        self.contracts()
         for key in self.manifest["requiredSuites"]:
             self.require(self.suites, key, "suite")
         for key in self.manifest["requiredManualScenarios"]:
@@ -160,18 +165,30 @@ class Gate:
         invariants = mapping(self.evidence.get("invariants", {}), "invariants")
         for key in self.manifest["invariants"]:
             self.require(invariants, key, "invariant")
-        catalog = self.tests.get("CATALOG-160") or {}
-        if status(catalog or None, "CATALOG-160") == "PASS":
-            ids = catalog.get("contractIds")
-            if (not isinstance(ids, list) or not all(isinstance(key, str) and key != "CATALOG-160" for key in ids)
-                    or len(set(ids)) != 160 or len(ids) != 160):
-                self.blockers.append("CATALOG-160: exactly 160 distinct authoritative contract IDs required")
-            else:
-                self.check(isinstance(catalog.get("catalogSha256"), str) and
-                           re.fullmatch(r"[a-f0-9]{64}", catalog["catalogSha256"]),
-                           "CATALOG-160: missing authoritative catalog digest")
-                for key in ids:
-                    self.require(self.tests, key, "contract")
+
+    def contracts(self):
+        policy = mapping(self.manifest.get("contractCatalogs", {}), "contractCatalogs")
+        original_valid = False
+        for path, groups in CONTRACT_CATALOGS.items():
+            expected = [f"{prefix}-{i:03}" for prefix, size in groups.items() for i in range(1, size + 1)]
+            book = ROOT / path
+            config = mapping(policy.get(path, {}), path)
+            present = book.is_file()
+            rows = re.findall(r"^\| ((?:CT|AUTO|KEY|DBK)-\d{3}) \| .*? \| (.*?) \|$", book.read_text(encoding="utf-8"), re.M) if present else []
+            valid = self.check(present and config.get("requiredIds") == expected
+                               and config.get("sha256") == sha256(book)
+                               and [key for key, _ in rows] == expected
+                               and all(self.trace.get(key, {}).get("required") is True
+                                       and self.trace[key].get("testIds") == tests.split(", ") for key, tests in rows),
+                               f"{path}: missing or mismatched authoritative contracts or test mappings")
+            if "CT" in groups:
+                original_valid = valid
+        original = [row for row in self.coverage if row["requirementId"].startswith("CT-")]
+        if not original_valid or len(original) != 160 or any(row["status"] != "PASS" for row in original):
+            self.blockers.append("SOURCE-160: original contracts lack complete passing evidence")
+            for row in self.coverage:
+                if row["requirementId"] == "SOURCE-160" and row["status"] == "PASS":
+                    row["status"] = "BLOCKED"
 
     def compatibility(self):
         row = self.report("compatibility")
@@ -216,7 +233,8 @@ class Gate:
             profile = profiles[key]
             self.limits(profile, {k: spec[k] for k in ("observations", "objects", "editors")}, "min", f"memory.{key}")
             self.limits(profile, {"retainedMiB": spec["retainedMiBMax"]}, "max", f"memory.{key}")
-            for field in ("allocationBytesPerPrediction", "activeThreads", "pendingTasks", "cacheSize", "historyIndexSize", "gcPauseP95Ms"):
+            for field in ("allocationBytesPerPrediction", "activeThreads", "pendingTasks", "cacheSize",
+                          "historyIndexSize", "gcPauseP95Ms", "schemaGraphSize", "capabilityRegistrySize"):
                 self.check(number(profile, field) is not None, f"memory.{key}: missing {field}")
             for field in ("noOom", "noLeaks", "boundedQueue", "boundedCache", "closedEditorsReleased", "stableRetainedHeap"):
                 self.check(profile.get(field) is True, f"memory.{key}: {field} not established")
@@ -228,8 +246,14 @@ class Gate:
         spec = self.manifest["quality"]
         self.check(row.get("baselineJarSha256") == self.manifest["qualityBaseline"]["jarSha256"],
                    "quality: wrong baseline artifact")
+        self.check(row.get("previewArtifactSha256") == self.manifest["previewBaseline"]["artifactSha256"],
+                   "quality: wrong preview artifact")
+        self.limits(row, {"typingCases": spec["minTypingCases"]}, "min", "quality")
         self.check(row.get("split") == spec["split"] and row.get("chronological") is True and
-                   row.get("futureLeakage") is False, "quality: missing chronological 70/15/15 no-leak replay")
+                   row.get("futureLeakage") is False and row.get("queryFamiliesGrouped") is True
+                   and isinstance(row.get("corpusSha256"), str) and re.fullmatch(r"[a-f0-9]{64}", row["corpusSha256"]),
+                   "quality: missing corpus checksum or chronological grouped 70/15/15 no-leak replay")
+        self.check(row.get("matchedCoverage") is True, "quality: precision requires matched coverage")
         self.limits(row, {"invalidMandatory": spec["invalidMandatoryMax"]}, "max", "quality")
         self.limits(row, {"mandatoryPositivePassRate": spec["positivePassRateMin"]}, "min", "quality")
         baseline = mapping(row.get("baseline", {}), "quality.baseline")
@@ -252,6 +276,25 @@ class Gate:
             key in replicated and metrics[key][0] is not None and metrics[key][1] is not None
             and metrics[key][1] > metrics[key][0] for key in spec["improvementMetrics"]
         ), "quality: no reproducible improvement over baseline")
+        preview = mapping(row.get("preview", {}), "quality.preview")
+        confidence = mapping(row.get("improvementLowerBounds", {}), "quality.improvementLowerBounds")
+        self.check(row.get("confidenceMethod") == spec["confidenceMethod"], "quality: significance protocol mismatch")
+        for key in spec["candidateMetrics"]:
+            value = number(candidate, key)
+            self.check(value is not None and value <= 1, f"quality: missing or invalid {key}")
+        for key in spec["previewImprovementMetrics"]:
+            before, after = number(preview, key), number(candidate, key)
+            lower = number(confidence, key)
+            self.check(before is not None and after is not None and after > before and lower is not None
+                       and 0 < lower <= after - before + 1e-9, f"quality: {key} improvement over preview unproven")
+        curve = mapping(row.get("learningCurve", {}), "quality.learningCurve")
+        for executions in spec["learningExecutions"]:
+            entry = mapping(curve.get(str(executions), {}), "quality.learningCurve entry")
+            for key in ("learnedAliasRecall", "historicalReplayCoverage"):
+                value = number(entry, key)
+                self.check(value is not None and value <= 1, f"quality: {key} missing for {executions} executions")
+        self.check(number(candidate, "learningVisibilityLatencyMs") is not None,
+                   "quality: missing learning visibility latency")
 
     def remaining(self):
         row = self.report("mutation")
@@ -308,8 +351,12 @@ def write_report(output, release, summary, coverage, reports):
         write_json(output / file, reports.get(key, {"status": "BLOCKED", "detail": "Missing evidence"}))
     counts = Counter(row["status"] for row in coverage)
     parts = [f"# SQL Ghost Text {release}", "", f"STATUS: {summary['status']}", "",
-             f"Required: {summary['requiredCount']} mapped requirements, including an authoritative 160-contract catalog.",
+             f"Required: {summary['requiredCount']} mapped requirements, including 220 behavioral contracts.",
              f"Evaluated: {len(coverage)}. PASS {counts['PASS']} · FAIL {counts['FAIL']} · BLOCKED {counts['BLOCKED']}."]
+    for label, prefixes in (("Original contracts", ("CT-",)), ("Additional contracts", ("AUTO-", "KEY-", "DBK-"))):
+        rows = [row for row in coverage if row["requirementId"].startswith(prefixes)]
+        outcomes = Counter(row["status"] for row in rows)
+        parts.append(f"{label}: {len(rows)} mapped · PASS {outcomes['PASS']} · FAIL {outcomes['FAIL']} · BLOCKED {outcomes['BLOCKED']}.")
     if summary.get("artifactVersion"):
         parts += [f"Artifact bundle version: `{summary['artifactVersion']}`."]
     if summary["blockers"]:
