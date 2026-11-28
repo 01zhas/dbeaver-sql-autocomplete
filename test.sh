@@ -7,7 +7,7 @@ case "$mode" in
   release) exec "${QA_PYTHON:-python3}" qa/release-gate.py "$@" ;;
   memory|soak) exec bash qa/benchmark.sh "$mode" "$@" ;;
   mutation) exec "${QA_PYTHON:-python3}" qa/mutation.py "$@" ;;
-  smoke|legacy|standard|acceptance|integration|performance) ;;
+  smoke|legacy|standard|acceptance|integration|performance|public-quality) ;;
   *) printf 'Unknown test suite %s\n' "$mode" >&2; exit 2 ;;
 esac
 : "${DBEAVER_DIR:?Set DBEAVER_DIR}"
@@ -84,6 +84,27 @@ fi
 if [[ "$mode" == performance ]]; then
   java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
   bash qa/benchmark.sh performance "$@"
+  exit
+fi
+if [[ "$mode" == public-quality ]]; then
+  baseline="${SQL_GHOST_BASELINE_JAR:-build/baseline-1.6.3/sql-ghost-text.jar}"
+  preview="${SQL_GHOST_PREVIEW_ZIP:-build/sql-ghost-text-2.0.0.preview-p2.zip}"
+  "${QA_PYTHON:-python3}" - "$baseline" "$preview" "$output/preview.jar" <<'PY'
+import hashlib, json, sys, zipfile
+from pathlib import Path
+baseline, preview, jar = map(Path, sys.argv[1:])
+policy = json.loads(Path("qa/release-manifest.json").read_text())
+if hashlib.sha256(baseline.read_bytes()).hexdigest() != policy["qualityBaseline"]["jarSha256"]:
+    raise SystemExit("The original 1.6.3 baseline JAR checksum differs")
+if hashlib.sha256(preview.read_bytes()).hexdigest() != policy["previewBaseline"]["artifactSha256"]:
+    raise SystemExit("The original published preview ZIP checksum differs")
+with zipfile.ZipFile(preview) as site:
+    jar.write_bytes(site.read("plugins/dev.sqlghost.dbeaver_2.0.0.preview.jar"))
+PY
+  runtimeClasspath="${classpath#*:}"
+  java -cp "$output:$baseline:$runtimeClasspath" dev.sqlghost.PublicAutomationReplay 1.6.3
+  java -cp "$output:$output/preview.jar:$runtimeClasspath" dev.sqlghost.PublicAutomationReplay preview
+  java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
   exit
 fi
 for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest; do
