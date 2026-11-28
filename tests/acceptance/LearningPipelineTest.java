@@ -124,10 +124,45 @@ final class LearningPipelineTest {
             HistoryIndex.ObservationType.EXECUTION);
          pipeline.collector.confirmed(null, "connection-b", "sqlite", "catalog", "main", SQL,
             HistoryIndex.ObservationType.EXECUTION);
+         pipeline.graph.foreignKey("connection-a", "child", "parent");
+         pipeline.graph.foreignKey("connection-b", "otherChild", "otherParent");
          pipeline.collector.clear("connection-a");
          pipeline.await();
+         var stats = pipeline.history.stats();
+         assertEquals(1, stats.observations());
+         assertEquals(1, stats.exactStatements());
+         assertEquals(1, stats.templateStatements());
+         assertTrue(pipeline.graph.snapshotGraph("connection-a").edgeSet().isEmpty());
+         assertEquals(1, pipeline.graph.snapshotGraph("connection-b").edgeSet().size());
          assertEquals(0, pipeline.count("connection-a", SQL));
          assertEquals(1, pipeline.count("connection-b", SQL));
+      }
+   }
+
+   @Test void evictedObservationIsRemovedFromTheIndex(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("bounded.tsv");
+      var file = new PredictionHistoryFile(journal);
+      int limit = RankingConfig.MAX_HISTORY_PER_CONNECTION;
+      for (int i = 0; i < limit; i++) {
+         file.remember(new PredictionHistoryFile.Entry("connection-a", "sqlite", "observation-" + i,
+            i == 0 ? "SELECT * FROM evicted_table" : SQL, i + 1, HistoryIndex.ObservationType.EXECUTION));
+      }
+      file.write();
+      try (var pipeline = new Pipeline(journal)) {
+         pipeline.collector.barrier().get(20, TimeUnit.SECONDS);
+         assertEquals(1, pipeline.count("connection-a", "SELECT * FROM evicted_table"));
+         pipeline.execute(SQL);
+         pipeline.collector.flush().get(20, TimeUnit.SECONDS);
+         assertEquals(limit, pipeline.history.stats().observations());
+         assertEquals(0, pipeline.count("connection-a", "SELECT * FROM evicted_table"));
+         assertEquals(limit, pipeline.count("connection-a", SQL));
+         var evidence = pipeline.history.lookup("connection-a", "sqlite",
+            HistoryIndex.site("SELECT * FROM ", 14), List.of("SELECT", "*", "FROM"),
+            List.of("SELECT", "*", "FROM"), List.of("EVICTED_TABLE"), List.of("EVICTED_TABLE"), System.currentTimeMillis());
+         assertEquals(0, evidence.exact().raw()[0]);
+         assertEquals(0, evidence.template().raw()[0]);
+         assertTrue(evidence.ngrams().stream().allMatch(row -> row.raw()[0] == 0));
+         assertEquals(limit, new PredictionHistoryFile(journal).read().size());
       }
    }
 
@@ -214,12 +249,13 @@ final class LearningPipelineTest {
    private final class Pipeline implements AutoCloseable {
       final HistoryIndex history;
       final FeedbackCollector collector;
+      final SchemaGraph graph = new SchemaGraph();
 
       Pipeline() { this(new HistoryIndex(), workspace.resolve("prediction.tsv")); }
       Pipeline(Path journal) { this(new HistoryIndex(), journal); }
       Pipeline(HistoryIndex history, Path journal) {
          this.history = history;
-         collector = new FeedbackCollector(history, new SchemaGraph());
+         collector = new FeedbackCollector(history, graph);
          if (journal != null) collector.open(journal, error -> fail(error));
       }
       void execute(String sql) {

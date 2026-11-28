@@ -44,7 +44,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    };
    private final String feedbackId = java.util.UUID.randomUUID().toString();
-   private final java.util.concurrent.ExecutorService predictor = java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+   private final java.util.concurrent.ThreadPoolExecutor predictor = new java.util.concurrent.ThreadPoolExecutor(
+      1, 1, 0L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(1), task -> {
       Thread thread = new Thread(task, "SQL Ghost prediction");
       thread.setDaemon(true);
       return thread;
@@ -461,6 +462,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void cancelPrediction() {
       predictionGeneration++;
       if (prediction != null) prediction.cancel(true);
+      if (prediction instanceof Runnable task) predictor.remove(task);
+      prediction = null;
    }
 
    private boolean currentPrediction(Context context, long generation) {

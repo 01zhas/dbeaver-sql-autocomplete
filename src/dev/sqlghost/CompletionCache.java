@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +20,7 @@ final class CompletionCache<K> implements AutoCloseable {
    private static final long SUCCESS_TTL = Duration.ofMinutes(10).toNanos();
    private static final long FAILURE_TTL = Duration.ofSeconds(10).toNanos();
    private final Map<K, Entry> cached = new LinkedHashMap<>(16, 0.75F, true);
-   private final Map<K, Set<Runnable>> pending = new LinkedHashMap<>();
+   private final Map<K, Pending> pending = new LinkedHashMap<>();
    private final ThreadPoolExecutor worker;
    private final int maxEntries;
    private final LongSupplier clock;
@@ -61,14 +62,15 @@ final class CompletionCache<K> implements AutoCloseable {
          if (!needsRefresh(key)) {
             alreadyReady = true;
          } else {
-            Set<Runnable> waiters = pending.get(key);
-            if (waiters != null) {
-               if (waiters.size() < MAX_WAITERS) waiters.add(ready);
+            Pending waiting = pending.get(key);
+            if (waiting != null) {
+               if (waiting.waiters().size() < MAX_WAITERS) waiting.waiters().add(ready);
             } else {
                var expected = new LinkedHashSet<>(List.of(ready));
-               pending.put(key, expected);
+               var task = new FutureTask<Void>(() -> load(key, load, expected), null);
+               pending.put(key, new Pending(task, expected));
                try {
-                  worker.execute(() -> load(key, load, expected));
+                  worker.execute(task);
                } catch (RejectedExecutionException e) {
                   pending.remove(key);
                   Entry previous = cached.get(key);
@@ -97,15 +99,16 @@ final class CompletionCache<K> implements AutoCloseable {
 
       List<Runnable> waiters;
       synchronized (this) {
-         if (closed || pending.get(key) != expected) return;
-         Set<Runnable> waiting = pending.remove(key);
+         Pending waiting = pending.get(key);
+         if (closed || waiting == null || waiting.waiters() != expected) return;
+         pending.remove(key);
 
          Entry previous = cached.get(key);
          long ttl = names == null ? FAILURE_TTL : SUCCESS_TTL;
          if (names == null) names = previous == null ? List.of() : previous.names();
          cached.put(key, new Entry(names, clock.getAsLong() + ttl, complete));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
-         waiters = new ArrayList<>(waiting);
+         waiters = new ArrayList<>(waiting.waiters());
       }
       for (Runnable waiter : waiters) waiter.run();
    }
@@ -120,9 +123,21 @@ final class CompletionCache<K> implements AutoCloseable {
 
    synchronized void invalidate(java.util.function.Predicate<K> matches) {
       cached.keySet().removeIf(matches);
-      pending.keySet().removeIf(matches);
+      pending.entrySet().removeIf(entry -> {
+         if (!matches.test(entry.getKey())) return false;
+         var task = entry.getValue().task();
+         task.cancel(true);
+         worker.remove(task);
+         return true;
+      });
    }
 
+   synchronized Stats stats() {
+      return new Stats(cached.size(), pending.size(), worker.getQueue().size(), worker.getPoolSize());
+   }
+
+   record Stats(int entries, int pending, int queued, int threads) {}
+   private record Pending(FutureTask<Void> task, Set<Runnable> waiters) {}
    record Snapshot(List<String> names, boolean refresh, boolean complete) {}
    record Loaded(List<String> names, boolean complete) {}
    interface LoadResult { Loaded get() throws Exception; }

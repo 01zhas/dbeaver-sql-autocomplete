@@ -4329,7 +4329,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-131",
@@ -4339,9 +4339,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-131",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Measured JVM heap before initialization. Plugin retained heap requires dominator evidence.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Measured JVM heap before initialization. Plugin retained heap requires dominator evidence."
     },
     "catalogTestIds": [
       "LIVE-CT-131"
@@ -4357,7 +4366,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-132",
@@ -4367,9 +4376,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-132",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Measured post-GC JVM heap with 10,000 restored observations. Plugin retained heap requires dominator evidence.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Measured post-GC JVM heap with 10,000 restored observations. Plugin retained heap requires dominator evidence."
     },
     "catalogTestIds": [
       "LIVE-CT-132"
@@ -4385,7 +4403,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-133",
@@ -4395,9 +4413,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-133",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Measured exact and normalized Trie size after 100,000 observations reached journal. Interactive growth across workloads remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Measured exact and normalized Trie size after 100,000 observations reached journal. Interactive growth across workloads remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-133"
@@ -4413,7 +4440,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-134",
@@ -4423,9 +4450,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-134",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Counted actual n-gram rows after journal restore. Continuous production learning under load remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Counted actual n-gram rows after journal restore. Continuous production learning under load remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-134"
@@ -4469,7 +4505,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-136",
@@ -4479,9 +4515,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-136",
+          "testFile": "tests/dev/sqlghost/CompletionCacheTest.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Measured bounded cache and verified invalidation and close. Datasource disconnect in DBeaver remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Measured bounded cache and verified invalidation and close. Datasource disconnect in DBeaver remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-136"
@@ -4497,7 +4542,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-137",
@@ -4507,9 +4552,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-137",
+          "testFile": "tests/dev/sqlghost/CompletionCacheTest.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Verified bounded metadata queue and removed invalidated task. Editor lifecycle and unbounded feedback executor remain open.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Verified bounded metadata queue and removed invalidated task. Editor lifecycle and unbounded feedback executor remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-137"
@@ -4581,7 +4635,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-140",
@@ -4591,9 +4645,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-140",
+          "testFile": "tests/acceptance/LearningPipelineTest.java",
+          "testMethod": "learn010_clearRemovesOnlySelectedConnection",
+          "automated": true,
+          "verificationLevel": "Cleared exact, template and graph data for one connection. Installed bundle lifecycle remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Cleared exact, template and graph data for one connection. Installed bundle lifecycle remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-140"
@@ -4609,7 +4672,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-141",
@@ -4619,9 +4682,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-141",
+          "testFile": "tests/acceptance/LearningPipelineTest.java",
+          "testMethod": "evictedObservationIsRemovedFromTheIndex",
+          "automated": true,
+          "verificationLevel": "Verified oldest observation leaves journal, exact, templates and n-gram evidence at per-connection cap. Real editor path remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Verified oldest observation leaves journal, exact, templates and n-gram evidence at per-connection cap. Real editor path remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-141"
@@ -4637,7 +4709,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-142",
@@ -4647,9 +4719,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "HEADLESS-CT-142",
+          "testFile": "tests/acceptance/LearningPipelineTest.java",
+          "testMethod": "evictedObservationIsRemovedFromTheIndex",
+          "automated": true,
+          "verificationLevel": "Confirmed repeated executions keep observation count capped. Long-running live ingestion remains unverified.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Confirmed repeated executions keep observation count capped. Long-running live ingestion remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-142"

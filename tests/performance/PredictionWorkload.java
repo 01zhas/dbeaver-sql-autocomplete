@@ -15,12 +15,25 @@ final class PredictionWorkload {
    private static final String ACTIVE_1M = activeStatement(1_000_000);
    private static final String FILLER = "SELECT 1;\n".repeat(10_000);
 
-   private final HistoryIndex history = new HistoryIndex();
-   private final PredictionEngine engine = new PredictionEngine(history);
+   private final PredictionEngine engine;
    private final IdentifierIndex metadata;
    private final long now;
 
    PredictionWorkload(int observations, int catalogSize) {
+      this(new HistoryIndex(), observations, catalogSize, true);
+   }
+
+   PredictionWorkload(HistoryIndex history, int observations, int catalogSize, boolean seed) {
+      engine = new PredictionEngine(history);
+      if (seed) seedHistory(history, observations, catalogSize);
+      now = START_MS + observations;
+      var names = new ArrayList<String>(catalogSize);
+      names.add(RELATION);
+      for (int i = 1; i < catalogSize; i++) names.add("catalog_table_" + i);
+      metadata = new IdentifierIndex(names);
+   }
+
+   private static void seedHistory(HistoryIndex history, int observations, int catalogSize) {
       for (int i = 0; i < observations; i++) {
          String connection = "qa-" + i / RankingConfig.MAX_HISTORY_PER_CONNECTION;
          String table = i == 0 ? RELATION : "catalog_table_" + i % catalogSize;
@@ -30,11 +43,7 @@ final class PredictionWorkload {
       for (int i = 0; i < 2; i++)
          history.observe("template", "sqlite", "template-" + i, "SELECT * FROM Album al WHERE al.Title = ''",
             START_MS + i, HistoryIndex.ObservationType.EXECUTION);
-      now = START_MS + observations;
-      var names = new ArrayList<String>(catalogSize);
-      names.add(RELATION);
-      for (int i = 1; i < catalogSize; i++) names.add("catalog_table_" + i);
-      metadata = new IdentifierIndex(names);
+
    }
 
    private static final String NORMALIZED = "SELECT * FROM Album a WHERE a.";

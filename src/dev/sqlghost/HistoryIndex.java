@@ -118,6 +118,20 @@ final class HistoryIndex {
    record Counts(double[] weighted, long[] raw, long[] latest) {}
    record Evidence(List<Counts> ngrams, Counts template, Counts exact) {}
 
+   record Stats(int observations, int tokens, int ngramRows, int exactStatements, int templateStatements) {}
+
+   Stats stats() {
+      int observations = 0, tokens = 0, ngrams = 0, exact = 0, templates = 0;
+      for (var index : connections.values()) synchronized (index) {
+         observations += index.observed.size();
+         tokens += index.vocabulary.size();
+         ngrams += index.ngrams.size();
+         for (var records : index.exact.values()) exact += records.statements.size();
+         for (var records : index.templates.values()) templates += records.statements.size();
+      }
+      return new Stats(observations, tokens, ngrams, exact, templates);
+   }
+
    void clear(String connection) { connections.remove(connection); }
 
    void replaceConnection(String connection, List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
