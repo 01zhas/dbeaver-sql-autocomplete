@@ -143,8 +143,12 @@ class Gate:
                 raise ValueError(f"{key}: invalid test mapping")
             states = {tid: status(self.tests.get(tid), tid) for tid in ids}
             passed = all(self.passed(self.tests.get(tid), f"test.{tid}") for tid in ids)
-            unresolved = [f"{tid}={state}" for tid, state in states.items()
-                          if not self.passed(self.tests.get(tid), f"test.{tid}")]
+            unresolved = []
+            for tid, state in states.items():
+                row = self.tests.get(tid)
+                if not self.passed(row, f"test.{tid}"):
+                    detail = (row or {}).get("detail")
+                    unresolved.append(f"{tid}={state}" + (f" ({detail})" if detail else ""))
             state = "PASS" if passed else "FAIL" if "FAIL" in states.values() else "BLOCKED"
             if not passed:
                 self.blockers.append(f"{key}: {', '.join(unresolved)}")

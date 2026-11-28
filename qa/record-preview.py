@@ -74,6 +74,9 @@ def main():
     if suites["standard"]["status"] == "PASS":
         suites["regression"] = suites["standard"].copy()
     tests["CATALOG-160"] = {"status": "BLOCKED", "detail": "Authoritative catalog absent"}
+    for key in ("LIVE-FR-04", "LIVE-UF-13"):
+        tests[key] = {"status": "BLOCKED",
+                      "detail": "Roadmap requires full name and alias; product docs omit duplicate fields. Product decision and SWT run needed."}
     evidence = {"schemaVersion": 1, "targetRelease": "2.0.0", "commit": commit,
                 "artifactSha256": digest, "tests": tests, "suites": suites, "reports": {
         "compatibility": {"status": "BLOCKED", "detail": "Missing required runtime checks on all OS/DB cells"},

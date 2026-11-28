@@ -44,7 +44,7 @@ jobs:
       - run: ./test.sh integration --containers
         if: always()
         env:
-          QA_INTEGRATION_SCOPE: scheduled
+          QA_INTEGRATION_SCOPE: full
       - run: ./test.sh mutation
         if: always()
       - run: bash qa/mutation-pit.sh

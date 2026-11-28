@@ -15,7 +15,7 @@
 | 1.4 | В работе | Простые JOIN, составные FK, self JOIN, правая часть равенства; тесты SQLite/PostgreSQL/MySQL | Полная userflow-приёмка, сложные формы и StarRocks |
 | 1.5 | В работе | LIKE, контекстные ключевые слова из SQLDialect DBeaver; тесты и Linux UI | Тип колонки для LIKE, диалекты и области видимости, StarRocks/Windows |
 | 1.6 | В работе | Фоновый запрос семантических алиасов у DBeaver, p2 и базовый UI на Linux; локальный нагрузочный тест: 100 КБ SQL, SQLite 200×30, p95 0,28 мс | Изолированный UI-тест вклада семантики, CTE и вложенные запросы, фиксированный PERF-01, StarRocks/Windows |
-| 2.0 | В работе | Preview с PatriciaTrie, fastutil, JGraphT и Greedy Decoding. SQLite, PostgreSQL и MySQL JDBC, p2 на копии macOS. Release Gate, 44 проверки JUnit/jqwik, RED и GREEN восстановления журнала при оборванном UTF-8 | Каталог 160 контрактов, полный SWT и матрица ОС/СУБД, миграция 1.1.0, закрытый holdout и рост качества, retained heap и soak, приёмка пяти участников |
+| 2.0 | В работе | Release Gate. 44 проверки JUnit/jqwik, 16 тестов gate. Исправлены восстановление журнала при оборванном UTF-8 и сборка на CE 26.2.4. JDBC на SQLite, PostgreSQL, MySQL и StarRocks, p2 install/uninstall/reinstall на macOS и Linux | Каталог 160 контрактов, полный SWT и матрица ОС/СУБД, миграция 1.1.0, закрытый holdout и рост качества, retained heap и soak, приёмка пяти участников |
 
 Релизный gate вернул **NOT READY**. Требования, базовый прогон и воспроизведение зафиксированы в [QA baseline](qa/BASELINE.md). Проверки движка не заменяют проверку установленного плагина на целевой ОС.
 
