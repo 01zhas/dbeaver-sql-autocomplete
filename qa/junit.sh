@@ -23,4 +23,4 @@ reports="$output/junit-reports"
 mkdir -p "$reports"
 java -cp "$output:$classpath$deps" org.junit.platform.console.ConsoleLauncher execute \
   --scan-class-path "$output" --reports-dir "$reports" --fail-if-no-tests \
-  --include-classname '.*(AcceptanceTest|Properties)' "${@:3}"
+  --include-classname '.*(AcceptanceTest|LearningPipelineTest|Properties)' "${@:3}"

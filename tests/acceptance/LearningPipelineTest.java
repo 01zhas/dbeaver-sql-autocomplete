@@ -1,0 +1,244 @@
+package dev.sqlghost;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.jkiss.dbeaver.model.DBPDataSource;
+import org.jkiss.dbeaver.model.DBPDataSourceContainer;
+import org.jkiss.dbeaver.model.exec.DBCExecutionPurpose;
+import org.jkiss.dbeaver.model.exec.DBCSession;
+import org.jkiss.dbeaver.model.exec.DBCStatement;
+import org.jkiss.dbeaver.model.qm.QMExecutionHandler;
+import org.jkiss.dbeaver.model.sql.SQLDialect;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class LearningPipelineTest {
+   private static final String SQL = "SELECT * FROM Album al WHERE al.Title = 'Private value'";
+   @TempDir Path workspace;
+
+   @Test void learn001_firstSuccessfulExecutionCreatesOneObservation() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.execute(SQL);
+         pipeline.await();
+         assertEquals(1, pipeline.modelObservations("connection-a"));
+      }
+   }
+
+   @Test void learn002_repeatedIndependentExecutionIncreasesFrequency() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.execute(SQL);
+         pipeline.execute(SQL);
+         pipeline.await();
+         assertEquals(2, pipeline.count("connection-a", SQL));
+      }
+   }
+
+   @Test void learn003_acceptanceThenExecutionCountsOnce() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.collector.confirmed("editor", "connection-a", "sqlite", "catalog", "main", SQL,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         pipeline.execute(SQL);
+         pipeline.await();
+         assertEquals(1, pipeline.modelObservations("connection-a"));
+      }
+   }
+
+   @Test void learn004_sameQueryInEditorsDoesNotCreateDuplicateObservations() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.collector.confirmed("editor-a", "connection-a", "sqlite", "catalog", "main", SQL,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         pipeline.collector.confirmed("editor-b", "connection-a", "sqlite", "catalog", "main", SQL,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         pipeline.execute(SQL);
+         pipeline.collector.finish("editor-a");
+         pipeline.collector.finish("editor-b");
+         pipeline.await();
+         assertEquals(1, pipeline.modelObservations("connection-a"));
+      }
+   }
+
+   @Test void learn006_dismissalAndIgnoredSuggestionDoNotTrainSqlModel() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.collector.interaction("connection-a", FeedbackCollector.UxEvent.DISMISSED);
+         pipeline.collector.interaction("connection-a", FeedbackCollector.UxEvent.IGNORED);
+         pipeline.await();
+         assertEquals(0, pipeline.count("connection-a", SQL));
+      }
+   }
+
+   @Test void learn005_failedExecutionCallbackDoesNotTrain() throws Exception {
+      String connection = "failed-" + UUID.randomUUID();
+      notifyExecution(connection, SQL, new java.sql.SQLException("expected test failure"));
+      assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", tokens(SQL), "", Long.MAX_VALUE).size());
+   }
+
+   @Test @Disabled("BLOCKED: Eclipse preference store requires an initialized DBeaver/OSGi runtime")
+   void learn007_disabledHistoryPreferencePreventsCapture() throws Exception {
+      boolean previous = GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD);
+      String connection = "disabled-" + UUID.randomUUID();
+      try {
+         GhostPreferences.STORE.setValue(GhostPreferences.RECORD, false);
+         notifyExecution(connection, SQL, null);
+         assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", tokens(SQL), "", Long.MAX_VALUE).size());
+      } finally {
+         GhostPreferences.STORE.setValue(GhostPreferences.RECORD, previous);
+      }
+   }
+
+   @Test void learn008_observationIsVisibleAfterQueueWithoutPersistence(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("prediction.tsv");
+      try (var pipeline = new Pipeline(journal)) {
+         pipeline.execute(SQL);
+         pipeline.await();
+         assertEquals(1, pipeline.count("connection-a", SQL));
+         assertFalse(Files.exists(journal));
+      }
+   }
+
+   @Test void learn009_restartRestoresExactHistoryAndNormalizedTemplates(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("prediction.tsv");
+      try (var first = new Pipeline(journal)) {
+         first.execute(SQL);
+         first.execute(SQL);
+         first.collector.flush().get(5, TimeUnit.SECONDS);
+      }
+      var restored = new HistoryIndex();
+      try (var second = new Pipeline(restored, journal)) {
+         second.await();
+         assertEquals(2, second.count("connection-a", SQL));
+         assertEquals(1, second.history.latestTemplates("connection-a", "sqlite", List.of(), "", Long.MAX_VALUE)
+            .stream().filter(record -> record.observations() == 2).count());
+      }
+   }
+
+   @Test void learn010_clearRemovesOnlySelectedConnection() throws Exception {
+      try (var pipeline = new Pipeline()) {
+         pipeline.collector.confirmed(null, "connection-a", "sqlite", "catalog", "main", SQL,
+            HistoryIndex.ObservationType.EXECUTION);
+         pipeline.collector.confirmed(null, "connection-b", "sqlite", "catalog", "main", SQL,
+            HistoryIndex.ObservationType.EXECUTION);
+         pipeline.collector.clear("connection-a");
+         pipeline.await();
+         assertEquals(0, pipeline.count("connection-a", SQL));
+         assertEquals(1, pipeline.count("connection-b", SQL));
+      }
+   }
+
+   @Test void learn011_catalogAndSchemaSurviveRestart(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("prediction.tsv");
+      try (var first = new Pipeline(journal)) {
+         first.execute(SQL);
+         first.collector.flush().get(5, TimeUnit.SECONDS);
+      }
+      var file = new PredictionHistoryFile(journal);
+      assertEquals("catalog", file.read().getFirst().catalog());
+      assertEquals("main", file.read().getFirst().schema());
+      try (var restarted = new Pipeline(new HistoryIndex(), journal)) {
+         restarted.await();
+         var entries = restarted.history.latest("connection-a", "sqlite", tokens(SQL), "", Long.MAX_VALUE);
+         assertEquals("catalog", entries.getFirst().catalog());
+         assertEquals("main", entries.getFirst().schema());
+      }
+   }
+
+   @Test void learn012_sensitiveLiteralIsAbsentFromPredictionJournal(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("prediction.tsv");
+      try (var pipeline = new Pipeline(journal)) {
+         pipeline.execute(SQL);
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+      }
+      assertFalse(Files.readString(journal).contains("Private value"));
+      assertFalse(new PredictionHistoryFile(journal).read().getFirst().sql().contains("Private value"));
+   }
+
+   private static List<String> tokens(String sql) {
+      return HistoryIndex.tokenize(HistoryIndex.sanitizedStatement(sql)).stream().map(HistoryIndex.Lexeme::token).toList();
+   }
+
+   private static void notifyExecution(String connection, String sql, Throwable error) throws Exception {
+      var capture = new HistoryCapture();
+      var field = HistoryCapture.class.getDeclaredField("handler");
+      field.setAccessible(true);
+      var handler = (QMExecutionHandler) field.get(capture);
+      SQLDialect dialect = proxy(SQLDialect.class, method -> method.equals("getDialectId") ? "sqlite" : null);
+      DBPDataSourceContainer container = proxy(DBPDataSourceContainer.class,
+         method -> method.equals("getId") ? connection : null);
+      DBPDataSource dataSource = proxy(DBPDataSource.class, method -> switch (method) {
+         case "getContainer" -> container;
+         case "getSQLDialect" -> dialect;
+         default -> null;
+      });
+      DBCSession session = proxy(DBCSession.class, method -> switch (method) {
+         case "getPurpose" -> DBCExecutionPurpose.USER;
+         case "getDataSource" -> dataSource;
+         case "getExecutionContext" -> null;
+         default -> null;
+      });
+      DBCStatement statement = proxy(DBCStatement.class, method -> switch (method) {
+         case "getSession" -> session;
+         case "getQueryString" -> sql;
+         default -> null;
+      });
+      var callback = QMExecutionHandler.class.getMethod("handleStatementExecuteEnd", DBCStatement.class,
+         long.class, Throwable.class);
+      try {
+         Proxy.getInvocationHandler(handler).invoke(handler, callback, new Object[] {statement, 0L, error});
+      } catch (Throwable failure) {
+         if (failure instanceof Exception exception) throw exception;
+         throw new AssertionError(failure);
+      }
+      HistoryCapture.FEEDBACK.barrier().get(5, TimeUnit.SECONDS);
+   }
+
+   @SuppressWarnings("unchecked")
+   private static <T> T proxy(Class<T> type, java.util.function.Function<String,Object> value) {
+      return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+         if (method.getName().equals("toString")) return type.getSimpleName() + " test proxy";
+         if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+         if (method.getName().equals("equals")) return proxy == args[0];
+         Object result = value.apply(method.getName());
+         if (result != null || !method.getReturnType().isPrimitive()) return result;
+         if (method.getReturnType() == boolean.class) return false;
+         if (method.getReturnType() == char.class) return '\0';
+         return 0;
+      });
+   }
+
+   private final class Pipeline implements AutoCloseable {
+      final HistoryIndex history;
+      final FeedbackCollector collector;
+
+      Pipeline() { this(new HistoryIndex(), workspace.resolve("prediction.tsv")); }
+      Pipeline(Path journal) { this(new HistoryIndex(), journal); }
+      Pipeline(HistoryIndex history, Path journal) {
+         this.history = history;
+         collector = new FeedbackCollector(history, new SchemaGraph());
+         if (journal != null) collector.open(journal, error -> fail(error));
+      }
+      void execute(String sql) {
+         collector.confirmed(null, "connection-a", "sqlite", "catalog", "main", sql,
+            HistoryIndex.ObservationType.EXECUTION);
+      }
+      void await() throws Exception { collector.barrier().get(5, TimeUnit.SECONDS); }
+      long count(String connection, String sql) {
+         return history.latest(connection, "sqlite", tokens(sql), "", Long.MAX_VALUE).stream()
+            .mapToLong(HistoryIndex.HistoryRecord::observations).sum();
+      }
+      long modelObservations(String connection) {
+         var evidence = history.lookup(connection, "sqlite", HistoryIndex.site("", 0), List.of(), List.of(),
+            List.of("SELECT"), List.of("SELECT"), System.currentTimeMillis());
+         return evidence.ngrams().getFirst().raw()[0];
+      }
+      @Override public void close() throws Exception {
+         collector.flush().get(5, TimeUnit.SECONDS);
+         collector.close();
+      }
+   }
+}

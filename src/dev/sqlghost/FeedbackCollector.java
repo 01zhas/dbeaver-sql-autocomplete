@@ -7,6 +7,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Future;
 
 final class FeedbackCollector implements AutoCloseable {
    private record Pending(String connection, String dialect, String catalog, String schema, String sql, List<String> tokens,
@@ -65,7 +66,7 @@ final class FeedbackCollector implements AutoCloseable {
       var event = new Pending(connection, dialect, catalog, schema, sql, tokens, timestamp, type);
       if (type == HistoryIndex.ObservationType.EXECUTION) {
          var matches = pending.entrySet().stream().filter(entry -> extendsStatement(entry.getValue(), event)).toList();
-         if (matches.size() == 1) pending.remove(matches.getFirst().getKey());
+         matches.forEach(entry -> pending.remove(entry.getKey()));
          commit(event);
          return;
       }
@@ -145,6 +146,10 @@ final class FeedbackCollector implements AutoCloseable {
    private void enqueue(Runnable task) {
       try { worker.execute(task); } catch (RejectedExecutionException ignored) { }
    }
+
+   Future<?> barrier() { return worker.submit(() -> {}); }
+
+   Future<?> flush() { return worker.submit(this::save); }
 
    @Override public void close() {
       enqueue(() -> {
