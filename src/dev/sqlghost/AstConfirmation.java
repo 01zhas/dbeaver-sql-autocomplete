@@ -27,7 +27,7 @@ final class AstConfirmation {
                return Thread.currentThread().isInterrupted() || System.nanoTime() >= deadline;
             }
          };
-         var syntax = new SQLSyntaxManager(preferences);
+         var syntax = new SQLSyntaxManager();
          if (preferences != null) syntax.init(dialect, preferences);
          var recognition = new SQLQueryRecognitionContext(monitor, null, false, false, syntax, dialect);
          var recognized = SQLQueryModelRecognizer.recognizeQuery(recognition, text);
