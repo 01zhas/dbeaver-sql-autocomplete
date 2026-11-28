@@ -45,7 +45,9 @@ final class HistoryIndex {
       }
    }
    private static final Count EMPTY = new Count(0, 0, 0, 0, 0, 0);
-   record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling) {}
+   record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases) {
+      long observations() { return counter.raw(); }
+   }
    private static final String DELIMITER = "\u001f";
    private static final class StatementIndex {
       final PatriciaTrie<HistoryRecord> statements = new PatriciaTrie<>();
@@ -54,7 +56,7 @@ final class HistoryIndex {
       final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
-            boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling) {
+            boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
             increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation);
@@ -65,10 +67,15 @@ final class HistoryIndex {
          try {
             String key = spelling == null ? prefix.toString() : prefix + escaped(java.util.Objects.toString(catalog, "")) + DELIMITER
                + escaped(java.util.Objects.toString(schema, ""));
+            if (!aliases.isEmpty()) {
+               key += aliases.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                  .map(entry -> DELIMITER + entry.getKey() + ":" + entry.getValue().declaration())
+                  .collect(java.util.stream.Collectors.joining());
+            }
             var existing = statements.get(key);
             statements.put(key, new HistoryRecord(tokens,
                HistoryIndex.update(existing == null ? EMPTY : existing.counter(), increment, timestamp, newObservation, sessionObservation),
-               key, catalog, schema, spelling));
+               key, catalog, schema, spelling, Map.copyOf(aliases)));
             recent.clear();
          } finally { publication.unlockWrite(stamp); }
       }
@@ -193,7 +200,9 @@ final class HistoryIndex {
             || lexemes.stream().anyMatch(token -> token.token().equals(";"))) return;
       String statement = sql;
       var exactTokens = lexemes.stream().map(Lexeme::token).toList();
-      var normalized = SqlCompletionContext.normalizeAliases(sql, lexemes);
+      var templateAliases = new HashMap<Integer, SqlCompletionContext.AliasUse>();
+      boolean completed = type == ObservationType.EXECUTION || type == ObservationType.MANUAL_INPUT;
+      var normalized = SqlCompletionContext.normalizeAliases(sql, lexemes, completed ? templateAliases : null);
       var event = new Observation(connection, dialect, observationId, normalized, timestamp,
          String.join("\u001f", exactTokens), type);
       var index = connections.computeIfAbsent(connection, ignored -> new ConnectionIndex());
@@ -206,12 +215,13 @@ final class HistoryIndex {
          try {
             List<Integer> exactIds = intern(index, exactTokens);
             List<Integer> templateIds = intern(index, normalized);
-            boolean completed = type == ObservationType.EXECUTION || type == ObservationType.MANUAL_INPUT;
+            List<String> spelling = completed ? lexemes.stream().map(token -> safeSpelling(statement, token)).toList() : null;
             index.exact.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
-               lexemes.stream().map(token -> safeSpelling(statement, token)).toList());
+               spelling, Map.of());
             index.templates.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
-               timestamp, previous == 0, completed, sessionObservation, null, null, null);
+               timestamp, previous == 0, completed, sessionObservation, catalog, schema,
+               spelling, templateAliases);
             for (int i = 0; i < lexemes.size(); i++) {
                String left = sql.substring(0, lexemes.get(i).start());
                Site site = site(left, left.length());
@@ -263,6 +273,12 @@ final class HistoryIndex {
    List<HistoryRecord> latest(String connection, String dialect, List<String> prefix, String partial, long deadline) {
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.exact.get(dialect);
+      return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+   }
+
+   List<HistoryRecord> latestTemplates(String connection, String dialect, List<String> prefix, String partial, long deadline) {
+      var index = connection == null ? null : connections.get(connection);
+      var statements = index == null ? null : index.templates.get(dialect);
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
    }
 

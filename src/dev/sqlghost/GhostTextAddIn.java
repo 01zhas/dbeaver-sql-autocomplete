@@ -259,11 +259,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         if (!var2 && this.automaticPickerRevision == var1.revision() && var1.prefix().endsWith(".") && var20 != null && var20.atQualifiedColumnStart()) {
-            this.pickerContext = var1;
-            this.automaticPicker = true;
-            var2 = true;
-         }
+         boolean offerColumnPicker = !var2 && this.automaticPickerRevision == var1.revision()
+            && var1.prefix().endsWith(".") && var20 != null && var20.atQualifiedColumnStart();
 
          this.automaticPickerRevision = -1L;
          var predicateAliases = CompletionChoices.predicateAliases(var20);
@@ -332,8 +329,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          }
          if (!var2 && var1.endsLine() && statement != null && var20 != null) {
-            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic);
+            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerColumnPicker);
             return;
+         }
+         if (offerColumnPicker) {
+            pickerContext = var1;
+            automaticPicker = true;
+            var2 = true;
          }
          if (!var2) {
             present(var1, var3, List.of(), false, false);
@@ -422,9 +424,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void predict(Context editorContext, int modelOffset, EditorStatement statement,
-         SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic) {
+         SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic,
+         boolean offerColumnPicker) {
       if (System.nanoTime() >= deadline) {
-         present(editorContext, modelOffset, List.of(), false, false);
+         if (offerColumnPicker) openAutomaticColumnPicker(editorContext, modelOffset, statement);
+         else present(editorContext, modelOffset, List.of(), false, false);
          return;
       }
       long generation = predictionGeneration;
@@ -466,21 +470,27 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          };
          var missing = new java.util.LinkedHashSet<SqlCompletionContext.Target>();
          var engine = HistoryCapture.ENGINE;
-         var exact = statement.completeStart() ? engine.latestExact(context, (state, expected) -> {
-            var current = state.parser().target();
-            if (current == null) return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
-            var snapshot = current.equals(target)
-               ? new MetadataSuggestions.Result(List.of(), names, null, completeMetadata)
-               : HistoryCapture.METADATA.cached(scopeSnapshot, current);
-            if (current.localColumns() == null && !snapshot.complete()) {
-               if (missing.size() < 2) missing.add(current);
-               return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
-            }
-            var verified = snapshot.names().stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList();
-            return PredictionEngine.candidates(state, verified, List.of(), keywords, snapshot.complete());
-         }, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
+         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> replayCandidates =
+            (state, expected) -> {
+               var current = state.parser().target();
+               if (current == null) return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
+               var snapshot = current.equals(target)
+                  ? new MetadataSuggestions.Result(List.of(), names, null, completeMetadata)
+                  : HistoryCapture.METADATA.cached(scopeSnapshot, current);
+               if (current.localColumns() == null && !snapshot.complete()) {
+                  if (missing.size() < 2) missing.add(current);
+                  return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
+               }
+               var verified = snapshot.names().stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList();
+               return PredictionEngine.candidates(state, verified, List.of(), keywords, snapshot.complete());
+            };
+         var exact = statement.completeStart()
+            ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
+         if (exact == PredictionEngine.Result.EMPTY && statement.completeStart())
+            exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);
          java.util.function.Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
          var result = exact != PredictionEngine.Result.EMPTY ? exact
+            : offerColumnPicker ? PredictionEngine.Result.EMPTY
             : engine.stabilize(engine.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
@@ -490,14 +500,23 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   if (currentPrediction(editorContext, generation)) scheduleRefresh();
                });
             };
+            boolean loadingReplayMetadata = false;
             for (var need : missing) {
                var metadata = HistoryCapture.METADATA.find(editorContext.connection(), editor.getExecutionContext(),
                   need, null, replayMetadataReady);
-               if (metadata.loadIfNeeded() != null) metadata.loadIfNeeded().run();
+               if (metadata.loadIfNeeded() != null) {
+                  loadingReplayMetadata = true;
+                  metadata.loadIfNeeded().run();
+               }
             }
             if (result.insertionText().isEmpty()) {
                previousPrediction = null;
-               present(editorContext, modelOffset, List.of(), false, false);
+               if (offerColumnPicker && !loadingReplayMetadata) {
+                  openAutomaticColumnPicker(editorContext, modelOffset, statement);
+               } else {
+                  if (offerColumnPicker) automaticPickerRevision = editorContext.revision();
+                  present(editorContext, modelOffset, List.of(), false, false);
+               }
             } else {
                previousPrediction = new PredictionEngine.Previous(context, result);
                present(editorContext, modelOffset, List.of(new CompletionChoices.Choice(
@@ -505,6 +524,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          });
       });
+   }
+
+   private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
+      pickerContext = context;
+      automaticPicker = true;
+      refreshResolved(context, true, modelOffset, statement,
+         SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
    }
 
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {

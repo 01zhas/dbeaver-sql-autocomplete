@@ -142,6 +142,75 @@ final class AutomationAcceptanceTest {
          List.of(), List.of(), true);
    }
 
+   @Test
+   void templateReplaysVerifiedColumnAfterAliasRename() {
+      var history = templates(QUERY, 2);
+      var catalog = Map.of("Album", List.of("Title"));
+      assertEquals("Title =", template(history, "SELECT * FROM Album a WHERE a.|", catalog));
+      assertEquals("Title =", template(history, "select * from Album record_alias where record_alias.|", catalog));
+      assertEquals("Title =", template(history, "SeLeCt * FrOm Album Z WHERE Z.|", catalog));
+      assertEquals("", template(history, "SELECT * FROM Album a WHERE a.|", Map.of("Album", List.of("AlbumId"))));
+      assertEquals("", template(history, "SELECT * FROM Album a WHERE a.|Title = 'New'", catalog));
+      assertEquals("Title =", template(history, "SELECT * FROM Album a WHERE a.| 'New' ORDER BY a.Title", catalog));
+   }
+
+   @Test
+   void templatesRequireTwoObservationsInSameConnectionAndSchema() {
+      var inventory = Map.of("Album", List.of("Title"));
+      String sql = "SELECT * FROM Album a WHERE a.|";
+      var one = templates(QUERY, 1);
+      one.observe(new PredictionHistoryFile.Entry("a", "sqlite", "template-0", HistoryIndex.sanitizedStatement(QUERY),
+         NOW, HistoryIndex.ObservationType.EXECUTION, "db", "main"), true);
+      one.observe(new PredictionHistoryFile.Entry("a", "sqlite", "other-schema", HistoryIndex.sanitizedStatement(QUERY),
+         NOW, HistoryIndex.ObservationType.EXECUTION, "db", "archive"), true);
+      assertEquals("", template(one, sql, inventory));
+      assertEquals("", template(one, "a", "db", "archive", sql, inventory));
+      var history = templates(QUERY, 2);
+      assertEquals("", template(history, "b", "db", "main", sql, inventory));
+      assertEquals("", template(history, "a", "other", "main", sql, inventory));
+      assertEquals("", template(history, "a", "db", "archive", sql, inventory));
+      assertEquals("", template(history, "SELECT * FROM Other.Album a WHERE a.|", inventory));
+   }
+
+   @Test
+   void templateKeepsJoinBindingsAndResolvesShadowingLocally() {
+      var joined = templates("SELECT * FROM Album left_al JOIN Artist right_ar ON left_al.Title = right_ar.Name", 2);
+      assertEquals("Title = ar.Name", template(joined, "SELECT * FROM Album a JOIN Artist ar ON a.|",
+         Map.of("Album", List.of("Title"), "Artist", List.of("Name"))));
+      assertEquals("", template(joined, "SELECT * FROM Album a JOIN Artist ar ON ar.|",
+         Map.of("Album", List.of("Title"), "Artist", List.of("Title", "Name"))));
+
+      var self = templates("SELECT * FROM Album a JOIN Album b ON a.Title = b.Title", 2);
+      assertEquals("Title = other.Title", template(self, "SELECT * FROM Album one JOIN Album other ON one.|",
+         Map.of("Album", List.of("Title"))));
+
+      var nested = templates("SELECT * FROM Artist x WHERE EXISTS (SELECT * FROM Album x WHERE x.Title = 'secret')", 2);
+      assertEquals("Title =", template(nested, "SELECT * FROM Artist outer_a WHERE EXISTS (SELECT * FROM Album inner_a WHERE inner_a.|)",
+         Map.of("Artist", List.of("Title"), "Album", List.of("Title"))));
+      assertEquals("", template(nested, "SELECT * FROM Artist outer_a WHERE EXISTS (SELECT * FROM Album inner_a WHERE outer_a.|)",
+         Map.of("Artist", List.of("Title"), "Album", List.of("Title"))));
+   }
+
+   private static HistoryIndex templates(String sql, int observations) {
+      var history = new HistoryIndex();
+      for (int i = 0; i < observations; i++)
+         history.observe(new PredictionHistoryFile.Entry("a", "sqlite", "template-" + i, HistoryIndex.sanitizedStatement(sql),
+            NOW - i, HistoryIndex.ObservationType.EXECUTION, "db", "main"), true);
+      return history;
+   }
+
+   private static String template(HistoryIndex history, String marked, Map<String, List<String>> inventory) {
+      return template(history, "a", "db", "main", marked, inventory);
+   }
+
+   private static String template(HistoryIndex history, String connection, String catalog, String schema, String marked,
+         Map<String, List<String>> inventory) {
+      var context = PredictionEngine.context(connection, "sqlite", schema, marked.replace("|", ""), marked.indexOf('|'), "editor");
+      assertNotNull(context);
+      return new PredictionEngine(history).predictTemplate(context, (state, expected) -> cachedCandidates(state, expected, inventory),
+         Long.MAX_VALUE, catalog, schema).insertionText();
+   }
+
    private static HistoryIndex executed(String sql) {
       var history = new HistoryIndex();
       for (int i = 0; i < 2; i++)

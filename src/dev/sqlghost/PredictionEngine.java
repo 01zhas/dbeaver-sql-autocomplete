@@ -232,77 +232,103 @@ final class PredictionEngine {
    Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          long deadline, boolean identifiersConfirmed, String catalog, String schema) {
       if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
-      int start = context.tokens().size();
       for (var match : history.latest(context.connectionId(), context.dialect(), context.tokens(), context.partialToken(), deadline)) {
-         boolean sameDefaults = java.util.Objects.equals(catalog, match.catalog()) && java.util.Objects.equals(schema, match.schema());
-         boolean identifiersVerified = identifiersConfirmed && sameDefaults;
-         var state = context;
-         var explanation = new ArrayList<Ranked>();
-         String suffix = "";
-         Candidate previous = null;
-         var words = match.statementTokens();
-         int offset = start;
-         if (!expired(deadline) && !context.partialToken().isEmpty() && offset < words.size()
-               && HistoryIndex.key(context.partialToken()).equals(words.get(offset))) {
-            if (context.parser().target() != null && !context.parser().target().tableSearch() && identifiersVerified
-                  && verifiedTypedIdentifier(context, offered)) {
-               previous = new Candidate(context.partialToken(), "", TokenType.COLUMN, "", "", false, true);
-            }
-            state = simulated(context, "", " ");
-            offset++;
-         }
-         for (int i = offset; state != null && i < words.size() && i - start < MAX_SUGGESTION_TOKENS; i++) {
-            if (expired(deadline)) break;
-            String expected = words.get(i);
-            if (isPlaceholder(expected)) break;
-            Candidate candidate;
-            int consumed = 1;
-            if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
-               candidate = qualifier(state, expected);
-               if (candidate != null) consumed++;
-            } else {
-               candidate = null;
-            }
-            if (candidate == null && identifiersVerified) {
-               candidate = aliasDeclaration(state, offered, match.spelling().get(i), previous);
-               if (candidate != null && !HistoryIndex.key(candidate.token()).equals(expected)) candidate = null;
-            }
-            if (candidate == null && previous != null && previous.tokenType() == TokenType.COLUMN) {
-               String operator = i + 1 < words.size() ? expected + words.get(i+1) : "";
-               if (List.of(">=", "<=", "<>", "!=").contains(operator)) {
-                  candidate = replayToken(operator, operator, TokenType.OPERATOR);
-                  consumed++;
-               } else if (List.of("=", "<", ">").contains(expected)) {
-                  candidate = replayToken(expected, expected, TokenType.OPERATOR);
-               }
-            }
-            if (candidate == null) {
-               candidate = candidateAt(state, offered, expected, identifiersVerified);
-               if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
-                  if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
-                  consumed++;
-               }
-            }
-            if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
-            String part = candidate.insertionText();
-            boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-            String nextSuffix = suffix + (virtualSpace && !part.startsWith(" ") ? " " : "") + part;
-            if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
-            if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
-                  && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
-            char last = nextSuffix.charAt(nextSuffix.length() - 1);
-            String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
-            var next = simulated(context, nextSuffix, boundary);
-            if (next == null || expired(deadline)) break;
-            explanation.add(replayEvidence(candidate));
-            suffix = nextSuffix;
-            state = next;
-            previous = candidate;
-            i += consumed - 1;
-         }
-         if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
-         if (expired(deadline)) break;
+         var result = replay(context, offered, deadline, identifiersConfirmed && sameDefaults(match, catalog, schema),
+            match.statementTokens(), match.spelling(), Origin.EXACT_HISTORY);
+         if (result != Result.EMPTY || expired(deadline)) return result;
       }
+      return Result.EMPTY;
+   }
+
+   Result predictTemplate(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, String catalog, String schema) {
+      if (context == null || context.tokens().isEmpty() || expired(deadline)) return Result.EMPTY;
+      var currentAliases = new java.util.HashMap<Integer, SqlCompletionContext.AliasUse>();
+      var prefix = HistoryIndex.tokenize(context.leftText().substring(0, context.leftText().length() - context.partialToken().length()));
+      var normalized = SqlCompletionContext.normalizeAliases(context.statement(), prefix, currentAliases);
+      for (var match : history.latestTemplates(context.connectionId(), context.dialect(), normalized, context.partialToken(), deadline)) {
+         if (expired(deadline)) break;
+         if (match.observations() < 2 || !sameDefaults(match, catalog, schema)) continue;
+         var spelling = SqlCompletionContext.bindTemplate(context.statement(), context.cursorOffset(), normalized, currentAliases, match);
+         if (spelling == null) continue;
+         var result = replay(context, offered, deadline, true, spelling.stream().map(HistoryIndex::key).toList(),
+            spelling, Origin.TEMPLATE);
+         if (result != Result.EMPTY) return result;
+      }
+      return Result.EMPTY;
+   }
+
+   private static boolean sameDefaults(HistoryIndex.HistoryRecord match, String catalog, String schema) {
+      return java.util.Objects.equals(catalog, match.catalog()) && java.util.Objects.equals(schema, match.schema());
+   }
+
+   private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, Origin origin) {
+      int start = context.tokens().size();
+      var state = context;
+      var explanation = new ArrayList<Ranked>();
+      String suffix = "";
+      Candidate previous = null;
+      int offset = start;
+      if (!expired(deadline) && !context.partialToken().isEmpty() && offset < words.size()
+            && HistoryIndex.key(context.partialToken()).equals(words.get(offset))) {
+         if (context.parser().target() != null && !context.parser().target().tableSearch() && identifiersVerified
+               && verifiedTypedIdentifier(context, offered)) {
+            previous = new Candidate(context.partialToken(), "", TokenType.COLUMN, "", "", false, true);
+         }
+         state = simulated(context, "", " ");
+         offset++;
+      }
+      for (int i = offset; state != null && i < words.size() && i - start < MAX_SUGGESTION_TOKENS; i++) {
+         if (expired(deadline)) break;
+         String expected = words.get(i);
+         if (isPlaceholder(expected)) break;
+         Candidate candidate;
+         int consumed = 1;
+         if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
+            candidate = qualifier(state, expected);
+            if (candidate != null) consumed++;
+         } else {
+            candidate = null;
+         }
+         if (candidate == null && identifiersVerified && origin == Origin.EXACT_HISTORY) {
+            candidate = aliasDeclaration(state, offered, spelling.get(i), previous);
+            if (candidate != null && !HistoryIndex.key(candidate.token()).equals(expected)) candidate = null;
+         }
+         if (candidate == null && previous != null && previous.tokenType() == TokenType.COLUMN) {
+            String operator = i + 1 < words.size() ? expected + words.get(i+1) : "";
+            if (List.of(">=", "<=", "<>", "!=").contains(operator)) {
+               candidate = replayToken(operator, operator, TokenType.OPERATOR);
+               consumed++;
+            } else if (List.of("=", "<", ">").contains(expected)) {
+               candidate = replayToken(expected, expected, TokenType.OPERATOR);
+            }
+         }
+         if (candidate == null) {
+            candidate = candidateAt(state, offered, expected, identifiersVerified);
+            if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
+               if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
+               consumed++;
+            }
+         }
+         if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
+         String part = candidate.insertionText();
+         boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
+         String nextSuffix = suffix + (virtualSpace && !part.startsWith(" ") ? " " : "") + part;
+         if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
+         if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
+               && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
+         char last = nextSuffix.charAt(nextSuffix.length() - 1);
+         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
+         var next = simulated(context, nextSuffix, boundary);
+         if (next == null || expired(deadline)) break;
+         explanation.add(replayEvidence(candidate, origin));
+         suffix = nextSuffix;
+         state = next;
+         previous = candidate;
+         i += consumed - 1;
+      }
+      if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
       return Result.EMPTY;
    }
 
@@ -360,8 +386,8 @@ final class PredictionEngine {
       return new Candidate(token, suffix, kind, token, "", true, false);
    }
 
-   private static Ranked replayEvidence(Candidate candidate) {
-      return new Ranked(candidate, List.of(Origin.EXACT_HISTORY), 1, 1, 0, 0, 0, 1, 0, 0, 1);
+   private static Ranked replayEvidence(Candidate candidate, Origin origin) {
+      return new Ranked(candidate, List.of(origin), 1, 1, 0, 0, 0, 1, 0, 0, 1);
    }
 
    private static SQLContext simulated(SQLContext context, String insertion, String boundary) {

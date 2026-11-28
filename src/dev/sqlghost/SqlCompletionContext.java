@@ -365,12 +365,22 @@ final class SqlCompletionContext {
       return List.copyOf(sources);
    }
 
+   record AliasUse(int declaration, int declarationEnd, Relation relation, String spelling) {}
+
    static List<String> normalizeAliases(String sql, List<HistoryIndex.Lexeme> lexemes) {
+      return normalizeAliases(sql, lexemes, null);
+   }
+
+   static List<String> normalizeAliases(String sql, List<HistoryIndex.Lexeme> lexemes, Map<Integer, AliasUse> uses) {
       var scoped = scopedTokens(sql, sql.length());
       Map<Scope, Map<String, String>> aliases = new java.util.IdentityHashMap<>();
+      Map<Scope, Map<String, Binding>> bindings = new java.util.IdentityHashMap<>();
       Set<Integer> declarations = new java.util.HashSet<>();
       Map<Integer, Token> tokensByEnd = new HashMap<>();
       for (Token token : scoped.tokens()) tokensByEnd.put(token.end(), token);
+      Map<Integer, Integer> positions = uses == null ? Map.of() : new HashMap<>();
+      if (uses != null)
+         for (int i = 0; i < lexemes.size(); i++) positions.put(lexemes.get(i).end(), i);
       List<String> result = new ArrayList<>();
       for (int i = 0; i < lexemes.size(); i++) {
          var lexeme = lexemes.get(i);
@@ -378,10 +388,11 @@ final class SqlCompletionContext {
          String placeholder = null;
          if (token != null && token.identifier()) {
             boolean qualifier = i + 1 < lexemes.size() && lexemes.get(i + 1).token().equals(".");
+            boolean shadowed = false;
             for (Scope scope = token.scope(); scope != null; scope = qualifier ? scope.parent() : null) {
                Map<String, String> scopeAliases = aliases.computeIfAbsent(scope, key -> {
                   Map<String, String> slots = new LinkedHashMap<>();
-                  for (var entry : relations(scoped.tokens(), key).entrySet()) {
+                  for (var entry : bindings.computeIfAbsent(key, k -> relations(scoped.tokens(), k)).entrySet()) {
                      Binding binding = entry.getValue();
                      if (binding.aliasEnd() >= 0) {
                         slots.put(entry.getKey(), "ALIAS_" + (slots.size()+1));
@@ -390,15 +401,89 @@ final class SqlCompletionContext {
                   }
                   return slots;
                });
-               placeholder = scopeAliases.get(token.name().key());
+               String name = token.name().key();
+               placeholder = scopeAliases.get(name);
                if (!qualifier && !declarations.contains(token.end()))
                   placeholder = null;
-               if (placeholder != null) break;
+               if (placeholder != null) {
+                  if (uses != null && !shadowed) {
+                     Binding binding = bindings.get(scope).get(name);
+                     Integer declaration = positions.get(binding.aliasEnd());
+                     if (declaration != null && binding.columns() == null
+                           && (binding.relation().schema() != null || !visibleCte(scoped.tokens(), scope, binding.relation().table().key())))
+                        uses.put(i, new AliasUse(declaration, binding.aliasEnd(), binding.relation(), binding.qualifier()));
+                  }
+                  break;
+               }
+               if (qualifier && uses != null && bindings.get(scope).containsKey(name)) shadowed = true;
             }
          }
          result.add(placeholder == null ? lexeme.token() : placeholder);
       }
       return List.copyOf(result);
+   }
+
+   static List<String> bindTemplate(String sql, int cursor, List<String> prefix, Map<Integer, AliasUse> current,
+         HistoryIndex.HistoryRecord template) {
+      var words = template.statementTokens();
+      if (words.size() < prefix.size()) return null;
+      var spelling = new ArrayList<>(words);
+      var historical = template.aliases();
+      for (int i = 0; i < prefix.size(); i++) {
+         var old = historical.get(i);
+         var binding = current.get(i);
+         if (old == null && binding == null && !aliasPlaceholder(words.get(i))) continue;
+         if (old == null || binding == null || old.declaration() != binding.declaration()
+               || !sameRelation(old.relation(), binding.relation())) return null;
+         spelling.set(i, binding.spelling());
+      }
+
+      var scoped = scopedTokens(sql, cursor);
+      // Rebind by declaration position because ALIAS_1 repeats in nested scopes.
+      for (int i = prefix.size(); i < words.size(); i++) {
+         String word = words.get(i);
+         if (!aliasPlaceholder(word)) {
+            if (i + 1 < words.size() && words.get(i + 1).equals("."))
+               return List.copyOf(spelling.subList(0, i));
+            continue;
+         }
+         var old = historical.get(i);
+         var binding = old == null ? null : current.get(old.declaration());
+         if (binding == null || old.declaration() == i || !sameRelation(old.relation(), binding.relation())
+               || !visibleTemplateBinding(scoped, binding))
+            return List.copyOf(spelling.subList(0, i));
+         spelling.set(i, binding.spelling());
+      }
+      return spelling;
+   }
+
+   private static boolean aliasPlaceholder(String word) {
+      return word.startsWith("ALIAS_") && word.substring(6).matches("[0-9]+");
+   }
+
+   private static boolean visibleTemplateBinding(ScopedTokens scoped, AliasUse expected) {
+      for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
+         var binding = relations(scoped.tokens(), scope).values().stream()
+            .filter(candidate -> HistoryIndex.key(candidate.qualifier()).equals(HistoryIndex.key(expected.spelling())))
+            .findFirst().orElse(null);
+         if (binding != null)
+            return binding.aliasEnd() == expected.declarationEnd() && sameRelation(binding.relation(), expected.relation());
+      }
+      return false;
+   }
+
+   private static boolean sameRelation(Relation left, Relation right) {
+      return java.util.Objects.equals(left.catalog() == null ? null : left.catalog().key(),
+               right.catalog() == null ? null : right.catalog().key())
+         && java.util.Objects.equals(left.schema() == null ? null : left.schema().key(),
+               right.schema() == null ? null : right.schema().key())
+         && left.table().key().equals(right.table().key());
+   }
+
+   private static boolean visibleCte(List<Token> tokens, Scope scope, String name) {
+      for (; scope != null; scope = scope.parent())
+         if (ctes(tokens, scope).containsKey(name)) return true;
+      return false;
    }
 
    private static boolean previousStartsSubquery(String var0) {
