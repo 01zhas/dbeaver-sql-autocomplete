@@ -16,7 +16,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-001",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "twoExecutionsAutomaticallyReplayAliasDeclaration",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-001"
+    ]
   },
   {
     "requirementId": "AUTO-002",
@@ -26,7 +44,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-001",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "twoExecutionsAutomaticallyReplayAliasDeclaration",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-001"
+    ]
   },
   {
     "requirementId": "AUTO-003",
@@ -36,7 +72,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-003",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-003",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-003"
+    ]
   },
   {
     "requirementId": "AUTO-004",
@@ -46,7 +100,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-004",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "exactReplayHonorsConnectionAndMetadataInventory",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-004"
+    ]
   },
   {
     "requirementId": "AUTO-005",
@@ -56,7 +128,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-005",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "exactReplayDoesNotRedeclareAnOccupiedAlias",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-005"
+    ]
   },
   {
     "requirementId": "AUTO-006",
@@ -66,7 +156,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-006",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "replayReturnsWhereAndColumnWithoutCopyingLiteral",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-006"
+    ]
   },
   {
     "requirementId": "AUTO-007",
@@ -76,7 +184,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-007",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "replayMovesAcrossProviderTargets",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-007"
+    ]
   },
   {
     "requirementId": "AUTO-008",
@@ -86,7 +212,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-006",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "replayReturnsWhereAndColumnWithoutCopyingLiteral",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-006"
+    ]
   },
   {
     "requirementId": "AUTO-009",
@@ -96,7 +240,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-009",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-009",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-009"
+    ]
   },
   {
     "requirementId": "AUTO-010",
@@ -106,7 +268,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-010",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-010",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-010"
+    ]
   },
   {
     "requirementId": "AUTO-011",
@@ -116,7 +296,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-011",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-011",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-011"
+    ]
   },
   {
     "requirementId": "AUTO-012",
@@ -126,7 +324,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-006",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "replayReturnsWhereAndColumnWithoutCopyingLiteral",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-006"
+    ]
   },
   {
     "requirementId": "AUTO-013",
@@ -136,7 +352,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-004",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "exactReplayHonorsConnectionAndMetadataInventory",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-004"
+    ]
   },
   {
     "requirementId": "AUTO-014",
@@ -146,7 +380,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-004",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "exactReplayHonorsConnectionAndMetadataInventory",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-004"
+    ]
   },
   {
     "requirementId": "AUTO-015",
@@ -156,7 +408,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-007",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "replayMovesAcrossProviderTargets",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-007"
+    ]
   },
   {
     "requirementId": "AUTO-016",
@@ -166,7 +436,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-AUTO-001",
+          "testFile": "tests/acceptance/AutomationAcceptanceTest.java",
+          "testMethod": "twoExecutionsAutomaticallyReplayAliasDeclaration",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-AUTO-001"
+    ]
   },
   {
     "requirementId": "AUTO-017",
@@ -176,7 +464,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-017",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-017",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-017"
+    ]
   },
   {
     "requirementId": "AUTO-018",
@@ -186,7 +492,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-018",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-018",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-018"
+    ]
   },
   {
     "requirementId": "AUTO-019",
@@ -196,7 +520,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-019",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-019",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-019"
+    ]
   },
   {
     "requirementId": "AUTO-020",
@@ -206,7 +548,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-AUTO-020",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-AUTO-020",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-AUTO-020"
+    ]
   },
   {
     "requirementId": "CT-001",
@@ -216,7 +576,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-002",
@@ -226,7 +604,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-003",
@@ -236,7 +632,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-004",
@@ -246,7 +660,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-005",
@@ -256,7 +688,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-005",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-005",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-005"
+    ]
   },
   {
     "requirementId": "CT-006",
@@ -266,7 +716,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-006",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-006",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-006"
+    ]
   },
   {
     "requirementId": "CT-007",
@@ -276,7 +744,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-007",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-007",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-007"
+    ]
   },
   {
     "requirementId": "CT-008",
@@ -286,7 +772,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-008",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-008",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-008"
+    ]
   },
   {
     "requirementId": "CT-009",
@@ -296,7 +800,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-009",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-009",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-009"
+    ]
   },
   {
     "requirementId": "CT-010",
@@ -306,7 +828,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-010",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-010",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-010"
+    ]
   },
   {
     "requirementId": "CT-011",
@@ -316,7 +856,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-011",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-011",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-011"
+    ]
   },
   {
     "requirementId": "CT-012",
@@ -326,7 +884,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-012",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-012",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-012"
+    ]
   },
   {
     "requirementId": "CT-013",
@@ -336,7 +912,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-013",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-013",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-013"
+    ]
   },
   {
     "requirementId": "CT-014",
@@ -346,7 +940,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "PROP-QUOTED-BINDINGS",
+          "testFile": "tests/property/PredictionProperties.java",
+          "testMethod": "quotedPrefixKeepsCaseAndUtf16Offsets",
+          "automated": true,
+          "verificationLevel": "jqwik property",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "PROP-QUOTED-BINDINGS"
+    ]
   },
   {
     "requirementId": "CT-015",
@@ -356,7 +968,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-015",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-015",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-015"
+    ]
   },
   {
     "requirementId": "CT-016",
@@ -366,7 +996,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-016",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-016",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-016"
+    ]
   },
   {
     "requirementId": "CT-017",
@@ -376,7 +1024,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-017",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-017",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-017"
+    ]
   },
   {
     "requirementId": "CT-018",
@@ -386,7 +1052,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-018",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-018",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-018"
+    ]
   },
   {
     "requirementId": "CT-019",
@@ -396,7 +1080,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-019",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-019",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-019"
+    ]
   },
   {
     "requirementId": "CT-020",
@@ -406,7 +1108,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "PROP-SCOPED-BINDINGS",
+          "testFile": "tests/property/PredictionProperties.java",
+          "testMethod": "generatedScopesDoNotInheritSiblingOrPriorStatementAliases",
+          "automated": true,
+          "verificationLevel": "jqwik property",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "PROP-SCOPED-BINDINGS"
+    ]
   },
   {
     "requirementId": "CT-021",
@@ -416,7 +1136,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-021",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-021",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-021"
+    ]
   },
   {
     "requirementId": "CT-022",
@@ -426,7 +1164,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-022",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-022",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-022"
+    ]
   },
   {
     "requirementId": "CT-023",
@@ -436,7 +1192,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-023",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-023",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-023"
+    ]
   },
   {
     "requirementId": "CT-024",
@@ -446,7 +1220,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-024",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-024",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-024"
+    ]
   },
   {
     "requirementId": "CT-025",
@@ -456,7 +1248,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-025",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-025",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-025"
+    ]
   },
   {
     "requirementId": "CT-026",
@@ -466,7 +1276,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-026",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-026",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-026"
+    ]
   },
   {
     "requirementId": "CT-027",
@@ -476,7 +1304,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-027",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-027",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-027"
+    ]
   },
   {
     "requirementId": "CT-028",
@@ -486,7 +1332,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-028",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-028",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-028"
+    ]
   },
   {
     "requirementId": "CT-029",
@@ -496,7 +1360,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-029",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-029",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-029"
+    ]
   },
   {
     "requirementId": "CT-030",
@@ -506,7 +1388,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-030",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-030",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-030"
+    ]
   },
   {
     "requirementId": "CT-031",
@@ -516,7 +1416,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "PROP-DOCUMENT-BOUNDARIES",
+          "testFile": "tests/property/PredictionProperties.java",
+          "testMethod": "commentsAndUtf16BeforeCaretDoNotChangeTheBinding",
+          "automated": true,
+          "verificationLevel": "jqwik property",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "PROP-DOCUMENT-BOUNDARIES"
+    ]
   },
   {
     "requirementId": "CT-032",
@@ -526,7 +1444,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "PROP-DOCUMENT-BOUNDARIES",
+          "testFile": "tests/property/PredictionProperties.java",
+          "testMethod": "commentsAndUtf16BeforeCaretDoNotChangeTheBinding",
+          "automated": true,
+          "verificationLevel": "jqwik property",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "PROP-DOCUMENT-BOUNDARIES"
+    ]
   },
   {
     "requirementId": "CT-033",
@@ -536,7 +1472,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-033",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-033",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-033"
+    ]
   },
   {
     "requirementId": "CT-034",
@@ -546,7 +1500,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-034",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-034",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-034"
+    ]
   },
   {
     "requirementId": "CT-035",
@@ -556,7 +1528,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-035",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-035",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-035"
+    ]
   },
   {
     "requirementId": "CT-036",
@@ -566,7 +1556,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-036",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-036",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-036"
+    ]
   },
   {
     "requirementId": "CT-037",
@@ -576,7 +1584,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-037",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-037",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-037"
+    ]
   },
   {
     "requirementId": "CT-038",
@@ -586,7 +1612,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-038",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-038",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-038"
+    ]
   },
   {
     "requirementId": "CT-039",
@@ -596,7 +1640,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-039",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-039",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-039"
+    ]
   },
   {
     "requirementId": "CT-040",
@@ -606,7 +1668,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-040",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-040",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-040"
+    ]
   },
   {
     "requirementId": "CT-041",
@@ -617,7 +1697,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-HISTORY",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "confirmedHistoryImprovesCompletionAndStaysInItsConnection",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-17",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-17",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-17"
+    ]
   },
   {
     "requirementId": "CT-042",
@@ -627,7 +1735,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-042",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-042",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-042"
+    ]
   },
   {
     "requirementId": "CT-043",
@@ -637,7 +1763,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-043",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-043",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-043"
+    ]
   },
   {
     "requirementId": "CT-044",
@@ -647,7 +1791,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-044",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-044",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-044"
+    ]
   },
   {
     "requirementId": "CT-045",
@@ -657,7 +1819,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-045",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-045",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-045"
+    ]
   },
   {
     "requirementId": "CT-046",
@@ -667,7 +1847,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-046",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-046",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-046"
+    ]
   },
   {
     "requirementId": "CT-047",
@@ -678,7 +1876,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-RIGHT-TEXT",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "learnedReplayDoesNotDuplicateExistingTokenOrRecoverLiteral",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-23",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-23",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UF-23"
+    ]
   },
   {
     "requirementId": "CT-048",
@@ -688,7 +1914,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-HISTORY",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "confirmedHistoryImprovesCompletionAndStaysInItsConnection",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-HISTORY"
+    ]
   },
   {
     "requirementId": "CT-049",
@@ -698,7 +1942,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-049",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-049",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-049"
+    ]
   },
   {
     "requirementId": "CT-050",
@@ -709,7 +1971,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-HISTORY",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "confirmedHistoryImprovesCompletionAndStaysInItsConnection",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-29",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-29",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-HISTORY",
+      "LIVE-UF-29"
+    ]
   },
   {
     "requirementId": "CT-051",
@@ -719,7 +2009,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-051",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-051",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-051"
+    ]
   },
   {
     "requirementId": "CT-052",
@@ -729,7 +2037,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-052",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-052",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-052"
+    ]
   },
   {
     "requirementId": "CT-053",
@@ -739,7 +2065,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-AMBIGUOUS",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "ambiguousOrUnavailableObjectsAreNotInvented",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-AMBIGUOUS"
+    ]
   },
   {
     "requirementId": "CT-054",
@@ -749,7 +2093,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-AMBIGUOUS",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "ambiguousOrUnavailableObjectsAreNotInvented",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-AMBIGUOUS"
+    ]
   },
   {
     "requirementId": "CT-055",
@@ -759,7 +2121,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-055",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-055",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-055"
+    ]
   },
   {
     "requirementId": "CT-056",
@@ -769,7 +2149,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-056",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-056",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-056"
+    ]
   },
   {
     "requirementId": "CT-057",
@@ -779,7 +2177,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-057",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-057",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-057"
+    ]
   },
   {
     "requirementId": "CT-058",
@@ -789,7 +2205,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-HISTORY",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "confirmedHistoryImprovesCompletionAndStaysInItsConnection",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-HISTORY"
+    ]
   },
   {
     "requirementId": "CT-059",
@@ -799,7 +2233,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-059",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-059",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-059"
+    ]
   },
   {
     "requirementId": "CT-060",
@@ -809,7 +2261,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-AMBIGUOUS",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "ambiguousOrUnavailableObjectsAreNotInvented",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-AMBIGUOUS"
+    ]
   },
   {
     "requirementId": "CT-061",
@@ -819,7 +2289,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-061",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-061",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-061"
+    ]
   },
   {
     "requirementId": "CT-062",
@@ -829,7 +2317,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-062",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-062",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-062"
+    ]
   },
   {
     "requirementId": "CT-063",
@@ -839,7 +2345,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-063",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-063",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-063"
+    ]
   },
   {
     "requirementId": "CT-064",
@@ -849,7 +2373,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-064",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-064",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-064"
+    ]
   },
   {
     "requirementId": "CT-065",
@@ -859,7 +2401,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-065",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-065",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-065"
+    ]
   },
   {
     "requirementId": "CT-066",
@@ -869,7 +2429,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-066",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-066",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-066"
+    ]
   },
   {
     "requirementId": "CT-067",
@@ -879,7 +2457,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-067",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-067",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-067"
+    ]
   },
   {
     "requirementId": "CT-068",
@@ -889,7 +2485,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-068",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-068",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-068"
+    ]
   },
   {
     "requirementId": "CT-069",
@@ -899,7 +2513,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-069",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-069",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-069"
+    ]
   },
   {
     "requirementId": "CT-070",
@@ -909,7 +2541,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-070",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-070",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-070"
+    ]
   },
   {
     "requirementId": "CT-071",
@@ -919,7 +2569,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-071",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-071",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-071"
+    ]
   },
   {
     "requirementId": "CT-072",
@@ -929,7 +2597,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-072",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-072",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-072"
+    ]
   },
   {
     "requirementId": "CT-073",
@@ -939,7 +2625,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-073",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-073",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-073"
+    ]
   },
   {
     "requirementId": "CT-074",
@@ -949,7 +2653,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-074",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-074",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-074"
+    ]
   },
   {
     "requirementId": "CT-075",
@@ -959,7 +2681,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-075",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-075",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-075"
+    ]
   },
   {
     "requirementId": "CT-076",
@@ -969,7 +2709,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-076",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-076",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-076"
+    ]
   },
   {
     "requirementId": "CT-077",
@@ -979,7 +2737,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-077",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-077",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-077"
+    ]
   },
   {
     "requirementId": "CT-078",
@@ -989,7 +2765,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-078",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-078",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-078"
+    ]
   },
   {
     "requirementId": "CT-079",
@@ -999,7 +2793,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-079",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-079",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-079"
+    ]
   },
   {
     "requirementId": "CT-080",
@@ -1009,7 +2821,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-080",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-080",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-080"
+    ]
   },
   {
     "requirementId": "CT-081",
@@ -1019,7 +2849,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-081",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-081",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-081"
+    ]
   },
   {
     "requirementId": "CT-082",
@@ -1029,7 +2877,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-082",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-082",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-082"
+    ]
   },
   {
     "requirementId": "CT-083",
@@ -1040,7 +2906,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-RIGHT-TEXT",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "learnedReplayDoesNotDuplicateExistingTokenOrRecoverLiteral",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UNDO-REDO",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-UNDO-REDO",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-RIGHT-TEXT",
+      "LIVE-UNDO-REDO"
+    ]
   },
   {
     "requirementId": "CT-084",
@@ -1050,7 +2944,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-084",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-084",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-084"
+    ]
   },
   {
     "requirementId": "CT-085",
@@ -1060,7 +2972,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-085",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-085",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-085"
+    ]
   },
   {
     "requirementId": "CT-086",
@@ -1070,7 +3000,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-06",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-06",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-06"
+    ]
   },
   {
     "requirementId": "CT-087",
@@ -1080,7 +3028,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-06",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-06",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-06"
+    ]
   },
   {
     "requirementId": "CT-088",
@@ -1090,7 +3056,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-07",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-07",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-07"
+    ]
   },
   {
     "requirementId": "CT-089",
@@ -1100,7 +3084,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-07",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-07",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-07"
+    ]
   },
   {
     "requirementId": "CT-090",
@@ -1110,7 +3112,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-08",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-08",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-08"
+    ]
   },
   {
     "requirementId": "CT-091",
@@ -1121,7 +3141,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-LIFECYCLE",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "obsoleteSnapshotsAndDismissedSuggestionsCannotBeAccepted",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-28",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-28",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-LIFECYCLE",
+      "LIVE-UF-28"
+    ]
   },
   {
     "requirementId": "CT-092",
@@ -1131,7 +3179,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-092",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-092",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-092"
+    ]
   },
   {
     "requirementId": "CT-093",
@@ -1141,7 +3207,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-093",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-093",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-093"
+    ]
   },
   {
     "requirementId": "CT-094",
@@ -1151,7 +3235,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-094",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-094",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-094"
+    ]
   },
   {
     "requirementId": "CT-095",
@@ -1161,7 +3263,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-095",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-095",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-095"
+    ]
   },
   {
     "requirementId": "CT-096",
@@ -1171,7 +3291,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-SQL-LIMITS",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "boundarySizedDocumentsProduceOnlyAnInScopeResultOrASafeRefusal",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-SQL-LIMITS"
+    ]
   },
   {
     "requirementId": "CT-097",
@@ -1181,7 +3319,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-097",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-097",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-097"
+    ]
   },
   {
     "requirementId": "CT-098",
@@ -1191,7 +3347,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-098",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-098",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-098"
+    ]
   },
   {
     "requirementId": "CT-099",
@@ -1201,7 +3375,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-099",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-099",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-099"
+    ]
   },
   {
     "requirementId": "CT-100",
@@ -1211,7 +3403,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-100",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-100",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-100"
+    ]
   },
   {
     "requirementId": "CT-101",
@@ -1221,7 +3431,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-102",
@@ -1231,7 +3459,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-103",
@@ -1241,7 +3487,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-104",
@@ -1251,7 +3515,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-104",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-104",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-104"
+    ]
   },
   {
     "requirementId": "CT-105",
@@ -1261,7 +3543,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-105",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-105",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-105"
+    ]
   },
   {
     "requirementId": "CT-106",
@@ -1271,7 +3571,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-106",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-106",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-106"
+    ]
   },
   {
     "requirementId": "CT-107",
@@ -1282,7 +3600,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "PROP-QUOTED-BINDINGS",
+          "testFile": "tests/property/PredictionProperties.java",
+          "testMethod": "quotedPrefixKeepsCaseAndUtf16Offsets",
+          "automated": true,
+          "verificationLevel": "jqwik property",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-30",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-30",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "PROP-QUOTED-BINDINGS",
+      "LIVE-UF-30"
+    ]
   },
   {
     "requirementId": "CT-108",
@@ -1292,7 +3638,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-108",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-108",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-108"
+    ]
   },
   {
     "requirementId": "CT-109",
@@ -1302,7 +3666,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-109",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-109",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-109"
+    ]
   },
   {
     "requirementId": "CT-110",
@@ -1312,7 +3694,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-110",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-110",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-110"
+    ]
   },
   {
     "requirementId": "CT-111",
@@ -1322,7 +3722,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-111",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-111",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-111"
+    ]
   },
   {
     "requirementId": "CT-112",
@@ -1332,7 +3750,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-112",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-112",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-112"
+    ]
   },
   {
     "requirementId": "CT-113",
@@ -1342,7 +3778,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-113",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-113",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-113"
+    ]
   },
   {
     "requirementId": "CT-114",
@@ -1352,7 +3806,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-114",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-114",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-114"
+    ]
   },
   {
     "requirementId": "CT-115",
@@ -1362,7 +3834,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-OPENING",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "openingKeepsTypedCaseAndStagesSelect",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-OPENING"
+    ]
   },
   {
     "requirementId": "CT-116",
@@ -1372,7 +3862,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-116",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-116",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-116"
+    ]
   },
   {
     "requirementId": "CT-117",
@@ -1382,7 +3890,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-117",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-117",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-117"
+    ]
   },
   {
     "requirementId": "CT-118",
@@ -1392,7 +3918,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-SQL-LIMITS",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "boundarySizedDocumentsProduceOnlyAnInScopeResultOrASafeRefusal",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-SQL-LIMITS"
+    ]
   },
   {
     "requirementId": "CT-119",
@@ -1402,7 +3946,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-119",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-119",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-119"
+    ]
   },
   {
     "requirementId": "CT-120",
@@ -1412,7 +3974,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-120",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-120",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-120"
+    ]
   },
   {
     "requirementId": "CT-121",
@@ -1422,7 +4002,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-121",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-121",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-121"
+    ]
   },
   {
     "requirementId": "CT-122",
@@ -1432,7 +4030,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-122",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-122",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-122"
+    ]
   },
   {
     "requirementId": "CT-123",
@@ -1442,7 +4058,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-123",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-123",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-123"
+    ]
   },
   {
     "requirementId": "CT-124",
@@ -1452,7 +4086,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-124",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-124",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-124"
+    ]
   },
   {
     "requirementId": "CT-125",
@@ -1462,7 +4114,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-125",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-125",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-125"
+    ]
   },
   {
     "requirementId": "CT-126",
@@ -1472,7 +4142,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-126",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-126",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-126"
+    ]
   },
   {
     "requirementId": "CT-127",
@@ -1482,7 +4170,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-127",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-127",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-127"
+    ]
   },
   {
     "requirementId": "CT-128",
@@ -1492,7 +4198,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-128",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-128",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-128"
+    ]
   },
   {
     "requirementId": "CT-129",
@@ -1502,7 +4226,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-129",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-129",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-129"
+    ]
   },
   {
     "requirementId": "CT-130",
@@ -1512,7 +4254,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-130",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-130",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-130"
+    ]
   },
   {
     "requirementId": "CT-131",
@@ -1522,7 +4282,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-131",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-131",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-131"
+    ]
   },
   {
     "requirementId": "CT-132",
@@ -1532,7 +4310,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-132",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-132",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-132"
+    ]
   },
   {
     "requirementId": "CT-133",
@@ -1542,7 +4338,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-133",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-133",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-133"
+    ]
   },
   {
     "requirementId": "CT-134",
@@ -1552,7 +4366,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-134",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-134",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-134"
+    ]
   },
   {
     "requirementId": "CT-135",
@@ -1562,7 +4394,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-135",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-135",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-135"
+    ]
   },
   {
     "requirementId": "CT-136",
@@ -1572,7 +4422,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-136",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-136",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-136"
+    ]
   },
   {
     "requirementId": "CT-137",
@@ -1582,7 +4450,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-137",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-137",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-137"
+    ]
   },
   {
     "requirementId": "CT-138",
@@ -1592,7 +4478,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-138",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-138",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-138"
+    ]
   },
   {
     "requirementId": "CT-139",
@@ -1602,7 +4506,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-139",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-139",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-139"
+    ]
   },
   {
     "requirementId": "CT-140",
@@ -1612,7 +4534,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-140",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-140",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-140"
+    ]
   },
   {
     "requirementId": "CT-141",
@@ -1622,7 +4562,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-141",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-141",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-141"
+    ]
   },
   {
     "requirementId": "CT-142",
@@ -1632,7 +4590,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-142",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-142",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-142"
+    ]
   },
   {
     "requirementId": "CT-143",
@@ -1642,7 +4618,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-143",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-143",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-143"
+    ]
   },
   {
     "requirementId": "CT-144",
@@ -1653,7 +4647,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "ADM-PERSIST-CORRUPT",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "compatibleRowsSurviveCorruptRowsAndProcessRestart",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-02",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-02",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "ADM-PERSIST-CORRUPT",
+      "LIVE-UF-02"
+    ]
   },
   {
     "requirementId": "CT-145",
@@ -1663,7 +4685,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-145",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-145",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-145"
+    ]
   },
   {
     "requirementId": "CT-146",
@@ -1673,7 +4713,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-146",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-146",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-146"
+    ]
   },
   {
     "requirementId": "CT-147",
@@ -1683,7 +4741,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-147",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-147",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-147"
+    ]
   },
   {
     "requirementId": "CT-148",
@@ -1693,7 +4769,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-148",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-148",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-148"
+    ]
   },
   {
     "requirementId": "CT-149",
@@ -1703,7 +4797,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-149",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-149",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-149"
+    ]
   },
   {
     "requirementId": "CT-150",
@@ -1713,7 +4825,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-150",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-150",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-150"
+    ]
   },
   {
     "requirementId": "CT-151",
@@ -1723,7 +4853,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UNDO-REDO",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-UNDO-REDO",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UNDO-REDO"
+    ]
   },
   {
     "requirementId": "CT-152",
@@ -1733,7 +4881,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UNDO-REDO",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-UNDO-REDO",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UNDO-REDO"
+    ]
   },
   {
     "requirementId": "CT-153",
@@ -1743,7 +4909,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-153",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-153",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-153"
+    ]
   },
   {
     "requirementId": "CT-154",
@@ -1753,7 +4937,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-154",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-154",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-154"
+    ]
   },
   {
     "requirementId": "CT-155",
@@ -1763,7 +4965,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-155",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-155",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-155"
+    ]
   },
   {
     "requirementId": "CT-156",
@@ -1773,7 +4993,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-156",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-156",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-156"
+    ]
   },
   {
     "requirementId": "CT-157",
@@ -1783,7 +5021,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-157",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-157",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-157"
+    ]
   },
   {
     "requirementId": "CT-158",
@@ -1794,7 +5050,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "ADM-PERSIST-UTF8",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "truncatedUtf8AtEndDoesNotPreventRecoveryOfValidRows",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "ADM-PERSIST-CORRUPT",
+          "testFile": "tests/acceptance/ReleaseAcceptanceTest.java",
+          "testMethod": "compatibleRowsSurviveCorruptRowsAndProcessRestart",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "ADM-PERSIST-UTF8",
+      "ADM-PERSIST-CORRUPT"
+    ]
   },
   {
     "requirementId": "CT-159",
@@ -1804,7 +5088,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-UF-02",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-02",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-UF-02"
+    ]
   },
   {
     "requirementId": "CT-160",
@@ -1814,7 +5116,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-CT-160",
+          "testFile": "qa/contracts-160.md",
+          "testMethod": "LIVE-CT-160",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-CT-160"
+    ]
   },
   {
     "requirementId": "DBK-001",
@@ -1824,7 +5144,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-002",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "starRocksFunctionWithoutHistory",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-002"
+    ]
   },
   {
     "requirementId": "DBK-002",
@@ -1834,7 +5172,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-002",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "starRocksFunctionWithoutHistory",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-002"
+    ]
   },
   {
     "requirementId": "DBK-003",
@@ -1845,7 +5201,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-003",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-003",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-003",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "structuredPackOverloads",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-003",
+      "QA-DBK-003"
+    ]
   },
   {
     "requirementId": "DBK-004",
@@ -1856,7 +5240,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-004",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-004",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-004",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "structuredPackOverloads",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-004",
+      "QA-DBK-004"
+    ]
   },
   {
     "requirementId": "DBK-005",
@@ -1866,7 +5278,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-005",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-005",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-005"
+    ]
   },
   {
     "requirementId": "DBK-006",
@@ -1877,7 +5307,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-006",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-006",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-006",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "structuredPackOverloads",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-006",
+      "QA-DBK-006"
+    ]
   },
   {
     "requirementId": "DBK-007",
@@ -1888,7 +5346,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-007",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-007",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-007",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "filtersFunctionKindsInPopupAndAutomaticSuggestions",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-007",
+      "QA-DBK-007"
+    ]
   },
   {
     "requirementId": "DBK-008",
@@ -1899,7 +5385,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-008",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-008",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-008",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "filtersFunctionKindsInPopupAndAutomaticSuggestions",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-008",
+      "QA-DBK-008"
+    ]
   },
   {
     "requirementId": "DBK-009",
@@ -1910,7 +5424,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-009",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-009",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-009",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "filtersFunctionKindsInPopupAndAutomaticSuggestions",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-009",
+      "QA-DBK-009"
+    ]
   },
   {
     "requirementId": "DBK-010",
@@ -1920,7 +5462,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-010",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-010",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-010"
+    ]
   },
   {
     "requirementId": "DBK-011",
@@ -1930,7 +5490,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-011",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "separatesStarRocksAndMySql",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-011"
+    ]
   },
   {
     "requirementId": "DBK-012",
@@ -1940,7 +5518,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-011",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "separatesStarRocksAndMySql",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-011"
+    ]
   },
   {
     "requirementId": "DBK-013",
@@ -1950,7 +5546,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-013",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "capabilityCacheIdentityIncludesDatabaseScope",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-013"
+    ]
   },
   {
     "requirementId": "DBK-014",
@@ -1960,7 +5574,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-013",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "capabilityCacheIdentityIncludesDatabaseScope",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-013"
+    ]
   },
   {
     "requirementId": "DBK-015",
@@ -1970,7 +5602,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-015",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "completesUppercaseFunction",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-015"
+    ]
   },
   {
     "requirementId": "DBK-016",
@@ -1981,7 +5631,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-016",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-016",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-016",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "matchesOnlyConfirmedArgumentTypes",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-016",
+      "QA-DBK-016"
+    ]
   },
   {
     "requirementId": "DBK-017",
@@ -1992,7 +5670,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-017",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-017",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-017",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "matchesOnlyConfirmedArgumentTypes",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-017",
+      "QA-DBK-017"
+    ]
   },
   {
     "requirementId": "DBK-018",
@@ -2003,7 +5709,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-018",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-018",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-018",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "matchesOnlyConfirmedArgumentTypes",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-018",
+      "QA-DBK-018"
+    ]
   },
   {
     "requirementId": "DBK-019",
@@ -2014,7 +5748,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-019",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-019",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-019",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "detectsArgumentWithExistingSqlTokens",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-019",
+      "QA-DBK-019"
+    ]
   },
   {
     "requirementId": "DBK-020",
@@ -2025,7 +5787,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-020",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-020",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-020",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "detectsArgumentWithExistingSqlTokens",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-020",
+      "QA-DBK-020"
+    ]
   },
   {
     "requirementId": "DBK-021",
@@ -2035,7 +5825,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-021",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "preservesExistingFunctionCallRightSide",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-021"
+    ]
   },
   {
     "requirementId": "DBK-022",
@@ -2045,7 +5853,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-DBK-022",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "functionProviderRespectsExpressionContext",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-DBK-022"
+    ]
   },
   {
     "requirementId": "DBK-023",
@@ -2055,7 +5881,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-023",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-023",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-023"
+    ]
   },
   {
     "requirementId": "DBK-024",
@@ -2065,7 +5909,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-024",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-024",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-024"
+    ]
   },
   {
     "requirementId": "DBK-025",
@@ -2076,7 +5938,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-DBK-025",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-DBK-025",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "QA-DBK-025",
+          "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
+          "testMethod": "completesVerifiedSyntax",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-DBK-025",
+      "QA-DBK-025"
+    ]
   },
   {
     "requirementId": "FR-01",
@@ -2243,7 +6133,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "QA-KEY-001",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "tabAcceptsAllOfTheVisiblePreview",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-06",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-06",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "QA-KEY-001",
+      "LIVE-UF-06"
+    ]
   },
   {
     "requirementId": "KEY-002",
@@ -2254,7 +6172,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "QA-KEY-002",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "rightArrowAcceptsOneSqlToken",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-06",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-06",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "QA-KEY-002",
+      "LIVE-UF-06"
+    ]
   },
   {
     "requirementId": "KEY-003",
@@ -2264,7 +6210,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-003",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "partiallyTypedIdentifierKeepsItsPrefix",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-003"
+    ]
   },
   {
     "requirementId": "KEY-004",
@@ -2275,7 +6239,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "QA-KEY-004",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "repeatedRightArrowLeavesTheRestOfThePreview",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-06",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-06",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "QA-KEY-004",
+      "LIVE-UF-06"
+    ]
   },
   {
     "requirementId": "KEY-005",
@@ -2285,7 +6277,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-005",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "clauseKeywordsAndUnderscoresFollowSqlBoundaries",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-005"
+    ]
   },
   {
     "requirementId": "KEY-006",
@@ -2295,7 +6305,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-005",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "clauseKeywordsAndUnderscoresFollowSqlBoundaries",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-005"
+    ]
   },
   {
     "requirementId": "KEY-007",
@@ -2305,7 +6333,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-007",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "quotedIdentifiersIncludeSpacesAndEscapes",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-007"
+    ]
   },
   {
     "requirementId": "KEY-008",
@@ -2315,7 +6361,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-008",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "multiCharacterOperatorsAreAtomic",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-008"
+    ]
   },
   {
     "requirementId": "KEY-009",
@@ -2325,7 +6389,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-009",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "unicodeOffsetsDoNotSplitSurrogatePairs",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-009"
+    ]
   },
   {
     "requirementId": "KEY-010",
@@ -2335,7 +6417,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "automated"
+    "testType": "automated",
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "QA-KEY-010",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "whitespaceBelongsToFollowingSqlToken",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    },
+    "catalogTestIds": [
+      "QA-KEY-010"
+    ]
   },
   {
     "requirementId": "KEY-011",
@@ -2346,7 +6446,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "QA-KEY-011",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "editorReceivesNormalKeysWhenGhostCannotBeAccepted",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-07",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-07",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "QA-KEY-011",
+      "LIVE-UF-07"
+    ]
   },
   {
     "requirementId": "KEY-012",
@@ -2357,7 +6485,35 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "mixed"
+    "testType": "mixed",
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "QA-KEY-012",
+          "testFile": "tests/acceptance/KeyboardAcceptanceTest.java",
+          "testMethod": "stalePreviewCannotBeAccepted",
+          "automated": true,
+          "verificationLevel": "headless JUnit acceptance",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "LIVE-UF-28",
+          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testMethod": "LIVE-UF-28",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "QA-KEY-012",
+      "LIVE-UF-28"
+    ]
   },
   {
     "requirementId": "KEY-013",
@@ -2367,7 +6523,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-KEY-013",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-KEY-013",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-KEY-013"
+    ]
   },
   {
     "requirementId": "KEY-014",
@@ -2377,7 +6551,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-KEY-014",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-KEY-014",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-KEY-014"
+    ]
   },
   {
     "requirementId": "KEY-015",
@@ -2387,7 +6579,25 @@
     ],
     "priority": "P1",
     "required": true,
-    "testType": "manual"
+    "testType": "manual",
+    "coverageEvidence": {
+      "status": "BLOCKED",
+      "tests": [
+        {
+          "testId": "LIVE-KEY-015",
+          "testFile": "qa/contracts-automation-database-knowledge.md",
+          "testMethod": "LIVE-KEY-015",
+          "automated": false,
+          "verificationLevel": "manual scenario specified; no execution evidence",
+          "status": "BLOCKED",
+          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        }
+      ],
+      "blocker": "Required manual evidence remains blocked."
+    },
+    "catalogTestIds": [
+      "LIVE-KEY-015"
+    ]
   },
   {
     "requirementId": "PE-01",
