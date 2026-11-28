@@ -406,6 +406,7 @@ final class PredictionEngine {
       var generated = new ArrayList<Ranked>();
       String insertion = "";
       double probability = 1;
+      double accumulatedLog = 0;
       for (int depth = 0; depth < MAX_SUGGESTION_TOKENS && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted(); depth++) {
          var ranked = rank.apply(current);
          if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()
@@ -416,7 +417,8 @@ final class PredictionEngine {
          boolean virtualSpace = current.leftText().length() > context.leftText().length() + insertion.length();
          String separator = virtualSpace && Character.isJavaIdentifierPart(token.insertionText().charAt(0)) ? " " : "";
          String proposed = insertion + separator + token.insertionText();
-         double nextProbability = probability * top.finalScore();
+         double nextLog = accumulatedLog + Math.log(top.finalScore());
+         double nextProbability = Math.exp(nextLog / (depth + 1));
          if (proposed.length() > MAX_SUGGESTION_CHARS || nextProbability < MIN_SEQUENCE_PROBABILITY
                || !validInsertion(context, proposed)) break;
          char last = proposed.charAt(proposed.length() - 1);
@@ -428,6 +430,7 @@ final class PredictionEngine {
          generated.add(top);
          insertion = proposed;
          probability = nextProbability;
+         accumulatedLog = nextLog;
          current = next;
       }
       return generated.isEmpty() ? Result.EMPTY : new Result(insertion, probability, List.copyOf(generated));
