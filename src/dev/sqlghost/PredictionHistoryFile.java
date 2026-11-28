@@ -1,6 +1,8 @@
 package dev.sqlghost;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,15 +23,19 @@ final class PredictionHistoryFile {
 
    List<Entry> read() throws IOException {
       if (!Files.isRegularFile(path)) return List.of();
-      try (var lines = Files.lines(path, StandardCharsets.UTF_8)) {
-         lines.limit(RankingConfig.MAX_HISTORY_STATEMENTS + 1L).forEach(line -> {
+      try (var reader = new BufferedReader(new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8))) {
+         for (int read = 0; read <= RankingConfig.MAX_HISTORY_STATEMENTS; read++) {
+            String line = reader.readLine();
+            if (line == null) break;
+            // A torn UTF-8 row must not discard complete records elsewhere in the journal.
+            if (line.indexOf('\ufffd') >= 0) continue;
             String[] parts = line.split("\t", -1);
-            if (parts.length != 6) return;
+            if (parts.length != 6) continue;
             try {
                remember(new Entry(decode(parts[0]), decode(parts[1]), parts[2], decode(parts[5]),
                   Long.parseLong(parts[3]), HistoryIndex.ObservationType.valueOf(parts[4])));
             } catch (IllegalArgumentException ignored) { }
-         });
+         }
       }
       return List.copyOf(entries);
    }
