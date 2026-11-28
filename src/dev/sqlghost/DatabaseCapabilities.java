@@ -276,6 +276,12 @@ final class DatabaseCapabilities {
       }
    }
 
+   static boolean nativeFunctions(Connection jdbc, String product, String catalog, String schema, String prefix,
+         Collection<String> rows) throws SQLException {
+      var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), "", "", "", catalog, schema);
+      return nativeFunctions(jdbc, new Lookup(identity, 0, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
+   }
+
    private static void readNative(ResultSet row, Lookup key, Collection<String> rows) throws SQLException {
       switch (key.identity().databaseProduct()) {
          case "postgresql" -> add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {

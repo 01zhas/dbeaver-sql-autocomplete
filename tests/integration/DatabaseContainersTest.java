@@ -26,7 +26,8 @@ class DatabaseContainersTest {
       boolean full = "full".equals(System.getenv("QA_INTEGRATION_SCOPE"));
       boolean localStarRocks = full && System.getenv().getOrDefault("STARROCKS_URL", "").isBlank();
       try (var postgres = new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("sqlghost_test");
-           var mysql = new MySQLContainer("mysql:8.2").withDatabaseName("sqlghost_test");
+           var mysql = new MySQLContainer("mysql:8.2").withDatabaseName("sqlghost_test")
+              .withCommand("--log-bin-trust-function-creators=1");
            var starRocks = localStarRocks ? new GenericContainer<>(DockerImageName.parse(STARROCKS_IMAGE))
               .withExposedPorts(STARROCKS_PORT).withStartupTimeout(Duration.ofMinutes(3)) : null) {
          Startables.deepStart(postgres, mysql).join();
