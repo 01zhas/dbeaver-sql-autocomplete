@@ -15,3 +15,35 @@ Evidence is a JSON object with schemaVersion (1), targetRelease, commit (full Gi
 A release run requires an independently reviewed evidence file from trusted QA. Evidence producers keep complete logs and mark missing results BLOCKED. The gate checks the current clean commit, archive checksum and its actual Bundle-Version. It does not authenticate a person who writes an evidence JSON file. The preview bundle version always blocks publication as 2.0.0.
 
 The compatibility settings deliberately require all 12 OS/database combinations, with exact DBeaver and Java versions. For manual runs, record OS, scaling, theme, schema fixtures, driver version, entire SQL and caret result, and capture a sanitized log or recording per test ID. Collect only anonymized participant identifiers. A hosted CI p2 smoke check does not imply UI, migration, or user acceptance. Review limitations in [BASELINE.md](BASELINE.md).
+
+## Independent replay
+
+A reviewer keeps the corpus outside the development checkout. Collect at least 1,000 typing positions, label related variants with the same stable SQL template family ID, and keep original ordering. A record in the corpus JSONL looks like this:
+
+```json
+{"id":"090-4","family":"shipment-lookup","time":1780000000000,"context":"history-replay","expected":"hipment_id","allowed":["hipment_id"],"nextToken":"hipment_id"}
+```
+
+`expected` is the actually typed continuation. For an explicit abstention case it is empty. `allowed` contains independently verified safe continuations, including the expected one when present. A nonempty prefix of an allowed continuation counts as semantically valid. Use `learned-alias`, `history-replay`, `normalized-template` and `cold-start-function` for recall scenarios. Use the contexts in the manifest for coverage floors. Label signature cases with an ordered array of canonical permissible overloads in `signature`.
+
+`python3 qa/quality-evaluator.py --corpus /private/corpus.jsonl --output /private/split-plan.json` splits 70/15/15 by family and checks timestamp separation at both boundaries. Keep all holdout inputs and split details private. Choose configurations with training and validation only. For every version and observation budget, create a fresh runtime and replay only events preceding each typing position. Compute independent allowed continuations from the structural fixture, including both sides of the caret. Record nested scope and connection/schema isolation in the fixture. Keep chronological history, SQL, schema fixtures and capture instructions alongside the corpus checksum under reviewer control.
+
+After freezing the candidate, capture the validation and holdout predictions from the three pinned artifacts. Reuse the adapters in `tests/dev/sqlghost/PublicAutomationReplay.java` for open diagnostics and for cases their headless inputs can represent. Use an installed runtime for actual keyboard, signature, or rendering observations. Do not copy public corpus cases into the private sample. Verify the expected learning counts (0, 1, 2, 3, 5, 10) from the replayed history. The trace file names are `1.6.3.jsonl`, `preview.jsonl`, and `candidate.jsonl`. Put one header and then one observation per case and count:
+
+```json
+{"version":"candidate","commit":"<full Git SHA>","corpusSha256":"<input SHA-256>","artifactSha256":"<exact ZIP SHA-256>"}
+{"id":"090-4","executions":2,"observedThrough":1779999999999,"suggestion":"hipment_id","ranked":["hipment_id"],"nextToken":"hipment_id","acceptedNextToken":"hipment_id","frames":["hipment_id","hipment_id"]}
+```
+
+Use `observedThrough` for the latest event in the model before that case. `ranked` is the ordered visible list. Record an empty list for a measured empty list. Record `nextToken` and `acceptedNextToken` from the prediction and actual acceptance path respectively. `frames` contains successive rendered suggestions at the same editor revision. `signature` contains the observed canonical overload list. Omit fields that the instrumentation cannot observe. A missing metric remains null. A divergent suggestion that passes the independent oracle still counts against precision. Offline keystroke savings charge one Tab for a correct suggestion and ignore incorrect suggestions. Actual acceptance and editing costs require user evidence.
+
+Run the scorer with the three artifact paths and candidate commit:
+
+```sh
+python3 qa/quality-evaluator.py --corpus /private/corpus.jsonl --traces /private/traces \
+  --baseline-jar /private/1.6.3.jar --preview-zip /private/preview.zip \
+  --candidate-zip /private/candidate.zip --candidate-commit "$candidate_commit" \
+  --output /private/quality-evaluation.json
+```
+
+The report includes per-context results, the learning curve and paired by-family bootstrap intervals with 2,000 samples. A reviewer still needs to verify the traces, matched coverage, and holdout isolation before signing release evidence. For a public smoke run, set `SQL_GHOST_REPLAY_TRACE=1` on `./test.sh public-quality`, save stdout, and pass `--public-trace <log>` in place of the corpus and traces. The public synthetic results cannot attest a sealed holdout.

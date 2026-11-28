@@ -158,15 +158,28 @@ public final class PublicAutomationReplay {
       static double rate(int n, int d) { return d == 0 ? 0 : (double) n / d; }
    }
 
+   private static String encoded(String value) {
+      return java.util.Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+   }
+
    public static void main(String[] args) throws Exception {
       boolean stable = args[0].equals("1.6.3");
       var corpus = corpus();
+      boolean trace = "1".equals(System.getenv("SQL_GHOST_REPLAY_TRACE"));
       var digest = MessageDigest.getInstance("SHA-256");
       for (Family family : corpus) {
          digest.update((family.execution() + "\n" + family.positions() + "\n").getBytes(StandardCharsets.UTF_8));
       }
       System.out.printf("Public replay %s corpus=public-v1 sha256=%s typingCases=%d familySplit=140/30/30 sealed=false%n",
          args[0], HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size());
+      if (trace && stable) for (Family family : corpus) {
+         var positions = family.positions();
+         for (int i = 0; i < positions.size(); i++) {
+            var position = positions.get(i);
+            System.out.printf("CASE\t%d:%d\t%d\t%s\t%s%n", family.id(), i, family.id(), position.context(),
+               encoded(position.expected()));
+         }
+      }
       for (int count : new int[] {0, 1, 2, 3, 5, 10}) {
          Predictor predictor = stable ? new Stable() : new Adaptive();
          corpus.subList(0, TRAIN_END).forEach(family -> predictor.observe(family, count));
@@ -175,7 +188,14 @@ public final class PublicAutomationReplay {
             for (Family family : corpus.subList(start, start + 30)) {
                // The repeated success events precede every typing position for this independent workspace.
                predictor.observe(family, count);
-               for (Position position : family.positions()) metrics.add(position, predictor.predict(family, position));
+               var positions = family.positions();
+               for (int i = 0; i < positions.size(); i++) {
+                  var position = positions.get(i);
+                  String suggestion = predictor.predict(family, position);
+                  metrics.add(position, suggestion);
+                  if (trace) System.out.printf("TRACE\t%s\t%d:%d\t%d\t%s%n",
+                     args[0], family.id(), i, count, encoded(suggestion));
+               }
             }
             metrics.print((start == TRAIN_END ? "validation" : "open-test") + " executions=" + count);
          }
