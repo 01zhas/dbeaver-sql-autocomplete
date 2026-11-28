@@ -285,22 +285,52 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          MetadataSuggestions.Result var8 = var6 == null
             ? null
             : HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), var6, var7, this.metadataReady);
+         AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
+            ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
+         List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
+            : HistoryCapture.HISTORY.learnedAliases(var1.connection(), automaticAliasSite.relation());
+         var aliasRelation = automaticAliasSite == null ? null : automaticAliasSite.object();
+         var defaults = this.editor.getExecutionContext() == null || this.editor.getExecutionContext().getContextDefaults() == null
+            ? null : this.editor.getExecutionContext().getContextDefaults().getCachedDefault();
+         String activeCatalog = defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
+         boolean catalogMatches = aliasRelation != null && (aliasRelation.catalog() == null
+            || (aliasRelation.catalog().quoted() ? aliasRelation.catalog().key().equals(activeCatalog)
+               : aliasRelation.catalog().key().equalsIgnoreCase(activeCatalog)));
+         String tablePrefix = aliasRelation == null ? "" : aliasRelation.table().quoted()
+            ? "\"" + aliasRelation.table().text().replace("\"", "\"\"") + "\"" : aliasRelation.table().text();
+         var tableTarget = aliasRelation == null ? null
+            : new SqlCompletionContext.Target(null, aliasRelation.schema(), tablePrefix, null);
+         MetadataSuggestions.Result aliasMetadata = !automaticLearnedAliases.isEmpty() && catalogMatches
+            ? HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), tableTarget, null, this.metadataReady)
+            : null;
          JoinSuggestions.Query joinSite = !var2 || statement == null ? new JoinSuggestions.Query(List.of(), null)
             : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
          MetadataSuggestions.Result joinResult = joinSite.sites().isEmpty() ? null
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
-         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading;
+         boolean aliasLoading = aliasMetadata != null && aliasMetadata.loadIfNeeded() != null;
+         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading;
          if (var9) {
             this.loadMetadata = () -> {
                if (var1.equals(this.currentContext())) {
                   if (var8 != null && var8.loadIfNeeded() != null) var8.loadIfNeeded().run();
                   if (joinLoading) joinResult.loadIfNeeded().run();
+                  if (aliasLoading) aliasMetadata.loadIfNeeded().run();
                }
             };
             this.display.timerExec(150, this.metadataTimer);
          }
 
+         if (!var2 && aliasMetadata != null) {
+            var aliases = AliasSuggestions.learned(automaticAliasSite, automaticLearnedAliases,
+               semantic == null ? List.of() : semantic.aliases(), aliasMetadata.names(), aliasMetadata.complete());
+            if (!aliases.isEmpty()) {
+               String alias = aliases.getFirst();
+               String suffix = alias.substring(automaticAliasSite.prefix().length());
+               present(var1, var3, List.of(new CompletionChoices.Choice(suffix, alias + "  ·  Alias", null, false)), false, false);
+               return;
+            }
+         }
          if (!var2 && var1.endsLine() && statement != null && var20 != null) {
             predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic);
             return;

@@ -52,6 +52,38 @@ final class AutomationAcceptanceTest {
          Map.of("album", List.of("ArtistId"), "artist", List.of("ArtistId"), "label", List.of())));
    }
 
+   @Test
+   @DisplayName("AUTO-001 AUTO-002 AUTO-004 AUTO-005 AUTO-017")
+   void learnedAliasProviderUsesConfirmedSqlHistoryBeforeStatisticalPrediction() {
+      var history = new SqlHistory();
+      String query = "SELECT * FROM Album al WHERE al.Title = 'Big Ones'";
+      history.remember("connection-a", query);
+      var site = AliasSuggestions.detect("SELECT * FROM Album ", "SELECT * FROM Album ".length());
+      assertNotNull(site);
+      assertTrue(history.learnedAliases("connection-a", site.relation()).isEmpty(), "one execution must remain one observation");
+
+      history.remember("connection-a", query);
+      var learned = history.learnedAliases("connection-a", site.relation());
+      assertEquals(List.of("al"), AliasSuggestions.learned(site, learned, List.of(), List.of("Album"), true));
+      assertTrue(AliasSuggestions.learned(site, history.learnedAliases("connection-b", site.relation()),
+         List.of(), List.of("Album"), true).isEmpty(), "history cannot cross connections");
+      assertTrue(AliasSuggestions.learned(site, learned, List.of(), List.of("Album"), false).isEmpty(),
+         "unverified or incomplete metadata cannot authorize alias");
+
+      var occupied = AliasSuggestions.detect("SELECT * FROM Artist al JOIN Album ", "SELECT * FROM Artist al JOIN Album ".length());
+      assertNotNull(occupied);
+      assertTrue(AliasSuggestions.learned(occupied, learned, List.of(), List.of("Album"), true).isEmpty(),
+         "alias already in scope cannot be redeclared");
+
+      history.remember("connection-a", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
+      var singleExecution = new SqlHistory();
+      singleExecution.remember("connection-a", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
+      assertTrue(singleExecution.learnedAliases("connection-a", "album").isEmpty(),
+         "multiple persisted fragments from one execution do not meet two-execution threshold");
+      assertEquals(List.of("al"), history.learnedAliases("connection-a", "album"),
+         "new observations are visible immediately without restart");
+   }
+
    private static HistoryIndex executed(String sql) {
       var history = new HistoryIndex();
       for (int i = 0; i < 2; i++)

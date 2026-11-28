@@ -71,7 +71,7 @@ final class SqlHistory {
          }
       }
       // Alias-only entries reuse the existing history file and contain no SQL values.
-      for (AliasSuggestions.Binding binding : AliasSuggestions.bindings(sql)) {
+      for (AliasSuggestions.Binding binding : new HashSet<>(AliasSuggestions.bindings(sql))) {
          if (binding.relation().matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) {
             record(connection, "FROM " + binding.relation() + " " + binding.alias(), 1, 0, true);
          }
@@ -438,7 +438,8 @@ final class SqlHistory {
       for (Learned item : entries.reversed().values()) {
          if (!connection.equals(item.connection())) continue;
          for (AliasSuggestions.Binding binding : AliasSuggestions.bindings(item.line())) {
-            if (binding.relation().equals(relation)) {
+            String aliasOnlyEntry = "FROM " + binding.relation() + " " + binding.alias();
+            if (binding.relation().equals(relation) && item.line().equals(aliasOnlyEntry) && item.uses() >= 2) {
                scores.merge(binding.alias(), Math.min(item.uses(), 8) + 4 * Math.min(item.accepts(), 8), Integer::sum);
             }
          }
