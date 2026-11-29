@@ -1054,19 +1054,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PASS",
       "tests": [
         {
           "testId": "LIVE-CT-018",
-          "testFile": "qa/contracts-160.md",
-          "testMethod": "LIVE-CT-018",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails and acceptColumn for PostgreSQL h_left.id and h_right.id",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-CT-018"
@@ -1334,19 +1334,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PASS",
       "tests": [
         {
           "testId": "LIVE-CT-028",
-          "testFile": "qa/contracts-160.md",
-          "testMethod": "LIVE-CT-028",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails and acceptColumn for PostgreSQL h_left.id and h_right.id",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-CT-028"
@@ -2319,19 +2319,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-062",
-          "testFile": "qa/contracts-160.md",
-          "testMethod": "LIVE-CT-062",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "measureMetadataDelay types, saves and closes during a 3.1 s metadata worker suspension",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Three-second delay verified before JDBC. In-flight JDBC delay and network outage recovery remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-062"
@@ -2375,19 +2375,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PASS",
       "tests": [
         {
           "testId": "LIVE-CT-064",
-          "testFile": "qa/contracts-160.md",
-          "testMethod": "LIVE-CT-064",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupColumns across StarRocks → PostgreSQL → StarRocks with same table, disjoint columns",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-CT-064"
@@ -3993,7 +3993,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-119",
@@ -4003,9 +4003,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "PACKAGE-H-SWT-CT-119",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "measureLatency delivers a useful suffix after 5,000 semicolon-terminated statements",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Long document produced useful suggestions. Mixed scopes and statement delimiters at this scale are untested."
     },
     "catalogTestIds": [
       "LIVE-CT-119"
@@ -4448,9 +4457,18 @@
           "verificationLevel": "The installed MEDIUM retained union was measured with MAT against a clean host.",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-LARGE-CT-132",
+          "testFile": "qa/PACKAGE-H.md",
+          "testMethod": "Installed LARGE before/after snapshots",
+          "automated": true,
+          "verificationLevel": "Installed controls compared 100,000 incoming rows and the 10,000-entry journal / 20,000-record index bound.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Installed plugin retained heap at the required workload sizes remains unverified."
+      "blocker": "Continuous ingest across fully bound editors and the release-duration profile remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-132"
@@ -4632,9 +4650,18 @@
           "verificationLevel": "Installed DBeaver CE 26.2.4 Linux/Xvfb. CompletionCache entries dropped at disconnect and populated again on reconnect.",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-LARGE-CT-136",
+          "testFile": "qa/PACKAGE-H.md",
+          "testMethod": "Installed LARGE before/after snapshots",
+          "automated": true,
+          "verificationLevel": "Installed SQLite catalog had 100,000 tables. Two shared metadata entries remained after closure.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Real SQLite disconnect and reconnect verified. Additional runtime profiles are open."
+      "blocker": "Continuous pool churn and the remaining JDBC/platform matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-136"
@@ -4678,9 +4705,18 @@
           "verificationLevel": "A blocked journal write saturates the production queue. Admission, rejection count and preservation of admitted executions verified.",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-LARGE-CT-137",
+          "testFile": "qa/PACKAGE-H.md",
+          "testMethod": "Installed LARGE before/after snapshots",
+          "automated": true,
+          "verificationLevel": "Two pending metadata loads drained after closure. Four shared plug-in threads and zero prediction threads remained.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Both metadata and feedback queues checked headless. Multi-editor SWT saturation remains unverified."
+      "blocker": "Peak queue depth during installed continuous ingest has not been measured."
     },
     "catalogTestIds": [
       "LIVE-CT-137"
@@ -5021,9 +5057,18 @@
           "verificationLevel": "Installed SMALL/MEDIUM snapshots before and after editor closure. Long-duration installed trend remains open.",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-LARGE-CT-145",
+          "testFile": "qa/PACKAGE-H.md",
+          "testMethod": "Installed LARGE before/after snapshots",
+          "automated": true,
+          "verificationLevel": "MAT selected-root retained union measured 19,651,192 B open and 19,672,056 B after tab closure.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Installed editor workload and retained heap remain unverified."
+      "blocker": "Owner must freeze the candidate and run the eight-hour soak to assess post-GC retained heap trend."
     },
     "catalogTestIds": [
       "LIVE-CT-145"
@@ -5498,6 +5543,15 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-SWT-DBK-001",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "preview and Tab with history revision zero before and after",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": null
@@ -5526,6 +5580,15 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-H-SWT-DBK-002",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "preview and Tab with history revision zero before and after",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": null
@@ -5545,17 +5608,8 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "PARTIAL",
+      "status": "PASS",
       "tests": [
-        {
-          "testId": "LIVE-DBK-003",
-          "testFile": "qa/contracts-automation-database-knowledge.md",
-          "testMethod": "LIVE-DBK-003",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
-        },
         {
           "testId": "QA-DBK-003",
           "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
@@ -5564,9 +5618,18 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "LIVE-DBK-003",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails shows StarRocks get_json_string(JSON,VARCHAR) and (VARCHAR,VARCHAR)",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-DBK-003",
@@ -6092,17 +6155,8 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "PARTIAL",
+      "status": "PASS",
       "tests": [
-        {
-          "testId": "LIVE-DBK-019",
-          "testFile": "qa/contracts-automation-database-knowledge.md",
-          "testMethod": "LIVE-DBK-019",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
-        },
         {
           "testId": "QA-DBK-019",
           "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
@@ -6111,9 +6165,18 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "LIVE-DBK-019",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails shows argument 2 after nested concat with a quoted comma",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-DBK-019",
@@ -6131,17 +6194,8 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "PARTIAL",
+      "status": "PASS",
       "tests": [
-        {
-          "testId": "LIVE-DBK-020",
-          "testFile": "qa/contracts-automation-database-knowledge.md",
-          "testMethod": "LIVE-DBK-020",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
-        },
         {
           "testId": "QA-DBK-020",
           "testFile": "tests/acceptance/DatabaseCapabilityAcceptanceTest.java",
@@ -6150,9 +6204,18 @@
           "verificationLevel": "headless JUnit acceptance",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "LIVE-DBK-020",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails shows argument 2 after nested concat with a quoted comma",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-DBK-020",
@@ -6253,19 +6316,19 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PASS",
       "tests": [
         {
           "testId": "LIVE-DBK-024",
-          "testFile": "qa/contracts-automation-database-knowledge.md",
-          "testMethod": "LIVE-DBK-024",
-          "automated": false,
-          "verificationLevel": "manual scenario specified; no execution evidence",
-          "status": "BLOCKED",
-          "blocker": "Required real SWT, external-system, or manual evidence not executed."
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupColumns after datasource switches and no get_json_string in PostgreSQL",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": null
     },
     "catalogTestIds": [
       "LIVE-DBK-024"
@@ -6356,7 +6419,22 @@
       "LIVE-UF-13"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-FR-04",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails and acceptColumn for PostgreSQL h_left.id and h_right.id",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "PostgreSQL card, same-named columns, Enter and scrolling verified. Complete automatic popup and schema-switch matrix remains open."
+    }
   },
   {
     "requirementId": "FR-05",
@@ -7142,7 +7220,22 @@
       "LIVE-PERF-01"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-PERF-01",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "measureLatency ghost with 100 KB and 200 SQLite tables × 30 columns, 20 warmups and 1,000 measured actions",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "SWT preview state measured. Final OS paint and remaining platforms are open."
+    }
   },
   {
     "requirementId": "PERF-02",
@@ -7151,7 +7244,22 @@
       "LIVE-PERF-02"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-PERF-02",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "measureLatency popup with real warmed SQLite column metadata, 20 warmups and 1,000 measured actions",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "SWT loaded state measured. Final paint and remaining platforms are open."
+    }
   },
   {
     "requirementId": "PERF-03",
@@ -7160,7 +7268,22 @@
       "LIVE-PERF-03"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "LIVE-PERF-03",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "measureMetadataDelay on the installed 100 KB editor fixture",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Three-second delay verified before JDBC. Network loss and reconnection remain open."
+    }
   },
   {
     "requirementId": "PERF-04",
@@ -7286,7 +7409,22 @@
       "LIVE-UF-11"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PARTIAL",
+      "tests": [
+        {
+          "testId": "PACKAGE-H-SWT-UF-11",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails after name/description filters and Up/Down navigation",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": "Search and key navigation verified. Full async selection/filter retention matrix is open."
+    }
   },
   {
     "requirementId": "UF-12",
@@ -7304,7 +7442,22 @@
       "LIVE-UF-13"
     ],
     "priority": "P1",
-    "required": true
+    "required": true,
+    "coverageEvidence": {
+      "status": "PASS",
+      "tests": [
+        {
+          "testId": "LIVE-UF-13",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "popupDetails and acceptColumn for PostgreSQL h_left.id and h_right.id",
+          "automated": true,
+          "verificationLevel": "Installed preview ZIP, Linux ARM64 SWT, DBeaver CE 26.2.4 and Java 21. Package H evidence",
+          "status": "PASS",
+          "blocker": null
+        }
+      ],
+      "blocker": null
+    }
   },
   {
     "requirementId": "UF-14",
