@@ -4348,9 +4348,18 @@
           "verificationLevel": "Headless PredictionMemoryProbe, jcmd heap dump and Eclipse MAT object retained sizes",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-131",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Headless JVM SMALL/MEDIUM/LARGE with JFR and MAT object dominators.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Headless JVM and per-object retained sizes measured with MAT. Installed plugin retained-heap budget remains unverified."
+      "blocker": "Installed plugin retained heap at the required workload sizes remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-131"
@@ -4385,9 +4394,18 @@
           "verificationLevel": "Headless PredictionMemoryProbe, jcmd heap dump and Eclipse MAT object retained sizes",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-132",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Headless JVM SMALL/MEDIUM/LARGE with JFR and MAT object dominators.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Headless JVM and per-object retained sizes measured with MAT. Installed plugin retained-heap budget remains unverified."
+      "blocker": "Installed plugin retained heap at the required workload sizes remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-132"
@@ -4419,12 +4437,21 @@
           "testFile": "tests/memory/PredictionMemoryProbe.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Measured exact and normalized Trie size after 100,000 observations reached journal. Interactive growth across workloads remains unverified.",
+          "verificationLevel": "Package E headless exact and normalized Trie sizes after initial history load.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-133",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Measured exact and normalized Trie size after 100,000 observations reached journal. Interactive growth across workloads remains unverified."
+      "blocker": "Installed editor workload and retained heap remain unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-133"
@@ -4456,12 +4483,21 @@
           "testFile": "tests/memory/PredictionMemoryProbe.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Counted actual n-gram rows after journal restore. Continuous production learning under load remains unverified.",
+          "verificationLevel": "Package E headless n-gram rows after journal restore.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-134",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Counted actual n-gram rows after journal restore. Continuous production learning under load remains unverified."
+      "blocker": "Installed editor workload and retained heap remain unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-134"
@@ -4477,7 +4513,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-135",
@@ -4487,9 +4523,27 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "PACKAGE-F-CT-135",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "GRAPH-CATALOG-BOUNDS",
+          "testFile": "tests/acceptance/LearningPipelineTest.java",
+          "testMethod": "graphReleasesOldCatalogsDuringDatasourceChurn",
+          "automated": true,
+          "verificationLevel": "Catalog churn test confirms eviction while the latest catalog remains usable.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Installed editor workload and retained heap remain unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-135"
@@ -4521,12 +4575,21 @@
           "testFile": "tests/dev/sqlghost/CompletionCacheTest.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Measured bounded cache and verified invalidation and close. Datasource disconnect in DBeaver remains unverified.",
+          "verificationLevel": "Bounded cache, invalidation and close exercised with headless metadata providers.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-SWT-CT-136",
+          "testFile": "qa/PACKAGE-F.md",
+          "testMethod": "SQLite disconnect and reconnect diagnostics",
+          "automated": false,
+          "verificationLevel": "Installed DBeaver CE 26.2.4 Linux/Xvfb. CompletionCache entries dropped at disconnect and populated again on reconnect.",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Measured bounded cache and verified invalidation and close. Datasource disconnect in DBeaver remains unverified."
+      "blocker": "Real SQLite disconnect and reconnect verified. Additional runtime profiles are open."
     },
     "catalogTestIds": [
       "LIVE-CT-136"
@@ -4558,12 +4621,21 @@
           "testFile": "tests/dev/sqlghost/CompletionCacheTest.java",
           "testMethod": "main",
           "automated": true,
-          "verificationLevel": "Verified bounded metadata queue and removed invalidated task. Editor lifecycle and unbounded feedback executor remain open.",
+          "verificationLevel": "Bounded metadata queue and capacity reuse after a queued task is invalidated.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "FEEDBACK-QUEUE-BOUNDS",
+          "testFile": "tests/acceptance/LearningPipelineTest.java",
+          "testMethod": "collectorBoundsTheQueueAndPreservesEveryAdmittedExecution",
+          "automated": true,
+          "verificationLevel": "A blocked journal write saturates the production queue. Admission, rejection count and preservation of admitted executions verified.",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Verified bounded metadata queue and removed invalidated task. Editor lifecycle and unbounded feedback executor remain open."
+      "blocker": "Both metadata and feedback queues checked headless. Multi-editor SWT saturation remains unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-137"
@@ -4583,15 +4655,15 @@
       "tests": [
         {
           "testId": "LIVE-CT-138",
-          "testFile": "qa/PACKAGE-E.md",
-          "testMethod": "Open, type and close an editor, then inspect live heap",
+          "testFile": "qa/PACKAGE-F.md",
+          "testMethod": "Three editor open/type/close cycles on three installations and MAT roots",
           "automated": false,
-          "verificationLevel": "DBeaver CE 26.2.4 Linux SWT, live histogram and MAT GC roots",
+          "verificationLevel": "Clean DBeaver, Package E and Package F on real Linux SWT. Three post-GC samples and retained bytes per SQLEditor.",
           "status": "FAIL",
-          "blocker": "Closed SQLEditor and its add-in remain live after GC. DBeaver/Eclipse toolbar renderer holds the editor on candidate and baseline."
+          "blocker": "DBeaver/Eclipse ToolBarManagerRenderer retains closed SQLEditors even without the plugin. Plugin-owned listeners and prediction workers are released in the checked cases."
         }
       ],
-      "blocker": "Closed SQLEditor and its add-in remain live after GC. DBeaver/Eclipse toolbar renderer holds the editor on candidate and baseline."
+      "blocker": "DBeaver/Eclipse ToolBarManagerRenderer retains closed SQLEditors even without the plugin. Plugin-owned listeners and prediction workers are released in the checked cases."
     },
     "catalogTestIds": [
       "LIVE-CT-138"
@@ -4626,9 +4698,18 @@
           "verificationLevel": "Installed Linux SWT candidate, SQLite connection and live histogram",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-SWT-CT-139",
+          "testFile": "qa/PACKAGE-F.md",
+          "testMethod": "SQLite disconnect, reconnect and bundle stop with open SQL editor",
+          "automated": false,
+          "verificationLevel": "Real Linux SWT. JDBC connection and plugin cache vanish at disconnect and return on reconnect. Bundle stop terminates plugin workers.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "SQLite JDBC connection disappeared after disconnect. Two bounded metadata cache entries remained until bundle stop. Other datasource lifecycle checks remain open."
+      "blocker": "SQLite resource release verified. Other datasource and platform runtime cases remain open."
     },
     "catalogTestIds": [
       "LIVE-CT-139"
@@ -4734,12 +4815,21 @@
           "testFile": "tests/acceptance/LearningPipelineTest.java",
           "testMethod": "evictedObservationIsRemovedFromTheIndex",
           "automated": true,
-          "verificationLevel": "Confirmed repeated executions keep observation count capped. Long-running live ingestion remains unverified.",
+          "verificationLevel": "Bounded observation count at capacity and validated eviction in a headless test.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-142",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
           "status": "PASS",
           "blocker": null
         }
       ],
-      "blocker": "Confirmed repeated executions keep observation count capped. Long-running live ingestion remains unverified."
+      "blocker": "Installed editor workload and retained heap remain unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-142"
@@ -4755,7 +4845,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-CT-143",
@@ -4765,9 +4855,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "PACKAGE-F-SWT-CT-143",
+          "testFile": "tests/ui/SwtLifecycleProbe.java",
+          "testMethod": "closeEditor",
+          "automated": true,
+          "verificationLevel": "Real Linux SWT editor closure removes the Eclipse preference listener. The installed mutation verifies the oracle detects a retained listener.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Editor preference listener verified. Datasource-wide listener coverage across hosts remains incomplete."
     },
     "catalogTestIds": [
       "LIVE-CT-143"
@@ -4841,9 +4940,18 @@
           "verificationLevel": "30-minute headless LARGE, minute-spaced full-GC samples and JFR pauses",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "PACKAGE-F-CT-145",
+          "testFile": "tests/memory/PredictionMemoryProbe.java",
+          "testMethod": "main",
+          "automated": true,
+          "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "30-minute headless LARGE post-GC JVM trend measured. Installed plugin retained-heap trend and 8-hour release soak remain open."
+      "blocker": "Installed editor workload and retained heap remain unverified."
     },
     "catalogTestIds": [
       "LIVE-CT-145"
