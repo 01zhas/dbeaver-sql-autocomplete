@@ -23,6 +23,10 @@ public final class SwtLifecycleProbe {
       settings.get("timeout").setValue("5000");
       VirtualMachine vm = socket.attach(settings);
       try {
+         if (args[1].equals("closed")) {
+            auditClosedEditors(vm);
+            return;
+         }
          var addIn = await(() -> vm.classesByName("dev.sqlghost.GhostTextAddIn").stream()
             .flatMap(type -> type.instances(0).stream())
             .filter(value -> get(value, "editor") != null && get(value, "widget") != null).findFirst().orElse(null));
@@ -35,6 +39,23 @@ public final class SwtLifecycleProbe {
       } finally {
          vm.dispose();
       }
+   }
+
+   private static void auditClosedEditors(VirtualMachine vm) {
+      var preferences = type(vm, "dev.sqlghost.GhostPreferences");
+      var store = (ObjectReference) preferences.getValue(preferences.fieldByName("STORE"));
+      var addIns = type(vm, "dev.sqlghost.GhostTextAddIn").instances(0);
+      for (var addIn : addIns) {
+         if (((BooleanValue) get(addIn, "enabled")).value()) throw new AssertionError("Active editor in closed fixture");
+         for (String field : java.util.List.of("editor", "viewer", "widget", "inlinePainter", "picker", "pickerContext",
+               "loadMetadata", "prediction", "preview", "choices", "previousPrediction", "handlers", "showCommand", "clearCommand")) {
+            if (get(addIn, field) != null) throw new AssertionError("Closed editor still holds " + field);
+         }
+         if (registered(store, get(addIn, "preferencesChanged"))) throw new AssertionError("Closed editor still has a listener");
+      }
+      if (vm.allThreads().stream().anyMatch(thread -> thread.name().equals("SQL Ghost prediction")))
+         throw new AssertionError("Prediction worker survived closure");
+      System.out.printf("Closed add-ins audited: %d%n", addIns.size());
    }
 
    private static void closeEditor(VirtualMachine vm, ObjectReference addIn) throws Exception {
