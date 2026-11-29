@@ -152,17 +152,18 @@ final class ColumnInspector implements AutoCloseable {
             int size = rows.getInt("COLUMN_SIZE"), scale = rows.getInt("DECIMAL_DIGITS"), sqlType = rows.getInt("DATA_TYPE");
             String nullable = switch (rows.getInt("NULLABLE")) { case DatabaseMetaData.columnNoNulls -> "No"; case DatabaseMetaData.columnNullable -> "Yes"; default -> "Unknown"; };
             StringBuilder qualified = new StringBuilder();
-            if (rel.catalog() != null) qualified.append(rel.catalog().text()).append('.');
-            if (rel.schema() != null) qualified.append(rel.schema().text()).append('.');
-            else if (foundSchema != null && !foundSchema.isBlank()) qualified.append(foundSchema).append('.');
-            else if (foundCatalog != null && !foundCatalog.isBlank()) qualified.append(foundCatalog).append('.');
-            qualified.append(foundTable);
-            StringBuilder text = new StringBuilder(column).append("\nTable: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
+            String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
+            String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
+            if (displayCatalog != null && !displayCatalog.isBlank()) qualified.append(displayCatalog).append('.');
+            if (displaySchema != null && !displaySchema.isBlank()) qualified.append(displaySchema).append('.');
+            qualified.append(foundTable).append('.').append(foundColumn);
+            StringBuilder text = new StringBuilder("Column: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
             if (size > 0 && size < 1000000) text.append("  (size ").append(size).append(scale > 0 ? ", scale " + scale : "").append(")");
             text.append("\nNULL: ").append(nullable);
             String def = rows.getString("COLUMN_DEF"), remarks = rows.getString("REMARKS");
             if (def != null && !def.isBlank()) text.append("\nDefault: ").append(def);
-            if (remarks != null && !remarks.isBlank()) text.append("\n\n").append(remarks);
+            if (remarks != null && !remarks.isBlank())
+               text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
             try (ResultSet keys = md.getPrimaryKeys(catalog, schema, table)) {
                while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
             } catch (SQLException ignored) { }

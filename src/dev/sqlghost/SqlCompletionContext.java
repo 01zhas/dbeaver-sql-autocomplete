@@ -275,7 +275,8 @@ final class SqlCompletionContext {
 
                   return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17), var21,
                      var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword())
-                        ? visibleAliases(var8, var5) : List.of());
+                        ? visibleAliases(var8, var5) : List.of(),
+                     var15.aliasEnd() >= 0 ? var15.qualifier() : null);
                }
 
                if (var20 == null && !var14.isEmpty()) {
@@ -778,8 +779,11 @@ final class SqlCompletionContext {
       }
    }
 
-   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases) {
+   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases, String columnAlias) {
       Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) { this(target, syntax, List.of()); }
+      Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases) {
+         this(target, syntax, visibleAliases, null);
+      }
       boolean atQualifiedColumnStart() {
          return this.syntax == null && this.target != null && !this.target.tableSearch() && this.target.prefix().isEmpty();
       }

@@ -397,7 +397,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   String name = var10 + choice.suffix();
                   if (name.startsWith("\"") && name.endsWith("\"")) name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
                   choice = new CompletionChoices.Choice(choice.suffix(), choice.label(), choice.learned(), true,
-                     new ColumnInspector.Ref(var6.relation(), name));
+                     new ColumnInspector.Ref(var6.relation(), name), 0, null, var20.columnAlias());
                }
                annotated.add(choice);
             }
@@ -438,7 +438,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                            loaded -> { if (!loaded.typeName().isBlank()) metadataReady.run(); });
                      } else if (signature.compatibility(info.typeName()) == DatabaseCapabilities.Compatibility.COMPATIBLE) {
                         arguments.add(new CompletionChoices.Choice(choice.suffix(), choice.label() + "  ·  Compatible argument",
-                           null, true, choice.column(), 0, signature));
+                           null, true, choice.column(), 0, signature, choice.columnAlias()));
                      }
                   }
                   var18 = CompletionChoices.withSyntax(arguments, var18, var16);
@@ -888,7 +888,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   && Objects.equals(after.schema(), context.schema())) {
                String remaining = suffix.substring(added);
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
-                  choice.column(), choice.cursorBack()), end);
+                  choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
             }
             scheduleRefresh();
          }

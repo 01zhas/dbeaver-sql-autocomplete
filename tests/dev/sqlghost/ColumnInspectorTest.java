@@ -27,7 +27,8 @@ public class ColumnInspectorTest {
             try { return method.invoke(actualMetadata, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
          });
          check(ColumnInspector.read(noSchemaMetadata, ref).text().contains("code"), "Driver without getSchema support");
-         check(info.text().contains("code") && info.text().contains("NULL: No"), "Details: " + info.text());
+         check(info.text().lines().anyMatch(line -> line.startsWith("Column: ") && line.endsWith("sg_column_demo.code"))
+            && info.text().contains("NULL: No") && !info.text().contains("Description: "), "Details: " + info.text());
          for (int i = 0; i < 8; i++) s.execute("INSERT INTO sg_column_demo VALUES ('EXTRA', 4)");
          String samples = ColumnInspector.sample(db.getMetaData(), ref, info.type());
          check(samples.contains("UPPER") && samples.contains("lower") && samples.contains("MiXeD"), "Examples preserve case: " + samples);
@@ -54,7 +55,8 @@ public class ColumnInspectorTest {
             var rightRef = new ColumnInspector.Ref(right, "status");
             var l = ColumnInspector.read(db.getMetaData(), leftRef);
             var r = ColumnInspector.read(db.getMetaData(), rightRef);
-            check(l.text().contains(first + ".orders") && l.text().contains("first schema description"), "First schema: " + l.text());
+            check(l.text().lines().anyMatch(line -> line.startsWith("Column: ") && line.endsWith(first + ".orders.status"))
+               && l.text().contains("Description: first schema description"), "First schema: " + l.text());
             check(r.text().contains(second + ".orders") && !r.text().contains("first schema description"), "Second schema: " + r.text());
             check(ColumnInspector.sample(db.getMetaData(), leftRef, l.type()).equals("ACTIVE"), "First schema values");
             check(ColumnInspector.sample(db.getMetaData(), rightRef, r.type()).equals("42"), "Second schema values");

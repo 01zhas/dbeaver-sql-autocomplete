@@ -1,10 +1,14 @@
 package dev.sqlghost;
 
 public class ContextTest {
-   private static SqlCompletionContext.Target target(String sql) {
+   private static SqlCompletionContext.Analysis analysis(String sql) {
       int cursor = sql.indexOf('|');
       String text = sql.replace("|", "");
-      var analysis = SqlCompletionContext.analyze(text, cursor, true);
+      return SqlCompletionContext.analyze(text, cursor, true);
+   }
+
+   private static SqlCompletionContext.Target target(String sql) {
+      var analysis = analysis(sql);
       return analysis == null ? null : analysis.target();
    }
 
@@ -15,6 +19,10 @@ public class ContextTest {
    }
 
    public static void main(String[] args) {
+      columnAlias("select L.id| from users L join orders R on L.id = R.id", "L");
+      columnAlias("select R.id| from users L join orders R on L.id = R.id", "R");
+      columnAlias("select id| from users \"User Alias\"", "\"User Alias\"");
+      columnAlias("select users.id| from users", null);
       relation("select u.| from public.users u", "users");
       relation("select * from sales.orders as t where t.|", "orders");
       relation("select (select i.| from items i) from users u", "items");
@@ -51,5 +59,11 @@ public class ContextTest {
       if (longSql.length() > 8192 || SqlCompletionContext.analyze(longSql, longSql.length(), true) == null)
          throw new AssertionError("Long query should retain completion context");
       System.out.println("SQL context scenarios passed");
+   }
+
+   private static void columnAlias(String sql, String expected) {
+      var context = analysis(sql);
+      if (context == null || context.target() == null || !java.util.Objects.equals(expected, context.columnAlias()))
+         throw new AssertionError(sql + " expected column alias " + expected + " got " + context);
    }
 }

@@ -42,6 +42,8 @@ public final class SwtLifecycleProbe {
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn);
             case "latency" -> measureLatency(addIn, args[2], Integer.parseInt(args[3]));
+            case "popup-details" -> popupDetails(addIn, args[2]);
+            case "column-card-async" -> columnCardAsync(vm, addIn, args[2]);
             case "preview" -> {
                var preview = await(() -> (ObjectReference) get(addIn, "preview"));
                if (preview == null) throw new AssertionError("Ghost Text was not offered");
@@ -58,6 +60,44 @@ public final class SwtLifecycleProbe {
       } finally {
          vm.dispose();
       }
+   }
+
+   private static void popupDetails(ObjectReference addIn, String expected) throws Exception {
+      var rows = await(() -> {
+         var picker = (ObjectReference) get(addIn, "picker");
+         if (picker == null || get(picker, "details") == null) return null;
+         var details = (ObjectReference) get(picker, "details");
+         var items = (ArrayReference) get(details, "items");
+         if (items == null) return null;
+         var lines = items.getValues().stream().filter(ObjectReference.class::isInstance)
+            .map(ObjectReference.class::cast).map(item -> (ArrayReference) get(item, "strings"))
+            .filter(java.util.Objects::nonNull)
+            .map(cells -> cells.getValues().stream().filter(com.sun.jdi.StringReference.class::isInstance)
+               .map(com.sun.jdi.StringReference.class::cast).map(com.sun.jdi.StringReference::value)
+               .collect(java.util.stream.Collectors.joining(": ")))
+            .toList();
+         return lines.stream().anyMatch(line -> line.contains(expected)) ? lines : null;
+      });
+      if (rows == null) throw new AssertionError("Popup details did not contain " + expected);
+      rows.forEach(System.out::println);
+   }
+
+   private static void columnCardAsync(VirtualMachine vm, ObjectReference addIn, String expected) throws Exception {
+      var breakpoint = vm.eventRequestManager().createBreakpointRequest(
+         type(vm, "dev.sqlghost.ColumnInspector").methodsByName("read").getFirst().location());
+      breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+      breakpoint.enable();
+      xdo("key", "ctrl+alt+g");
+      var events = vm.eventQueue().remove(8_000);
+      try {
+         if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance))
+            throw new AssertionError("Column metadata worker did not reach JDBC read");
+         popupDetails(addIn, "Loading column details");
+      } finally {
+         breakpoint.disable();
+         if (events != null) events.resume();
+      }
+      popupDetails(addIn, expected);
    }
 
    private static void measureMetadataDelay(VirtualMachine vm, ObjectReference addIn) throws Exception {
