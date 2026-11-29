@@ -677,7 +677,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private GhostTextAddIn.Context currentContext() {
-      if ((this.widget.isFocusControl() || this.picker != null)
+      return currentContext(false);
+   }
+
+   private GhostTextAddIn.Context currentContext(boolean acceptingFromPicker) {
+      if ((this.widget.isFocusControl() || this.picker != null
+            || acceptingFromPicker && this.editor.getSite().getPage().getActiveEditor() == this.editor)
          && this.widget.getEditable()
          && !this.widget.getBlockSelection()
          && this.widget.getSelectionRanges().length == 2
@@ -832,7 +837,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          this.picker = new SuggestionPicker(this.widget.getShell(), var6, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> this.display.asyncExec(() -> {
             if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
                this.widget.setFocus();
-               if (var1.equals(this.currentContext())) {
+               if (var1.equals(this.currentContext(true))) {
                   this.insert(var1, var2x, false);
                }
             }

@@ -40,10 +40,12 @@ public final class SwtLifecycleProbe {
          switch (args[1]) {
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
-            case "metadata-delay" -> measureMetadataDelay(vm, addIn);
+            case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
             case "latency" -> measureLatency(addIn, args[2], Integer.parseInt(args[3]));
             case "popup-details" -> popupDetails(addIn, args[2]);
+            case "popup-columns" -> popupColumns(addIn, args[2], args[3]);
             case "column-card-async" -> columnCardAsync(vm, addIn, args[2]);
+            case "accept-column" -> acceptColumn(addIn, args[2]);
             case "preview" -> {
                var preview = await(() -> (ObjectReference) get(addIn, "preview"));
                if (preview == null) throw new AssertionError("Ghost Text was not offered");
@@ -82,6 +84,20 @@ public final class SwtLifecycleProbe {
       rows.forEach(System.out::println);
    }
 
+   private static void popupColumns(ObjectReference addIn, String expected, String forbidden) throws Exception {
+      popupDetails(addIn, expected);
+      var picker = (ObjectReference) get(addIn, "picker");
+      var visible = (ObjectReference) get(picker, "visible");
+      var storage = (ArrayReference) get(visible, "elementData");
+      int size = ((IntegerValue) get(visible, "size")).value();
+      var labels = storage.getValues(0, size).stream().map(ObjectReference.class::cast)
+         .map(choice -> ((com.sun.jdi.StringReference) get(choice, "label")).value()).toList();
+      if (labels.stream().noneMatch(label -> label.contains(expected))
+            || labels.stream().anyMatch(label -> label.contains(forbidden)))
+         throw new AssertionError("Unexpected visible column choices: " + labels);
+      System.out.println("Visible choices: " + labels);
+   }
+
    private static void columnCardAsync(VirtualMachine vm, ObjectReference addIn, String expected) throws Exception {
       var breakpoint = vm.eventRequestManager().createBreakpointRequest(
          type(vm, "dev.sqlghost.ColumnInspector").methodsByName("read").getFirst().location());
@@ -100,12 +116,31 @@ public final class SwtLifecycleProbe {
       popupDetails(addIn, expected);
    }
 
-   private static void measureMetadataDelay(VirtualMachine vm, ObjectReference addIn) throws Exception {
+   private static void acceptColumn(ObjectReference addIn, String expectedDocument) throws Exception {
+      xdo("key", "Return");
+      if (await(() -> get(addIn, "picker") == null ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Enter did not close the popup");
+      xdo("key", "ctrl+s");
+      if (await(() -> savedDocument().equals(expectedDocument) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Popup acceptance changed the wrong document or inserted no column");
+      System.out.println("Enter inserted the selected column and preserved the entire surrounding document");
+   }
+
+   private static String savedDocument() {
+      try {
+         return java.nio.file.Files.readString(java.nio.file.Path.of("/qa/Test1.sql"));
+      } catch (java.io.IOException error) {
+         throw new java.io.UncheckedIOException(error);
+      }
+   }
+
+   private static void measureMetadataDelay(VirtualMachine vm, ObjectReference addIn, boolean longDocument) throws Exception {
       var breakpoint = vm.eventRequestManager().createBreakpointRequest(
          type(vm, "dev.sqlghost.MetadataSuggestions").methodsByName("load").getFirst().location());
       breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
       breakpoint.enable();
-      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      if (longDocument) xdo("key", "ctrl+End", "Home", "shift+End");
+      else xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
       xdo("type", "SELECT * FROM zq");
       var events = vm.eventQueue().remove(8_000);
       if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance)) {
@@ -117,10 +152,10 @@ public final class SwtLifecycleProbe {
          xdo("type", "More");
          xdo("key", "Escape", "ctrl+s");
          if (await(() -> {
-            try {
-               return java.nio.file.Files.readString(java.nio.file.Path.of("/qa/Test1.sql")).equals("SELECT * FROM zqMore")
-                  ? Boolean.TRUE : null;
-            } catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            String text = savedDocument();
+            boolean saved = longDocument ? text.length() >= 100_000 && text.endsWith("\nSELECT * FROM zqMore")
+               : text.equals("SELECT * FROM zqMore");
+            return saved ? Boolean.TRUE : null;
          }) == null) throw new AssertionError("Typing and saving blocked behind metadata");
          long inputMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
          xdo("key", "ctrl+w");
