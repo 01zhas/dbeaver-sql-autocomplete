@@ -47,3 +47,29 @@ python3 qa/quality-evaluator.py --corpus /private/corpus.jsonl --traces /private
 ```
 
 The report includes per-context results, the learning curve and paired by-family bootstrap intervals with 2,000 samples. A reviewer still needs to verify the traces, matched coverage, and holdout isolation before signing release evidence. For a public smoke run, set `SQL_GHOST_REPLAY_TRACE=1` on `./test.sh public-quality`, save stdout, and pass `--public-trace <log>` in place of the corpus and traces. The public synthetic results cannot attest a sealed holdout.
+
+## SWT mutation evidence
+
+Run `tests/ui/SwtLifecycleProbe.java` with Java 21 on a disposable Linux Xvfb DBeaver CE 26.2.4 runtime. Install the exact control ZIP via p2 and use fresh workspaces for the control and each mutant. Enable a JVM JDWP listener on loopback only. Do not attach to a production editor or reuse the release artifact for the mutation build.
+
+Open one writable SQL editor containing `SELECT` in the first row. Launch the probe on the same display with `java --add-modules jdk.jdi tests/ui/SwtLifecycleProbe.java 5005 cancel` followed by the same command with `listeners`. The probe uses real X11 key events. It stops only the prediction thread at a breakpoint to make supersession reproducible. Its debugger reads check the abandoned task and the actual Eclipse preference listener list. The display click assumes the first SQL row at x357/y164, as in the unmaximized Xvfb workbench. Record the passing control and exact installed ZIP SHA. In separate source copies apply the patches in `qa/mutation.py`, compile, and package each variant. Run `listeners` for MUT-13 and `cancel` for MUT-16, saving output and exit status.
+
+Keep the resulting paths relative to one evidence JSON file. Use the current full commit and candidate ZIP checksum in the header.
+
+```json
+{
+  "commit": "<full Git SHA>",
+  "artifactSha256": "<candidate ZIP SHA-256>",
+  "mutations": {
+    "MUT-13": {
+      "controlLog": "control-listeners.log",
+      "mutantLog": "mutant13-listeners.log",
+      "mutantArtifact": "mutant13.zip",
+      "controlExit": 0,
+      "mutantExit": 1
+    }
+  }
+}
+```
+
+Pass the file through `./test.sh mutation --artifact /path/candidate.zip --swt-evidence /path/swt-mutations.json`. The runner compiles the original and mutants independently. It checks the control ZIP bytecode, the mutant ZIP bytecode, and the relevant assertions. Preserve the installed runtime logs and screenshots separately. Without the real probe evidence the two checks remain BLOCKED.

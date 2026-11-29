@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -125,6 +126,14 @@ MUTATIONS = {
 }
 
 
+SWT_ORACLES = {
+    "MUT-13": ("SWT editor closed and released its preferences listener",
+               "Closed editor still owns a registered preferences listener"),
+    "MUT-16": ("SWT edit cancelled and interrupted the previous production prediction",
+               "Superseded prediction FutureTask was not interrupted"),
+}
+
+
 def run(command, log, timeout=90):
     with log.open("w", encoding="utf-8") as out:
         try:
@@ -149,7 +158,7 @@ def validate_artifact(artifact, control_classes):
     with zipfile.ZipFile(artifact) as archive:
         plugin = [name for name in archive.namelist() if re.fullmatch(r"plugins/dev\.sqlghost\.dbeaver_[\w.]+\.jar", name)]
         if len(plugin) != 1 or class_contents(io.BytesIO(archive.read(plugin[0]))) != control_classes:
-            raise ValueError("Artifact plugin classes do not match the unmutated build")
+            raise ValueError("Artifact plugin classes do not match the compiled build")
     return digest(artifact)
 
 
@@ -157,14 +166,40 @@ def record(status, detail, source=""):
     return {"status": status, "detail": detail, "source": source}
 
 
+def swt_result(key, description, source, evidence, logs, output, expected_classes):
+    try:
+        control, mutant = SWT_ORACLES[key]
+        control_log = source.parent / evidence["controlLog"]
+        mutant_log = source.parent / evidence["mutantLog"]
+        artifact_sha = validate_artifact(source.parent / evidence["mutantArtifact"], expected_classes)
+        if evidence["controlExit"] != 0 or control not in control_log.read_text().splitlines():
+            return record("BLOCKED", f"{description}: SWT control did not pass")
+        shutil.copyfile(control_log, logs / f"{key}-swt-control.log")
+        destination = logs / f"{key}-swt-mutant.log"
+        shutil.copyfile(mutant_log, destination)
+        if evidence["mutantExit"] == 0:
+            return record("FAIL", f"{description}: survived the SWT oracle", str(destination.relative_to(output)))
+        expected_error = 'Exception in thread "main" java.lang.AssertionError: ' + mutant
+        if evidence["mutantExit"] != 1 or expected_error not in destination.read_text().splitlines():
+            return record("INFRASTRUCTURE_ERROR", f"{description}: unexpected SWT process failure",
+                          str(destination.relative_to(output)))
+        return {**record("PASS", f"{description}: killed by the installed SWT oracle",
+                         str(destination.relative_to(output))), "mutantArtifactSha256": artifact_sha}
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile) as failure:
+        return record("INFRASTRUCTURE_ERROR", f"{description}: invalid SWT evidence ({failure})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=os.environ.get("DBEAVER_DIR"))
     parser.add_argument("--sqlite", type=Path, default=os.environ.get("SQLITE_JAR"))
     parser.add_argument("--artifact", type=Path)
+    parser.add_argument("--swt-evidence", type=Path, help="Recorded real editor controls and mutant probes")
     parser.add_argument("--output", type=Path, default=ROOT / "test-results")
     parser.add_argument("--only", action="append", choices=MUTATIONS)
     args = parser.parse_args()
+    if args.swt_evidence and not args.artifact:
+        parser.error("--swt-evidence requires an exact control --artifact")
     if args.db is None or args.sqlite is None:
         parser.error("Set DBEAVER_DIR and SQLITE_JAR or pass --db and --sqlite")
     db, sqlite = args.db.resolve(), args.sqlite.resolve()
@@ -196,6 +231,12 @@ def main():
             raise SystemExit(f"Could not compile control (see {control_log})")
         control_classes = {item.relative_to(clean).as_posix(): item.read_bytes() for item in clean.rglob("*.class")}
         artifact_hash = validate_artifact(args.artifact.resolve(), control_classes) if args.artifact else None
+        swt_rows = {}
+        if args.swt_evidence:
+            swt = json.loads(args.swt_evidence.read_text(encoding="utf-8"))
+            if swt["commit"] != commit or swt["artifactSha256"] != artifact_hash:
+                raise SystemExit("SWT evidence commit or control artifact checksum does not match")
+            swt_rows = swt["mutations"]
         test_classpath = os.pathsep.join((str(compiled_tests), str(clean), classpath))
         test_log = logs / "compile-tests.log"
         code = run(["javac", "--release", "21", "-cp", test_classpath, "-d", str(compiled_tests),
@@ -224,6 +265,12 @@ def main():
                 if code != 0:
                     results[mutation_id] = record("INFRASTRUCTURE_ERROR", f"{description}: could not compile",
                                                   str(mutation_log.relative_to(output)))
+                elif mutation_id in swt_rows and mutation_id in SWT_ORACLES:
+                    mutated_classes = {**control_classes, **{
+                        item.relative_to(variant).as_posix(): item.read_bytes() for item in variant.rglob("*.class")
+                    }}
+                    results[mutation_id] = swt_result(mutation_id, description, args.swt_evidence,
+                                                     swt_rows[mutation_id], logs, output, mutated_classes)
                 elif not tests:
                     results[mutation_id] = record("BLOCKED", f"{description}: real editor lifecycle oracle missing",
                                                   str(mutation_log.relative_to(output)))
