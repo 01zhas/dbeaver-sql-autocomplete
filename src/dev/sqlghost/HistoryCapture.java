@@ -26,6 +26,8 @@ public final class HistoryCapture implements BundleActivator {
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
    private static volatile HistoryCapture active;
+   private final java.util.Set<GhostTextAddIn> editors =
+      java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
    private HistoryFile historyFile;
    private ScheduledExecutorService writer;
    private ILog log;
@@ -87,7 +89,13 @@ public final class HistoryCapture implements BundleActivator {
       try {
          QMUtils.unregisterHandler(this.handler);
       } finally {
-         active = null;
+         java.util.List<GhostTextAddIn> closing;
+         synchronized (HistoryCapture.class) {
+            active = null;
+            closing = java.util.List.copyOf(editors);
+            editors.clear();
+         }
+         closing.forEach(GhostTextAddIn::stopWithBundle);
          FEEDBACK.close();
          METADATA.close();
          DatabaseCapabilities.close();
@@ -98,6 +106,14 @@ public final class HistoryCapture implements BundleActivator {
             this.saveHistory();
          }
       }
+   }
+
+   static synchronized boolean registerEditor(GhostTextAddIn editor) {
+      return active != null && active.editors.add(editor);
+   }
+
+   static synchronized void unregisterEditor(GhostTextAddIn editor) {
+      if (active != null) active.editors.remove(editor);
    }
 
    static boolean clearHistory(String connection) {

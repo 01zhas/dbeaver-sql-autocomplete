@@ -120,8 +120,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    public void init(SQLEditor var1) {
       this.editor = var1;
-      this.enabled = true;
       this.display = var1.getSite().getShell().getDisplay();
+      this.enabled = HistoryCapture.registerEditor(this);
+      if (!this.enabled) {
+         this.editor = null;
+         return;
+      }
       this.display.asyncExec(this::attach);
       this.display.asyncExec(() -> { if (this.enabled) WelcomeDialog.showOnce(var1.getSite().getShell()); });
    }
@@ -152,8 +156,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
+   void stopWithBundle() {
+      try {
+         display.execute(() -> cleanup(editor));
+      } catch (java.util.concurrent.RejectedExecutionException displayClosed) {
+         predictor.shutdownNow();
+      }
+   }
+
    public void cleanup(SQLEditor var1) {
+      if (!this.enabled) return;
       this.enabled = false;
+      HistoryCapture.unregisterEditor(this);
       HistoryCapture.FEEDBACK.finish(feedbackId);
       HistoryCapture.SEMANTICS.release(var1);
       cancelPrediction();
