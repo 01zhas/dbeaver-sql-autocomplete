@@ -21,6 +21,12 @@ final class HistoryIndex {
    private static final int MAX_INDEXED_CHARACTERS = 2 * SqlCompletionContext.WINDOW;
    private final Map<String, ConnectionIndex> connections = new ConcurrentHashMap<>();
 
+   // Only a private rebuild index can update a row before readers can reach it.
+   private final boolean rebuilding;
+
+   HistoryIndex() { this(false); }
+   private HistoryIndex(boolean rebuilding) { this.rebuilding = rebuilding; }
+
    record Site(String clause, String expected, List<String> sources) {}
    record Lexeme(String token, int start, int end) {}
    record NGram(String dialect, Site site, List<Integer> prefix) {}
@@ -56,10 +62,11 @@ final class HistoryIndex {
       final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
-            boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases) {
+            boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
+            Map<Integer, SqlCompletionContext.AliasUse> aliases, boolean rebuilding) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
-            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation);
+            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
             prefix.append(escaped(tokens.get(i))).append(DELIMITER);
          }
          if (!replayable) return;
@@ -135,7 +142,7 @@ final class HistoryIndex {
    void clear(String connection) { connections.remove(connection); }
 
    void replaceConnection(String connection, List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
-      var replacement = new HistoryIndex();
+      var replacement = new HistoryIndex(true);
       for (var entry : entries) {
          replacement.observe(connection, entry.dialect(), entry.catalog(), entry.schema(), entry.id(), entry.sql(),
             entry.timestamp(), entry.type(), sessionIds.contains(entry.id()));
@@ -232,10 +239,10 @@ final class HistoryIndex {
             List<String> spelling = completed ? lexemes.stream().map(token -> safeSpelling(statement, token)).toList() : null;
             index.exact.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
-               spelling, Map.of());
+               spelling, Map.of(), rebuilding);
             index.templates.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
-               spelling, templateAliases);
+               spelling, templateAliases, rebuilding);
             for (int i = 0; i < lexemes.size(); i++) {
                String left = sql.substring(0, lexemes.get(i).start());
                Site site = site(left, left.length());
@@ -246,7 +253,7 @@ final class HistoryIndex {
                int targetId = intern(index, List.of(targetKey)).getFirst();
                for (int order = 0; order <= scopedPrefix.size(); order++) {
                   var key = new NGram(dialect, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
-                  increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation);
+                  increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
                }
             }
          } finally {
@@ -268,9 +275,11 @@ final class HistoryIndex {
       return newObservation ? next : new Count(current.raw(), next.session(), next.shortTerm(), next.longTerm(), next.updated(), next.latest());
    }
 
-   private static <K> void increment(Map<K,Int2ObjectOpenHashMap<Count>> rows, K key, int token, double weight, long time, boolean isNew, boolean sessionObservation) {
+   private static <K> void increment(Map<K,Int2ObjectOpenHashMap<Count>> rows, K key, int token, double weight,
+         long time, boolean isNew, boolean sessionObservation, boolean rebuilding) {
       var previous = rows.get(key);
-      var row = previous == null ? new Int2ObjectOpenHashMap<Count>() : new Int2ObjectOpenHashMap<>(previous);
+      var row = previous == null ? new Int2ObjectOpenHashMap<Count>()
+         : rebuilding ? previous : new Int2ObjectOpenHashMap<>(previous);
       row.put(token, update(row.getOrDefault(token, EMPTY), weight, time, isNew, sessionObservation));
       rows.put(key, row);
    }

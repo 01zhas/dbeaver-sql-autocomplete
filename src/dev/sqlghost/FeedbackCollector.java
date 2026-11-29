@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Delayed;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.RejectedExecutionException;
@@ -25,6 +25,7 @@ final class FeedbackCollector implements AutoCloseable {
    private final LinkedHashMap<String, Map<UxEvent, Long>> interactionCounts = new LinkedHashMap<>();
    private final Set<String> rebuild = new HashSet<>();
    private int unpublished;
+   private ScheduledFuture<?> evictionPublication;
    enum UxEvent { DISMISSED, IGNORED }
 
    void interaction(String connection, UxEvent event) {
@@ -49,6 +50,7 @@ final class FeedbackCollector implements AutoCloseable {
 
    void open(java.nio.file.Path path, java.util.function.Consumer<Exception> report) {
       log = report;
+      worker.setRemoveOnCancelPolicy(true);
       enqueue(() -> {
          file = new PredictionHistoryFile(path);
          try {
@@ -140,14 +142,28 @@ final class FeedbackCollector implements AutoCloseable {
          sessionIds.remove(evicted.id());
          rebuild.add(evicted.connection());
       }
-      if (!rebuild.contains(entry.connection())) history.observe(entry, true);
-      unpublished++;
+      if (rebuild.isEmpty()) history.observe(entry, true);
+      else {
+         rebuild.add(entry.connection());
+         unpublished++;
+         if (unpublished >= MAX_QUEUED) publishEvictions();
+         else scheduleEvictions();
+      }
       if (event.type() == HistoryIndex.ObservationType.EXECUTION || event.type() == HistoryIndex.ObservationType.MANUAL_INPUT)
          graph.completed(event.connection(), event.schema(), event.sql());
       dirty = true;
    }
 
+   private synchronized void scheduleEvictions() {
+      if (!worker.isShutdown() && evictionPublication == null)
+         evictionPublication = worker.schedule(this::publishEvictions, 250, TimeUnit.MILLISECONDS);
+   }
+
    private void publishEvictions() {
+      if (evictionPublication != null) {
+         evictionPublication.cancel(false);
+         evictionPublication = null;
+      }
       for (String connection : rebuild) history.replaceConnection(connection, file.connection(connection), sessionIds);
       rebuild.clear();
       unpublished = 0;
@@ -175,12 +191,7 @@ final class FeedbackCollector implements AutoCloseable {
          return false;
       }
       if (worker.getQueue().size() < MAX_QUEUED / 2) reportedOverload = false;
-      worker.execute(() -> {
-         task.run();
-         var next = (Delayed) worker.getQueue().peek();
-         // Rebuild once per burst of evictions and publish the new bounded snapshot atomically.
-         if (unpublished >= MAX_QUEUED || next == null || next.getDelay(TimeUnit.NANOSECONDS) > 0) publishEvictions();
-      });
+      worker.execute(task);
       return true;
    }
 

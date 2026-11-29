@@ -44,6 +44,8 @@ public final class PredictionMemoryProbe {
       threads.setThreadAllocatedMemoryEnabled(true);
       int peakThreads = threads.getThreadCount();
       long useful = 0;
+      long exact = 0, exactUseful = 0, statistical = 0, statisticalUseful = 0;
+      boolean exactAfterDrain = false, statisticalAfterDrain = false;
       long total = 0;
       long allocatedBytes = 0;
       long maxObservedHeap = 0;
@@ -146,9 +148,16 @@ public final class PredictionMemoryProbe {
                throw new AssertionError("Metadata cache bounds exceeded");
             for (int i = 0; i < profile.contexts; i++) {
                long before = threads.getCurrentThreadAllocatedBytes();
-               String suggestion = workload.suggest(i % 2 == 0, i % 3 == 0);
+               boolean replay = i % 2 == 0;
+               String suggestion = workload.suggest(replay, i % 3 == 0);
                allocatedBytes += threads.getCurrentThreadAllocatedBytes() - before;
-               if (!suggestion.isEmpty()) useful++;
+               if (replay) exact++;
+               else statistical++;
+               if (!suggestion.isEmpty()) {
+                  useful++;
+                  if (replay) exactUseful++;
+                  else statisticalUseful++;
+               }
                total++;
             }
             if (System.nanoTime() >= nextHeapSample) {
@@ -183,6 +192,8 @@ public final class PredictionMemoryProbe {
                graphEdges += graph.edgeSet().size();
             }
          } else feedback.close();
+         exactAfterDrain = !workload.suggest(true, false, Long.MAX_VALUE).isEmpty();
+         statisticalAfterDrain = !workload.suggest(false, false, Long.MAX_VALUE).isEmpty();
          long finalHeap = heapAfterCooldown();
          heapSamples.add(finalHeap);
          maxObservedHeap = Math.max(maxObservedHeap, finalHeap);
@@ -247,6 +258,10 @@ public final class PredictionMemoryProbe {
            "peakPendingMetadataLoads": %d,
            "peakQueuedMetadataTasks": %d,
            "usefulResponseRate": %.9f,
+           "exactUsefulResponseRate": %.9f,
+           "statisticalUsefulResponseRate": %.9f,
+           "exactUsefulAfterDrainWithoutDeadline": %s,
+           "statisticalUsefulAfterDrainWithoutDeadline": %s,
            "errors": 0,
            "allThreadAllocationBytesPerSecond": %.3f,
            "heapBeforeWorkloadBytes": %d,
@@ -264,7 +279,8 @@ public final class PredictionMemoryProbe {
          profile.contexts, total, useful, (double) allocatedBytes / total, journalBytes,
          indexStats.observations(), indexStats.tokens(), indexStats.ngramRows(), indexStats.exactStatements(),
          indexStats.templateStatements(), graphVertices, graphEdges, maxCacheEntries, maxPending, maxQueued,
-         (double) useful / total, totalAllocated / (elapsed / 1e9), heapBefore, heapSamples,
+         (double) useful / total, (double) exactUseful / exact, (double) statisticalUseful / statistical,
+         exactAfterDrain, statisticalAfterDrain, totalAllocated / (elapsed / 1e9), heapBefore, heapSamples,
          maxObservedHeap, peakThreads, pauses.size(), percentile(pauses, .50), percentile(pauses, .95), percentile(pauses, .99), percentile(pauses, 1));
       Files.writeString(output.resolve("headless-" + name + "-memory.json"), json);
       if (!status.equals("PASS")) throw new AssertionError("Useful predictions: " + useful + "/" + total);
