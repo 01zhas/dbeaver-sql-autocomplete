@@ -31,6 +31,7 @@ public final class PredictionMemoryProbe {
 
    public static void main(String[] args) throws Exception {
       boolean continuous = "1".equals(System.getenv("SQL_GHOST_CONTINUOUS_INGEST"));
+      String replaySchema = continuous ? "main" : null;
       Profile profile = Profile.valueOf(args[0]);
       long durationSeconds = Long.parseLong(args[1]);
       if (durationSeconds <= 0) throw new IllegalArgumentException("Duration must be positive");
@@ -71,7 +72,8 @@ public final class PredictionMemoryProbe {
          for (int i = 0; i < profile.observations; i++) {
             String table = i == profile.observations - profile.contexts ? "qa_invoice_summary" : "catalog_" + i;
             journal.remember(new PredictionHistoryFile.Entry("qa-" + i % profile.contexts, "sqlite",
-               "q-" + i, "SELECT * FROM " + table, 1_800_000_000_000L + i, HistoryIndex.ObservationType.EXECUTION));
+               "q-" + i, "SELECT * FROM " + table, 1_800_000_000_000L + i, HistoryIndex.ObservationType.EXECUTION,
+               null, replaySchema));
          }
          journal.write();
          journalBytes = Files.size(journalPath);
@@ -93,7 +95,7 @@ public final class PredictionMemoryProbe {
          indexStats = history.stats();
          if (indexStats.observations() != retained || indexStats.exactStatements() != retained)
             throw new AssertionError("Restored index must match bounded journal");
-         var workload = new PredictionWorkload(history, profile.observations, profile.catalog, false);
+         var workload = new PredictionWorkload(history, profile.observations, profile.catalog, false, replaySchema);
          for (int i = 0; i < profile.contexts; i++) {
             String connection = "qa-" + i;
             graphs.foreignKey(connection, "items", "catalog");
@@ -225,7 +227,8 @@ public final class PredictionMemoryProbe {
          }
       }
       pauses.sort(Double::compare);
-      String status = useful >= total * 0.8 ? "PASS" : "FAIL";
+      boolean passed = useful >= total * 0.8 && (!continuous || exactAfterDrain && statisticalAfterDrain);
+      String status = passed ? "PASS" : "FAIL";
       String json = String.format(Locale.ROOT, """
          {
            "scope": "headless JVM diagnostic",
@@ -283,7 +286,9 @@ public final class PredictionMemoryProbe {
          exactAfterDrain, statisticalAfterDrain, totalAllocated / (elapsed / 1e9), heapBefore, heapSamples,
          maxObservedHeap, peakThreads, pauses.size(), percentile(pauses, .50), percentile(pauses, .95), percentile(pauses, .99), percentile(pauses, 1));
       Files.writeString(output.resolve("headless-" + name + "-memory.json"), json);
-      if (!status.equals("PASS")) throw new AssertionError("Useful predictions: " + useful + "/" + total);
+      if (!passed)
+         throw new AssertionError("Useful predictions: " + useful + "/" + total
+            + ", exact after drain: " + exactAfterDrain + ", statistical after drain: " + statisticalAfterDrain);
    }
 
    private static double percentile(List<Double> sorted, double fraction) {

@@ -18,12 +18,18 @@ final class PredictionWorkload {
    private final PredictionEngine engine;
    private final IdentifierIndex metadata;
    private final long now;
+   private final String replaySchema;
 
    PredictionWorkload(int observations, int catalogSize) {
       this(new HistoryIndex(), observations, catalogSize, true);
    }
 
    PredictionWorkload(HistoryIndex history, int observations, int catalogSize, boolean seed) {
+      this(history, observations, catalogSize, seed, null);
+   }
+
+   PredictionWorkload(HistoryIndex history, int observations, int catalogSize, boolean seed, String replaySchema) {
+      this.replaySchema = replaySchema;
       engine = new PredictionEngine(history);
       if (seed) seedHistory(history, observations, catalogSize);
       now = START_MS + observations;
@@ -109,7 +115,13 @@ final class PredictionWorkload {
          var offered = PredictionEngine.candidates(state, names, List.of(), List.of(), true);
          return engine.distribution(state, offered, Map.of(), now);
       };
-      var result = exact ? engine.latestExact(context, rank, deadline) : engine.predict(context, rank, deadline);
+      PredictionEngine.Result result;
+      if (exact && replaySchema != null) {
+         result = engine.latestExact(context, (state, token) -> rank.apply(state).stream()
+            .map(PredictionEngine.Ranked::candidate).toList(), deadline, true, null, replaySchema);
+      } else {
+         result = exact ? engine.latestExact(context, rank, deadline) : engine.predict(context, rank, deadline);
+      }
       String insertion = result.insertionText();
       if (!insertion.isEmpty() && !EXPECTED.equals(insertion)) {
          throw new AssertionError("Unexpected continuation: " + insertion);
