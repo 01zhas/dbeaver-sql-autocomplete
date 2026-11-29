@@ -44,3 +44,25 @@ User flows exercised in part: UF-01, UF-06–08, UF-10, UF-13, UF-18, UF-23, UF-
 - **JDBC integration:** `./test.sh integration --containers` passed with the full database scope. This coverage is separate from the SWT platform matrix.
 - **Migration 1.1.0 BLOCKED.** GitHub Releases, tags, available Actions artifacts and bundle version history supplied no original archive or source mapped to it. Upgrade from 1.1.0 and Windows old-p2-profile checks remain open.
 - **GitHub Actions BLOCKED.** PR regression runs report that the account is locked due to billing and jobs never started. Local checks produced separate evidence. [QA check](https://github.com/01zhas/dbeaver-sql-autocomplete/actions/runs/46233399195/job/141254000655)
+
+## 014D · Installed plugin memory
+
+Matched clean/installed workspaces, each with the same number of SQLite tables and editor tabs. Candidate loaded synthetic journal entries into the running OSGi bundle. MAT used one retained-set union across live add-in, journal, history index, feedback, metadata cache, graph, inspector and picker roots, followed by a dominator tree for each dump. This counts shared objects once. JVM heap rows are context for the clean comparison.
+
+| Checkpoint | SMALL open → closed | MEDIUM open → closed |
+|---|---:|---:|
+| SQLite tables / open tabs at first dump | 1,000 / 1 | 10,000 / 5 |
+| Journal entries / index records | 1,000 / 2,000 | 10,000 / 20,000 |
+| Cache entries / pending metadata loads | 3 / 0 | 3 / 0 |
+| Graph table nodes / weighted edges | 96 / 0 | 96 / 0 |
+| Clean JVM post-GC KiB | 56,301 → 53,364 | 55,451 → 54,187 |
+| Installed JVM post-GC KiB | 61,397 → 58,689 | 78,454 → 76,672 |
+| MAT installed plug-in retained union bytes | 2,016,088 → 2,016,904 | 19,659,000 → 19,661,000 |
+| Installed GC P50/P95/P99 ms (N) | 100.489 / 186.461 / 186.461 (5) | 5.575 / 79.842 / 167.294 (35) |
+| Clean GC P50/P95/P99 ms (N) | 116.255 / 181.114 / 181.114 (4) | 78.078 / 186.354 / 186.354 (5) |
+
+JFR includes diagnostic full GCs and heap dumps. After tab closure both installed workspaces had four shared plug-in threads and no prediction worker. Retained shells persist through the CT-138 host root. No pending metadata load was visible at the checkpoints. Queue peaks under interactive contention remain unmeasured. **SMALL and MEDIUM PARTIAL**. One live SQLite connection warmed a bounded prefix cache. MEDIUM opened five tabs but used one bound connection; 5,000 journal entries belonged to a modeled second connection. The retained union measures selected installed roots. Full-profile release budgets remain open. **LARGE BLOCKED** until the installed 100,000-object/20-editor workload can be reproduced.
+
+### Additional SWT checks
+
+Switching the editor to no datasource dismissed the learned preview. Switching back and confirming the real **Clear SQL Ghost Text History** command removed the SQLite observations from both persistent stores. Independent isolation of two live datasources is open.

@@ -3002,7 +3002,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-UF-06",
@@ -3012,9 +3012,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "SWT-G-CT-086",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "SEL became SELECT with Tab in an installed Linux editor.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Full UI scenarios and target matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-UF-06"
@@ -3030,7 +3039,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-UF-06",
@@ -3040,9 +3049,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "SWT-G-CT-087",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Right Arrow inserted one SQL token from a multi-token preview in an installed Linux editor.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Full UI scenarios and target matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-UF-06"
@@ -3086,7 +3104,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-UF-07",
@@ -3096,9 +3114,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "SWT-G-CT-089",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Esc cleared the preview and preserved the saved SQL in a Linux editor.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Full UI scenarios and target matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-UF-07"
@@ -4357,6 +4384,15 @@
           "verificationLevel": "Headless JVM SMALL/MEDIUM/LARGE with JFR and MAT object dominators.",
           "status": "PASS",
           "blocker": null
+        },
+        {
+          "testId": "SWT-G-CT-131",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "The installed SMALL retained union was measured with MAT against a clean host.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Installed plugin retained heap at the required workload sizes remains unverified."
@@ -4401,6 +4437,15 @@
           "testMethod": "main",
           "automated": true,
           "verificationLevel": "Headless JVM SMALL/MEDIUM/LARGE with JFR and MAT object dominators.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "SWT-G-CT-132",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "The installed MEDIUM retained union was measured with MAT against a clean host.",
           "status": "PASS",
           "blocker": null
         }
@@ -4661,6 +4706,15 @@
           "verificationLevel": "Clean DBeaver, Package E and Package F on real Linux SWT. Three post-GC samples and retained bytes per SQLEditor.",
           "status": "FAIL",
           "blocker": "DBeaver/Eclipse ToolBarManagerRenderer retains closed SQLEditors even without the plugin. Plugin-owned listeners and prediction workers are released in the checked cases."
+        },
+        {
+          "testId": "SWT-G-CT-138",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "1/10/100 close cycles in clean and installed DBeaver reproduced the same host root.",
+          "status": "FAIL",
+          "blocker": "DBeaver/Eclipse ToolBarManagerRenderer retains closed SQLEditors even without the plugin. Plugin-owned listeners and prediction workers are released in the checked cases."
         }
       ],
       "blocker": "DBeaver/Eclipse ToolBarManagerRenderer retains closed SQLEditors even without the plugin. Plugin-owned listeners and prediction workers are released in the checked cases."
@@ -4902,6 +4956,15 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Retained-heap/lifecycle evidence pending memory optimization package."
+        },
+        {
+          "testId": "SWT-G-CT-144",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Preferences and journal persisted through two Linux restarts, learned alias returned.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
       "blocker": "Required manual evidence remains blocked."
@@ -4947,6 +5010,15 @@
           "testMethod": "main",
           "automated": true,
           "verificationLevel": "Continuous feedback during a 30-minute LARGE headless workload. Index, graph, published snapshots and post-GC JVM samples recorded.",
+          "status": "PASS",
+          "blocker": null
+        },
+        {
+          "testId": "SWT-G-CT-145",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Installed SMALL/MEDIUM snapshots before and after editor closure. Long-duration installed trend remains open.",
           "status": "PASS",
           "blocker": null
         }
@@ -5107,7 +5179,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-UNDO-REDO",
@@ -5117,9 +5189,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "SWT-G-CT-151",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Undo restored SEL after accepting ECT in a Linux editor.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Full UI scenarios and target matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-UNDO-REDO"
@@ -5135,7 +5216,7 @@
     "required": true,
     "testType": "manual",
     "coverageEvidence": {
-      "status": "BLOCKED",
+      "status": "PARTIAL",
       "tests": [
         {
           "testId": "LIVE-UNDO-REDO",
@@ -5145,9 +5226,18 @@
           "verificationLevel": "manual scenario specified; no execution evidence",
           "status": "BLOCKED",
           "blocker": "Required real SWT, external-system, or manual evidence not executed."
+        },
+        {
+          "testId": "SWT-G-CT-152",
+          "testFile": "qa/PACKAGE-G.md",
+          "testMethod": "Installed DBeaver acceptance and MAT evidence",
+          "automated": true,
+          "verificationLevel": "Redo restored SELECT after Undo in a Linux editor.",
+          "status": "PASS",
+          "blocker": null
         }
       ],
-      "blocker": "Required manual evidence remains blocked."
+      "blocker": "Full UI scenarios and target matrix remain open."
     },
     "catalogTestIds": [
       "LIVE-UNDO-REDO"
