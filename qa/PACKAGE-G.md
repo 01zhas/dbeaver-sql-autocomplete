@@ -23,7 +23,7 @@ Linux ARM64/Xvfb, DBeaver CE 26.2.4, Java 21.0.13, SQLite sample database. The w
 | UI path | P50/P95/P99, ms | N |
 |---|---:|---:|
 | Key event → Ghost Text preview state | 5.324 / 11.223 / 18.218 | 1,000 |
-| Ctrl+Alt+G → popup constructed, choices available | 13.446 / 39.802 / 80.945 | 1,000 |
+| Ctrl+Alt+G → popup controls initialized, loading false | 13.446 / 39.802 / 80.945 | 1,000 |
 
 Twenty warmups per sample series. JDI polls live SWT state, with short SQL and the sample schema. The release PERF-01 fixture requires 100 KB and 200 tables of 30 columns. Final paint and the full warm-cache workload remain open. Earlier popup runs stopped on reset failures and are retained separately.
 
@@ -66,3 +66,34 @@ JFR includes diagnostic full GCs and heap dumps. After tab closure both installe
 ### Additional SWT checks
 
 Switching the editor to no datasource dismissed the learned preview. Switching back and confirming the real **Clear SQL Ghost Text History** command removed the SQLite observations from both persistent stores. Independent isolation of two live datasources is open.
+
+## Final regression and performance
+
+Measured source revision `26538747d8c03fb21630a0926419ccc65b15ab11`. Tasks 014A–D landed as `12f51df`, `ffd6a22`, `8889dc9`, and `2653874`. Production source and the release manifest match the Package F baseline. The original alias changes in `GhostTextAddIn.java` and `HistoryIndex.java` remain unvalidated local WIP.
+
+- `standard` and `acceptance` passed with 129 JUnit/jqwik PASS, 0 FAIL, 1 SKIP each. Python had 28 PASS. Legacy checks passed.
+- `mutation` passed 30/30. The runner recompiled and matched the frozen control and mutant ZIP bytes. MUT-13/16 use the installed SWT outcomes from Package F for those exact artifacts.
+- Public replay passed on the open synthetic corpus. Candidate open-test at two executions gave precision and useful coverage 100%, 0 divergent suggestions and 93.00% keystroke savings. Sealed holdout stays BLOCKED.
+- Full-scope container integration passed for SQLite, PostgreSQL, MySQL and StarRocks JDBC paths.
+
+JMH 1.37, Apple M3 Pro arm64, Java 21.0.7, 1 fork, 2 warmups, `-Xms256m -Xmx1024m`. Package G SWT stands were stopped and the pre-existing keyboard test container was paused during JMH, then resumed. The table compares the archived Package F candidate with this run. Performance differences describe the runs. Production code is identical at the measured prediction entry points.
+
+| Workload | Cache / outcome | P50/P95/P99/mean ms F → G | Δ P99 ms (%) | ops/s F → G | B/op F → G | Samples F → G | Useful % F → G |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Autocomplete (1k) | warm | 0.06278/0.1375/0.3113/0.07893 → 0.04365/0.0496/0.05619/0.04529 | -0.2551 (-81.9%) | 15,479 → 23,140 (+49.5%) | 122,994 → 122,818 (-0.1%) | 63,283 → 55,788 | 100.0000 → 100.0000 |
+| Metadata (100k) | warm | 0.06189/0.08486/0.1792/0.06841 → 0.04243/0.04794/0.0537/0.04429 | -0.1255 (-70.0%) | 15,155 → 22,566 (+48.9%) | 122,726 → 122,786 (+0.0%) | 87,701 → 68,598 | 100.0000 → 100.0000 |
+| Exact replay | warm | 0.02694/0.03098/0.0592/0.02911 → 0.01878/0.02198/0.03021/0.02019 | -0.02899 (-49.0%) | 36,644 → 51,681 (+41.0%) | 52,155 → 52,433 (+0.5%) | 104,956 → 148,899 | 100.0000 → 100.0000 |
+| L2 templates | warm | 0.06835/0.07821/0.1475/0.07225 → 0.04813/0.05453/0.0608/0.04989 | -0.08666 (-58.8%) | 13,308 → 20,132 (+51.3%) | 79,798 → 78,978 (-1.0%) | 82,961 → 60,810 | 100.0000 → 100.0000 |
+| Functions | warm | 0.006456/0.007952/0.01424/0.007828 → 0.004496/0.005328/0.00604/0.004763 | -0.0082 (-57.6%) | 148,221 → 210,737 (+42.2%) | 19,024 → 19,056 (+0.2%) | 107,809 → 160,646 | 100.0000 → 100.0000 |
+| Cold metadata | cold/safe | 0.008528/0.01042/0.01754/0.009352 → 0.00604/0.006664/0.007912/0.006235 | -0.009628 (-54.9%) | 115,425 → 161,644 (+40.0%) | 10,897 → 10,896 (-0.0%) | 162,987 → 121,174 | 0.0000 → 0.0000 |
+| Документ 100 КБ | warm | 4.555/5.997/9.274/4.839 → 3.125/3.31/3.49/3.159 | -5.784 (-62.4%) | 193 → 319 (+65.3%) | 224,662 → 224,440 (-0.1%) | 3,097 → 4,749 | 99.9031 → 99.9789 |
+| Statement 100 КБ | cold/safe | 4.1e-05/4.2e-05/0.000125/4.43e-05 → 0/4.2e-05/4.2e-05/1.858e-05 | -8.3e-05 (-66.4%) | 224,209,649 → 324,723,742 (+44.8%) | 0 → 0 (-70.5%) | 580,379 → 483,001 | 0.0000 → 0.0000 |
+| Statement 1 МБ | cold/safe | 4.1e-05/4.2e-05/4.2e-05/2.536e-05 → 0/4.2e-05/4.2e-05/1.643e-05 | +0 (+0.0%) | 221,720,982 → 330,316,565 (+49.0%) | 0 → 0 (-39.7%) | 657,654 → 474,394 | 0.0000 → 0.0000 |
+
+All workloads met 10/30/50 ms headless budgets with more than 1,000 samples each. The warm 100 KB document produced 4,748 useful responses out of 4,749. Package F's separate low-load document repeat measured P99 3.475 ms and 4,765/4,765 useful responses. Cold metadata and long active statements measure safe refusal. Autocomplete coverage for long active statements remains open.
+
+## Release blockers
+
+**48 PASS, 46 PARTIAL, 125 BLOCKED, 1 FAIL out of the 220 contract catalog.** CT-138 still fails in the clean and installed runtime. FR-04/UF-13 lack the required full column identity and alias on the SQLite card. Windows 11, Linux x86_64, macOS SWT, remaining datasource UI, original 1.1.0 artifact, full PERF and installed heap profiles, sealed holdout, five-user acceptance and release soak remain open. No 8-hour soak or stable publication was performed.
+
+The local evidence index is `build/qa-evidence/package-g/SHA256SUMS`. It covers the exact tested P2 ZIP, JUnit/mutations, JMH, SWT observations, dumps, JFR and MAT archives.
