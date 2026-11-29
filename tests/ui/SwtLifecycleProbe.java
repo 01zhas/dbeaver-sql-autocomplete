@@ -23,6 +23,12 @@ public final class SwtLifecycleProbe {
       settings.get("timeout").setValue("5000");
       VirtualMachine vm = socket.attach(settings);
       try {
+         if (args[1].equals("history")) {
+            var capture = type(vm, "dev.sqlghost.HistoryCapture");
+            var history = (ObjectReference) capture.getValue(capture.fieldByName("HISTORY"));
+            System.out.println(get(history, "revision"));
+            return;
+         }
          if (args[1].equals("closed")) {
             auditClosedEditors(vm);
             return;
@@ -34,11 +40,112 @@ public final class SwtLifecycleProbe {
          switch (args[1]) {
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
+            case "metadata-delay" -> measureMetadataDelay(vm, addIn);
+            case "latency" -> measureLatency(addIn, args[2], Integer.parseInt(args[3]));
+            case "preview" -> {
+               var preview = await(() -> (ObjectReference) get(addIn, "preview"));
+               if (preview == null) throw new AssertionError("Ghost Text was not offered");
+               var choice = (ObjectReference) get(preview, "choice");
+               System.out.println(((com.sun.jdi.StringReference) get(choice, "suffix")).value());
+            }
+            case "dismissed" -> {
+               if (await(() -> get(addIn, "preview") == null ? Boolean.TRUE : null) == null)
+                  throw new AssertionError("Ghost Text did not clear");
+               System.out.println("Ghost Text dismissed");
+            }
             default -> throw new IllegalArgumentException("Expected cancel or listeners");
          }
       } finally {
          vm.dispose();
       }
+   }
+
+   private static void measureMetadataDelay(VirtualMachine vm, ObjectReference addIn) throws Exception {
+      var breakpoint = vm.eventRequestManager().createBreakpointRequest(
+         type(vm, "dev.sqlghost.MetadataSuggestions").methodsByName("load").getFirst().location());
+      breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+      breakpoint.enable();
+      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("type", "SELECT * FROM zq");
+      var events = vm.eventQueue().remove(8_000);
+      if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance)) {
+         if (events != null) events.resume();
+         throw new IllegalStateException("Metadata worker did not hit the cold lookup");
+      }
+      long start = System.nanoTime();
+      try {
+         xdo("type", "More");
+         xdo("key", "Escape", "ctrl+s");
+         if (await(() -> {
+            try {
+               return java.nio.file.Files.readString(java.nio.file.Path.of("/qa/Test1.sql")).equals("SELECT * FROM zqMore")
+                  ? Boolean.TRUE : null;
+            } catch (java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+         }) == null) throw new AssertionError("Typing and saving blocked behind metadata");
+         long inputMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         xdo("key", "ctrl+w");
+         if (await(() -> get(addIn, "editor") == null ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Closing the editor blocked behind metadata");
+         long delay = 3_100 - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         if (delay > 0) Thread.sleep(delay);
+         System.out.printf("Metadata worker held for %d ms, typing and save finished after %d ms%n",
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), inputMs);
+      } finally {
+         events.resume();
+      }
+   }
+
+   private static String suffix(ObjectReference addIn) {
+      var preview = (ObjectReference) get(addIn, "preview");
+      if (preview == null) return "";
+      var choice = (ObjectReference) get(preview, "choice");
+      return ((com.sun.jdi.StringReference) get(choice, "suffix")).value();
+   }
+
+   private static void measureLatency(ObjectReference addIn, String kind, int samples) throws Exception {
+      var robot = new java.awt.Robot();
+      var start = java.awt.event.KeyEvent.VK_L;
+      boolean popup = switch (kind) {
+         case "ghost" -> false;
+         case "popup" -> true;
+         default -> throw new IllegalArgumentException(kind);
+      };
+      for (int i = -20; i < samples; i++) {
+         long begin = System.nanoTime();
+         if (popup) {
+            robot.keyPress(java.awt.event.KeyEvent.VK_CONTROL);
+            robot.keyPress(java.awt.event.KeyEvent.VK_ALT);
+            press(robot, java.awt.event.KeyEvent.VK_G);
+            robot.keyRelease(java.awt.event.KeyEvent.VK_ALT);
+            robot.keyRelease(java.awt.event.KeyEvent.VK_CONTROL);
+         } else press(robot, start);
+         long timeout = begin + TimeUnit.SECONDS.toNanos(2);
+         boolean ready;
+         do {
+            var picker = (ObjectReference) get(addIn, "picker");
+            ready = popup ? picker != null && get(picker, "rows") != null && get(picker, "visible") != null
+               && !((BooleanValue) get(picker, "loading")).value() : suffix(addIn).equals("ECT");
+            if (!ready) Thread.sleep(1);
+         } while (!ready && System.nanoTime() < timeout);
+         if (!ready) throw new AssertionError(kind + " timed out on sample " + i);
+         if (i >= 0) System.out.printf(java.util.Locale.ROOT, "%.4f%n", (System.nanoTime() - begin) / 1e6);
+         if (popup) Thread.sleep(25);
+         press(robot, popup ? java.awt.event.KeyEvent.VK_ESCAPE : java.awt.event.KeyEvent.VK_BACK_SPACE);
+         if (popup) {
+            Thread.sleep(30);
+            if (get(addIn, "picker") != null) {
+               xdo("mousemove", "140", "300", "click", "1", "mousemove", "375", "164", "click", "1", "key", "End");
+            }
+         }
+         if (await(() -> (popup ? get(addIn, "picker") == null : !suffix(addIn).equals("ECT")) ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Could not reset " + kind + " fixture");
+         Thread.sleep(25);
+      }
+   }
+
+   private static void press(java.awt.Robot robot, int key) {
+      robot.keyPress(key);
+      robot.keyRelease(key);
    }
 
    private static void auditClosedEditors(VirtualMachine vm) {
