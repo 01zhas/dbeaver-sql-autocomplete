@@ -28,3 +28,19 @@ Linux ARM64/Xvfb, DBeaver CE 26.2.4, Java 21.0.13, SQLite sample database. The w
 Twenty warmups per sample series. JDI polls live SWT state, with short SQL and the sample schema. The release PERF-01 fixture requires 100 KB and 200 tables of 30 columns. Final paint and the full warm-cache workload remain open. Earlier popup runs stopped on reset failures and are retained separately.
 
 User flows exercised in part: UF-01, UF-06–08, UF-10, UF-13, UF-18, UF-23, UF-24, UF-28, UF-29. UF-02 depends on the migration source and UF-03 on Windows. UF-04/05, UF-09, UF-11/12, UF-14–17, UF-19–22, UF-25–27 and UF-30 require further scenarios. Full platform coverage is open.
+
+## 014C · Compatibility and migration
+
+| Installed host | PostgreSQL | MySQL | SQLite | StarRocks |
+|---|---|---|---|---|
+| Linux ARM64 CE 26.2.4 / Java 21 | BLOCKED SWT | BLOCKED SWT | PARTIAL, real editor, p2 and two restarts | BLOCKED SWT |
+| Linux x86_64 CE 26.2.4 | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+| macOS ARM64 CE 26.2.4 / Java 21 | BLOCKED SWT | BLOCKED SWT | BLOCKED SWT | BLOCKED SWT |
+| Windows 11 CE 26.2.4 | BLOCKED | BLOCKED | BLOCKED | BLOCKED |
+
+- **Linux ARM64:** p2 install/uninstall/reinstall checked exact ZIP bytes. Two isolated runtime restarts reported one ACTIVE bundle each. Journal and preferences kept their original checksums. Learned alias `ghost_g` reappeared in the running editor after restart.
+- **macOS ARM64:** clean 26.2.4 copy passed p2 install/uninstall/reinstall with exact ZIP bytes. A copied, previously installed same-version profile failed the byte-for-byte check and is kept as a separate failure. macOS editor acceptance remains open. Official DMG SHA-256 `a1a10b2655d149f42a96874c7e769cec170fc92632d04dc793baa39825c0e8d3`. [DBeaver archive](https://dbeaver.io/files/26.2.4/)
+- **26.2.5 regression:** Linux ARM64 Java 21 installed exact ZIP, reported ACTIVE and accepted `SEL → SELECT` with Tab in SWT. Runtime tarball SHA-256 `75b2fc11732ccb1a6cf8666e749567774df0b922f9c08b5a28313160280c715a`. [DBeaver archive](https://dbeaver.io/files/26.2.5/)
+- **JDBC integration:** `./test.sh integration --containers` passed with the full database scope. This coverage is separate from the SWT platform matrix.
+- **Migration 1.1.0 BLOCKED.** GitHub Releases, tags, available Actions artifacts and bundle version history supplied no original archive or source mapped to it. Upgrade from 1.1.0 and Windows old-p2-profile checks remain open.
+- **GitHub Actions BLOCKED.** PR regression runs report that the account is locked due to billing and jobs never started. Local checks produced separate evidence. [QA check](https://github.com/01zhas/dbeaver-sql-autocomplete/actions/runs/46233399195/job/141254000655)
