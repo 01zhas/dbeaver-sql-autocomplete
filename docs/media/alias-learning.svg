@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" role="img" aria-labelledby="title desc">
+  <title id="title">Alias learning stays with its connection</title>
+  <desc id="desc">Successfully executed query aliases are remembered locally and suggested first for the same table and connection.</desc>
+  <rect width="760" height="270" rx="26" fill="#F8F7F3"/>
+  <g font-family="Inter,Arial,sans-serif">
+    <rect x="24" y="26" width="220" height="218" rx="18" fill="#fff" stroke="#E3E1E9"/>
+    <circle cx="51" cy="54" r="15" fill="#6952C8"/><text x="51" y="59" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">1</text>
+    <text x="76" y="59" fill="#262733" font-size="14" font-weight="700">Use alias</text>
+    <rect x="42" y="83" width="184" height="90" rx="10" fill="#191A24"/>
+    <text x="55" y="109" fill="#A995FF" font-family="SFMono-Regular,Consolas,monospace" font-size="13">FROM</text><text x="93" y="109" fill="#F0EEF7" font-family="SFMono-Regular,Consolas,monospace" font-size="13">customer_orders</text>
+    <text x="55" y="136" fill="#A995FF" font-family="SFMono-Regular,Consolas,monospace" font-size="13">AS</text><text x="79" y="136" fill="#96DFC3" font-family="SFMono-Regular,Consolas,monospace" font-size="13">co</text>
+    <text x="42" y="202" fill="#686A76" font-size="12">After successful execution</text><text x="42" y="220" fill="#686A76" font-size="12">the alias can be learned.</text>
+    <path d="M252 135h24m-8-8 8 8-8 8" fill="none" stroke="#9A91BD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="280" y="26" width="220" height="218" rx="18" fill="#fff" stroke="#E3E1E9"/>
+    <circle cx="307" cy="54" r="15" fill="#6952C8"/><text x="307" y="59" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">2</text>
+    <text x="332" y="59" fill="#262733" font-size="14" font-weight="700">Keep local context</text>
+    <rect x="304" y="88" width="172" height="94" rx="12" fill="#F1EFF9"/>
+    <path d="M328 112h122M328 134h88M328 156h108" stroke="#B9B4CA" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="454" cy="158" r="16" fill="#E1F3EB"/><path d="M447 158l5 5 9-11" fill="none" stroke="#008D73" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="304" y="207" fill="#686A76" font-size="12">Local SQL history, scoped to</text><text x="304" y="225" fill="#686A76" font-size="12">the connection and table.</text>
+    <path d="M508 135h24m-8-8 8 8-8 8" fill="none" stroke="#9A91BD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="536" y="26" width="200" height="218" rx="18" fill="#fff" stroke="#D9D3F2"/>
+    <circle cx="563" cy="54" r="15" fill="#008D73"/><text x="563" y="59" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">3</text>
+    <text x="588" y="59" fill="#262733" font-size="14" font-weight="700">Suggest it first</text>
+    <text x="558" y="101" fill="#737580" font-size="12">customer_orders</text>
+    <rect x="554" y="115" width="164" height="44" rx="10" fill="#F0EEFA" stroke="#D9D3F2"/>
+    <text x="568" y="143" fill="#3D3565" font-family="SFMono-Regular,Consolas,monospace" font-size="14">AS co</text><text x="670" y="143" fill="#008D73" font-size="11" font-weight="700">LEARNED</text>
+    <text x="558" y="191" fill="#686A76" font-size="12">Same connection.</text><text x="558" y="209" fill="#686A76" font-size="12">Occupied aliases excluded.</text>
+  </g>
+</svg>
