@@ -49,7 +49,13 @@ final class MetadataSuggestions implements AutoCloseable {
          for (JoinSuggestions.Site site : lookup.sites()) {
             List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site);
             List<String> keys = foreignKeys.stream().map(JoinSuggestions.ForeignKey::condition).toList();
-            for (JoinSuggestions.ForeignKey key : foreignKeys) result.add("F:" + key.condition() + "\t" + key.name());
+            for (JoinSuggestions.ForeignKey key : foreignKeys) {
+               result.add("F:" + key.condition() + "\t" + key.name());
+               String left = SchemaGraph.canonical(site.leftSchema() == null ? schema : site.leftSchema(), site.leftTable().toLowerCase(Locale.ROOT));
+               String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
+               boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");
+               HistoryCapture.GRAPH.foreignKey(lookup.connection(), leftIsForeign ? left : right, leftIsForeign ? right : left);
+            }
             for (String candidate : JoinSuggestions.similar(metadata, catalog, schema, site))
                if (!keys.contains(candidate) && !keys.contains(reverseCondition(candidate))) result.add("M:" + candidate);
          }
@@ -65,14 +71,28 @@ final class MetadataSuggestions implements AutoCloseable {
 
    private record JoinLookup(String connection, long context, String catalog, String schema, List<JoinSuggestions.Site> sites) {}
 
+   record Scope(String connection, long context, String catalog, String schema) {}
+
+   static Scope scope(String connection, DBCExecutionContext context) {
+      if (!(context instanceof JDBCExecutionContext) || !context.isConnected()) return null;
+      var defaults = context.getContextDefaults();
+      var cached = defaults == null ? null : defaults.getCachedDefault();
+      return new Scope(connection, context.getContextId(), cached == null ? null : cached.catalogName(),
+         cached == null ? null : cached.schemaName());
+   }
+
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
+      return find(scope(var1, var2), var2, var3, var4, var5);
+   }
+
+   Result cached(Scope scope, SqlCompletionContext.Target target) {
+      return find(scope, null, target, null, null);
+   }
+
+   private Result find(Scope scope, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       if (var3.localColumns() != null) {
          return new MetadataSuggestions.Result(JdbcNames.suffixes(var3.localColumns(), var3.prefix(), var4), var3.localColumns(), null);
-      } else if (var2 instanceof JDBCExecutionContext && var2.isConnected()) {
-         DBCExecutionContextDefaults var6 = var2.getContextDefaults();
-         DBCCachedContextDefaults var7 = var6 == null ? null : var6.getCachedDefault();
-         String var8 = var7 == null ? null : var7.catalogName();
-         String var9 = var7 == null ? null : var7.schemaName();
+      } else if (scope != null) {
          String requestedPrefix = var3.prefix();
          boolean quoted = requestedPrefix.startsWith("\"");
          String var10 = quoted ? requestedPrefix.substring(1).replace("\"\"", "\"") : requestedPrefix;
@@ -81,11 +101,12 @@ final class MetadataSuggestions implements AutoCloseable {
 
          for (int var16 : new int[]{var11, var12}) {
             String var17 = quoted ? var10.substring(0, var16) : var10.substring(0, var16).toLowerCase(Locale.ROOT);
-            MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(var1, var2.getContextId(), var8, var9, var3.relation(), var3.schema(), var17, quoted);
+            MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(scope.connection(), scope.context(), scope.catalog(),
+               scope.schema(), var3.relation(), var3.schema(), var17, quoted);
             var snapshot = this.cache.snapshot(var18);
             List var19 = snapshot.names();
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
-            Runnable refresh = snapshot.refresh() ? () -> this.cache.request(var18, () -> load(request), var5) : null;
+            Runnable refresh = var2 != null && snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> load(request), var5) : null;
             if (var19 == null) {
                return new MetadataSuggestions.Result(List.of(), List.of(), refresh);
             }
@@ -94,9 +115,9 @@ final class MetadataSuggestions implements AutoCloseable {
                var19 = ((List<String>) var19).stream()
                   .map(name -> "\"" + name.replace("\"", "\"\"") + "\"").toList();
             }
-            List var20 = JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
-            if (!var20.isEmpty() || var19.size() < 96) {
-               return new MetadataSuggestions.Result(var20, var19, refresh);
+            List var20 = var2 == null ? List.of() : JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
+            if (snapshot.complete() || var16 == var12 || var19.size() < CompletionCache.MAX_NAMES && var10.isEmpty()) {
+               return new MetadataSuggestions.Result(var20, var19, refresh, snapshot.complete());
             }
          }
 
@@ -106,10 +127,10 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
-   private static List<String> load(MetadataSuggestions.Request var0) throws Exception {
+   private static CompletionCache.Loaded load(MetadataSuggestions.Request var0) throws Exception {
       DBCExecutionContext var1 = var0.context();
       if (!var1.isConnected()) {
-         return List.of();
+         return new CompletionCache.Loaded(List.of(), false);
       } else {
          VoidProgressMonitor var2 = new VoidProgressMonitor();
          DBSInstance var3 = var1.getOwnerInstance();
@@ -120,9 +141,9 @@ final class MetadataSuggestions implements AutoCloseable {
 
          DBCSession var5 = var4.openSession(var2, DBCExecutionPurpose.META, "SQL Ghost metadata");
 
-         List var11;
+         CompletionCache.Loaded var11;
          label74: {
-            List var7;
+            CompletionCache.Loaded var7;
             try {
                if (var5 instanceof JDBCSession var6) {
                   MetadataSuggestions.Lookup var14 = var0.lookup();
@@ -137,11 +158,15 @@ final class MetadataSuggestions implements AutoCloseable {
                      var10 = var6.getSchema();
                   }
 
-                  var11 = JdbcNames.read(var8, var9, var10, var0.target(), var14.bucket());
+                  var11 = JdbcNames.load(var8, var9, var10, var0.target(), var14.bucket());
+                  if (var0.target().tableSearch()) {
+                     String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
+                     HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
+                  }
                   break label74;
                }
 
-               var7 = List.of();
+               var7 = new CompletionCache.Loaded(List.of(), false);
             } catch (Throwable var13) {
                if (var5 != null) {
                   try {
@@ -190,6 +215,14 @@ final class MetadataSuggestions implements AutoCloseable {
    private record Request(MetadataSuggestions.Lookup lookup, DBCExecutionContext context, SqlCompletionContext.Target target) {
    }
 
-   record Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded) {
+   void clear(String connection) {
+      cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
+      joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
+   }
+
+   record Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded, boolean complete) {
+      Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded) {
+         this(suffixes, names, loadIfNeeded, false);
+      }
    }
 }

@@ -15,12 +15,11 @@ final class SuggestionPicker extends PopupDialog {
    private final Consumer<CompletionChoices.Choice> accept;
    private final Runnable onClose;
    private final DBCExecutionContext context;
-   private final String qualifier;
    private List<CompletionChoices.Choice> choices, visible;
    private org.eclipse.swt.widgets.List rows;
    private Text filter;
    private Table details;
-   private org.eclipse.swt.widgets.List exampleRows;
+   private Table exampleRows;
    private Label status;
    private Button samples, cancelSamples;
    private ColumnInspector.SampleRequest sampleRequest;
@@ -33,9 +32,9 @@ final class SuggestionPicker extends PopupDialog {
    private ColumnInspector.Info info;
 
    SuggestionPicker(Shell shell, Point anchor, List<CompletionChoices.Choice> choices, boolean takeFocus,
-         DBCExecutionContext context, String qualifier, Consumer<CompletionChoices.Choice> accept, Runnable onClose) {
+         DBCExecutionContext context, Consumer<CompletionChoices.Choice> accept, Runnable onClose) {
       super(shell, SWT.RESIZE, takeFocus, false, false, false, false, "SQL Ghost Text", null);
-      this.anchor = anchor; this.choices = choices; this.accept = accept; this.onClose = onClose; this.context = context; this.qualifier = qualifier;
+      this.anchor = anchor; this.choices = choices; this.accept = accept; this.onClose = onClose; this.context = context;
    }
    protected Control createDialogArea(Composite parent) {
       Composite area = (Composite) super.createDialogArea(parent);
@@ -48,15 +47,18 @@ final class SuggestionPicker extends PopupDialog {
       GridData listData = new GridData(SWT.FILL, SWT.FILL, true, true); listData.widthHint = 300; listData.heightHint = rows.getItemHeight() * 10;
       rows.setLayoutData(listData);
       Composite side = new Composite(area, SWT.NONE); side.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true)); side.setLayout(new GridLayout());
-      Label heading = new Label(side, SWT.NONE); heading.setText("Column details");
-      details = new Table(side, SWT.BORDER | SWT.FULL_SELECTION | SWT.V_SCROLL);
+      Label heading = new Label(side, SWT.NONE); heading.setText("Column properties");
+      details = new Table(side, SWT.BORDER | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
       details.setHeaderVisible(true);
       TableColumn property = new TableColumn(details, SWT.LEFT); property.setText("Property"); property.setWidth(105);
       TableColumn value = new TableColumn(details, SWT.LEFT); value.setText("Value"); value.setWidth(195);
       GridData detailData = new GridData(SWT.FILL, SWT.FILL, true, true); detailData.widthHint = 300; detailData.heightHint = 120; details.setLayoutData(detailData);
       Label examplesHeading = new Label(side, SWT.NONE); examplesHeading.setText("Example values");
-      exampleRows = new org.eclipse.swt.widgets.List(side, SWT.BORDER | SWT.V_SCROLL | SWT.H_SCROLL);
-      GridData examplesData = new GridData(SWT.FILL, SWT.FILL, true, true); examplesData.heightHint = 80; exampleRows.setLayoutData(examplesData);
+      exampleRows = new Table(side, SWT.BORDER | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
+      exampleRows.setHeaderVisible(true); exampleRows.setLinesVisible(true);
+      TableColumn rowNumber = new TableColumn(exampleRows, SWT.RIGHT); rowNumber.setText("#"); rowNumber.setWidth(35);
+      TableColumn exampleValue = new TableColumn(exampleRows, SWT.LEFT); exampleValue.setText("Value"); exampleValue.setWidth(245);
+      GridData examplesData = new GridData(SWT.FILL, SWT.FILL, true, true); examplesData.heightHint = 100; exampleRows.setLayoutData(examplesData);
       Button refreshDetails = new Button(side, SWT.PUSH);
       refreshDetails.setText("Refresh column details");
       refreshDetails.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
@@ -154,6 +156,9 @@ final class SuggestionPicker extends PopupDialog {
       int revision = ++selectionRevision;
       info = null; samples.setEnabled(false); samples.setText("Load examples");
       CompletionChoices.Choice choice = selected();
+      if (choice != null && choice.function() != null) {
+         setDetails(choice.function().details()); exampleRows.removeAll(); return;
+      }
       if (choice == null || choice.column() == null) {
          setDetails(choice == null ? "Select a suggestion" : choice.label() + "\nSelect a column to see its metadata."); exampleRows.removeAll(); return;
       }
@@ -163,8 +168,16 @@ final class SuggestionPicker extends PopupDialog {
       HistoryCapture.INSPECTOR.inspect(context, choice.column(), result -> display.asyncExec(() -> {
          if (details.isDisposed() || revision != selectionRevision) return;
          if (!java.util.Objects.equals(scope, scope())) { setDetails("Connection context changed. Refresh column details."); return; }
-         info = result; setDetails(result.text() + (qualifier == null ? "" : "\nAlias: " + qualifier)); samples.setEnabled(GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
+         info = result; setColumnDetails(result, choice.columnAlias()); samples.setEnabled(GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
       }));
+   }
+   private void setColumnDetails(ColumnInspector.Info info, String alias) {
+      String properties = info.text();
+      int firstRow = properties.indexOf('\n');
+      if (alias != null && firstRow >= 0 && properties.startsWith("Column: ")) {
+         properties = properties.substring(0, firstRow) + "\nAlias: " + alias + properties.substring(firstRow);
+      }
+      setDetails(properties);
    }
    private void setDetails(String text) {
       details.removeAll();
@@ -175,6 +188,9 @@ final class SuggestionPicker extends PopupDialog {
          if (separator > 0) item.setText(new String[]{line.substring(0, separator), line.substring(separator + 2)});
          else item.setText(new String[]{"", line});
       }
+      TableColumn value = details.getColumn(1);
+      value.pack();
+      if (value.getWidth() < 195) value.setWidth(195);
    }
    private String scope() {
       var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
@@ -185,26 +201,34 @@ final class SuggestionPicker extends PopupDialog {
       if (choice == null || choice.column() == null || info == null || !samples.isEnabled()) return;
       if (samples.getText().startsWith("Refresh")) HistoryCapture.INSPECTOR.clearExamples(context, choice.column());
       int revision = selectionRevision; int sampleId = ++sampleRevision; String requestedScope = scope(); samples.setEnabled(false); cancelSamples.setEnabled(true);
-      exampleRows.setItems(new String[]{"Loading examples…"});
+      setExamples("Loading examples…");
       var display = details.getDisplay();
       int limit = Math.max(1, Math.min(20, GhostPreferences.STORE.getInt(GhostPreferences.SAMPLE_ROWS)));
       int timeout = Math.max(1, Math.min(15, GhostPreferences.STORE.getInt(GhostPreferences.SAMPLE_TIMEOUT)));
       sampleRequest = HistoryCapture.INSPECTOR.examples(context, choice.column(), info.type(), limit, timeout, result -> display.asyncExec(() -> {
          if (details.isDisposed() || revision != selectionRevision || sampleId != sampleRevision) return;
          if (!java.util.Objects.equals(requestedScope, scope())) {
-            exampleRows.setItems(new String[]{"Connection context changed. Refresh column details."});
+            setExamples("Connection context changed. Refresh column details.");
             return;
          }
          sampleRequest = null; cancelSamples.setEnabled(false);
-         exampleRows.setItems(result.split("\n", -1)); samples.setText("Refresh examples"); samples.setEnabled(true);
+         setExamples(result); samples.setText("Refresh examples"); samples.setEnabled(true);
       }));
+   }
+   private void setExamples(String text) {
+      exampleRows.removeAll();
+      String[] values = text.split("\n", -1);
+      for (int i = 0; i < values.length; i++) {
+         TableItem row = new TableItem(exampleRows, SWT.NONE);
+         row.setText(new String[]{Integer.toString(i + 1), values[i]});
+      }
    }
    private void cancelSample() {
       if (sampleRequest == null) return;
       sampleRevision++; sampleRequest.cancel(); sampleRequest = null;
       if (cancelSamples != null && !cancelSamples.isDisposed()) {
          cancelSamples.setEnabled(false);
-         exampleRows.setItems(new String[]{"Loading cancelled"});
+         setExamples("Loading cancelled");
          samples.setEnabled(info != null && GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
       }
    }
@@ -216,6 +240,7 @@ final class SuggestionPicker extends PopupDialog {
    boolean acceptSelection() {
       CompletionChoices.Choice choice = selected();
       if (choice == null) return false;
+      if (choice.suffix().isEmpty()) return true;
       close(); accept.accept(choice); return true;
    }
 }

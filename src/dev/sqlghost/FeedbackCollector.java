@@ -1,0 +1,215 @@
+package dev.sqlghost;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Objects;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Future;
+
+final class FeedbackCollector implements AutoCloseable {
+   private record Pending(String connection, String dialect, String catalog, String schema, String sql, List<String> tokens,
+         long time, HistoryIndex.ObservationType type) {}
+   private final HistoryIndex history;
+   private final SchemaGraph graph;
+   static final int MAX_QUEUED = 256;
+   private static final int CONTROL_RESERVE = 32;
+   private static final int MAX_PENDING_EDITORS = 128;
+   private final LinkedHashMap<String, Pending> pending = new LinkedHashMap<>();
+   private final LinkedHashMap<String, Map<UxEvent, Long>> interactionCounts = new LinkedHashMap<>();
+   private final Set<String> rebuild = new HashSet<>();
+   private int unpublished;
+   private ScheduledFuture<?> evictionPublication;
+   enum UxEvent { DISMISSED, IGNORED }
+
+   void interaction(String connection, UxEvent event) {
+      if (connection != null) enqueue(() -> {
+         interactionCounts.computeIfAbsent(connection, ignored -> new HashMap<>()).merge(event, 1L, Long::sum);
+         if (interactionCounts.size() > MAX_PENDING_EDITORS) interactionCounts.pollFirstEntry();
+      }, MAX_QUEUED / 2);
+   }
+   private PredictionHistoryFile file = new PredictionHistoryFile(null);
+   private volatile java.util.function.Consumer<Exception> log;
+   private long rejected;
+   private boolean reportedOverload;
+   private boolean dirty;
+   private final java.util.Set<String> sessionIds = new HashSet<>();
+   private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1, task -> {
+      Thread thread = new Thread(task, "SQL Ghost feedback");
+      thread.setDaemon(true);
+      return thread;
+   });
+
+   FeedbackCollector(HistoryIndex history, SchemaGraph graph) { this.history = history; this.graph = graph; }
+
+   void open(java.nio.file.Path path, java.util.function.Consumer<Exception> report) {
+      log = report;
+      worker.setRemoveOnCancelPolicy(true);
+      enqueue(() -> {
+         file = new PredictionHistoryFile(path);
+         try {
+            for (var entry : file.read()) history.observe(entry, false);
+         } catch (java.io.IOException error) {
+            report.accept(error);
+         }
+      }, MAX_QUEUED);
+      worker.scheduleWithFixedDelay(this::save, 5, 5, TimeUnit.SECONDS);
+   }
+
+   boolean confirmed(String editorId, String connection, String dialect, String schema, String sql, HistoryIndex.ObservationType type) {
+      return confirmed(editorId, connection, dialect, null, schema, sql, type);
+   }
+
+   boolean confirmed(String editorId, String connection, String dialect, String catalog, String schema, String sql,
+         HistoryIndex.ObservationType type) {
+      if (connection == null || sql == null || sql.length() > 2 * SqlCompletionContext.WINDOW) return false;
+      long timestamp = System.currentTimeMillis();
+      return enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp), MAX_QUEUED);
+   }
+
+   private void collect(String editorId, String connection, String dialect, String catalog, String schema, String sql,
+         HistoryIndex.ObservationType type, long timestamp) {
+      if (connection == null || sql.length() > 2 * SqlCompletionContext.WINDOW) return;
+      var tokens = HistoryIndex.tokenize(sql).stream().map(HistoryIndex.Lexeme::token).toList();
+      if (tokens.isEmpty()) return;
+      var event = new Pending(connection, dialect, catalog, schema, sql, tokens, timestamp, type);
+      if (type == HistoryIndex.ObservationType.EXECUTION) {
+         var matches = pending.entrySet().stream().filter(entry -> extendsStatement(entry.getValue(), event)).toList();
+         matches.forEach(entry -> pending.remove(entry.getKey()));
+         commit(event);
+         return;
+      }
+      var previous = pending.get(editorId);
+      if (previous == null || extendsStatement(previous, event)) {
+         if (previous == null || previous.type().weight <= event.type().weight) pending.put(editorId, event);
+      } else {
+         commit(previous);
+         pending.put(editorId, event);
+      }
+      if (pending.size() > MAX_PENDING_EDITORS) commit(pending.pollFirstEntry().getValue());
+   }
+
+   boolean manuallyDelimited(String editorId, String connection, org.jkiss.dbeaver.model.sql.SQLDialect dialect,
+         org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String catalog, String schema, String sql, int separator) {
+      return enqueue(() -> {
+         String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
+         if (masked.charAt(separator) != ';') return;
+         var bounds = SqlCompletionContext.activeStatement(masked, separator);
+         if (bounds.end() != separator) return;
+         String statement = masked.substring(bounds.start(), separator);
+         if (AstConfirmation.completeQuery(statement, dialect, preferences))
+            collect(editorId, connection, dialect.getDialectId(), catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
+               System.currentTimeMillis());
+      }, MAX_QUEUED);
+   }
+
+   private static boolean extendsStatement(Pending before, Pending after) {
+      if (!before.connection().equals(after.connection()) || !Objects.equals(before.dialect(), after.dialect()) || !Objects.equals(before.schema(), after.schema())) return false;
+      if (!Objects.equals(before.catalog(), after.catalog())) return false;
+      var prefix = before.tokens();
+      if (prefix.getLast().equals(";")) prefix = prefix.subList(0, prefix.size()-1);
+      return prefix.size() <= after.tokens().size() && after.tokens().subList(0, prefix.size()).equals(prefix);
+   }
+
+   void finish(String editorId) { enqueue(() -> commit(pending.remove(editorId)), MAX_QUEUED + CONTROL_RESERVE); }
+
+   boolean clear(String connection) {
+      return enqueue(() -> {
+         pending.values().removeIf(item -> item.connection().equals(connection));
+         history.clear(connection);
+         rebuild.remove(connection);
+         graph.clear(connection);
+         interactionCounts.remove(connection);
+         for (var entry : file.connection(connection)) sessionIds.remove(entry.id());
+         file.clear(connection);
+         dirty = true;
+         save();
+      }, MAX_QUEUED + CONTROL_RESERVE);
+   }
+
+   private void commit(Pending event) {
+      if (event == null) return;
+      var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(), java.util.UUID.randomUUID().toString(),
+         HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
+      sessionIds.add(entry.id());
+      for (var evicted : file.remember(entry)) {
+         sessionIds.remove(evicted.id());
+         rebuild.add(evicted.connection());
+      }
+      if (rebuild.isEmpty()) history.observe(entry, true);
+      else {
+         rebuild.add(entry.connection());
+         unpublished++;
+         if (unpublished >= MAX_QUEUED) publishEvictions();
+         else scheduleEvictions();
+      }
+      if (event.type() == HistoryIndex.ObservationType.EXECUTION || event.type() == HistoryIndex.ObservationType.MANUAL_INPUT)
+         graph.completed(event.connection(), event.schema(), event.sql());
+      dirty = true;
+   }
+
+   private synchronized void scheduleEvictions() {
+      if (!worker.isShutdown() && evictionPublication == null)
+         evictionPublication = worker.schedule(this::publishEvictions, 250, TimeUnit.MILLISECONDS);
+   }
+
+   private void publishEvictions() {
+      if (evictionPublication != null) {
+         evictionPublication.cancel(false);
+         evictionPublication = null;
+      }
+      for (String connection : rebuild) history.replaceConnection(connection, file.connection(connection), sessionIds);
+      rebuild.clear();
+      unpublished = 0;
+   }
+
+   private void save() {
+      publishEvictions();
+      if (!dirty) return;
+      try {
+         file.write();
+         dirty = false;
+      } catch (java.io.IOException error) {
+         if (log != null) log.accept(error);
+      }
+   }
+
+   private synchronized boolean enqueue(Runnable task, int limit) {
+      if (worker.isShutdown()) return false;
+      if (worker.getQueue().size() >= limit) {
+         rejected++;
+         if (limit >= MAX_QUEUED && !reportedOverload && log != null) {
+            reportedOverload = true;
+            log.accept(new RejectedExecutionException("SQL Ghost learning queue is full"));
+         }
+         return false;
+      }
+      if (worker.getQueue().size() < MAX_QUEUED / 2) reportedOverload = false;
+      worker.execute(task);
+      return true;
+   }
+
+   record Stats(int queued, long rejected) {}
+   synchronized Stats stats() { return new Stats(worker.getQueue().size(), rejected); }
+
+   Future<?> barrier() { return worker.submit(this::publishEvictions); }
+   Future<?> flush() { return worker.submit(this::save); }
+   boolean awaitClosed(long timeout, TimeUnit unit) throws InterruptedException { return worker.awaitTermination(timeout, unit); }
+
+   @Override public synchronized void close() {
+      if (worker.isShutdown()) return;
+      worker.execute(() -> {
+         pending.values().forEach(this::commit);
+         pending.clear();
+         interactionCounts.clear();
+         save();
+      });
+      worker.shutdown();
+   }
+}

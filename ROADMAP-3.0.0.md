@@ -1,0 +1,16 @@
+# SQL Ghost Text 3.0.0 roadmap
+
+Planning only. Begin implementation after separate owner approval. Keep the 2.0.0 release evidence and open blockers available.
+
+| Workstream | Proposed direction | Acceptance target |
+|---|---|---|
+| Contract catalog | Give each contract one observable outcome, stable ID, owner and test or manual evidence path. Map existing IDs through any split or consolidation. | Every retained requirement has traceability. Required 2.0.0 conditions remain visible during migration of the catalog. |
+| Prediction tests | Create independent SQL fixtures with an expected continuation, acceptable partial prefixes and required refusals. Cover cold metadata, timed replay, dialects, ambiguity and ranking. Separate public regression from the sealed corpus. | Reports measure useful coverage, precision, incorrect suggestions, latency and allocations per scenario. A timed safe prefix is classified explicitly. |
+| SQL context isolation | Define statement, cursor, scope and datasource identity together. Cover nested scopes, CTEs, aliases, quoting, catalog and schema changes. | Prediction and learning stay within the intended context. Stale completions cannot apply after a context or datasource change. |
+| Double newline boundary | Treat a blank line between two newline separators as a context boundary in plain editor text outside quoted tokens and comments. Define precedence with explicit statement separators and behavior inside unfinished SQL. Cover LF, CRLF and whitespace-only lines. | Independent editor scenarios show when context resets, when it continues and how completion behaves on either side of the boundary. SQL text remains intact. |
+| Compact autocomplete | Design a small, keyboard-first suggestion list inspired by VS Code and JetBrains interactions. Show the current match and type in the list, with details on demand. Define focus, dismiss, accept, accessibility and Ghost Text behavior. | Users can filter, inspect and accept suggestions without covering the editor or losing caret position. |
+| Personalization | Separate confirmed executions, accepted suggestions and inferred signals. Define recency, connection and schema isolation, opt-out and scoped reset. | Learning improves useful continuations against the pinned baseline without carrying data between scopes. |
+| Prediction Inspector | Provide an on-demand local view of the chosen context, provider, ranking factors, deadline and rejection reason. Redact SQL literals and sensitive metadata by default. | A developer can diagnose a result or refusal from a reproducible local trace. Diagnostic capture is opt-in. |
+| QA simplification | Consolidate release evidence into one verified candidate manifest and reduce duplicate fixtures. Keep fast checks, installed runtime tests and independent acceptance as distinct jobs. | A clean checkout reproduces the standard suite. Every required release outcome points to evidence bound to the commit and ZIP. |
+
+Start with contract and context decisions. Use them to define independent prediction fixtures before changing ranking or editor presentation. Baseline and candidate use the same workload and quality criteria. Preserve full installed and independent acceptance evidence for the release decision.

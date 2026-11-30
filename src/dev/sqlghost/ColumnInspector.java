@@ -11,7 +11,9 @@ import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 /** On-demand JDBC column inspection. Values are kept only in memory. */
 final class ColumnInspector implements AutoCloseable {
    record Ref(SqlCompletionContext.Relation relation, String column) {}
-   record Info(String text, int type) {}
+   record Info(String text, int type, String typeName) {
+      Info(String text, int type) { this(text, type, ""); }
+   }
    private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
    private record Examples(long at, int rows, int timeout, String text) {}
    private record CachedInfo(long at, Info info) {}
@@ -27,6 +29,12 @@ final class ColumnInspector implements AutoCloseable {
 
    private final Map<Key, List<Consumer<Info>>> pendingInfo = new HashMap<>();
 
+   Info cachedInfo(DBCExecutionContext context, Ref ref) {
+      if (context == null || !context.isConnected()) return null;
+      var cached = infos.get(key(context, ref));
+      return cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10) ? cached.info() : null;
+   }
+
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
       if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
       Key key = key(context, ref);
@@ -35,7 +43,7 @@ final class ColumnInspector implements AutoCloseable {
          CachedInfo cached = infos.get(key);
          if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) { done.accept(cached.info()); return; }
          List<Consumer<Info>> waiting = pendingInfo.get(key);
-         if (waiting != null) { waiting.add(done); return; }
+         if (waiting != null) { if (waiting.size() < 16) waiting.add(done); return; }
          batch = new ArrayList<>(List.of(done));
          pendingInfo.put(key, batch);
       }
@@ -56,7 +64,7 @@ final class ColumnInspector implements AutoCloseable {
    }
    private void finishInfo(Key key, List<Consumer<Info>> batch, Info result) {
       List<Consumer<Info>> waiting;
-      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : batch; }
+      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : null; }
       if (waiting != null) for (Consumer<Info> consumer : waiting) consumer.accept(result);
    }
 
@@ -91,7 +99,9 @@ final class ColumnInspector implements AutoCloseable {
             try (DBCSession session = open(context)) {
                if (request.cancelled) return;
                result = session instanceof JDBCSession jdbc ? sample(jdbc.getMetaData(), ref, type, limit, timeout, request) : "JDBC connection unavailable";
-               if (!request.cancelled) examples.put(key, new Examples(System.nanoTime(), limit, timeout, result));
+               synchronized (pendingInfo) {
+                  if (!request.cancelled && context.isConnected()) examples.put(key, new Examples(System.nanoTime(), limit, timeout, result));
+               }
             } catch (Exception e) { result = "Could not load examples: " + message(e); }
             if (!request.cancelled) done.accept(result);
          });
@@ -142,22 +152,23 @@ final class ColumnInspector implements AutoCloseable {
             int size = rows.getInt("COLUMN_SIZE"), scale = rows.getInt("DECIMAL_DIGITS"), sqlType = rows.getInt("DATA_TYPE");
             String nullable = switch (rows.getInt("NULLABLE")) { case DatabaseMetaData.columnNoNulls -> "No"; case DatabaseMetaData.columnNullable -> "Yes"; default -> "Unknown"; };
             StringBuilder qualified = new StringBuilder();
-            if (rel.catalog() != null) qualified.append(rel.catalog().text()).append('.');
-            if (rel.schema() != null) qualified.append(rel.schema().text()).append('.');
-            else if (foundSchema != null && !foundSchema.isBlank()) qualified.append(foundSchema).append('.');
-            else if (foundCatalog != null && !foundCatalog.isBlank()) qualified.append(foundCatalog).append('.');
-            qualified.append(foundTable);
-            StringBuilder text = new StringBuilder(column).append("\nTable: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
+            String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
+            String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
+            if (displayCatalog != null && !displayCatalog.isBlank()) qualified.append(displayCatalog).append('.');
+            if (displaySchema != null && !displaySchema.isBlank()) qualified.append(displaySchema).append('.');
+            qualified.append(foundTable).append('.').append(foundColumn);
+            StringBuilder text = new StringBuilder("Column: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
             if (size > 0 && size < 1000000) text.append("  (size ").append(size).append(scale > 0 ? ", scale " + scale : "").append(")");
             text.append("\nNULL: ").append(nullable);
             String def = rows.getString("COLUMN_DEF"), remarks = rows.getString("REMARKS");
             if (def != null && !def.isBlank()) text.append("\nDefault: ").append(def);
-            if (remarks != null && !remarks.isBlank()) text.append("\n\n").append(remarks);
+            if (remarks != null && !remarks.isBlank())
+               text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
             try (ResultSet keys = md.getPrimaryKeys(catalog, schema, table)) {
                while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
             } catch (SQLException ignored) { }
             appendForeignKeys(md, catalog, schema, table, column, text);
-            return new Info(text.toString(), sqlType);
+            return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
       return new Info("No metadata available for " + column, Types.OTHER);
@@ -231,5 +242,20 @@ final class ColumnInspector implements AutoCloseable {
    }
    private static String quoted(String quote, String name) { return quote + name.replace(quote, quote + quote) + quote; }
    private static String message(Exception e) { String m = e.getMessage(); return m == null ? e.getClass().getSimpleName() : m.replace('\n', ' '); }
-   public void close() { worker.shutdownNow(); infos.clear(); examples.clear(); }
+   void release(DBCExecutionContext context) {
+      synchronized (pendingInfo) {
+         pendingInfo.keySet().removeIf(key -> key.context() == context);
+         infos.keySet().removeIf(key -> key.context() == context);
+         examples.keySet().removeIf(key -> key.context() == context);
+      }
+   }
+
+   public void close() {
+      worker.shutdownNow();
+      synchronized (pendingInfo) {
+         pendingInfo.clear();
+         infos.clear();
+         examples.clear();
+      }
+   }
 }

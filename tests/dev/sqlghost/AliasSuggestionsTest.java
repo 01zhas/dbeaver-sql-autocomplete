@@ -62,6 +62,20 @@ public class AliasSuggestionsTest {
          "learn alias when query ends with literal");
       check(AliasSuggestions.bindings("select * from users u -- note").contains(new AliasSuggestions.Binding("users", "u")),
          "learn alias when query ends with comment");
+      var sameNameDifferentSchemas = AliasSuggestions.bindings(
+         "select * from public.users pu join archive.users au on pu.id = au.id");
+      check(sameNameDifferentSchemas.contains(new AliasSuggestions.Binding("public.users", "pu")),
+         "schema is part of learned relation identity");
+      check(sameNameDifferentSchemas.contains(new AliasSuggestions.Binding("archive.users", "au")),
+         "same table name in another schema has separate learned binding");
+      var nestedBindings = AliasSuggestions.resolvedBindings(
+         "select * from users outer_u where exists (select 1 from users inner_u where inner_u.id = outer_u.id)");
+      check(nestedBindings.size() == 2, "nested scopes retain independent table bindings");
+      check(nestedBindings.stream().anyMatch(binding -> binding.alias().equals("outer_u")), "outer binding survives nested scope");
+      check(nestedBindings.stream().anyMatch(binding -> binding.alias().equals("inner_u")), "inner binding is scoped locally");
+      var selfJoinBindings = AliasSuggestions.resolvedBindings("select * from users left_u join users right_u on left_u.id = right_u.id");
+      check(selfJoinBindings.size() == 2 && selfJoinBindings.stream().map(AliasSuggestions.ResolvedBinding::alias).distinct().count() == 2,
+         "self join keeps independent aliases");
       var history = new SqlHistory();
       history.remember("db", "select * from sales.customer_orders as orders");
       history.remember("db", "select * from sales.customer_orders as orders");
@@ -72,7 +86,9 @@ public class AliasSuggestionsTest {
       history.clear("db");
       check(history.learnedAliases("db", "sales.customer_orders").isEmpty(), "clearing invalidates alias cache");
       history.remember("db", "select * from sales.customer_orders as orders");
+      history.remember("db", "select * from sales.customer_orders as orders");
       var multiline = new SqlHistory();
+      multiline.remember("db", "select 'private' as value\nfrom sales.customer_orders\nas cust");
       multiline.remember("db", "select 'private' as value\nfrom sales.customer_orders\nas cust");
       var restoredMultiline = new SqlHistory();
       restoredMultiline.restore(multiline.snapshot());
@@ -83,6 +99,27 @@ public class AliasSuggestionsTest {
       var restored = new SqlHistory();
       restored.restore(history.snapshot());
       check(restored.learnedAliases("db", "sales.customer_orders").equals(List.of("orders")), "restore");
+
+      SqlHistory executions = new SqlHistory();
+      String album = "SELECT * FROM Album al WHERE al.Title = 'Big Ones'";
+      executions.remember("db", album);
+      check(executions.learnedAliases("db", "album").isEmpty(), "one execution is not learned twice from query and alias entry");
+      executions.remember("db", album);
+      var automatic = site("SELECT * FROM Album |");
+      check(AliasSuggestions.learned(automatic, executions.learnedAliases("db", "album"), List.of(), List.of("Album"), true)
+         .equals(List.of("al")), "two executions provide automatic alias");
+      check(AliasSuggestions.learned(automatic, executions.learnedAliases("other", "album"), List.of(), List.of("Album"), true).isEmpty(),
+         "connections remain isolated");
+      var occupied = site("SELECT * FROM Other al JOIN Album |");
+      check(AliasSuggestions.learned(occupied, executions.learnedAliases("db", "album"), List.of(), List.of("Album"), true).isEmpty(),
+         "occupied alias is rejected");
+      check(AliasSuggestions.learned(automatic, executions.learnedAliases("db", "album"), List.of(), List.of("Album"), false).isEmpty(),
+         "unverified metadata is rejected");
+      check(AliasSuggestions.learned(automatic, executions.learnedAliases("db", "album"), List.of(), List.of("album"), true).equals(List.of("al")),
+         "unquoted metadata matching is case insensitive");
+      var oneExecution = new SqlHistory();
+      oneExecution.remember("db", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
+      check(oneExecution.learnedAliases("db", "album").isEmpty(), "multiple stored fragments still count as one execution");
       System.out.println("Alias suggestions passed");
    }
 }

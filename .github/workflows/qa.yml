@@ -1,0 +1,68 @@
+name: SQL Ghost QA
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '10 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - run: ./test.sh smoke
+      - run: ./test.sh standard
+      - run: ./test.sh acceptance
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: regression-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - run: ./test.sh acceptance
+        env:
+          JQWIK_TRIES_DEFAULT: '2000'
+      - run: ./test.sh integration --containers
+        if: always()
+        env:
+          QA_INTEGRATION_SCOPE: full
+      - run: ./test.sh mutation
+        if: always()
+      - run: bash qa/mutation-pit.sh
+        if: always()
+      - run: ./test.sh memory
+        if: always()
+      - run: ./test.sh soak
+        if: always()
+        env:
+          SQL_GHOST_SOAK_SECONDS: '1800'
+          SQL_GHOST_BENCH_DIR: test-results/stress-30m
+      - run: ./test.sh soak
+        if: always()
+        env:
+          SQL_GHOST_SOAK_SECONDS: '7200'
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn

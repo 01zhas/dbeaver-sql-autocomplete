@@ -1,14 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${DBEAVER_DIR:?Set DBEAVER_DIR}"
-: "${ECJ_JAR:?Set ECJ_JAR}"
-: "${SQLITE_JAR:?Set SQLITE_JAR}"
+mode=${1:-legacy}
+if [[ $# -gt 0 ]]; then shift; fi
 cd "$(dirname "$0")"
-./build.sh
+case "$mode" in
+  release) exec "${QA_PYTHON:-python3}" qa/release-gate.py "$@" ;;
+  memory|soak) exec bash qa/benchmark.sh "$mode" "$@" ;;
+  mutation) exec "${QA_PYTHON:-python3}" qa/mutation.py "$@" ;;
+  smoke|legacy|standard|acceptance|integration|performance|public-quality) ;;
+  *) printf 'Unknown test suite %s\n' "$mode" >&2; exit 2 ;;
+esac
+: "${DBEAVER_DIR:?Set DBEAVER_DIR}"
+: "${SQLITE_JAR:?Set SQLITE_JAR}"
+if [[ "$mode" == integration ]]; then
+  if [[ "${1:-}" == --containers ]]; then
+    shift
+    exec "${QA_MAVEN:-mvn}" --batch-mode --no-transfer-progress -f tests/integration/pom.xml test "$@"
+  fi
+  for variable in POSTGRES_URL POSTGRES_JAR MYSQL_URL MYSQL_JDBC_JAR STARROCKS_URL STARROCKS_JDBC_JAR; do
+    if [[ "${QA_INTEGRATION_SCOPE:-full}" == scheduled && "$variable" == STARROCKS_* ]]; then
+      continue
+    fi
+    if [[ -z "${!variable:-}" ]]; then
+      printf 'BLOCKED: integration requires %s\n' "$variable" >&2
+      exit 2
+    fi
+  done
+fi
 output=$(mktemp -d)
-trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
-classpath=$(find "$DBEAVER_DIR/plugins" -maxdepth 1 -name '*.jar' -print | paste -sd:)
-classpath="build/sql-ghost-text-experimental.jar:$classpath:$SQLITE_JAR"
+trap '"${QA_PYTHON:-python3}" -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
+bundle=build/sql-ghost-text-experimental.jar
+dependencies=build/dependencies
+if [[ -n "${QA_ARTIFACT:-}" ]]; then
+  bundle="$output/candidate.jar"
+  "${QA_PYTHON:-python3}" - "$QA_ARTIFACT" "$bundle" <<'PY'
+import re, sys
+from pathlib import Path
+from zipfile import ZipFile
+with ZipFile(sys.argv[1]) as site:
+    candidates = [p for p in site.namelist() if re.fullmatch(r"plugins/dev[.]sqlghost[.]dbeaver_[^/]+[.]jar", p)]
+    if len(candidates) != 1:
+        raise SystemExit("Expected one SQL Ghost Text bundle in QA_ARTIFACT")
+    Path(sys.argv[2]).write_bytes(site.read(candidates[0]))
+PY
+  dependencies="$output/lib"
+  mkdir -p "$dependencies"
+  unzip -jq "$bundle" 'lib/*.jar' -d "$dependencies"
+else
+  ./build.sh
+fi
+classpath=$(find "$DBEAVER_DIR/plugins" "$dependencies" -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
+classpath="$bundle:$classpath:$SQLITE_JAR"
 if [[ -n "${POSTGRES_JAR:-}" ]]; then classpath="$classpath:$POSTGRES_JAR"; fi
 if [[ -n "${MYSQL_URL:-}" ]]; then
   : "${MYSQL_JDBC_JAR:?Set MYSQL_JDBC_JAR when MYSQL_URL is set}"
@@ -18,11 +60,59 @@ if [[ -n "${STARROCKS_URL:-}" ]]; then
   : "${STARROCKS_JDBC_JAR:?Set STARROCKS_JDBC_JAR to the MySQL JDBC driver when STARROCKS_URL is set}"
   classpath="$classpath:$STARROCKS_JDBC_JAR"
 fi
-java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
-for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest; do
+run_junit() {
+  local result=0
+  bash qa/junit.sh "$output" "$classpath" "$@" || result=$?
+  "${QA_PYTHON:-python3}" qa/junit-report.py "$output/junit-reports" "${QA_RESULTS_DIR:-test-results}"
+  return "$result"
+}
+if [[ "$mode" == acceptance ]]; then
+  run_junit "$@"
+  exit
+fi
+if [[ -n "${ECJ_JAR:-}" ]]; then
+  java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
+else
+  javac --release 21 -cp "$classpath" -d "$output" tests/dev/sqlghost/*.java
+fi
+if [[ "$mode" == smoke ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.ContextTest
+  java -cp "$output:$classpath" dev.sqlghost.TypingFlowTest
+  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_release_gate.py'
+  exit
+fi
+if [[ "$mode" == performance ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
+  bash qa/benchmark.sh performance "$@"
+  exit
+fi
+if [[ "$mode" == public-quality ]]; then
+  baseline="${SQL_GHOST_BASELINE_JAR:-build/baseline-1.6.3/sql-ghost-text.jar}"
+  preview="${SQL_GHOST_PREVIEW_ZIP:-build/sql-ghost-text-2.0.0.preview-p2.zip}"
+  "${QA_PYTHON:-python3}" - "$baseline" "$preview" "$output/preview.jar" <<'PY'
+import hashlib, json, sys, zipfile
+from pathlib import Path
+baseline, preview, jar = map(Path, sys.argv[1:])
+policy = json.loads(Path("qa/release-manifest.json").read_text())
+if hashlib.sha256(baseline.read_bytes()).hexdigest() != policy["qualityBaseline"]["jarSha256"]:
+    raise SystemExit("The original 1.6.3 baseline JAR checksum differs")
+if hashlib.sha256(preview.read_bytes()).hexdigest() != policy["previewBaseline"]["artifactSha256"]:
+    raise SystemExit("The original published preview ZIP checksum differs")
+with zipfile.ZipFile(preview) as site:
+    jar.write_bytes(site.read("plugins/dev.sqlghost.dbeaver_2.0.0.preview.jar"))
+PY
+  runtimeClasspath="${classpath#*:}"
+  java -cp "$output:$baseline:$runtimeClasspath" dev.sqlghost.PublicAutomationReplay 1.6.3
+  java -cp "$output:$output/preview.jar:$runtimeClasspath" dev.sqlghost.PublicAutomationReplay preview
+  java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
+  exit
+fi
+for test in ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest
+  java -cp "$output:$classpath" dev.sqlghost.JoinTest
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.JoinTest "$POSTGRES_URL"
 else
@@ -42,3 +132,23 @@ else
   printf '%s\n' 'MySQL integration skipped (set MYSQL_URL and MYSQL_JDBC_JAR)'
 fi
 
+if [[ "${SQL_GHOST_PERF:-0}" == 1 ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
+fi
+
+
+if [[ "${SQL_GHOST_QUALITY:-0}" == 1 ]]; then
+  baseline="${SQL_GHOST_BASELINE_JAR:-build/baseline-1.6.3/sql-ghost-text.jar}"
+  [[ -f "$baseline" ]] || { printf '%s\n' 'Set SQL_GHOST_BASELINE_JAR to the original 1.6.3 plugin JAR' >&2; exit 1; }
+  java -cp "$output:$baseline:$classpath" dev.sqlghost.BaselineQualityTest
+  java -cp "$output:$classpath" dev.sqlghost.PredictionQualityTest
+fi
+
+if [[ "${SQL_GHOST_SCALE:-0}" == 1 ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.AdaptiveScaleBenchmark
+fi
+
+if [[ "$mode" == standard ]]; then
+  "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_*.py'
+  run_junit "$@"
+fi

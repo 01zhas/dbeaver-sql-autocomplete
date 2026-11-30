@@ -1,0 +1,321 @@
+import com.sun.jdi.ArrayReference;
+import com.sun.jdi.Bootstrap;
+import com.sun.jdi.BooleanValue;
+import com.sun.jdi.ClassType;
+import com.sun.jdi.IntegerValue;
+import com.sun.jdi.ObjectReference;
+import com.sun.jdi.Value;
+import com.sun.jdi.VirtualMachine;
+import com.sun.jdi.event.BreakpointEvent;
+import com.sun.jdi.request.EventRequest;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+public final class SwtLifecycleProbe {
+   private static final long WAIT_NANOS = TimeUnit.SECONDS.toNanos(8);
+
+   public static void main(String[] args) throws Exception {
+      var socket = Bootstrap.virtualMachineManager().attachingConnectors().stream()
+         .filter(connector -> connector.name().equals("com.sun.jdi.SocketAttach")).findFirst().orElseThrow();
+      var settings = socket.defaultArguments();
+      settings.get("hostname").setValue("127.0.0.1");
+      settings.get("port").setValue(args[0]);
+      settings.get("timeout").setValue("5000");
+      VirtualMachine vm = socket.attach(settings);
+      try {
+         if (args[1].equals("history")) {
+            var capture = type(vm, "dev.sqlghost.HistoryCapture");
+            var history = (ObjectReference) capture.getValue(capture.fieldByName("HISTORY"));
+            System.out.println(get(history, "revision"));
+            return;
+         }
+         if (args[1].equals("closed")) {
+            auditClosedEditors(vm);
+            return;
+         }
+         var addIn = await(() -> vm.classesByName("dev.sqlghost.GhostTextAddIn").stream()
+            .flatMap(type -> type.instances(0).stream())
+            .filter(value -> get(value, "editor") != null && get(value, "widget") != null).findFirst().orElse(null));
+         if (addIn == null) throw new IllegalStateException("Open a writable SQL editor before running this probe");
+         switch (args[1]) {
+            case "cancel" -> cancellation(vm, addIn);
+            case "listeners" -> closeEditor(vm, addIn);
+            case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
+            case "latency" -> measureLatency(addIn, args[2], Integer.parseInt(args[3]));
+            case "popup-details" -> popupDetails(addIn, args[2]);
+            case "popup-columns" -> popupColumns(addIn, args[2], args[3]);
+            case "column-card-async" -> columnCardAsync(vm, addIn, args[2]);
+            case "accept-column" -> acceptColumn(addIn, args[2]);
+            case "preview" -> {
+               var preview = await(() -> (ObjectReference) get(addIn, "preview"));
+               if (preview == null) throw new AssertionError("Ghost Text was not offered");
+               var choice = (ObjectReference) get(preview, "choice");
+               System.out.println(((com.sun.jdi.StringReference) get(choice, "suffix")).value());
+            }
+            case "dismissed" -> {
+               if (await(() -> get(addIn, "preview") == null ? Boolean.TRUE : null) == null)
+                  throw new AssertionError("Ghost Text did not clear");
+               System.out.println("Ghost Text dismissed");
+            }
+            default -> throw new IllegalArgumentException("Expected cancel or listeners");
+         }
+      } finally {
+         vm.dispose();
+      }
+   }
+
+   private static void popupDetails(ObjectReference addIn, String expected) throws Exception {
+      var rows = await(() -> {
+         var picker = (ObjectReference) get(addIn, "picker");
+         if (picker == null || get(picker, "details") == null) return null;
+         var details = (ObjectReference) get(picker, "details");
+         var items = (ArrayReference) get(details, "items");
+         if (items == null) return null;
+         var lines = items.getValues().stream().filter(ObjectReference.class::isInstance)
+            .map(ObjectReference.class::cast).map(item -> (ArrayReference) get(item, "strings"))
+            .filter(java.util.Objects::nonNull)
+            .map(cells -> cells.getValues().stream().filter(com.sun.jdi.StringReference.class::isInstance)
+               .map(com.sun.jdi.StringReference.class::cast).map(com.sun.jdi.StringReference::value)
+               .collect(java.util.stream.Collectors.joining(": ")))
+            .toList();
+         return lines.stream().anyMatch(line -> line.contains(expected)) ? lines : null;
+      });
+      if (rows == null) throw new AssertionError("Popup details did not contain " + expected);
+      rows.forEach(System.out::println);
+   }
+
+   private static void popupColumns(ObjectReference addIn, String expected, String forbidden) throws Exception {
+      popupDetails(addIn, expected);
+      var picker = (ObjectReference) get(addIn, "picker");
+      var visible = (ObjectReference) get(picker, "visible");
+      var storage = (ArrayReference) get(visible, "elementData");
+      int size = ((IntegerValue) get(visible, "size")).value();
+      var labels = storage.getValues(0, size).stream().map(ObjectReference.class::cast)
+         .map(choice -> ((com.sun.jdi.StringReference) get(choice, "label")).value()).toList();
+      if (labels.stream().noneMatch(label -> label.contains(expected))
+            || labels.stream().anyMatch(label -> label.contains(forbidden)))
+         throw new AssertionError("Unexpected visible column choices: " + labels);
+      System.out.println("Visible choices: " + labels);
+   }
+
+   private static void columnCardAsync(VirtualMachine vm, ObjectReference addIn, String expected) throws Exception {
+      var breakpoint = vm.eventRequestManager().createBreakpointRequest(
+         type(vm, "dev.sqlghost.ColumnInspector").methodsByName("read").getFirst().location());
+      breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+      breakpoint.enable();
+      xdo("key", "ctrl+alt+g");
+      var events = vm.eventQueue().remove(8_000);
+      try {
+         if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance))
+            throw new AssertionError("Column metadata worker did not reach JDBC read");
+         popupDetails(addIn, "Loading column details");
+      } finally {
+         breakpoint.disable();
+         if (events != null) events.resume();
+      }
+      popupDetails(addIn, expected);
+   }
+
+   private static void acceptColumn(ObjectReference addIn, String expectedDocument) throws Exception {
+      xdo("key", "Return");
+      if (await(() -> get(addIn, "picker") == null ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Enter did not close the popup");
+      xdo("key", "ctrl+s");
+      if (await(() -> savedDocument().equals(expectedDocument) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Popup acceptance changed the wrong document or inserted no column");
+      System.out.println("Enter inserted the selected column and preserved the entire surrounding document");
+   }
+
+   private static String savedDocument() {
+      try {
+         return java.nio.file.Files.readString(java.nio.file.Path.of("/qa/Test1.sql"));
+      } catch (java.io.IOException error) {
+         throw new java.io.UncheckedIOException(error);
+      }
+   }
+
+   private static void measureMetadataDelay(VirtualMachine vm, ObjectReference addIn, boolean longDocument) throws Exception {
+      var breakpoint = vm.eventRequestManager().createBreakpointRequest(
+         type(vm, "dev.sqlghost.MetadataSuggestions").methodsByName("load").getFirst().location());
+      breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+      breakpoint.enable();
+      if (longDocument) xdo("key", "ctrl+End", "Home", "shift+End");
+      else xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("type", "SELECT * FROM zq");
+      var events = vm.eventQueue().remove(8_000);
+      if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance)) {
+         if (events != null) events.resume();
+         throw new IllegalStateException("Metadata worker did not hit the cold lookup");
+      }
+      long start = System.nanoTime();
+      try {
+         xdo("type", "More");
+         xdo("key", "Escape", "ctrl+s");
+         if (await(() -> {
+            String text = savedDocument();
+            boolean saved = longDocument ? text.length() >= 100_000 && text.endsWith("\nSELECT * FROM zqMore")
+               : text.equals("SELECT * FROM zqMore");
+            return saved ? Boolean.TRUE : null;
+         }) == null) throw new AssertionError("Typing and saving blocked behind metadata");
+         long inputMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         xdo("key", "ctrl+w");
+         if (await(() -> get(addIn, "editor") == null ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Closing the editor blocked behind metadata");
+         long delay = 3_100 - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         if (delay > 0) Thread.sleep(delay);
+         System.out.printf("Metadata worker held for %d ms, typing and save finished after %d ms%n",
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), inputMs);
+      } finally {
+         events.resume();
+      }
+   }
+
+   private static String suffix(ObjectReference addIn) {
+      var preview = (ObjectReference) get(addIn, "preview");
+      if (preview == null) return "";
+      var choice = (ObjectReference) get(preview, "choice");
+      return ((com.sun.jdi.StringReference) get(choice, "suffix")).value();
+   }
+
+   private static void measureLatency(ObjectReference addIn, String kind, int samples) throws Exception {
+      var robot = new java.awt.Robot();
+      var start = java.awt.event.KeyEvent.VK_L;
+      boolean popup = switch (kind) {
+         case "ghost" -> false;
+         case "popup" -> true;
+         default -> throw new IllegalArgumentException(kind);
+      };
+      for (int i = -20; i < samples; i++) {
+         long begin = System.nanoTime();
+         if (popup) {
+            robot.keyPress(java.awt.event.KeyEvent.VK_CONTROL);
+            robot.keyPress(java.awt.event.KeyEvent.VK_ALT);
+            press(robot, java.awt.event.KeyEvent.VK_G);
+            robot.keyRelease(java.awt.event.KeyEvent.VK_ALT);
+            robot.keyRelease(java.awt.event.KeyEvent.VK_CONTROL);
+         } else press(robot, start);
+         long timeout = begin + TimeUnit.SECONDS.toNanos(2);
+         boolean ready;
+         do {
+            var picker = (ObjectReference) get(addIn, "picker");
+            ready = popup ? picker != null && get(picker, "rows") != null && get(picker, "visible") != null
+               && !((BooleanValue) get(picker, "loading")).value() : suffix(addIn).equals("ECT");
+            if (!ready) Thread.sleep(1);
+         } while (!ready && System.nanoTime() < timeout);
+         if (!ready) throw new AssertionError(kind + " timed out on sample " + i);
+         if (i >= 0) System.out.printf(java.util.Locale.ROOT, "%.4f%n", (System.nanoTime() - begin) / 1e6);
+         if (popup) Thread.sleep(25);
+         press(robot, popup ? java.awt.event.KeyEvent.VK_ESCAPE : java.awt.event.KeyEvent.VK_BACK_SPACE);
+         if (popup) {
+            Thread.sleep(30);
+            if (get(addIn, "picker") != null) {
+               xdo("mousemove", "140", "300", "click", "1", "mousemove", "375", "164", "click", "1", "key", "End");
+            }
+         }
+         if (await(() -> (popup ? get(addIn, "picker") == null : !suffix(addIn).equals("ECT")) ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Could not reset " + kind + " fixture");
+         Thread.sleep(25);
+      }
+   }
+
+   private static void press(java.awt.Robot robot, int key) {
+      robot.keyPress(key);
+      robot.keyRelease(key);
+   }
+
+   private static void auditClosedEditors(VirtualMachine vm) {
+      var preferences = type(vm, "dev.sqlghost.GhostPreferences");
+      var store = (ObjectReference) preferences.getValue(preferences.fieldByName("STORE"));
+      var addIns = type(vm, "dev.sqlghost.GhostTextAddIn").instances(0);
+      for (var addIn : addIns) {
+         if (((BooleanValue) get(addIn, "enabled")).value()) throw new AssertionError("Active editor in closed fixture");
+         for (String field : java.util.List.of("editor", "viewer", "widget", "inlinePainter", "picker", "pickerContext",
+               "loadMetadata", "prediction", "preview", "choices", "previousPrediction", "handlers", "showCommand", "clearCommand")) {
+            if (get(addIn, field) != null) throw new AssertionError("Closed editor still holds " + field);
+         }
+         if (registered(store, get(addIn, "preferencesChanged"))) throw new AssertionError("Closed editor still has a listener");
+      }
+      if (vm.allThreads().stream().anyMatch(thread -> thread.name().equals("SQL Ghost prediction")))
+         throw new AssertionError("Prediction worker survived closure");
+      System.out.printf("Closed add-ins audited: %d%n", addIns.size());
+   }
+
+   private static void closeEditor(VirtualMachine vm, ObjectReference addIn) throws Exception {
+      var preferences = type(vm, "dev.sqlghost.GhostPreferences");
+      var store = (ObjectReference) preferences.getValue(preferences.fieldByName("STORE"));
+      var listener = get(addIn, "preferencesChanged");
+      if (!registered(store, listener)) throw new IllegalStateException("Preference listener was not initially registered");
+      addIn.disableCollection();
+      xdo("key", "ctrl+s", "ctrl+w");
+      Boolean closed = await(() -> get(addIn, "editor") == null && !((BooleanValue) get(addIn, "enabled")).value()
+         ? Boolean.TRUE : null);
+      if (closed == null || get(addIn, "editor") != null) throw new IllegalStateException("Editor did not close");
+      if (registered(store, listener)) throw new AssertionError("Closed editor still owns a registered preferences listener");
+      System.out.println("SWT editor closed and released its preferences listener");
+   }
+
+   private static boolean registered(ObjectReference store, Value listener) {
+      var listeners = (ObjectReference) get(store, "listenerList");
+      return listeners != null && ((ArrayReference) get(listeners, "listeners")).getValues().contains(listener);
+   }
+
+   private static void cancellation(VirtualMachine vm, ObjectReference addIn) throws Exception {
+      xdo("mousemove", "357", "164", "click", "1", "key", "End", "space");
+      var worker = await(() -> vm.allThreads().stream()
+         .filter(thread -> thread.name().equals("SQL Ghost prediction")).findFirst().orElse(null));
+      if (worker == null) throw new IllegalStateException("Typing did not start production prediction");
+      var requests = vm.eventRequestManager();
+      for (var method : type(vm, "dev.sqlghost.PredictionEngine").methodsByName("context")) {
+         var breakpoint = requests.createBreakpointRequest(method.location());
+         breakpoint.addThreadFilter(worker);
+         breakpoint.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+         breakpoint.enable();
+      }
+      xdo("type", "a");
+      var events = vm.eventQueue().remove(8_000);
+      if (events == null || events.stream().noneMatch(BreakpointEvent.class::isInstance)) {
+         if (events != null) events.resume();
+         throw new IllegalStateException("Production predictor did not reach the breakpoint");
+      }
+      try {
+         var before = await(() -> (ObjectReference) get(addIn, "prediction"));
+         if (before == null || state(before) != 0) throw new IllegalStateException("Expected one running FutureTask");
+         xdo("type", "b");
+         var replaced = await(() -> before.equals(get(addIn, "prediction")) ? null : Boolean.TRUE);
+         if (replaced == null) throw new IllegalStateException("Editing did not supersede the prediction");
+         if (state(before) != 6) throw new AssertionError("Superseded prediction FutureTask was not interrupted");
+         System.out.println("SWT edit cancelled and interrupted the previous production prediction");
+      } finally {
+         events.resume();
+      }
+   }
+
+   private static int state(ObjectReference future) {
+      return ((IntegerValue) get(future, "state")).value();
+   }
+
+   private static Value get(ObjectReference instance, String field) {
+      return instance.getValue(instance.referenceType().fieldByName(field));
+   }
+
+   private static ClassType type(VirtualMachine vm, String name) {
+      return (ClassType) vm.classesByName(name).getFirst();
+   }
+
+   private static <T> T await(Supplier<T> condition) throws InterruptedException {
+      long deadline = System.nanoTime() + WAIT_NANOS;
+      do {
+         T value = condition.get();
+         if (value != null) return value;
+         Thread.sleep(25);
+      } while (System.nanoTime() < deadline);
+      return null;
+   }
+
+   private static void xdo(String... args) throws Exception {
+      var command = new java.util.ArrayList<>(java.util.List.of("xdotool"));
+      command.addAll(java.util.List.of(args));
+      var process = new ProcessBuilder(command).inheritIO().start();
+      if (!process.waitFor(5, TimeUnit.SECONDS) || process.exitValue() != 0) throw new IllegalStateException(command.toString());
+   }
+}

@@ -53,6 +53,18 @@ final class CompletionChoices {
       return history.size();
    }
 
+   static List<Choice> aliases(List<String> aliases, String prefix, String separator) {
+      return aliases.stream().filter(alias -> alias.regionMatches(true, 0, prefix, 0, prefix.length()))
+         .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();
+   }
+
+   static List<Choice> predicateAliases(SqlCompletionContext.Analysis context) {
+      if (context == null || context.visibleAliases().isEmpty()) return List.of();
+      var site = context.syntax();
+      boolean needsSpace = site.slot() == SqlSyntax.Slot.CLAUSE;
+      return aliases(context.visibleAliases(), needsSpace ? "" : site.prefix(), needsSpace ? " " : "");
+   }
+
    static int cycle(int var0, int var1, int var2) {
       return Math.floorMod(var0 + var1, var2);
    }
@@ -115,12 +127,20 @@ final class CompletionChoices {
       }
    }
 
-   record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column, int cursorBack) {
+   record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
+         int cursorBack, DatabaseCapabilities.FunctionInfo function, String columnAlias) {
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
+            int cursorBack, DatabaseCapabilities.FunctionInfo function) {
+         this(suffix, label, learned, identifier, column, cursorBack, function, null);
+      }
       Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier) {
          this(suffix, label, learned, identifier, null, 0);
       }
       Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column) {
          this(suffix, label, learned, identifier, column, 0);
+      }
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column, int cursorBack) {
+         this(suffix, label, learned, identifier, column, cursorBack, null);
       }
    }
 

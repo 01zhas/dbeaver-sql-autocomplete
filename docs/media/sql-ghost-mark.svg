@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">SQL Ghost Text</title>
+  <desc id="desc">A soft violet ghost made from a SQL prompt and a cursor spark.</desc>
+  <defs>
+    <linearGradient id="g" x1="20" y1="14" x2="105" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A88BFF"/><stop offset="1" stop-color="#6750D8"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 12c-25.4 0-45 19.2-45 43v56c0 3.9 4.5 5.9 7.3 3.2l9.8-9.1 10.5 9.2a5 5 0 0 0 6.6 0l10.8-9.3 10.8 9.3a5 5 0 0 0 6.6 0l10.5-9.2 9.8 9.1c2.8 2.7 7.3.7 7.3-3.2V55c0-23.8-19.6-43-45-43Z" fill="url(#g)"/>
+  <path d="m43 51 11 9-11 9" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M62 69h19" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <path d="m94 22 2.2 7.8L104 32l-7.8 2.2L94 42l-2.2-7.8L84 32l7.8-2.2L94 22Z" fill="#F4D77B"/>
+</svg>

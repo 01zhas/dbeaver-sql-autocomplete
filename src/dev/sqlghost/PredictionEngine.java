@@ -1,0 +1,488 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+import static dev.sqlghost.RankingConfig.*;
+
+final class PredictionEngine {
+   private final HistoryIndex history;
+   PredictionEngine(HistoryIndex history) { this.history = history; }
+
+   enum TokenType { KEYWORD, TABLE, COLUMN, ALIAS, ALIAS_DECLARATION, ALIAS_REFERENCE, OPERATOR, CTE, OTHER }
+   enum ParserConfidence { SCOPED_TOKEN_ANALYSIS, INCOMPLETE }
+   enum Origin { GRAMMAR, METADATA, EXACT_HISTORY, TEMPLATE, NGRAM, GRAPH }
+   record SQLContext(String connectionId, String dialect, String activeSchema, String statement, int cursorOffset,
+         String leftText, String rightText, List<String> tokens, List<String> normalizedTokens,
+         String partialToken, HistoryIndex.Site site, java.util.Set<TokenType> expectedTokenTypes,
+         List<String> visibleSources, List<String> visibleAliases, List<String> visibleColumns, List<String> visibleCTEs,
+         String scopeId, ParserConfidence parserConfidence, SqlCompletionContext.Analysis parser) {}
+   record Candidate(String token, String insertionText, TokenType tokenType, String objectId, String sourceId,
+         boolean deterministic, boolean metadataVerified, boolean uniqueVerified) {
+      Candidate(String token, String insertionText, TokenType tokenType, String objectId, String sourceId,
+            boolean deterministic, boolean metadataVerified) {
+         this(token, insertionText, tokenType, objectId, sourceId, deterministic, metadataVerified, false);
+      }
+   }
+   record Ranked(Candidate candidate, List<Origin> origins, double lexicalScore, double historyProbability,
+         double templateProbability, double graphScore, double markovProbability, double exactProbability,
+         long rawContextObservations, long exactHistoryRecency, double finalScore) {}
+   record Result(String insertionText, double score, List<Ranked> explanation) {
+      static final Result EMPTY = new Result("", 0, List.of());
+   }
+
+   static SQLContext context(String connection, String dialect, String schema, String sql, int cursor, String scopeId) {
+      var parser = SqlCompletionContext.analyzeStatement(sql, cursor, false);
+      if (parser == null) return null;
+      String left = sql.substring(0, cursor);
+      String partial = parser.target() != null ? parser.target().prefix() : parser.syntax() == null ? "" : parser.syntax().prefix();
+      var words = HistoryIndex.tokenize(left.substring(0, left.length() - partial.length()));
+      var normalized = SqlCompletionContext.normalizeAliases(sql, words);
+      var site = HistoryIndex.site(sql, cursor - partial.length());
+      var expected = java.util.EnumSet.noneOf(TokenType.class);
+      if (parser.syntax() != null && parser.syntax().slot() != SqlSyntax.Slot.RELATION) expected.add(TokenType.KEYWORD);
+      if (!parser.visibleAliases().isEmpty()) expected.add(TokenType.ALIAS);
+      var target = parser.target();
+      if (target != null) expected.add(target.tableSearch() ? TokenType.TABLE
+         : target.localColumns() == null ? TokenType.COLUMN : TokenType.CTE);
+      List<String> columns = target != null && target.localColumns() != null ? target.localColumns() : List.of();
+      return new SQLContext(connection, dialect, schema, sql, cursor, left, sql.substring(cursor),
+         words.stream().map(HistoryIndex.Lexeme::token).toList(), normalized, partial, site, java.util.Set.copyOf(expected),
+         site.sources(), parser.visibleAliases(), columns, SqlCompletionContext.visibleCtes(sql, cursor), scopeId,
+         expected.isEmpty() ? ParserConfidence.INCOMPLETE : ParserConfidence.SCOPED_TOKEN_ANALYSIS, parser);
+   }
+
+   static List<Candidate> candidates(SQLContext context, List<String> verifiedNames,
+         java.util.Collection<String> functions, java.util.Collection<String> dialectKeywords) {
+      return candidates(context, verifiedNames, functions, dialectKeywords, false);
+   }
+
+   static List<Candidate> candidates(SQLContext context, List<String> verifiedNames,
+         java.util.Collection<String> functions, java.util.Collection<String> dialectKeywords, boolean completeMetadata) {
+      var result = new ArrayList<Candidate>();
+      var analysis = context.parser();
+      String prefix = context.partialToken();
+      var target = analysis.target();
+      if (target != null) {
+         var names = target.localColumns() == null ? verifiedNames : target.localColumns();
+         TokenType kind = target.tableSearch() ? TokenType.TABLE : target.localColumns() != null ? TokenType.CTE : TokenType.COLUMN;
+         String source = target.tableSearch() ? "" : SchemaGraph.canonical(
+            target.relation().schema() == null ? context.activeSchema() : target.relation().schema().key(), target.relation().table().key());
+         var matching = names.stream().distinct().filter(name -> name.length() > prefix.length() && lexicalScore(prefix, name) > 0).toList();
+         boolean unique = matching.size() == 1 && (completeMetadata || target.localColumns() != null);
+         for (String name : matching) {
+               String schema = target.schema() == null ? context.activeSchema() : target.schema().key();
+               String id = source.isEmpty() ? SchemaGraph.canonical(schema, name.toLowerCase(Locale.ROOT)) : source + "." + HistoryIndex.key(name);
+               result.add(new Candidate(name, name.substring(prefix.length()), kind, id, source, false, true, unique));
+         }
+      }
+      var site = analysis.syntax();
+      if (site != null && site.slot() != SqlSyntax.Slot.START && site.slot() != SqlSyntax.Slot.SELECT_LIST
+            && site.slot() != SqlSyntax.Slot.SELECT_FROM) {
+         boolean deterministic = site.slot() == SqlSyntax.Slot.BY || site.slot() == SqlSyntax.Slot.INTO || site.slot() == SqlSyntax.Slot.JOIN;
+         for (var choice : SqlSyntax.choices(site, functions, true, context.leftText(), context.dialect(), List.of(), dialectKeywords)) {
+            String token = SqlHistory.firstToken(prefix + choice.suffix()).strip();
+            if (token.length() <= prefix.length() || !grammarAllows(context, token)) continue;
+            String suffix = token.substring(prefix.length());
+            if (prefix.isEmpty() && !context.leftText().isEmpty() &&
+                  Character.isJavaIdentifierPart(context.leftText().charAt(context.leftText().length()-1))) suffix = " " + suffix;
+            result.add(new Candidate(token, suffix, TokenType.KEYWORD, HistoryIndex.key(token), "", deterministic, false));
+         }
+      }
+      for (var alternative : CompletionChoices.predicateAliases(analysis)) {
+         String name = analysis.visibleAliases().stream()
+            .filter(alias -> alternative.label().startsWith(alias + ".")).findFirst().orElse(null);
+         if (name != null) result.add(new Candidate(name, alternative.suffix(), TokenType.ALIAS, name, "", false, false));
+      }
+      return List.copyOf(result);
+   }
+
+   private static boolean grammarAllows(SQLContext context, String word) {
+      var tokens = context.tokens();
+      String last = tokens.isEmpty() ? "" : tokens.getLast();
+      String candidate = word.toUpperCase(Locale.ROOT);
+      if (last.equals("IS")) return java.util.Set.of("NULL", "NOT", "TRUE", "FALSE", "DISTINCT").contains(candidate);
+      if (last.equals("NOT") && tokens.size() >= 2 && tokens.get(tokens.size()-2).equals("IS"))
+         return java.util.Set.of("NULL", "TRUE", "FALSE", "DISTINCT").contains(candidate);
+      return true;
+   }
+
+   static Map<String,List<SchemaGraph.Edge>> ownershipGraph(List<Candidate> candidates) {
+      Map<String,List<SchemaGraph.Edge>> graph = new LinkedHashMap<>();
+      for (Candidate candidate : candidates) {
+         if (candidate.tokenType() != TokenType.COLUMN || !candidate.metadataVerified()) continue;
+         graph.computeIfAbsent(candidate.sourceId(), ignored -> new ArrayList<>())
+            .add(SchemaGraph.Edge.observed(candidate.objectId(), SchemaGraph.RelationType.OWNERSHIP, 0, 0, 0));
+      }
+      return graph;
+   }
+
+   List<Ranked> distribution(SQLContext context, List<Candidate> offered, Map<String,List<SchemaGraph.Edge>> graph, long now) {
+      return distribution(context, offered, SchemaGraph.asGraph(graph), now);
+   }
+
+   List<Ranked> distribution(SQLContext context, List<Candidate> offered,
+         org.jgrapht.Graph<String,org.jgrapht.graph.DefaultWeightedEdge> graph, long now) {
+      var valid = new LinkedHashMap<List<String>, Candidate>();
+      for (Candidate candidate : offered) {
+         if (!semanticValid(context, candidate) || lexicalScore(context.partialToken(), candidate.token()) == 0) continue;
+         valid.putIfAbsent(List.of(candidate.tokenType().name(), candidate.objectId(), candidate.insertionText()), candidate);
+      }
+      if (valid.isEmpty()) return List.of();
+      var candidates = new ArrayList<>(valid.values());
+      var allKeys = candidates.stream().map(c -> HistoryIndex.key(c.token())).toList();
+      var normalizedKeys = candidates.stream().map(candidate -> normalizedCandidate(context, candidate)).toList();
+      var evidence = history.lookup(context.connectionId(), context.dialect(), context.site(), context.tokens(),
+         context.normalizedTokens(), allKeys, normalizedKeys, now);
+      int count = candidates.size();
+      double[] prior = new double[count], lexical = new double[count], graphScores = new double[count];
+      var localGraph = SchemaGraph.asGraph(ownershipGraph(candidates));
+      var graphSources = context.site().sources().stream().map(source -> SchemaGraph.canonical(context.activeSchema(), source)).toList();
+      var relevance = SchemaGraph.scores(graph, localGraph, graphSources);
+      for (int n = 0; n < count; n++) {
+         var candidate = candidates.get(n);
+         prior[n] = context.site().clause().equals("START") && candidate.token().equalsIgnoreCase("SELECT") ? SELECT_PRIOR : DEFAULT_PRIOR;
+         lexical[n] = lexicalScore(context.partialToken(), candidate.token());
+         graphScores[n] = relevance.getOrDefault(candidate.objectId(), 0.0);
+      }
+      prior = PredictionMath.normalize(prior);
+      var ngrams = evidence.ngrams();
+      double[] markov = NGramModelAdapter.predict(prior, evidence);
+      double[] templateCounts = evidence.template().weighted();
+      double[] exactCounts = evidence.exact().weighted();
+      double[] exact = PredictionMath.normalize(exactCounts);
+      double[] template = PredictionMath.normalize(templateCounts);
+      double[] finalScores = PredictionMath.mix(new double[][]{
+         markov, PredictionMath.informative(graphScores), PredictionMath.informative(lexical)}, SOURCE_WEIGHTS);
+      var result = new ArrayList<Ranked>();
+      for (int n = 0; n < count; n++) {
+         int index = n;
+         Candidate candidate = candidates.get(index);
+         var origins = new ArrayList<Origin>();
+         if (candidate.tokenType() == TokenType.KEYWORD || candidate.deterministic()) origins.add(Origin.GRAMMAR);
+         if (candidate.metadataVerified()) origins.add(Origin.METADATA);
+         if (evidence.exact().raw()[index] > 0) origins.add(Origin.EXACT_HISTORY);
+         if (evidence.template().raw()[index] > 0) origins.add(Origin.TEMPLATE);
+         if (ngrams.stream().anyMatch(row -> row.raw()[index] > 0)) origins.add(Origin.NGRAM);
+         if (graphScores[n] > 0) origins.add(Origin.GRAPH);
+         long lastObserved = Math.max(evidence.template().latest()[index], evidence.exact().latest()[index]);
+         for (var level : ngrams) lastObserved = Math.max(lastObserved, level.latest()[index]);
+         result.add(new Ranked(candidate, List.copyOf(origins), lexical[n], exact == null ? 0 : exact[n],
+            template == null ? 0 : template[n], graphScores[n], markov[n], exact == null ? 0 : exact[n],
+            raw(evidence,index), lastObserved, finalScores[n]));
+      }
+      return ProbabilityRanker.bounded(result);
+   }
+
+   private static String normalizedCandidate(SQLContext context, Candidate candidate) {
+      if (candidate.tokenType() != TokenType.ALIAS) return HistoryIndex.key(candidate.token());
+      String text = context.leftText() + candidate.insertionText();
+      var tokens = HistoryIndex.tokenize(text);
+      var normalized = SqlCompletionContext.normalizeAliases(text + context.rightText(), tokens);
+      return normalized.size() < 2 ? HistoryIndex.key(candidate.token()) : normalized.get(normalized.size()-2);
+   }
+
+   private static long raw(HistoryIndex.Evidence evidence, int index) {
+      long raw = Math.max(evidence.template().raw()[index], evidence.exact().raw()[index]);
+      for (var level : evidence.ngrams()) raw = Math.max(raw, level.raw()[index]);
+      return raw;
+   }
+
+   static double lexicalScore(String prefix, String candidate) {
+      if (candidate.startsWith(prefix)) return 1;
+      if (!prefix.startsWith("\"") && !prefix.startsWith("`") && !prefix.startsWith("[")
+            && candidate.regionMatches(true, 0, prefix, 0, prefix.length())) return CASE_INSENSITIVE_MATCH;
+      return 0;
+   }
+
+   static boolean semanticValid(SQLContext context, Candidate candidate) {
+      if (!context.expectedTokenTypes().contains(candidate.tokenType()) || candidate.insertionText().isBlank() || isPlaceholder(candidate.token()))
+         return false;
+      if (context.partialToken().isEmpty() && !context.leftText().isEmpty()
+            && Character.isJavaIdentifierPart(context.leftText().charAt(context.leftText().length()-1))
+            && Character.isJavaIdentifierPart(candidate.insertionText().charAt(0))) return false;
+      return switch (candidate.tokenType()) {
+         case KEYWORD -> grammarAllows(context, candidate.token());
+         case TABLE -> context.parser().target() != null && context.parser().target().tableSearch() && candidate.metadataVerified();
+         case COLUMN -> context.parser().target() != null && !context.parser().target().tableSearch() && candidate.metadataVerified();
+         case CTE -> context.parser().target() != null && context.parser().target().localColumns() != null && candidate.metadataVerified();
+         case ALIAS -> context.visibleAliases().contains(candidate.token());
+         case ALIAS_DECLARATION, ALIAS_REFERENCE, OPERATOR, OTHER -> false;
+      };
+   }
+
+   private static boolean isPlaceholder(String token) {
+      return token.equals("NUMBER") || token.equals("STRING") || token.matches("ALIAS_[0-9]+");
+   }
+
+   Result latestExact(SQLContext context, Function<SQLContext, List<Ranked>> rank, long deadline) {
+      return latestExact(context, rank, deadline, true);
+   }
+
+   Result latestExact(SQLContext context, Function<SQLContext, List<Ranked>> rank, long deadline, boolean identifiersConfirmed) {
+      return latestExact(context, (state, token) -> rank.apply(state).stream().map(Ranked::candidate).toList(),
+         deadline, identifiersConfirmed, null, null);
+   }
+
+   Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, boolean identifiersConfirmed, String catalog, String schema) {
+      if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
+      for (var match : history.latest(context.connectionId(), context.dialect(), context.tokens(), context.partialToken(), deadline)) {
+         var result = replay(context, offered, deadline, identifiersConfirmed && sameDefaults(match, catalog, schema),
+            match.statementTokens(), match.spelling(), Origin.EXACT_HISTORY);
+         if (result != Result.EMPTY || expired(deadline)) return result;
+      }
+      return Result.EMPTY;
+   }
+
+   Result predictTemplate(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, String catalog, String schema) {
+      if (context == null || context.tokens().isEmpty() || expired(deadline)) return Result.EMPTY;
+      var currentAliases = new java.util.HashMap<Integer, SqlCompletionContext.AliasUse>();
+      var prefix = HistoryIndex.tokenize(context.leftText().substring(0, context.leftText().length() - context.partialToken().length()));
+      var normalized = SqlCompletionContext.normalizeAliases(context.statement(), prefix, currentAliases);
+      for (var match : history.latestTemplates(context.connectionId(), context.dialect(), normalized, context.partialToken(), deadline)) {
+         if (expired(deadline)) break;
+         if (match.observations() < 2 || !sameDefaults(match, catalog, schema)) continue;
+         var spelling = SqlCompletionContext.bindTemplate(context.statement(), context.cursorOffset(), normalized, currentAliases, match);
+         if (spelling == null) continue;
+         var result = replay(context, offered, deadline, true, spelling.stream().map(HistoryIndex::key).toList(),
+            spelling, Origin.TEMPLATE);
+         if (result != Result.EMPTY) return result;
+      }
+      return Result.EMPTY;
+   }
+
+   private static boolean sameDefaults(HistoryIndex.HistoryRecord match, String catalog, String schema) {
+      return java.util.Objects.equals(catalog, match.catalog()) && java.util.Objects.equals(schema, match.schema());
+   }
+
+   private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, Origin origin) {
+      int start = context.tokens().size();
+      var state = context;
+      var explanation = new ArrayList<Ranked>();
+      String suffix = "";
+      Candidate previous = null;
+      int offset = start;
+      if (!expired(deadline) && !context.partialToken().isEmpty() && offset < words.size()
+            && HistoryIndex.key(context.partialToken()).equals(words.get(offset))) {
+         if (context.parser().target() != null && !context.parser().target().tableSearch() && identifiersVerified
+               && verifiedTypedIdentifier(context, offered)) {
+            previous = new Candidate(context.partialToken(), "", TokenType.COLUMN, "", "", false, true);
+         }
+         state = simulated(context, "", " ");
+         offset++;
+      }
+      for (int i = offset; state != null && i < words.size() && i - start < MAX_SUGGESTION_TOKENS; i++) {
+         if (expired(deadline)) break;
+         String expected = words.get(i);
+         if (isPlaceholder(expected)) break;
+         Candidate candidate;
+         int consumed = 1;
+         if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
+            candidate = qualifier(state, expected);
+            if (candidate != null) consumed++;
+         } else {
+            candidate = null;
+         }
+         if (candidate == null && identifiersVerified && origin == Origin.EXACT_HISTORY) {
+            candidate = aliasDeclaration(state, offered, spelling.get(i), previous);
+            if (candidate != null && !HistoryIndex.key(candidate.token()).equals(expected)) candidate = null;
+         }
+         if (candidate == null && previous != null && previous.tokenType() == TokenType.COLUMN) {
+            String operator = i + 1 < words.size() ? expected + words.get(i+1) : "";
+            if (List.of(">=", "<=", "<>", "!=").contains(operator)) {
+               candidate = replayToken(operator, operator, TokenType.OPERATOR);
+               consumed++;
+            } else if (List.of("=", "<", ">").contains(expected)) {
+               candidate = replayToken(expected, expected, TokenType.OPERATOR);
+            }
+         }
+         if (candidate == null) {
+            candidate = candidateAt(state, offered, expected, identifiersVerified);
+            if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
+               if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
+               consumed++;
+            }
+         }
+         if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
+         String part = candidate.insertionText();
+         boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
+         String nextSuffix = suffix + (virtualSpace && !part.startsWith(" ") ? " " : "") + part;
+         if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
+         if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
+               && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
+         char last = nextSuffix.charAt(nextSuffix.length() - 1);
+         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
+         var next = simulated(context, nextSuffix, boundary);
+         if (next == null || expired(deadline)) break;
+         explanation.add(replayEvidence(candidate, origin));
+         suffix = nextSuffix;
+         state = next;
+         previous = candidate;
+         i += consumed - 1;
+      }
+      if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
+      return Result.EMPTY;
+   }
+
+   private static Candidate aliasDeclaration(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String alias, Candidate previous) {
+      if (context.parser().target() != null && context.parser().target().tableSearch()) return null;
+      var site = AliasSuggestions.detect(context.statement(), context.cursorOffset());
+      if (site == null || site.object() == null || alias.length() <= site.prefix().length()
+            || !AliasSuggestions.validDeclaration(site, alias) || lexicalScore(site.prefix(), alias) == 0) return null;
+      if (site.object().schema() == null && context.visibleCTEs().contains(site.object().table().key())) return null;
+      if (previous == null || previous.tokenType() != TokenType.TABLE) {
+         String table = context.leftText().substring(site.tableStart(), site.tableEnd());
+         if (!verifiedIdentifierBeforeCursor(context, offered, table, site.tableEnd(), TokenType.TABLE)) return null;
+      }
+      return replayToken(alias, alias.substring(site.prefix().length()), TokenType.ALIAS_DECLARATION);
+   }
+
+   private static boolean verifiedTypedIdentifier(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered) {
+      return verifiedIdentifierBeforeCursor(context, offered, context.partialToken(), context.cursorOffset(), TokenType.COLUMN);
+   }
+
+   private static boolean verifiedIdentifierBeforeCursor(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String name, int end, TokenType kind) {
+      int cut = name.offsetByCodePoints(name.length(), -1);
+      if (cut == 0 && name.charAt(0) == '"') return false;
+      String left = context.leftText().substring(0, end - name.length() + cut);
+      var probe = context(context.connectionId(), context.dialect(), context.activeSchema(), left, left.length(), context.scopeId());
+      return probe != null && offered.apply(probe, HistoryIndex.key(name)).stream().anyMatch(candidate ->
+         candidate.tokenType() == kind && candidate.metadataVerified()
+            && HistoryIndex.key(candidate.token()).equals(HistoryIndex.key(name)) && semanticValid(probe, candidate));
+   }
+
+   private static Candidate candidateAt(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String expected, boolean identifiersVerified) {
+      var matches = offered.apply(context, expected).stream().filter(candidate ->
+         (identifiersVerified || candidate.tokenType() == TokenType.KEYWORD)
+         && HistoryIndex.key(candidate.token()).equals(expected) && semanticValid(context, candidate))
+         .distinct().limit(2).toList();
+      return matches.size() == 1 ? matches.getFirst() : null;
+   }
+
+   private static Candidate qualifier(SQLContext state, String expected) {
+      if (state.parser().syntax() == null || state.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION) return null;
+      String previous = state.tokens().isEmpty() ? "" : state.tokens().getLast();
+      if (!List.of("WHERE", "ON", "HAVING", "AND", "OR", "=", "<", ">").contains(previous)) return null;
+      String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);
+      if (name == null || lexicalScore(state.partialToken(), name) == 0) return null;
+      String suffix = name.substring(state.partialToken().length()) + ".";
+      var probe = simulated(state, suffix, "");
+      if (probe == null || probe.parser().target() == null || probe.parser().target().tableSearch()) return null;
+      return replayToken(name, suffix, TokenType.ALIAS_REFERENCE);
+   }
+
+   private static Candidate replayToken(String token, String suffix, TokenType kind) {
+      return new Candidate(token, suffix, kind, token, "", true, false);
+   }
+
+   private static Ranked replayEvidence(Candidate candidate, Origin origin) {
+      return new Ranked(candidate, List.of(origin), 1, 1, 0, 0, 0, 1, 0, 0, 1);
+   }
+
+   private static SQLContext simulated(SQLContext context, String insertion, String boundary) {
+      return context(context.connectionId(), context.dialect(), context.activeSchema(),
+         context.leftText() + insertion + boundary + context.rightText(),
+         context.cursorOffset() + insertion.length() + boundary.length(), context.scopeId());
+   }
+
+   private static boolean expired(long deadline) {
+      return System.nanoTime() >= deadline || Thread.currentThread().isInterrupted();
+   }
+
+   Result predict(SQLContext context, Function<SQLContext, List<Ranked>> rank, long deadline) {
+      if (context == null) return Result.EMPTY;
+      SQLContext current = context;
+      var generated = new ArrayList<Ranked>();
+      String insertion = "";
+      double probability = 1;
+      double accumulatedLog = 0;
+      for (int depth = 0; depth < MAX_SUGGESTION_TOKENS && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted(); depth++) {
+         var ranked = rank.apply(current);
+         if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()
+               || !ConfidenceGate.confident(ranked, depth == 0 ? MIN_FIRST_PROBABILITY : MIN_NEXT_PROBABILITY)) break;
+         var top = ranked.getFirst();
+         var token = top.candidate();
+         if (!semanticValid(current, token)) break;
+         boolean virtualSpace = current.leftText().length() > context.leftText().length() + insertion.length();
+         String separator = virtualSpace && Character.isJavaIdentifierPart(token.insertionText().charAt(0)) ? " " : "";
+         String proposed = insertion + separator + token.insertionText();
+         double nextLog = accumulatedLog + Math.log(top.finalScore());
+         double nextProbability = Math.exp(nextLog / (depth + 1));
+         if (proposed.length() > MAX_SUGGESTION_CHARS || nextProbability < MIN_SEQUENCE_PROBABILITY
+               || !validInsertion(context, proposed)) break;
+         char last = proposed.charAt(proposed.length() - 1);
+         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' ? " " : "";
+         var next = context(context.connectionId(), context.dialect(), context.activeSchema(),
+            context.leftText() + proposed + boundary + context.rightText(),
+            context.cursorOffset() + proposed.length() + boundary.length(), context.scopeId());
+         if (next == null) break;
+         generated.add(top);
+         insertion = proposed;
+         probability = nextProbability;
+         accumulatedLog = nextLog;
+         current = next;
+      }
+      return generated.isEmpty() ? Result.EMPTY : new Result(insertion, probability, List.copyOf(generated));
+   }
+
+   record Previous(SQLContext context, Result result) {}
+
+   Result stabilize(Result next, Previous previous, SQLContext current, Function<SQLContext,List<Ranked>> rank, long deadline) {
+      if (previous == null || current == null
+            || !java.util.Objects.equals(previous.context().connectionId(), current.connectionId())
+            || !previous.context().scopeId().equals(current.scopeId())
+            || !previous.context().site().sources().equals(current.site().sources())
+            || !previous.context().rightText().equals(current.rightText())) return next;
+      String proposed = previous.context().leftText() + previous.result().insertionText();
+      if (!current.leftText().startsWith(previous.context().leftText()) || !proposed.startsWith(current.leftText())) return next;
+      String remaining = proposed.substring(current.leftText().length());
+      if (!validInsertion(current, remaining)) return next;
+      Result evaluated = predict(current, context -> {
+         var ranked = rank.apply(context);
+         if (ranked.isEmpty()) return ranked;
+         String pending = proposed.substring(Math.min(proposed.length(), context.leftText().length()));
+         return pending.startsWith(ranked.getFirst().candidate().insertionText()) ? ranked : List.of();
+      }, deadline);
+      if (!evaluated.insertionText().equals(remaining)) return next;
+      if (next != Result.EMPTY && next.score() >= evaluated.score() + STABILITY_MARGIN) return next;
+      return evaluated;
+   }
+
+   static boolean current(long request, long latest, Object snapshot, Object live, Object dismissed) {
+      return request == latest && snapshot.equals(live) && !snapshot.equals(dismissed);
+   }
+
+   static boolean validInsertion(SQLContext context, String insertion) {
+      return insertion.equals(validatedInsertion(context, insertion));
+   }
+
+   static String validatedInsertion(SQLContext context, String insertion) {
+      if (context == null || insertion.isBlank()) return "";
+      var proposed = HistoryIndex.tokenize(context.partialToken() + insertion);
+      if (proposed.isEmpty() || proposed.stream().anyMatch(word -> isPlaceholder(word.token()) || word.token().equals(";"))) return "";
+      var right = HistoryIndex.tokenize(context.rightText());
+      for (int overlap = Math.min(proposed.size(), right.size()); overlap > 0; overlap--) {
+         boolean duplicate = true;
+         for (int i = 0; i < overlap; i++)
+            duplicate &= proposed.get(proposed.size()-overlap+i).token().equals(right.get(i).token());
+         if (!duplicate) continue;
+         int cut = proposed.get(proposed.size()-overlap).start() - context.partialToken().length();
+         if (cut <= 0 || right.getFirst().start() > 0 && !context.rightText().substring(0, right.getFirst().start()).isBlank()) return "";
+         String trimmed = insertion.substring(0, cut);
+         if (!context.rightText().isEmpty() && Character.isWhitespace(context.rightText().charAt(0))) trimmed = trimmed.stripTrailing();
+         return trimmed.isBlank() ? "" : trimmed;
+      }
+      return insertion;
+   }
+}

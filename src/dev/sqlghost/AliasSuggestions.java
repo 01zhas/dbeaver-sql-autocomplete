@@ -22,8 +22,14 @@ final class AliasSuggestions {
    );
    private static final Set<String> TABLE_PREFIXES = Set.of("tbl", "table", "dim", "fact", "stg", "staging", "vw", "view");
 
-   record Site(String relation, String table, String prefix, Set<String> used) {}
+   record Site(String relation, String table, String prefix, Set<String> used,
+         SqlCompletionContext.Relation object, int tableStart, int tableEnd) {
+      Site(String relation, String table, String prefix, Set<String> used) {
+         this(relation, table, prefix, used, null, 0, 0);
+      }
+   }
    record Binding(String relation, String alias) {}
+   record ResolvedBinding(SqlCompletionContext.Relation relation, String alias) {}
    private record Token(String text, int start, int end, int scope, int statement, boolean identifier, boolean quoted) {
       boolean is(String word) { return !quoted && text.equalsIgnoreCase(word); }
       String name() {
@@ -34,7 +40,7 @@ final class AliasSuggestions {
       }
    }
    private record Scan(List<Token> tokens, int scope, int statement) {}
-   private record Relation(String key, String table, int next) {}
+   private record Relation(String key, SqlCompletionContext.Relation identity, int next) {}
 
    static Site detect(String sql, int cursor) {
       Scan scan = scan(sql, cursor, true);
@@ -69,7 +75,14 @@ final class AliasSuggestions {
             || source.is(",") && isFromComma(tokens, last - 1, scan.scope(), scan.statement()))) return null;
       if (source.scope() != scan.scope() || source.statement() != scan.statement()) return null;
       Relation relation = relation(tokens, last);
-      if (relation == null || relation.next() != tableEnd + 1 || relation.table().isEmpty()) return null;
+      if (relation == null || relation.next() != tableEnd + 1) return null;
+      int following = tableEnd + 1;
+      if (following < tokens.size() && tokens.get(following).is("AS")) following++;
+      if (following < tokens.size()) {
+         var next = tokens.get(following);
+         if (next.start() >= cursor && next.scope() == scan.scope() && next.statement() == scan.statement()
+               && next.identifier() && (next.quoted() || !RESERVED.contains(next.text().toUpperCase(Locale.ROOT)))) return null;
+      }
 
       Set<String> used = new HashSet<>();
       boolean inFrom = false;
@@ -83,16 +96,26 @@ final class AliasSuggestions {
             if (other == null || i + 1 == last) continue;
             String alias = alias(tokens, other.next(), token.scope(), token.statement(), true);
             if (alias != null) used.add(alias.toLowerCase(Locale.ROOT));
-            else used.add(other.table().toLowerCase(Locale.ROOT));
+            else used.add(other.identity().table().key().toLowerCase(Locale.ROOT));
          }
       }
-      return new Site(relation.key(), relation.table(), prefix, Set.copyOf(used));
+      return new Site(relation.key(), relation.identity().table().text(), prefix, Set.copyOf(used),
+         relation.identity(), tokens.get(tableEnd).start(), tokens.get(tableEnd).end());
    }
 
    static List<Binding> bindings(String sql) {
+      return resolvedBindings(sql).stream().map(entry -> {
+         var relation = entry.relation();
+         return new Binding(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+            .filter(java.util.Objects::nonNull).map(name -> name.text().toLowerCase(Locale.ROOT))
+            .collect(java.util.stream.Collectors.joining(".")), entry.alias());
+      }).toList();
+   }
+
+   static List<ResolvedBinding> resolvedBindings(String sql) {
       Scan scan = scan(sql, sql.length(), false);
       if (scan == null) return List.of();
-      List<Binding> result = new ArrayList<>();
+      List<ResolvedBinding> result = new ArrayList<>();
       List<Token> tokens = scan.tokens();
       Set<String> fromScopes = new HashSet<>();
       for (int i = 0; i < tokens.size(); i++) {
@@ -105,7 +128,7 @@ final class AliasSuggestions {
          Relation relation = relation(tokens, i + 1);
          if (relation == null) continue;
          String alias = alias(tokens, relation.next(), token.scope(), token.statement(), false);
-         if (alias != null) result.add(new Binding(relation.key(), alias));
+         if (alias != null) result.add(new ResolvedBinding(relation.identity(), alias));
       }
       return result;
    }
@@ -139,12 +162,34 @@ final class AliasSuggestions {
       return List.copyOf(candidates).stream().limit(4).toList();
    }
 
+   static List<String> learned(Site site, List<String> aliases, List<String> visibleAliases,
+         List<String> metadataNames, boolean metadataComplete) {
+      if (site == null || site.object() == null || aliases.isEmpty() || !metadataComplete
+            || metadataNames.stream().noneMatch(name -> sameMetadataName(site.object().table(), name))) return List.of();
+      Set<String> used = new HashSet<>(site.used());
+      visibleAliases.forEach(alias -> used.add(alias.toLowerCase(Locale.ROOT)));
+      var scoped = new Site(site.relation(), site.table(), site.prefix(), Set.copyOf(used), site.object(),
+         site.tableStart(), site.tableEnd());
+      Set<String> learned = new HashSet<>(aliases);
+      return suggest(scoped, aliases).stream().filter(learned::contains).toList();
+   }
+
+   private static boolean sameMetadataName(SqlCompletionContext.Name identifier, String metadataName) {
+      String actual = metadataName;
+      if (actual.length() >= 2 && actual.charAt(0) == '\"' && actual.charAt(actual.length()-1) == '\"')
+         actual = actual.substring(1, actual.length()-1).replace("\"\"", "\"");
+      return identifier.quoted() ? actual.equals(identifier.text()) : actual.equalsIgnoreCase(identifier.text());
+   }
+
    private static void addCandidate(Set<String> candidates, String alias, Site site) {
-      if (alias == null || !alias.matches("[\\p{L}_][\\p{L}\\p{N}_$]*")) return;
-      String lower = alias.toLowerCase(Locale.ROOT);
-      if (RESERVED.contains(alias.toUpperCase(Locale.ROOT)) || site.used().contains(lower)) return;
+      if (!validDeclaration(site, alias)) return;
       if (!alias.startsWith(site.prefix()) || alias.length() <= site.prefix().length()) return;
       candidates.add(alias);
+   }
+
+   static boolean validDeclaration(Site site, String alias) {
+      if (alias == null || !alias.matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*")) return false;
+      return !RESERVED.contains(alias.toUpperCase(Locale.ROOT)) && !site.used().contains(alias.toLowerCase(Locale.ROOT));
    }
 
    private static String alias(List<Token> tokens, int index, int scope, int statement, boolean includeQuoted) {
@@ -161,18 +206,21 @@ final class AliasSuggestions {
       if (index >= tokens.size() || !tokens.get(index).identifier()) return null;
       Token first = tokens.get(index);
       if (!first.quoted() && RESERVED.contains(first.text().toUpperCase(Locale.ROOT))) return null;
-      List<String> names = new ArrayList<>();
+      List<SqlCompletionContext.Name> names = new ArrayList<>();
       while (index < tokens.size() && tokens.get(index).identifier()
             && tokens.get(index).scope() == first.scope() && tokens.get(index).statement() == first.statement()) {
-         String name = tokens.get(index++).name();
-         if (name.isEmpty()) return null;
-         names.add(name);
+         Token token = tokens.get(index++);
+         if (token.name().isEmpty()) return null;
+         names.add(new SqlCompletionContext.Name(token.name(), token.quoted()));
          if (index + 1 >= tokens.size() || !tokens.get(index).is(".") || !tokens.get(index + 1).identifier()) break;
          index++;
          if (names.size() == 3) return null;
       }
       if (index < tokens.size() && tokens.get(index).is("(")) return null;
-      return new Relation(String.join(".", names).toLowerCase(Locale.ROOT), names.get(names.size() - 1), index);
+      var identity = new SqlCompletionContext.Relation(names.size() == 3 ? names.getFirst() : null,
+         names.size() >= 2 ? names.get(names.size() - 2) : null, names.getLast());
+      return new Relation(names.stream().map(name -> name.text().toLowerCase(Locale.ROOT))
+         .collect(java.util.stream.Collectors.joining(".")), identity, index);
    }
 
    private static boolean isFromComma(List<Token> tokens, int comma, int scope, int statement) {

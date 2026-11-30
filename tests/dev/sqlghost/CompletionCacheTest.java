@@ -89,6 +89,51 @@ public class CompletionCacheTest {
          check(!cache.needsRefresh("third"), "Saturated queue must back off instead of leaving loading stuck");
          release.countDown();
       }
+      try (var cache = new CompletionCache<String>(2, 1, clock::get)) {
+         CountDownLatch running = new CountDownLatch(1);
+         CountDownLatch release = new CountDownLatch(1);
+         CountDownLatch ready = new CountDownLatch(1);
+         AtomicInteger staleLoads = new AtomicInteger();
+         cache.request("running", () -> {
+            running.countDown();
+            await(release);
+            return List.of("old");
+         }, () -> {});
+         await(running);
+         cache.request("old-connection", () -> {
+            staleLoads.incrementAndGet();
+            return List.of("stale");
+         }, () -> {});
+         cache.invalidate("old-connection"::equals);
+         cache.request("new-connection", () -> List.of("fresh"), ready::countDown);
+         release.countDown();
+         await(ready);
+         check(List.of("fresh").equals(cache.lookup("new-connection")),
+            "Invalidated queued loads must release capacity for the new connection");
+         check(staleLoads.get() == 0, "Invalidated queued load must not call the provider");
+         cache.close();
+         check(cache.lookup("new-connection") == null, "Close must release cached snapshots");
+      }
+      try (var cache = new CompletionCache<String>(2, 1, clock::get)) {
+         CountDownLatch running = new CountDownLatch(1);
+         CountDownLatch cancelled = new CountDownLatch(1);
+         cache.request("closing-editor", () -> {
+            running.countDown();
+            try {
+               new CountDownLatch(1).await();
+            } catch (InterruptedException expected) {
+               cancelled.countDown();
+            }
+            return List.of("stale");
+         }, () -> { throw new AssertionError("Disposed editor received metadata"); });
+         await(running);
+         cache.invalidate("closing-editor"::equals);
+         await(cancelled);
+         CountDownLatch next = new CountDownLatch(1);
+         cache.request("next-editor", () -> List.of("fresh"), next::countDown);
+         await(next);
+         check(cache.lookup("closing-editor") == null, "Disposed editor must stay out of the cache");
+      }
       System.out.println("Nonblocking metadata cache scenarios passed");
    }
 }

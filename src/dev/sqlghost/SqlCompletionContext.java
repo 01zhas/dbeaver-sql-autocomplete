@@ -26,6 +26,99 @@ final class SqlCompletionContext {
       "AND", "OR", "IS", "LIKE", "ILIKE", "IN", "BETWEEN", "NOT", "COLLATE", "ESCAPE", "AT", "TIME", "ZONE"
    );
    private static final Set<String> UNNAMED_VALUES = Set.of("END", "NULL", "TRUE", "FALSE");
+   private static final Set<String> SET_OPERATORS = Set.of("UNION", "INTERSECT", "EXCEPT", "ALL", "DISTINCT");
+   private static final Set<String> SELECT_CONTINUES = Set.of(
+      "SELECT", "DISTINCT", "ALL", "FROM", "JOIN", "ON", "AS", "WHERE", "AND", "OR", "BY",
+      "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "NOT", "BETWEEN", "LIKE", "IS", "IN",
+      "CASE", "WHEN", "THEN", "ELSE");
+
+   record FunctionCall(String name, int argumentIndex) {}
+
+   static FunctionCall functionCall(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || cursor > 2 * WINDOW) return null;
+      var tokens = HistoryIndex.tokenize(sql.substring(0, cursor));
+      int depth = 0, argument = 0;
+      for (int i = tokens.size() - 1; i >= 0; i--) {
+         switch (tokens.get(i).token()) {
+            case ")" -> depth++;
+            case "(" -> {
+               if (depth > 0) { depth--; continue; }
+               if (i == 0 || i > 1 && tokens.get(i - 2).token().equals(".")) return null;
+               String name = tokens.get(i - 1).token();
+               if (CLAUSE.contains(name) || EXPRESSION_OPERATORS.contains(name)
+                     || Set.of("EXISTS", "OVER", "CAST", "AS").contains(name)
+                     || !name.matches("[A-Z_][A-Z0-9_]{1,127}")) return null;
+               return new FunctionCall(name.toLowerCase(Locale.ROOT), argument);
+            }
+            case "," -> { if (depth == 0) argument++; }
+            case "SELECT", "FROM", "WHERE", "JOIN", ";" -> { if (depth == 0) return null; }
+            default -> {}
+         }
+      }
+      return null;
+   }
+
+   record Statement(int start, int end) {}
+
+   static Statement activeStatement(String sql, int cursor) {
+      return activeStatement(sql, cursor, (previous, boundary) -> true);
+   }
+
+   static Statement activeStatement(String sql, int cursor, java.util.function.BiPredicate<Integer,Integer> confirmedBoundary) {
+      int start = 0;
+      int depth = 0;
+      boolean firstSelect = false;
+      int previousStart = 0, previousEnd = 0;
+      Matcher tokens = TOKEN.matcher(sql);
+      while (tokens.find()) {
+         if (tokens.start("ignored") >= 0) continue;
+         int offset = tokens.start(), end = tokens.end();
+         int length = end - offset;
+         char symbol = length == 1 ? sql.charAt(offset) : 0;
+         if (depth == 0) {
+            if (symbol == ';') {
+               if (offset >= cursor) return new Statement(start, offset);
+               start = end;
+               firstSelect = false;
+               previousStart = previousEnd = 0;
+               continue;
+            }
+            boolean select = length == 6 && sql.regionMatches(true, offset, "SELECT", 0, length);
+            if (firstSelect && (select || end == cursor && length < 6 && sql.regionMatches(true, offset, "SELECT", 0, length))
+                  && startsNewLine(sql, offset)) {
+               String previous = sql.substring(previousStart, previousEnd).toUpperCase(Locale.ROOT);
+               boolean selectStart = select ? !SET_OPERATORS.contains(previous)
+                  : !SELECT_CONTINUES.contains(previous) && canEndStatement(previous);
+               if (selectStart) {
+                  if (!confirmedBoundary.test(start, offset)) return null;
+                  if (offset >= cursor) return new Statement(start, offset);
+                  start = offset;
+               }
+            }
+            if (previousEnd == 0) firstSelect = select;
+         }
+         if (symbol == '(') depth++;
+         if (symbol == ')' && depth > 0) depth--;
+         previousStart = offset;
+         previousEnd = end;
+      }
+      return new Statement(start, sql.length());
+   }
+
+   private static boolean startsNewLine(String sql, int offset) {
+      for (int i = offset - 1; i >= 0; i--) {
+         char ch = sql.charAt(i);
+         if (ch == '\n' || ch == '\r') return true;
+         if (!Character.isWhitespace(ch)) return false;
+      }
+      return false;
+   }
+
+   private static boolean canEndStatement(String token) {
+      if (token.isEmpty()) return false;
+      char end = token.charAt(token.length() - 1);
+      return Character.isJavaIdentifierPart(end) || end == ')' || end == '"' || end == '\'' || end == '`' || end == ']';
+   }
 
    static SqlCompletionContext.Target detect(String var0, int var1) {
       SqlCompletionContext.Analysis var2 = analyze(var0, var1);
@@ -36,20 +129,35 @@ final class SqlCompletionContext {
       return analyze(var0, var1, false);
    }
 
+   static String statementPrefix(String beforeCaret, boolean startsAtDocumentStart) {
+      int start = activeStatement(beforeCaret, beforeCaret.length()).start();
+      return historyPrefix(beforeCaret.substring(start), startsAtDocumentStart || start > 0);
+   }
+
+   static String historyPrefix(String text, boolean completeStart) {
+      if (!completeStart) return null;
+      String prefix = text.stripLeading();
+      return prefix.length() <= SqlHistory.MAX_LINE_LENGTH ? prefix : null;
+   }
+
    static SqlCompletionContext.Analysis analyze(String sql, int cursor, boolean explicit) {
-      if (cursor >= 0 && cursor <= sql.length()) {
-         Matcher before = TOKEN.matcher(sql.substring(0, cursor));
-         while (before.find()) {
-            String token = before.group();
-            if (before.end() == cursor && before.group("quoted") != null && token.startsWith("\"")
-                  && !closedDoubleQuote(token)) {
-               String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
-               Analysis analysis = analyzeInternal(masked, cursor, explicit);
-               if (analysis == null || analysis.target() == null) return analysis;
-               Target target = analysis.target();
-               return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns()), analysis.syntax());
-            }
-         }
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      Statement statement = activeStatement(sql, cursor);
+      return analyzeStatement(sql.substring(statement.start(), statement.end()), cursor - statement.start(), explicit);
+   }
+
+   static Analysis analyzeStatement(String sql, int cursor, boolean explicit) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      Matcher before = TOKEN.matcher(sql).region(0, cursor);
+      while (before.find()) {
+         if (before.end() != cursor || before.start("quoted") < 0 || sql.charAt(before.start()) != '"') continue;
+         String token = before.group();
+         if (closedDoubleQuote(token)) continue;
+         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
+         Analysis analysis = analyzeInternal(masked, cursor, explicit);
+         if (analysis == null || analysis.target() == null) return analysis;
+         Target target = analysis.target();
+         return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns()), analysis.syntax());
       }
       return analyzeInternal(sql, cursor, explicit);
    }
@@ -61,7 +169,7 @@ final class SqlCompletionContext {
    }
 
    private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2) {
-      if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 8192) {
+      if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 2 * WINDOW) {
          SqlCompletionContext.Scope var3 = new SqlCompletionContext.Scope(null);
          SqlCompletionContext.Scope var4 = var3;
          SqlCompletionContext.Scope var5 = var3;
@@ -141,12 +249,15 @@ final class SqlCompletionContext {
 
          SqlSyntax.Site var21 = var20 == null ? syntax(var8, var19, var5, var7) : null;
          if (var19 >= 0 && RELATION.contains(((SqlCompletionContext.Token)var8.get(var19)).keyword())) {
-            SqlCompletionContext.Target var22 = !var2 && var7.length() < 2 ? null : new SqlCompletionContext.Target(null, var20, var7, null);
+            SqlCompletionContext.Target var22 = new SqlCompletionContext.Target(null, var20, var7, null);
             return new SqlCompletionContext.Analysis(var22, var21);
          } else if (var21 != null && var21.slot() != SqlSyntax.Slot.EXPRESSION) {
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21,
+               var21.slot() == SqlSyntax.Slot.CLAUSE && PREDICATES.contains(var7.toUpperCase(Locale.ROOT))
+                  ? visibleAliases(var8, var5) : List.of());
          } else if (var6 < 0 && var20 == null && !var2) {
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21,
+               var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5) : List.of());
          } else {
             for (SqlCompletionContext.Scope var13 = var5; var13 != null; var13 = var13.parent()) {
                Map var14 = relations(var8, var13);
@@ -162,7 +273,10 @@ final class SqlCompletionContext {
                      }
                   }
 
-                  return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17), var21);
+                  return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17), var21,
+                     var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword())
+                        ? visibleAliases(var8, var5) : List.of(),
+                     var15.aliasEnd() >= 0 ? var15.qualifier() : null);
                }
 
                if (var20 == null && !var14.isEmpty()) {
@@ -170,7 +284,8 @@ final class SqlCompletionContext {
                }
             }
 
-            return new SqlCompletionContext.Analysis(null, var21);
+            return new SqlCompletionContext.Analysis(null, var21,
+               var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5) : List.of());
          }
       } else {
          return null;
@@ -187,6 +302,13 @@ final class SqlCompletionContext {
       } else {
          String var4 = ((SqlCompletionContext.Token)var0.get(var1)).keyword();
 
+         if (var4.equals("SELECT") && var3.isEmpty() && var1 == var0.size() - 1)
+            return new SqlSyntax.Site(var3, SqlSyntax.Slot.SELECT_LIST);
+         if (var1 > 0 && var0.get(var1).is("*") && var0.get(var1 - 1).is("SELECT")
+               && "FROM".regionMatches(true, 0, var3, 0, var3.length())
+               && var1 + (var3.isEmpty() ? 1 : 2) == var0.size())
+            return new SqlSyntax.Site(var3, SqlSyntax.Slot.SELECT_FROM);
+
          SqlSyntax.Slot var5 = switch (var4) {
             case "EXPLAIN" -> SqlSyntax.Slot.START;
             case "GROUP", "ORDER", "PARTITION" -> SqlSyntax.Slot.BY;
@@ -197,6 +319,203 @@ final class SqlCompletionContext {
          };
          return new SqlSyntax.Site(var3, var5);
       }
+   }
+
+   private static final Set<String> PREDICATES = Set.of("WHERE", "ON", "HAVING");
+
+   private static List<String> visibleAliases(List<SqlCompletionContext.Token> tokens, SqlCompletionContext.Scope scope) {
+      Map<String, String> aliases = new LinkedHashMap<>();
+      for (SqlCompletionContext.Scope current = scope; current != null; current = current.parent())
+         relations(tokens, current).forEach((key, binding) -> aliases.putIfAbsent(key, binding.qualifier()));
+      return List.copyOf(aliases.values());
+   }
+
+   private record ScopedTokens(List<Token> tokens, Scope atCursor) {}
+
+   private static ScopedTokens scopedTokens(String sql, int cursor) {
+      Scope current = new Scope(null), atCursor = current;
+      List<Token> tokens = new ArrayList<>();
+      Matcher lexer = TOKEN.matcher(sql);
+      while (lexer.find()) {
+         String text = lexer.group();
+         if (text.equals(")") && current.parent() != null) current = current.parent();
+         if (lexer.group("ignored") == null) {
+            tokens.add(new Token(text, lexer.end(), current, lexer.group("word") != null, lexer.group("quoted") != null));
+         }
+         if (text.equals("(")) current = new Scope(current);
+         if (lexer.end() <= cursor) atCursor = current;
+      }
+      return new ScopedTokens(tokens, atCursor);
+   }
+
+   static List<Integer> scopePath(String sql, int cursor) {
+      var path = new ArrayList<Integer>();
+      var lexer = TOKEN.matcher(sql);
+      while (lexer.find() && lexer.end() <= cursor) {
+         if (lexer.group().equals("(")) path.add(lexer.start());
+         else if (lexer.group().equals(")") && !path.isEmpty()) path.removeLast();
+      }
+      return List.copyOf(path);
+   }
+
+   static String visibleQualifier(String sql, int cursor, String token) {
+      var scoped = scopedTokens(sql, cursor);
+      return visibleAliases(scoped.tokens(), scoped.atCursor()).stream()
+         .filter(alias -> HistoryIndex.key(alias).equals(token)).findFirst().orElse(null);
+   }
+
+   static boolean twoSourceEqualityJoin(String sql) {
+      var scoped = scopedTokens(sql, sql.length());
+      var tokens = scoped.tokens();
+      for (int i = 0; i + 7 < tokens.size(); i++) {
+         if (!tokens.get(i).is("ON") || !tokens.get(i+2).is(".") || !tokens.get(i+4).is("=") || !tokens.get(i+6).is(".")) continue;
+         var relations = relations(tokens, tokens.get(i).scope());
+         var left = relations.get(tokens.get(i+1).name().key());
+         var right = relations.get(tokens.get(i+5).name().key());
+         if (left != null && right != null && !left.relation().equals(right.relation())) return true;
+      }
+      return false;
+   }
+
+   static List<String> visibleCtes(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      var names = new java.util.LinkedHashSet<String>();
+      for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) names.addAll(ctes(scoped.tokens(), scope).keySet());
+      return List.copyOf(names);
+   }
+
+   static List<String> sourceSignature(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      var sources = new java.util.TreeSet<String>();
+      for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
+         for (Binding binding : relations(scoped.tokens(), scope).values()) {
+            var relation = binding.relation();
+            sources.add(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+               .filter(java.util.Objects::nonNull).map(Name::key).collect(java.util.stream.Collectors.joining(".")));
+         }
+      }
+      return List.copyOf(sources);
+   }
+
+   record AliasUse(int declaration, int declarationEnd, Relation relation, String spelling) {}
+
+   static List<String> normalizeAliases(String sql, List<HistoryIndex.Lexeme> lexemes) {
+      return normalizeAliases(sql, lexemes, null);
+   }
+
+   static List<String> normalizeAliases(String sql, List<HistoryIndex.Lexeme> lexemes, Map<Integer, AliasUse> uses) {
+      var scoped = scopedTokens(sql, sql.length());
+      Map<Scope, Map<String, String>> aliases = new java.util.IdentityHashMap<>();
+      Map<Scope, Map<String, Binding>> bindings = new java.util.IdentityHashMap<>();
+      Set<Integer> declarations = new java.util.HashSet<>();
+      Map<Integer, Token> tokensByEnd = new HashMap<>();
+      for (Token token : scoped.tokens()) tokensByEnd.put(token.end(), token);
+      Map<Integer, Integer> positions = uses == null ? Map.of() : new HashMap<>();
+      if (uses != null)
+         for (int i = 0; i < lexemes.size(); i++) positions.put(lexemes.get(i).end(), i);
+      List<String> result = new ArrayList<>();
+      for (int i = 0; i < lexemes.size(); i++) {
+         var lexeme = lexemes.get(i);
+         Token token = tokensByEnd.get(lexeme.end());
+         String placeholder = null;
+         if (token != null && token.identifier()) {
+            boolean qualifier = i + 1 < lexemes.size() && lexemes.get(i + 1).token().equals(".");
+            boolean shadowed = false;
+            for (Scope scope = token.scope(); scope != null; scope = qualifier ? scope.parent() : null) {
+               Map<String, String> scopeAliases = aliases.computeIfAbsent(scope, key -> {
+                  Map<String, String> slots = new LinkedHashMap<>();
+                  for (var entry : bindings.computeIfAbsent(key, k -> relations(scoped.tokens(), k)).entrySet()) {
+                     Binding binding = entry.getValue();
+                     if (binding.aliasEnd() >= 0) {
+                        slots.put(entry.getKey(), "ALIAS_" + (slots.size()+1));
+                        declarations.add(binding.aliasEnd());
+                     }
+                  }
+                  return slots;
+               });
+               String name = token.name().key();
+               placeholder = scopeAliases.get(name);
+               if (!qualifier && !declarations.contains(token.end()))
+                  placeholder = null;
+               if (placeholder != null) {
+                  if (uses != null && !shadowed) {
+                     Binding binding = bindings.get(scope).get(name);
+                     Integer declaration = positions.get(binding.aliasEnd());
+                     if (declaration != null && binding.columns() == null
+                           && (binding.relation().schema() != null || !visibleCte(scoped.tokens(), scope, binding.relation().table().key())))
+                        uses.put(i, new AliasUse(declaration, binding.aliasEnd(), binding.relation(), binding.qualifier()));
+                  }
+                  break;
+               }
+               if (qualifier && uses != null && bindings.get(scope).containsKey(name)) shadowed = true;
+            }
+         }
+         result.add(placeholder == null ? lexeme.token() : placeholder);
+      }
+      return List.copyOf(result);
+   }
+
+   static List<String> bindTemplate(String sql, int cursor, List<String> prefix, Map<Integer, AliasUse> current,
+         HistoryIndex.HistoryRecord template) {
+      var words = template.statementTokens();
+      if (words.size() < prefix.size()) return null;
+      var spelling = new ArrayList<>(words);
+      var historical = template.aliases();
+      for (int i = 0; i < prefix.size(); i++) {
+         var old = historical.get(i);
+         var binding = current.get(i);
+         if (old == null && binding == null && !aliasPlaceholder(words.get(i))) continue;
+         if (old == null || binding == null || old.declaration() != binding.declaration()
+               || !sameRelation(old.relation(), binding.relation())) return null;
+         spelling.set(i, binding.spelling());
+      }
+
+      var scoped = scopedTokens(sql, cursor);
+      // Rebind by declaration position because ALIAS_1 repeats in nested scopes.
+      for (int i = prefix.size(); i < words.size(); i++) {
+         String word = words.get(i);
+         if (!aliasPlaceholder(word)) {
+            if (i + 1 < words.size() && words.get(i + 1).equals("."))
+               return List.copyOf(spelling.subList(0, i));
+            continue;
+         }
+         var old = historical.get(i);
+         var binding = old == null ? null : current.get(old.declaration());
+         if (binding == null || old.declaration() == i || !sameRelation(old.relation(), binding.relation())
+               || !visibleTemplateBinding(scoped, binding))
+            return List.copyOf(spelling.subList(0, i));
+         spelling.set(i, binding.spelling());
+      }
+      return spelling;
+   }
+
+   private static boolean aliasPlaceholder(String word) {
+      return word.startsWith("ALIAS_") && word.substring(6).matches("[0-9]+");
+   }
+
+   private static boolean visibleTemplateBinding(ScopedTokens scoped, AliasUse expected) {
+      for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
+         var binding = relations(scoped.tokens(), scope).values().stream()
+            .filter(candidate -> HistoryIndex.key(candidate.qualifier()).equals(HistoryIndex.key(expected.spelling())))
+            .findFirst().orElse(null);
+         if (binding != null)
+            return binding.aliasEnd() == expected.declarationEnd() && sameRelation(binding.relation(), expected.relation());
+      }
+      return false;
+   }
+
+   private static boolean sameRelation(Relation left, Relation right) {
+      return java.util.Objects.equals(left.catalog() == null ? null : left.catalog().key(),
+               right.catalog() == null ? null : right.catalog().key())
+         && java.util.Objects.equals(left.schema() == null ? null : left.schema().key(),
+               right.schema() == null ? null : right.schema().key())
+         && left.table().key().equals(right.table().key());
+   }
+
+   private static boolean visibleCte(List<Token> tokens, Scope scope, String name) {
+      for (; scope != null; scope = scope.parent())
+         if (ctes(tokens, scope).containsKey(name)) return true;
+      return false;
    }
 
    private static boolean previousStartsSubquery(String var0) {
@@ -261,7 +580,7 @@ final class SqlCompletionContext {
                      SqlCompletionContext.Name var14 = var13.name();
                      var2.put(
                         var14.key(),
-                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12))
+                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end())
                      );
                   }
                } else {
@@ -289,7 +608,8 @@ final class SqlCompletionContext {
                         var9
                      );
                      SqlCompletionContext.Token var11 = aliasAt(var0, var7, var1);
-                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null));
+                     String qualifier = var11 == null ? var0.get(var7 - 1).text() : var11.text();
+                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end()));
                   }
                }
             }
@@ -459,13 +779,17 @@ final class SqlCompletionContext {
       }
    }
 
-   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) {
+   record Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases, String columnAlias) {
+      Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax) { this(target, syntax, List.of()); }
+      Analysis(SqlCompletionContext.Target target, SqlSyntax.Site syntax, List<String> visibleAliases) {
+         this(target, syntax, visibleAliases, null);
+      }
       boolean atQualifiedColumnStart() {
          return this.syntax == null && this.target != null && !this.target.tableSearch() && this.target.prefix().isEmpty();
       }
    }
 
-   private record Binding(SqlCompletionContext.Relation relation, List<String> columns) {
+   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd) {
    }
 
    record Name(String text, boolean quoted) {
