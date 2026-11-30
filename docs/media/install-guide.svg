@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" role="img" aria-labelledby="title desc">
+  <title id="title">Install SQL Ghost Text in DBeaver</title>
+  <desc id="desc">Three illustrated steps: download and verify the archive, add it through Install New Software, restart and try SEL.</desc>
+  <rect width="960" height="260" rx="24" fill="#11131A"/>
+  <path d="M292 133h72M604 133h72" stroke="#444054" stroke-width="2" stroke-dasharray="5 7"/>
+  <g font-family="Inter,Arial,sans-serif">
+    <g transform="translate(28 28)">
+      <rect width="280" height="204" rx="18" fill="#191C26" stroke="#2C2F3A"/>
+      <circle cx="32" cy="32" r="17" fill="#7257E8"/><text x="32" y="37" text-anchor="middle" fill="white" font-size="14" font-weight="700">1</text>
+      <path d="M125 42h34l18 18v46h-52z" fill="none" stroke="#B4A5FF" stroke-width="3" stroke-linejoin="round"/><path d="M159 42v20h18M151 72v24m-10-10 10 10 10-10" fill="none" stroke="#B4A5FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="24" y="137" fill="#F4F2FF" font-size="16" font-weight="700">Download &amp; verify</text><text x="24" y="160" fill="#A9ABB6" font-size="12">Get beta.1 ZIP + SHA256SUMS</text><text x="24" y="179" fill="#A9ABB6" font-size="12">Check archive before installing.</text>
+    </g>
+    <g transform="translate(340 28)">
+      <rect width="280" height="204" rx="18" fill="#191C26" stroke="#2C2F3A"/>
+      <circle cx="32" cy="32" r="17" fill="#7257E8"/><text x="32" y="37" text-anchor="middle" fill="white" font-size="14" font-weight="700">2</text>
+      <rect x="91" y="45" width="98" height="62" rx="7" fill="none" stroke="#84D9C1" stroke-width="3"/><path d="M111 61h58m-58 13h42m-42 13h50M128 105l12 12 12-12" fill="none" stroke="#84D9C1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="24" y="137" fill="#F4F2FF" font-size="16" font-weight="700">Install from archive</text><text x="24" y="160" fill="#A9ABB6" font-size="12">Help → Install New Software</text><text x="24" y="179" fill="#A9ABB6" font-size="12">Add → Archive → select feature.</text>
+    </g>
+    <g transform="translate(652 28)">
+      <rect width="280" height="204" rx="18" fill="#191C26" stroke="#2C2F3A"/>
+      <circle cx="32" cy="32" r="17" fill="#7257E8"/><text x="32" y="37" text-anchor="middle" fill="white" font-size="14" font-weight="700">3</text>
+      <rect x="91" y="43" width="98" height="66" rx="8" fill="#222532" stroke="#B4A5FF" stroke-width="2"/><path d="M103 60h13l8 7-8 7m16 0h27" fill="none" stroke="#F4F2FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M124 91h30" stroke="#84D9C1" stroke-width="3" stroke-linecap="round"/>
+      <text x="24" y="137" fill="#F4F2FF" font-size="16" font-weight="700">Restart &amp; try it</text><text x="24" y="160" fill="#A9ABB6" font-size="12">Verify bundle version 2.0.0.</text><text x="24" y="179" fill="#A9ABB6" font-size="12">Open SQL editor, type SEL.</text>
+    </g>
+  </g>
+</svg>

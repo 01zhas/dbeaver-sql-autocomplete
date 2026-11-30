@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-labelledby="title desc">
+  <title id="title">SQL Ghost Text performance snapshot</title>
+  <desc id="desc">P95 latency for four candidate headless JMH workloads and two installed DBeaver SWT workflows. Separate scales are used.</desc>
+  <rect width="960" height="420" rx="24" fill="#11131A"/>
+  <text x="36" y="48" fill="#F4F2FF" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="700">Latency snapshot · P95</text>
+  <text x="36" y="73" fill="#9B9EAA" font-family="Inter,Arial,sans-serif" font-size="13">Lower is faster · separate panels and scales · measurements from Package I</text>
+  <rect x="28" y="98" width="450" height="280" rx="16" fill="#191C26"/>
+  <rect x="494" y="98" width="438" height="280" rx="16" fill="#191C26"/>
+  <text x="52" y="128" fill="#C7B8FF" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="1">HEADLESS JMH · MS</text>
+  <text x="518" y="128" fill="#84D9C1" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="1">INSTALLED SWT · MS</text>
+  <g font-family="Inter,Arial,sans-serif" font-size="12" fill="#C9CAD2">
+    <text x="52" y="169">Autocomplete</text><text x="52" y="216">Warm metadata · 100k names</text><text x="52" y="263">Exact replay</text><text x="52" y="310">100 KB document</text>
+    <text x="518" y="169">Keystroke → useful Ghost Text</text><text x="518" y="216">Warm popup → ready controls</text>
+  </g>
+  <g fill="#876AF2">
+    <rect x="248" y="151" width="3" height="13" rx="6"/><rect x="248" y="198" width="3" height="13" rx="6"/><rect x="248" y="245" width="3" height="13" rx="6"/><rect x="248" y="292" width="188" height="13" rx="6"/>
+  </g>
+  <g fill="#4CC9A5">
+    <rect x="518" y="180" width="342" height="14" rx="7"/><rect x="518" y="227" width="162" height="14" rx="7"/>
+  </g>
+  <g font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">
+    <text x="263" y="163" fill="#D9D0FF">0.073</text><text x="263" y="210" fill="#D9D0FF">0.072</text><text x="263" y="257" fill="#D9D0FF">0.030</text><text x="446" y="304" fill="#D9D0FF">4.465</text>
+    <text x="870" y="192" fill="#BDF6E5">33.689</text><text x="690" y="239" fill="#BDF6E5">15.964</text>
+  </g>
+  <path d="M52 339h400" stroke="#343744"/><path d="M518 339h372" stroke="#343744"/>
+  <text x="52" y="361" fill="#777B89" font-family="Inter,Arial,sans-serif" font-size="11">Direct provider calls · excludes SWT and database network</text>
+  <text x="518" y="361" fill="#777B89" font-family="Inter,Arial,sans-serif" font-size="11">DBeaver CE 26.2.4 · Linux ARM64 · n = 1,000 each</text>
+</svg>
