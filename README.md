@@ -20,7 +20,7 @@ Start a clause, inspect a suggestion grounded in the active connection, then dec
 
 <p align="center"><img src="docs/media/workflow-before-after.svg" alt="Illustrative before and after: manually write and verify a JOIN, or review the metadata-backed JOIN preview and accept it with Tab" width="100%"></p>
 
-## Three ways it learns your SQL context
+## Three ways SQL Ghost Text uses context
 
 ### Alias learning
 
