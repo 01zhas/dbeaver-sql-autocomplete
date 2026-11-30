@@ -9,3 +9,5 @@
 /test-results/
 __pycache__/
 .jqwik-database
+
+.DS_Store

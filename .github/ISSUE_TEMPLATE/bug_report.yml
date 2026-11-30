@@ -1,0 +1,23 @@
+name: Bug report
+description: Report an installation, completion, or editor problem.
+title: "[Bug] "
+body:
+  - type: input
+    id: runtime
+    attributes:
+      label: Installed versions
+      description: Plugin bundle version, DBeaver edition and version, Java, OS and architecture.
+    validations:
+      required: true
+  - type: input
+    id: database
+    attributes:
+      label: Database and driver
+      description: Include versions if metadata or completion is involved.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Include synthetic SQL, cursor position, key sequence, expected result and observed result. Remove private data from any attachments.
+    validations:
+      required: true

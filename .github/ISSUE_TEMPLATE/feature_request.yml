@@ -1,0 +1,11 @@
+name: Feature request
+description: Describe a SQL editing workflow you want to improve.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Workflow and expected behavior
+      description: Describe the problem, a small synthetic SQL example and the behavior you would verify.
+    validations:
+      required: true

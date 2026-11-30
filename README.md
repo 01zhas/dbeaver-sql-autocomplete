@@ -1,84 +1,94 @@
-# SQL Ghost Text — DBeaver SQL Autocomplete
+# SQL Ghost Text
 
-SQL Ghost Text is a DBeaver SQL autocomplete plugin with inline suggestions, database metadata, column examples, table aliases, and JOIN suggestions.
+Inline SQL completions for DBeaver. The plugin uses the current SQL context, database metadata, and local query history to suggest continuations as you type.
 
-Последняя стабильная версия: **1.6.3**. Ветка разработки содержит **2.0.0.preview**. Результаты сравнения и открытые пункты описаны в [PREDICTION-2.0.md](PREDICTION-2.0.md).
+[![Release: 2.0.0 beta.1](https://img.shields.io/badge/release-2.0.0--beta.1-555)](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
+[![Java: 21](https://img.shields.io/badge/Java-21-555)](#compatibility)
+[![DBeaver target: CE 26.2.4](https://img.shields.io/badge/DBeaver%20target-CE%2026.2.4-555)](#compatibility)
 
-Плагин для DBeaver предлагает продолжения SQL из метаданных, локальной истории и SQL-синтаксиса. Для простых запросов с JOIN он может предложить условие по внешним ключам, включая составные ключи.
+## Demo
 
-## Установка и обновление
+![DBeaver recording showing inline SQL, acceptance with Tab and Right Arrow, and the SQL Ghost Text suggestion popup](docs/media/ghost-text.webp)
 
-В DBeaver откройте **Help → Install New Software → Add → Archive**, выберите архив build/sql-ghost-text-1.6.3-p2.zip, установите SQL Ghost Text и перезапустите DBeaver. История и настройки хранятся в workspace.
+Recorded in DBeaver with the installed beta bundle. Tab completes `SEL`, Right Arrow accepts one token after `SELECT`, and the popup lists columns for a SQLite table alias.
 
-Проверены DBeaver Community 26.2.4 под Linux и транзакционное обновление p2 с 1.0.4. Версия 1.6.1 установлена в DBeaver Community 26.2.5 под macOS; интерфейс обновлённого окна ещё требует ручной проверки. Windows не проверена. При проблемах после обновления DBeaver необходимо проверить актуальный p2-профиль установки; не заменяйте вручную системный bundles.info.
+## Features
 
-## Работа в редакторе
+- Inline Ghost Text and a searchable popup for manual completion.
+- Metadata-aware table, column and function suggestions, including StarRocks function completions.
+- Column inspection with qualified names, SQL aliases, defaults and key details when the driver provides them.
+- Local adaptive history with replay of familiar query patterns and learned aliases.
+- Automatic, manual and off modes in **Preferences > SQL Ghost Text**.
 
-В настройках **SQL Ghost Text** доступны автоматический режим, режим вызова по команде и выключение подсказок. Список вариантов вызывается через **Ctrl+Alt+G**. Сочетание можно изменить в настройках клавиш DBeaver. Стандартная команда автодополнения DBeaver сохраняется. Выбор варианта производится клавишей Enter. Если курсор находится внутри строки, используйте список вариантов.
+## Installation
 
-Автоматические подсказки учитывают этап SQL. На пустой строке подсказок нет, `S` и `SEL` дополняются до `SELECT`, затем предлагается `* FROM`. После `SELECT *` предлагается `FROM`, а имена таблиц появляются после `FROM `. После `WHERE` сначала предлагаются алиасы из текущего запроса, например `gco.`.
+1. Download the [beta P2 archive](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v2.0.0-beta.1/sql-ghost-text-2.0.0-beta.1-p2.zip) and verify its checksum.
+2. In DBeaver, open **Help > Install New Software > Add > Archive** and choose the ZIP.
+3. Select **SQL Ghost Text for DBeaver** and restart after saving your SQL editors.
 
-В начале команды плагин ранжирует допустимые ключевые слова по частоте в истории подключения и начальному весу. Дальше история выбирает свежие совпадения с началом текущего SQL в том же подключении. Плагин использует `;` как границу запроса и распознаёт соседние верхнеуровневые `SELECT` на разных строках. `Tab` принимает всё видимое продолжение. `→` принимает следующий SQL-токен или дописывает начатый. `Esc` скрывает подсказку, `Ctrl+→` выполняет штатное действие редактора.
+See the [installation guide](INSTALL.md) for preflight checks and rollback.
 
-Плагин хранит историю локально в каталоге состояния Eclipse для dev.sqlghost.dbeaver. Настройка обучения отключает запись новых примеров и принятий. Команда **Clear SQL Ghost Text History for Current Connection** очищает историю выбранного подключения.
+## Keyboard shortcuts
 
-После имени таблицы или AS плагин предлагает короткие алиасы по имени таблицы. Например, customer_orders → co. Алиасы, встречавшиеся в успешно выполненных запросах для той же таблицы и подключения, предлагаются первыми. Занятые имена исключаются. История алиасов использует локальную историю SQL и её настройку обучения.
+| Key | Action |
+|---|---|
+| Tab | Accept the visible inline suggestion |
+| Right Arrow | Accept the next SQL token or finish the current token |
+| Esc | Dismiss the suggestion |
+| Ctrl+Alt+G | Open the suggestion popup on Linux and Windows |
+| Up / Down, Enter | Move through popup results and insert the selection |
 
-Окно Ctrl+Alt+G содержит список и панель свойств выбранной колонки: тип и размер, NULL, значение по умолчанию, описание, первичный и внешний ключ, если драйвер возвращает эти данные. Имя колонки видно в списке, таблица и алиас не дублируются в свойствах. Стрелки переключают подсказки, Enter вставляет выбранную. В поле поиска доступна фильтрация списка.
+On macOS, use **Command+Option+G** with the default DBeaver key scheme. Find **Show SQL Ghost Text Suggestions** in DBeaver's key preferences if your bindings differ. Ctrl+Right keeps the editor's normal navigation behavior.
 
-Кнопка **Load examples** (или Shift+Tab в окне подсказок, также доступна F5) запускает отдельный SELECT и показывает примеры в таблице с нумерацией строк. По умолчанию загружается до пяти значений с исходным регистром. Примеры не загружаются автоматически и не записываются в историю; они кэшируются в памяти на пять минут, кнопка **Refresh examples** повторяет запрос. Пустая таблица и ошибки отображаются в таблице примеров. В настройках SQL Ghost Text можно отключить примеры, выбрать предел строк (1–20) и тайм-аут (1–15 секунд). Бинарные и другие неподдерживаемые типы не читаются. Запрос задаёт JDBC-ограничение результата и тайм-аут, но фактическое время работы и объём чтения на сервере зависят от драйвера и СУБД. Примеры не являются проверкой всех строк.
+## Databases
 
-Подсказки JOIN используют метаданные внешних ключей PostgreSQL и SQLite. Дополнительно для простых JOIN предлагаются совпадающие имена колонок с совместимыми типами и пары вида customer_id ↔ customers.id; такие варианты помечены **Similar columns (check)** и требуют проверки пользователем. Поиск поддерживает простые JOIN с алиасами, цепочки равенств и имена схем без кавычек. Для начатого условия `ON a.column = ` предлагается правая часть простого условия; составные условия целиком предлагаются после `ON`. Для остальных форм доступны обычные подсказки. Вставляемые имена колонок в условиях JOIN заключаются в кавычки. SQLite-связи без явно указанных целевых колонок и неименованные ключи общих JDBC-драйверов пока пропускаются.
+| Database | Verified coverage |
+|---|---|
+| PostgreSQL | JDBC integration, including native function metadata |
+| MySQL | JDBC integration, including routine metadata |
+| SQLite | JDBC integration and installed Linux editor checks |
+| StarRocks | JDBC integration, with separate installed function and signature checks in Package H |
 
-## Сборка и проверка
+Driver metadata and server capabilities affect which suggestions and details are available.
 
-Нужны JDK 21 и дистрибутив DBeaver. Задайте DBEAVER_DIR, запустите ./build.sh, затем python3 packaging/package.py. По желанию задайте ECJ_JAR для сборки через Eclipse ECJ. Результат — p2-архив в build/.
+## Personalization
 
-Автоматические сценарии в tests/ проверяют разбор контекста, сохранение истории, ранжирование и JOIN по метаданным. Проверялись драйверы SQLite JDBC 3.49.1.0 и PostgreSQL JDBC 42.7.5 с PostgreSQL 16.4.
+Repeated patterns can influence ranking. The plugin learns aliases and query continuations in their connection context, using schema information where available. Clear the current connection's history from **Clear SQL Ghost Text History for Current Connection**.
 
-Для локального нагрузочного замера задайте `SQL_GHOST_PERF=1` перед запуском `./test.sh`. Сценарий создаёт SQLite-схему из 200 таблиц по 30 колонок, использует SQL-документ размером 100 КБ, выполняет 20 прогревов и 200 измерений, выводит p50/p95/p99 для локального разбора и JDBC-поиска колонок. Это не измеряет время открытия SWT-окна или холодный запрос к удалённой БД.
+## Privacy
 
-Исходный код восстановлен декомпиляцией предоставленного пакета 0.5.1. Исходная история проекта и тесты недоступны, поэтому восстановленный код и поведение требуют дальнейшего ревью. Полное измерение p95 по PERF-01 и проверка совместимости на всех целевых платформах пока не выполнены.
+Prediction and learning run locally. History lives in the DBeaver workspace and can contain SQL. Disable history recording in **Preferences > SQL Ghost Text** if needed. Column value examples query the active database on request and can be disabled separately.
 
-Метаданные загружаются в фоне. Последний успешный результат хранится в ограниченном кеше в течение сеанса DBeaver, пока его не вытеснят более новые записи и показывается во время обновления или временной ошибки. После 10 минут данные обновляются при следующем обращении, а при ошибке запрос можно повторить через 10 секунд. Кеш привязан к подключению и контексту базы.
+## Performance
 
-История предлагает фрагменты длиной до 80 символов и продолжает подсказку после принятия предыдущей части. Длинные строки сохраняются перекрывающимися фрагментами. Подсказка останавливается перед строковыми литералами и комментариями. Продолжения ключевых слов учитывают регистр набранной части. Имена объектов сохраняют регистр, чтобы не менять их смысл в базах, чувствительных к регистру.
+Installed DBeaver CE 26.2.4 on Linux ARM64, with a 100 KB SQL document and a SQLite catalog of 200 tables with 30 columns each.
 
-При вводе `li` после имени поля в WHERE, HAVING или ON предлагается шаблон `LIKE '%%'`: после вставки курсор находится между знаками процента. Плагин не проверяет тип поля перед предложением шаблона. Для PostgreSQL в списке синтаксиса также доступен `ILIKE`, в зависимости от активного диалекта DBeaver.
+| Measured path | P50 | P95 | P99 | Samples |
+|---|---:|---:|---:|---:|
+| Key event to inline preview | 24.28 ms | 33.69 ms | 47.63 ms | 1,000 |
+| Warm popup to ready controls | 12.95 ms | 15.96 ms | 20.01 ms | 1,000 |
 
-## Идеи для будущих версий
+See the [Package I report](qa/PACKAGE-I.md) for the headless benchmarks and measurement boundaries.
 
-- Поддержка диалектов и языковых серверов SQL для разных СУБД.
-- Шаблоны распространённых конструкций, например LIKE с подстановочными знаками.
+## Compatibility
 
+The beta targets DBeaver CE 26.2.4 and Java 21. The same P2 site archive was checked on Linux ARM64 and macOS ARM64. Linux received installed SWT checks. A separate smoke check verified bundle activation on macOS ARM64 with DBeaver 26.2.5.2 and its bundled runtime. Windows 11, Linux x86_64, and broader macOS SWT coverage are open.
 
-## Интеграционные тесты StarRocks
+## Known limitations
 
-Для прогона необходима отдельная тестовая база StarRocks и MySQL Connector/J. Тест создаёт две таблицы с уникальными именами и удаляет их в блоке finally. Учётной записи нужны права CREATE TABLE, INSERT, SELECT и DROP TABLE в этой базе. Драйвер MySQL Connector/J 9.2.0 можно получить из Maven Central. Задайте переменные окружения, затем запустите `./test.sh`:
+- DBeaver can retain closed SQL editors upstream ([CT-138](qa/CT-138-UPSTREAM.md)).
+- Migration from 1.1.0 remains unverified. Keep a workspace backup before upgrading.
+- Complex SQL or incomplete metadata can lead to a shorter suggestion or a safe refusal. StarRocks native signatures can be partial.
+- The stable Release Gate remains **NOT READY**. The full installed memory profiles, eight-hour soak, independent holdout and five-user acceptance remain open.
 
-```bash
-export DBEAVER_DIR=/path/to/dbeaver
-export ECJ_JAR=/path/to/ecj.jar
-export SQLITE_JAR=/path/to/sqlite-jdbc.jar
-export STARROCKS_JDBC_JAR=/path/to/mysql-connector-j.jar
-export STARROCKS_URL='jdbc:mysql://127.0.0.1:9030/sqlghost_test'
-export STARROCKS_USER=sqlghost_test
-# STARROCKS_PASSWORD задайте в окружении, если требуется пароль
-./test.sh
-```
+## Roadmap
 
-Проверяются разбор `FROM … AS t WHERE t.`, список и свойства колонок, примеры с разным регистром и ограничением строк, похожие поля для JOIN и отсутствие повторного `=` в подсказке из истории. При отсутствии `STARROCKS_URL` сценарии явно отмечаются как пропущенные. Эта проверка использует реальный JDBC-драйвер и сервер, но не воспроизводит графическое окно DBeaver.
+The [3.0.0 roadmap](ROADMAP-3.0.0.md) covers SQL context boundaries, a compact popup, prediction inspection and simpler QA.
 
-## Интеграционные тесты MySQL
+## Contributing
 
-Для тестов используйте отдельную тестовую базу MySQL и MySQL Connector/J. Набор создаёт две таблицы с уникальными именами и удаляет их после выполнения. Учётной записи нужны права CREATE, INSERT, SELECT и DROP в тестовой базе.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test commands and issue reporting.
 
-```bash
-export MYSQL_URL='jdbc:mysql://127.0.0.1:3306/sqlghost_test'
-export MYSQL_USER=sqlghost_test
-export MYSQL_JDBC_JAR=/path/to/mysql-connector-j.jar
-# При необходимости задайте MYSQL_PASSWORD в окружении
-./test.sh
-```
+## License
 
-Также задайте DBEAVER_DIR, ECJ_JAR и SQLITE_JAR, как указано в разделе сборки. Без MYSQL_URL интеграция MySQL отмечается как пропущенная. Проверяются метаданные и примеры для обычного и квалифицированного имени таблицы, разрешение алиаса, JOIN по внешнему ключу и защита от повторного знака равенства. Успешный запуск MySQL не является проверкой StarRocks.
+The repository currently has no declared first-party license. See the [license status and dependency notices](LICENSE.md).
