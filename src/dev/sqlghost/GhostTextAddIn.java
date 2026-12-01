@@ -60,6 +60,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.ChoicesAt choices;
    private int selected;
    private long revision;
+   private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long automaticPickerRevision = -1L;
    private GhostTextAddIn.Context dismissed;
    private Runnable loadMetadata;
@@ -241,6 +242,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
 
          cancelPrediction();
+         diagnosticId = PredictionDiagnostics.nextId();
+         diagnosticStart = System.nanoTime();
+         trace(PredictionDiagnostics.Outcome.START, 0);
          boolean var2 = var1.equals(this.pickerContext);
          int var3 = this.viewer instanceof ITextViewerExtension5 var4 ? var4.widgetOffset2ModelOffset(var1.offset()) : var1.offset();
          EditorSnapshot snapshot = editorSnapshot(var3);
@@ -250,6 +254,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
          } else if (snapshot != null && !var1.prefix().isBlank()) {
             long generation = predictionGeneration;
+            long traceId = diagnosticId, traceStart = diagnosticStart;
             var ui = display;
             var syntax = editor.getSyntaxContext();
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS);
@@ -259,13 +264,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
                var semantic = statement == null || System.nanoTime() >= deadline ? null
                   : SemanticAliases.inspect(syntax, snapshot.dialect(), var3, var3 - statement.cursor(), statement.sql());
-               if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
+               if (Thread.currentThread().isInterrupted() || ui.isDisposed()) {
+                  PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.CANCELLED,
+                     PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
+                  return;
+               }
                ui.asyncExec(() -> {
                   if (currentPrediction(var1, generation))
                      refreshResolved(var1, false, var3, statement, analysis, deadline, semantic);
+                  else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
+                     PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                });
             });
          } else {
+            trace(snapshot == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT : PredictionDiagnostics.Outcome.BLANK_LINE, 0);
             present(var1, var3, List.of(), false, false);
          }
       } else {
@@ -368,6 +380,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerColumnPicker);
             return;
          }
+         if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
          if (offerColumnPicker) {
             pickerContext = var1;
             automaticPicker = true;
@@ -502,11 +515,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic,
          boolean offerColumnPicker) {
       if (System.nanoTime() >= deadline) {
+         trace(PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED, 0);
          if (offerColumnPicker) openAutomaticColumnPicker(editorContext, modelOffset, statement);
          else present(editorContext, modelOffset, List.of(), false, false);
          return;
       }
       long generation = predictionGeneration;
+      long traceId = diagnosticId, traceStart = diagnosticStart;
       String dialect = editorContext.dialect();
       String schema = editorContext.schema();
       String statementId = (modelOffset - statement.cursor()) + ":" + schema;
@@ -531,7 +546,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var current = state.parser().target();
             boolean sameTarget = target != null && current != null && target.tableSearch() == current.tableSearch()
                && Objects.equals(target.relation(), current.relation()) && Objects.equals(target.schema(), current.schema());
-            if (requireComplete && current != null && current.localColumns() == null && !(sameTarget && completeMetadata)) return List.of();
+            if (requireComplete && current != null && current.localColumns() == null && !(sameTarget && completeMetadata)) {
+               PredictionDiagnostics.record(traceId, editorContext.revision(), PredictionDiagnostics.Outcome.METADATA_UNAVAILABLE,
+                  PredictionDiagnostics.Source.STATISTICAL, 0, 0, traceStart);
+               return List.of();
+            }
             var matches = sameTarget ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
             if (matches == null) return List.of();
             var candidates = PredictionEngine.candidates(state, matches, functions, keywords, sameTarget && completeMetadata);
@@ -543,7 +562,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   semantic.predictedWords().stream().anyMatch(candidate.token()::equalsIgnoreCase);
                default -> true;
             }).toList();
-            return HistoryCapture.ENGINE.distribution(state, candidates, graph, now);
+            var ranked = HistoryCapture.ENGINE.distribution(state, candidates, graph, now);
+            if (state == context) PredictionDiagnostics.ranked(traceId, editorContext.revision(), ranked, traceStart);
+            return ranked;
          };
          var missing = new java.util.LinkedHashSet<SqlCompletionContext.Target>();
          var engine = HistoryCapture.ENGINE;
@@ -563,20 +584,32 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             };
          var exact = statement.completeStart()
             ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
+         var source = exact != PredictionEngine.Result.EMPTY ? PredictionDiagnostics.Source.EXACT : PredictionDiagnostics.Source.NONE;
          if (exact == PredictionEngine.Result.EMPTY && statement.completeStart())
             exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);
+         if (exact != PredictionEngine.Result.EMPTY && source == PredictionDiagnostics.Source.NONE) source = PredictionDiagnostics.Source.TEMPLATE;
          java.util.function.Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
          var learned = exact;
          if (learned == PredictionEngine.Result.EMPTY && !offerColumnPicker) {
             String function = capabilities.best(context, deadline);
-            if (!function.isEmpty()) learned = new PredictionEngine.Result(function, 1, List.of());
+            if (!function.isEmpty()) { learned = new PredictionEngine.Result(function, 1, List.of()); source = PredictionDiagnostics.Source.FUNCTION; }
          }
          var result = learned != PredictionEngine.Result.EMPTY ? learned
             : offerColumnPicker ? PredictionEngine.Result.EMPTY
             : engine.stabilize(engine.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
+         if (source == PredictionDiagnostics.Source.NONE && !result.insertionText().isEmpty()) source = PredictionDiagnostics.Source.STATISTICAL;
+         var outcome = Thread.currentThread().isInterrupted() ? PredictionDiagnostics.Outcome.CANCELLED
+            : System.nanoTime() >= deadline && result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED
+            : context == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT
+            : result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE : PredictionDiagnostics.Outcome.SUCCESS;
+         PredictionDiagnostics.record(traceId, editorContext.revision(), outcome, source, -1, result.score(), traceStart);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
-            if (!currentPrediction(editorContext, generation)) return;
+            if (!currentPrediction(editorContext, generation)) {
+               PredictionDiagnostics.record(traceId, editorContext.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
+                  PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
+               return;
+            }
             Runnable replayMetadataReady = () -> {
                if (!ui.isDisposed()) ui.asyncExec(() -> {
                   if (currentPrediction(editorContext, generation)) scheduleRefresh();
@@ -616,6 +649,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
+      trace(candidates.isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE
+         : !pickerOpen && !context.endsLine() ? PredictionDiagnostics.Outcome.UI_SUPPRESSED
+         : PredictionDiagnostics.Outcome.DELIVERED, candidates.size());
       if (pickerOpen) {
          clearPreview();
          showPicker(context, candidates, loading);
@@ -731,9 +767,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          var1.gc.setForeground(this.widget.getForeground());
          var1.gc.setAlpha(115);
          var1.gc.drawText(this.preview.choice().suffix(), var2.x, var2.y, true);
+         if (paintedDiagnosticId != diagnosticId) {
+            paintedDiagnosticId = diagnosticId;
+            trace(PredictionDiagnostics.Outcome.PAINTED, 1);
+         }
          var1.gc.setAlpha(var4);
          var1.gc.setForeground(var3);
       }
+   }
+
+   private void trace(PredictionDiagnostics.Outcome outcome, int count) {
+      PredictionDiagnostics.record(diagnosticId, revision, outcome, PredictionDiagnostics.Source.NONE, count, 0, diagnosticStart);
    }
 
    private void keyPressed(VerifyEvent event) {
