@@ -1,0 +1,14 @@
+{
+  "status": "INCOMPLETE",
+  "frozenCandidate": {
+    "commit": "8a0c814a4f6227f200c77e2b57964964e498aeb1",
+    "bundleVersion": "2.0.0",
+    "jarSha256": "24bad0340ac935f2acb7f86ebf58e69479fa41d4009de922871188496bfd6d8c",
+    "zipSha256": "b2c484031bea6e98a3733347ebbbb179b90cd2d12ffcc400664ce9c3381abd13",
+    "identitySource": "qa/PACKAGE-I.md",
+    "reverified": true
+  },
+  "matchedMeasurements": null,
+  "independentHoldout": "BLOCKED",
+  "notes": "Historical results are not a matched 3.0 baseline."
+}

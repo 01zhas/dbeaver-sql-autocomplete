@@ -1,0 +1,7 @@
+# 3.0 baseline status
+
+**INCOMPLETE.** The frozen 2.0 candidate is commit `8a0c814a4f6227f200c77e2b57964964e498aeb1`, bundle `2.0.0`, JAR SHA-256 `24bad0340ac935f2acb7f86ebf58e69479fa41d4009de922871188496bfd6d8c`, P2 ZIP SHA-256 `b2c484031bea6e98a3733347ebbbb179b90cd2d12ffcc400664ce9c3381abd13`. Historical identity and test environment are documented in [Package I](../PACKAGE-I.md). The JAR and ZIP in the original checkout's `build/qa-evidence/package-i/rc` were rehashed and match those recorded values.
+
+Package I reports a 1,200-case synthetic public replay at two executions, and separate JMH and installed SWT measurements. Those results describe their original workloads and environment only; they are neither an independent holdout nor the requested matched 2.0 versus 3.0 comparison. The historical release gate is NOT READY. No current baseline values are asserted in `baseline.json`.
+
+Before optimizing, define independent scenario contracts and denominators for semantic precision, intention accuracy, useful coverage, false abstention, incorrect suggestions, identifier hallucination, context leakage, useful token length and keystroke savings. Report each by scenario group, workload, sample count and artifact; record latency percentiles and allocations under the same environment. Collect refusal reasons only from instrumented runs and never attribute those traces to the original beta JAR. Capture limitations and non-observable values as unavailable, not zero.
