@@ -26,3 +26,9 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 - Remaining: test actual installed editor path, implement lexical blank-line boundary outside comments/literals, establish comparable frozen baseline and complete packages 3A–3I. The requested macOS `DBeaver Extensions.app` is unavailable in this Linux environment. Do not claim release readiness.
 - Current commit: this checkpoint is committed with the production change; use `git rev-parse HEAD` for its exact SHA.
 - Next executable action: add lexical boundary regression cases to `SqlCompletionContext.activeStatement`, implement boundaries without splitting literals/comments, run targeted and standard tests, then push the branch.
+
+### Statement-boundary checkpoint
+
+- Production: `activeStatement` treats whitespace-only blank lines as editor context boundaries while scanning only gaps between lexical tokens, so blank lines inside strings, quoted identifiers and block comments do not create a boundary. LF and CRLF are covered; explicit semicolons remain statement separators. Boundary detection does not erase stored history or metadata.
+- Regression: `ContextTest` covers single newline, LF/CRLF blank separators, literals, block comments, semicolon, a cursor before the boundary and alias isolation across the boundary. Red test reproduced before the fix; targeted smoke passed afterward. Standard passed 130 JUnit, 1 skipped, 28 Python tests before the last two additional targeted assertions; the subsequent smoke including them passed. SQLite only; MySQL, StarRocks and installed UI remain unverified.
+- Next: verify the full production editor flow and a comparable frozen 2.0 baseline. Test complex scopes, SQL to the right of the cursor, cancellation and long scripts before declaring 3B complete.

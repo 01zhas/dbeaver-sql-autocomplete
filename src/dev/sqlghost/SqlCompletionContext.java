@@ -70,7 +70,18 @@ final class SqlCompletionContext {
       boolean firstSelect = false;
       int previousStart = 0, previousEnd = 0;
       Matcher tokens = TOKEN.matcher(sql);
+      int gapStart = 0;
       while (tokens.find()) {
+         int boundary = blankLineBoundary(sql, gapStart, tokens.start());
+         while (boundary >= 0) {
+            if (boundary > cursor) return new Statement(start, boundary);
+            start = boundary;
+            depth = 0;
+            firstSelect = false;
+            previousStart = previousEnd = 0;
+            boundary = blankLineBoundary(sql, boundary, tokens.start());
+         }
+         gapStart = tokens.end();
          if (tokens.start("ignored") >= 0) continue;
          int offset = tokens.start(), end = tokens.end();
          int length = end - offset;
@@ -102,7 +113,28 @@ final class SqlCompletionContext {
          previousStart = offset;
          previousEnd = end;
       }
+      int boundary = blankLineBoundary(sql, gapStart, sql.length());
+      while (boundary >= 0) {
+         if (boundary > cursor) return new Statement(start, boundary);
+         start = boundary;
+         boundary = blankLineBoundary(sql, boundary, sql.length());
+      }
       return new Statement(start, sql.length());
+   }
+
+   private static int blankLineBoundary(String sql, int from, int to) {
+      boolean newline = false;
+      for (int i = from; i < to; i++) {
+         char ch = sql.charAt(i);
+         if (ch == '\r' || ch == '\n') {
+            if (ch == '\r' && i + 1 < to && sql.charAt(i + 1) == '\n') i++;
+            if (newline) return i + 1;
+            newline = true;
+         } else if (!Character.isWhitespace(ch)) {
+            newline = false;
+         }
+      }
+      return -1;
    }
 
    private static boolean startsNewLine(String sql, int offset) {

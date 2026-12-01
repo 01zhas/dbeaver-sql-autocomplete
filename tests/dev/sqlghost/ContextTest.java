@@ -19,6 +19,7 @@ public class ContextTest {
    }
 
    public static void main(String[] args) {
+      boundaryCases();
       columnAlias("select L.id| from users L join orders R on L.id = R.id", "L");
       columnAlias("select R.id| from users L join orders R on L.id = R.id", "R");
       columnAlias("select id| from users \"User Alias\"", "\"User Alias\"");
@@ -59,6 +60,27 @@ public class ContextTest {
       if (longSql.length() > 8192 || SqlCompletionContext.analyze(longSql, longSql.length(), true) == null)
          throw new AssertionError("Long query should retain completion context");
       System.out.println("SQL context scenarios passed");
+   }
+
+   private static void boundaryCases() {
+      boundary("SELECT * FROM customers c\nWHERE c.", 0);
+      boundary("SELECT * FROM customers c\r\nWHERE c.", 0);
+      boundary("SELECT * FROM customers c\n  \nWHERE c.", "SELECT * FROM customers c\n  \n".length());
+      boundary("SELECT * FROM customers c\r\n  \r\nWHERE c.", "SELECT * FROM customers c\r\n  \r\n".length());
+      boundary("SELECT 'a\n\nb' FROM customers c WHERE c.", 0);
+      boundary("SELECT /* a\n\nb */ c.id FROM customers c WHERE c.", 0);
+      String isolated = "SELECT * FROM customers c\n\nSELECT c.";
+      var invalidAlias = SqlCompletionContext.analyze(isolated, isolated.length(), true);
+      if (invalidAlias != null && invalidAlias.target() != null) throw new AssertionError("Alias leaked across blank boundary");
+      String both = "SELECT x\n\nSELECT y";
+      var before = SqlCompletionContext.activeStatement(both, "SELECT x".length());
+      if (before.end() != "SELECT x\n\n".length()) throw new AssertionError("Cursor before boundary: " + before);
+      boundary("SELECT * FROM old_table x; SELECT * FROM new_table y WHERE y.", "SELECT * FROM old_table x;".length());
+   }
+
+   private static void boundary(String sql, int expected) {
+      var actual = SqlCompletionContext.activeStatement(sql, sql.length());
+      if (actual == null || actual.start() != expected) throw new AssertionError("Statement boundary: " + actual + " expected " + expected + " for " + sql);
    }
 
    private static void columnAlias(String sql, String expected) {
