@@ -94,6 +94,8 @@ final class LearningPipelineTest {
          } finally {
             resume.countDown();
          }
+         collector.close();
+         assertTrue(collector.awaitClosed(15, TimeUnit.SECONDS));
       }
    }
 
