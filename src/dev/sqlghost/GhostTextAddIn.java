@@ -649,9 +649,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
-      trace(candidates.isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE
-         : !pickerOpen && !context.endsLine() ? PredictionDiagnostics.Outcome.UI_SUPPRESSED
-         : PredictionDiagnostics.Outcome.DELIVERED, candidates.size());
       if (pickerOpen) {
          clearPreview();
          showPicker(context, candidates, loading);
@@ -664,6 +661,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       selected = Math.max(0, CompletionChoices.selectionIndex(candidates, previous));
       if (choices == null) clearPreview();
       else showChoice();
+      trace(candidates.isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE
+         : preview == null ? PredictionDiagnostics.Outcome.UI_SUPPRESSED
+         : PredictionDiagnostics.Outcome.DELIVERED, candidates.size());
    }
 
    private void showChoice() {
