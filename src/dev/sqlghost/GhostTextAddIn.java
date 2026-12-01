@@ -252,7 +252,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
             refreshResolved(var1, true, var3, statement, statement == null ? null
                : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
-         } else if (snapshot != null && !var1.prefix().isBlank()) {
+         } else if (snapshot != null && EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor())) {
             long generation = predictionGeneration;
             long traceId = diagnosticId, traceStart = diagnosticStart;
             var ui = display;

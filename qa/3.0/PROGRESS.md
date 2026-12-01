@@ -17,3 +17,12 @@
 ## 3B–3I — TODO
 
 No implementation or acceptance claimed. See MASTER-PLAN.md for scope and acceptance. Preserve existing 2.0 gate and unresolved CT-138, platform, migration and long-soak evidence.
+
+## 3B — first implementation checkpoint
+
+- Branch: `codex/3.0.0-product`, based on remote `dev/3.0.0` at `da0f89c`. Original checkout was not changed; `/tmp/sqlghost-3a` was unavailable in this environment.
+- Production change: allow automatic prediction scheduling on an empty or indented new line immediately after a nonblank, non-terminated preceding line. A preceding blank line and a semicolon remain suppressed. This fixes a confirmed UI gate; it does not establish that the prediction engine returns or paints a useful result on every such line.
+- Regression: `EditorPredictionEligibilityTest` covers LF, CRLF, indentation, blank separator and semicolon; included in standard. Standard on Linux with DBeaver 26.2.4, OpenJDK 21.0.13 and SQLite: 130 JUnit passed, 1 skipped, 28 Python tests passed; MySQL and StarRocks skipped. The first standard attempt failed because this environment only supplied a JRE; a user-owned JDK overlay was used for the successful run. Log: `/tmp/sg-jdk/standard.log` (local, not committed).
+- Remaining: test actual installed editor path, implement lexical blank-line boundary outside comments/literals, establish comparable frozen baseline and complete packages 3A–3I. The requested macOS `DBeaver Extensions.app` is unavailable in this Linux environment. Do not claim release readiness.
+- Current commit: this checkpoint is committed with the production change; use `git rev-parse HEAD` for its exact SHA.
+- Next executable action: add lexical boundary regression cases to `SqlCompletionContext.activeStatement`, implement boundaries without splitting literals/comments, run targeted and standard tests, then push the branch.
