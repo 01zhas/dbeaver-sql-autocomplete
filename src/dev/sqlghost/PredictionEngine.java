@@ -426,11 +426,11 @@ final class PredictionEngine {
          var next = context(context.connectionId(), context.dialect(), context.activeSchema(),
             context.leftText() + proposed + boundary + context.rightText(),
             context.cursorOffset() + proposed.length() + boundary.length(), context.scopeId());
-         if (next == null) break;
          generated.add(top);
          insertion = proposed;
          probability = nextProbability;
          accumulatedLog = nextLog;
+         if (next == null) break;
          current = next;
       }
       return generated.isEmpty() ? Result.EMPTY : new Result(insertion, probability, List.copyOf(generated));

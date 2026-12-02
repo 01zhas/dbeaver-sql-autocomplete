@@ -62,6 +62,11 @@ public class PredictionEngineTest {
       var completion = engine.predict(ctx, state -> state.leftText().equals(PREFIX) ? ranked : List.of(),
          System.nanoTime() + Duration.ofSeconds(1).toNanos());
       check(completion.insertionText().equals("NULL"), "Stop at first lower confidence: " + completion);
+      String padded = " ".repeat(2 * SqlCompletionContext.WINDOW - PREFIX.length()) + PREFIX;
+      var windowEdge = PredictionEngine.context("sample", "sqlite", "main", padded, padded.length(), "edge");
+      check(windowEdge != null, "Window-edge context");
+      var safeAtEdge = engine.predict(windowEdge, state -> ranked, Long.MAX_VALUE);
+      check(safeAtEdge.insertionText().equals("NULL"), "Keep validated first token when next context exceeds window: " + safeAtEdge);
       var invalid = new PredictionEngine.Candidate("wrong", "wrong.", PredictionEngine.TokenType.ALIAS, "wrong", "", false, false);
       check(engine.distribution(ctx, List.of(invalid), Map.of(), NOW).isEmpty(), "Unknown alias must never be ranked");
       check(!PredictionEngine.validInsertion(PredictionEngine.context("sample", "sqlite", "main", PREFIX + "NULL", PREFIX.length(), "1"), "NULL"),

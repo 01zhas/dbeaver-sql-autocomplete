@@ -50,3 +50,10 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 - Current commit is obtained with `git rev-parse HEAD`. Next: add an installed editor test that verifies the plugin preview and accepted SQL without relying on the native DBeaver completion popup, then work on measured coverage/length.
 
 - Added `MultilinePredictionContractTest` through the production statement parser, `PredictionEngine.context`, alias choice and insertion validator. Seven independently specified examples cover single-line, LF, CRLF, multi-line formatting and isolation after semicolon/blank line. Legacy and standard pass (130 JUnit, 1 skipped, 28 Python); only SQLite JDBC here. These are headless component contracts, not a UI or sealed holdout test.
+
+### 3C — validated prefix at parser window limit
+
+- Reproduced a production `PredictionEngine.predict` false abstention: after a candidate passed confidence, semantic and insertion checks, failure to construct the *next* context discarded that already-valid token. A synthetic 8,192-character SQL context demonstrated EMPTY at the parser window edge.
+- Changed the loop to retain the checked token before attempting the next context. It still stops generation when the next context is unavailable; confidence and validation are unchanged. `PredictionEngineTest` adds the failing window-edge regression. This is one targeted correctness/coverage improvement, not evidence that overall coverage or length goals have been met.
+- Standard on Linux: 130 JUnit passed, 1 skipped, 28 Python tests; SQLite; MySQL and StarRocks skipped. Log `/tmp/sg-jdk/standard-safe-prefix.log`. Baseline comparison on a broader independent corpus remains open.
+- Next: compare the new edge contract against frozen 2.0 and this candidate, then build and verify a new unique dev artifact before further changes. Installed macOS application remains unavailable.
