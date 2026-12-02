@@ -82,6 +82,7 @@ if [[ "$mode" == smoke ]]; then
   exit
 fi
 if [[ "$mode" == performance ]]; then
+  java -cp "$output:$classpath" dev.sqlghost.ContextBoundaryPerformance candidate
   java -cp "$output:$classpath" dev.sqlghost.PerformanceTest
   bash qa/benchmark.sh performance "$@"
   exit

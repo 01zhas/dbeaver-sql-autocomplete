@@ -14,7 +14,7 @@ final class SqlCompletionContext {
    static final int WINDOW = 4096;
    private static final int MAX_TOKENS = 4096;
    static final Pattern TOKEN = Pattern.compile(
-      "(?<ignored>--[^\\r\\n]*|/\\*(?s:.*?)(?:\\*/|\\z)|'(?:''|\\\\.|[^'\\\\]++|\\\\)*+(?:'|\\z)|(?<dollar>\\$[a-zA-Z_0-9]*\\$)(?s:.*?)(?:\\k<dollar>|\\z))|(?<quoted>\"(?:\"\"|[^\"]++)*+(?:\"|\\z)|`(?:``|[^`]++)*+(?:`|\\z)|\\[(?:\\]\\]|[^\\]]++)*+(?:\\]|\\z))|(?<word>[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*)|\\S"
+      "(?U)(?<ignored>--[^\\r\\n\\u0085\\u2028\\u2029]*|/\\*(?s:.*?)(?:\\*/|\\z)|'(?:''|\\\\.|[^'\\\\]++|\\\\)*+(?:'|\\z)|(?<dollar>\\$[a-zA-Z_0-9]*\\$)(?s:.*?)(?:\\k<dollar>|\\z))|(?<quoted>\"(?:\"\"|[^\"]++)*+(?:\"|\\z)|`(?:``|[^`]++)*+(?:`|\\z)|\\[(?:\\]\\]|[^\\]]++)*+(?:\\]|\\z))|(?<word>[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*)|\\S(?<![\\u200B\\uFEFF\\u2060])"
    );
    private static final Set<String> RELATION = Set.of("FROM", "JOIN", "UPDATE", "INTO");
    private static final Set<String> CLAUSE = Set.of(
@@ -26,11 +26,6 @@ final class SqlCompletionContext {
       "AND", "OR", "IS", "LIKE", "ILIKE", "IN", "BETWEEN", "NOT", "COLLATE", "ESCAPE", "AT", "TIME", "ZONE"
    );
    private static final Set<String> UNNAMED_VALUES = Set.of("END", "NULL", "TRUE", "FALSE");
-   private static final Set<String> SET_OPERATORS = Set.of("UNION", "INTERSECT", "EXCEPT", "ALL", "DISTINCT");
-   private static final Set<String> SELECT_CONTINUES = Set.of(
-      "SELECT", "DISTINCT", "ALL", "FROM", "JOIN", "ON", "AS", "WHERE", "AND", "OR", "BY",
-      "HAVING", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "NOT", "BETWEEN", "LIKE", "IS", "IN",
-      "CASE", "WHEN", "THEN", "ELSE");
 
    record FunctionCall(String name, int argumentIndex) {}
 
@@ -61,14 +56,8 @@ final class SqlCompletionContext {
    record Statement(int start, int end) {}
 
    static Statement activeStatement(String sql, int cursor) {
-      return activeStatement(sql, cursor, (previous, boundary) -> true);
-   }
-
-   static Statement activeStatement(String sql, int cursor, java.util.function.BiPredicate<Integer,Integer> confirmedBoundary) {
       int start = 0;
       int depth = 0;
-      boolean firstSelect = false;
-      int previousStart = 0, previousEnd = 0;
       Matcher tokens = TOKEN.matcher(sql);
       int gapStart = 0;
       while (tokens.find()) {
@@ -77,8 +66,6 @@ final class SqlCompletionContext {
             if (boundary > cursor) return new Statement(start, boundary);
             start = boundary;
             depth = 0;
-            firstSelect = false;
-            previousStart = previousEnd = 0;
             boundary = blankLineBoundary(sql, boundary, tokens.start());
          }
          gapStart = tokens.end();
@@ -90,28 +77,11 @@ final class SqlCompletionContext {
             if (symbol == ';') {
                if (offset >= cursor) return new Statement(start, offset);
                start = end;
-               firstSelect = false;
-               previousStart = previousEnd = 0;
                continue;
             }
-            boolean select = length == 6 && sql.regionMatches(true, offset, "SELECT", 0, length);
-            if (firstSelect && (select || end == cursor && length < 6 && sql.regionMatches(true, offset, "SELECT", 0, length))
-                  && startsNewLine(sql, offset)) {
-               String previous = sql.substring(previousStart, previousEnd).toUpperCase(Locale.ROOT);
-               boolean selectStart = select ? !SET_OPERATORS.contains(previous)
-                  : !SELECT_CONTINUES.contains(previous) && canEndStatement(previous);
-               if (selectStart) {
-                  if (!confirmedBoundary.test(start, offset)) return null;
-                  if (offset >= cursor) return new Statement(start, offset);
-                  start = offset;
-               }
-            }
-            if (previousEnd == 0) firstSelect = select;
          }
          if (symbol == '(') depth++;
          if (symbol == ')' && depth > 0) depth--;
-         previousStart = offset;
-         previousEnd = end;
       }
       int boundary = blankLineBoundary(sql, gapStart, sql.length());
       while (boundary >= 0) {
@@ -126,30 +96,24 @@ final class SqlCompletionContext {
       boolean newline = false;
       for (int i = from; i < to; i++) {
          char ch = sql.charAt(i);
-         if (ch == '\r' || ch == '\n') {
+         if (isLineBreak(ch)) {
             if (ch == '\r' && i + 1 < to && sql.charAt(i + 1) == '\n') i++;
             if (newline) return i + 1;
             newline = true;
-         } else if (!Character.isWhitespace(ch)) {
+         } else if (!isBoundaryWhitespace(ch)) {
             newline = false;
          }
       }
       return -1;
    }
 
-   private static boolean startsNewLine(String sql, int offset) {
-      for (int i = offset - 1; i >= 0; i--) {
-         char ch = sql.charAt(i);
-         if (ch == '\n' || ch == '\r') return true;
-         if (!Character.isWhitespace(ch)) return false;
-      }
-      return false;
+   private static boolean isLineBreak(char ch) {
+      return ch == '\r' || ch == '\n' || ch == '\u0085' || ch == '\u2028' || ch == '\u2029';
    }
 
-   private static boolean canEndStatement(String token) {
-      if (token.isEmpty()) return false;
-      char end = token.charAt(token.length() - 1);
-      return Character.isJavaIdentifierPart(end) || end == ')' || end == '"' || end == '\'' || end == '`' || end == ']';
+   private static boolean isBoundaryWhitespace(char ch) {
+      return Character.isWhitespace(ch) || Character.isSpaceChar(ch)
+         || ch == '\u200B' || ch == '\uFEFF' || ch == '\u2060';
    }
 
    static SqlCompletionContext.Target detect(String var0, int var1) {

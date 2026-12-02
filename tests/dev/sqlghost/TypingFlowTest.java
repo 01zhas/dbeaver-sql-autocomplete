@@ -93,7 +93,8 @@ public class TypingFlowTest {
          String first = "SELECT * FROM ghost_catalog_0001 gc0\nJOIN Album";
          String second = "\n\nSELECT * FROM ghost_catalog_0001 gho\nWHERE";
          expectOpening(first + "\n\nS", "ELECT");
-         expectOpening(first + "\nSEL", "ECT");
+         if (SqlCompletionContext.activeStatement(first + "\nSEL", (first + "\nSEL").length()).start() != 0)
+            throw new AssertionError("A single newline must preserve editor context");
          String adjacent = first + second;
          var aliases = CompletionChoices.predicateAliases(analyze(adjacent, adjacent.length()));
          if (aliases.size() != 1 || !aliases.getFirst().suffix().equals(" gho."))
@@ -133,11 +134,6 @@ public class TypingFlowTest {
          throw new AssertionError("Latest match on active connection must win: " + continuations);
       if (SqlCompletionContext.statementPrefix("SELECT * FROM ghost_", false) != null)
          throw new AssertionError("A cropped SQL statement must not be used as a full history prefix");
-      String unconfirmed = "SELECT * FROM Album a\nSELECT * FROM Artist";
-      if (SqlCompletionContext.activeStatement(unconfirmed, unconfirmed.length(), (from, at) -> false) != null)
-         throw new AssertionError("Unconfirmed native boundary must suppress prediction");
-      if (SqlCompletionContext.activeStatement(unconfirmed, unconfirmed.length(), (from, at) -> true).start() == 0)
-         throw new AssertionError("Confirmed boundary should isolate aliases");
       String union = "SELECT id FROM first\nUNION ALL\nSELECT id FROM second";
       if (SqlCompletionContext.activeStatement(union, union.length()).start() != 0)
          throw new AssertionError("UNION ALL SELECT must stay inside the same statement");

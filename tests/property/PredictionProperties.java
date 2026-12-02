@@ -69,6 +69,26 @@ class PredictionProperties {
       if (commentSize < 200) Assertions.assertNotNull(target, () -> "Missing small valid binding: " + scenario.sql());
    }
 
+   @Property(tries = 1000)
+   @Label("PROP-LOGICAL-BLANK-LINES")
+   void invisibleSpacingSeparatesOnlyOutsideTokens(@ForAll int seed) {
+      var random = new java.util.Random(seed);
+      String[] endings = {"\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"};
+      String[] spaces = {" ", "\t", "\u00a0", "\u2003", "\u200b", "\ufeff", "\u2060"};
+      StringBuilder gap = new StringBuilder(endings[random.nextInt(endings.length)]);
+      for (int i = 0, n = random.nextInt(9); i < n; i++) gap.append(spaces[random.nextInt(spaces.length)]);
+      String next = endings[random.nextInt(endings.length)];
+      // Adjacent CR+LF is one CRLF delimiter, not two line breaks.
+      if (gap.toString().equals("\r") && next.equals("\n")) gap.append(' ');
+      gap.append(next);
+      String before = "SELECT * FROM old_table old";
+      String after = "SELECT * FROM Album a WHERE a.";
+      String sql = before + gap + after;
+      Assertions.assertEquals(before.length() + gap.length(), SqlCompletionContext.activeStatement(sql, sql.length()).start());
+      String literal = "SELECT 'x" + gap + "y' FROM Album a WHERE a.";
+      Assertions.assertEquals(0, SqlCompletionContext.activeStatement(literal, literal.length()).start());
+   }
+
    private static void assertInsertion(SqlScenario scenario, String suffix, String expectedSuffix) {
       int newCaret = scenario.cursor() + suffix.length();
       String actual = scenario.sql().substring(0, scenario.cursor()) + suffix + scenario.sql().substring(scenario.cursor());

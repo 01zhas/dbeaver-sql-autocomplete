@@ -259,7 +259,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var syntax = editor.getSyntaxContext();
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS);
             prediction = predictor.submit(() -> {
-               var statement = snapshot.resolve(deadline);
+               var statement = snapshot.resolve();
                var analysis = statement == null ? null
                   : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
                var semantic = statement == null || System.nanoTime() >= deadline ? null
@@ -691,15 +691,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private record EditorSnapshot(String sql, int cursor, boolean completeStart,
          org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences) {
-      EditorStatement resolve() { return resolve(Long.MAX_VALUE); }
-
-      EditorStatement resolve(long deadline) {
+      EditorStatement resolve() {
          String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
          int lineStart = Math.max(sql.lastIndexOf('\n', cursor - 1), sql.lastIndexOf('\r', cursor - 1)) + 1;
          if (!masked.regionMatches(lineStart, sql, lineStart, cursor - lineStart)) return null;
-         var bounds = deadline == Long.MAX_VALUE ? SqlCompletionContext.activeStatement(masked, cursor)
-            : SqlCompletionContext.activeStatement(masked, cursor,
-               (start, boundary) -> AstConfirmation.recognizesQuery(masked.substring(start, boundary), dialect, preferences, deadline));
+         var bounds = SqlCompletionContext.activeStatement(masked, cursor);
          if (bounds == null) return null;
          return new EditorStatement(masked.substring(bounds.start(), bounds.end()), cursor - bounds.start(),
             completeStart || bounds.start() > 0);
