@@ -15,6 +15,8 @@ final class SuggestionPicker extends PopupDialog {
    private final Consumer<CompletionChoices.Choice> accept;
    private final Runnable onClose;
    private final DBCExecutionContext context;
+   private final boolean compact;
+   private Composite area, side;
    private List<CompletionChoices.Choice> choices, visible;
    private org.eclipse.swt.widgets.List rows;
    private Text filter;
@@ -35,18 +37,20 @@ final class SuggestionPicker extends PopupDialog {
          DBCExecutionContext context, Consumer<CompletionChoices.Choice> accept, Runnable onClose) {
       super(shell, SWT.RESIZE, takeFocus, false, false, false, false, "SQL Ghost Text", null);
       this.anchor = anchor; this.choices = choices; this.accept = accept; this.onClose = onClose; this.context = context;
+      this.compact = takeFocus;
    }
    protected Control createDialogArea(Composite parent) {
-      Composite area = (Composite) super.createDialogArea(parent);
-      area.setLayout(new GridLayout(2, true));
+      area = (Composite) super.createDialogArea(parent);
+      area.setLayout(new GridLayout(2, false));
       Label caption = new Label(area, SWT.NONE); caption.setText("&Filter suggestions:");
       caption.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
       filter = new Text(area, SWT.BORDER | SWT.SEARCH);
       filter.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
       rows = new org.eclipse.swt.widgets.List(area, SWT.BORDER | SWT.V_SCROLL | SWT.SINGLE);
-      GridData listData = new GridData(SWT.FILL, SWT.FILL, true, true); listData.widthHint = 300; listData.heightHint = rows.getItemHeight() * 10;
+      GridData listData = new GridData(SWT.FILL, SWT.FILL, true, true); listData.widthHint = 300; listData.heightHint = rows.getItemHeight() * (compact ? 6 : 10);
       rows.setLayoutData(listData);
-      Composite side = new Composite(area, SWT.NONE); side.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true)); side.setLayout(new GridLayout());
+      side = new Composite(area, SWT.NONE); side.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true)); side.setLayout(new GridLayout());
+      if (compact) { ((GridData)side.getLayoutData()).exclude = true; side.setVisible(false); }
       Label heading = new Label(side, SWT.NONE); heading.setText("Column properties");
       details = new Table(side, SWT.BORDER | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.H_SCROLL);
       details.setHeaderVisible(true);
@@ -88,8 +92,17 @@ final class SuggestionPicker extends PopupDialog {
       filter.addListener(SWT.KeyDown, e -> {
          if (e.keyCode == SWT.ARROW_UP || e.keyCode == SWT.ARROW_DOWN) e.doit = !moveSelection(e.keyCode == SWT.ARROW_UP ? -1 : 1);
          else if (e.keyCode == SWT.F5) { loadSamples(); e.doit = false; }
+         else if (e.keyCode == SWT.F2 && compact) { toggleDetails(); e.doit = false; }
       });
       refresh(); preload(); return area;
+   }
+   private void toggleDetails() {
+      boolean show = !side.getVisible();
+      ((GridData)side.getLayoutData()).exclude = !show;
+      side.setVisible(show);
+      area.layout(true, true);
+      getShell().pack();
+      getShell().setLocation(getInitialLocation(getShell().getSize()));
    }
    protected Control getFocusControl() { return filter; }
    protected Point getInitialLocation(Point size) {
@@ -122,7 +135,8 @@ final class SuggestionPicker extends PopupDialog {
       rows.setItems(visible.stream().map(this::displayLabel).toArray(String[]::new));
       int index = CompletionChoices.selectionIndex(visible, previous);
       if (index >= 0) rows.setSelection(index);
-      status.setText(loading ? "Loading metadata…" : visible.isEmpty() ? "No matching suggestions" : visible.size() + " suggestions  •  ↑↓ select  •  Enter insert  •  Shift+Tab examples");
+      status.setText(loading ? "Loading metadata…" : visible.isEmpty() ? "No matching suggestions"
+         : compact ? "↑↓ select  •  Enter insert  •  F2 details" : visible.size() + " suggestions  •  ↑↓ select  •  Enter insert  •  Shift+Tab examples");
       if (!java.util.Objects.equals(previous, selected()) || info == null) showDetails();
    }
    private String displayLabel(CompletionChoices.Choice choice) {
@@ -199,6 +213,7 @@ final class SuggestionPicker extends PopupDialog {
    void loadSamples() {
       CompletionChoices.Choice choice = selected();
       if (choice == null || choice.column() == null || info == null || !samples.isEnabled()) return;
+      if (compact && !side.getVisible()) toggleDetails();
       if (samples.getText().startsWith("Refresh")) HistoryCapture.INSPECTOR.clearExamples(context, choice.column());
       int revision = selectionRevision; int sampleId = ++sampleRevision; String requestedScope = scope(); samples.setEnabled(false); cancelSamples.setEnabled(true);
       setExamples("Loading examples…");

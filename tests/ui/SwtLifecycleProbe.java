@@ -50,6 +50,8 @@ public final class SwtLifecycleProbe {
             case "long-dollar-closed" -> longDollarClosed(addIn);
             case "clause-quality" -> clauseQuality(addIn);
             case "alias-learning" -> aliasLearning(addIn);
+            case "explicit-compact" -> explicitCompact(addIn, false);
+            case "explicit-samples" -> explicitCompact(addIn, true);
             case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
@@ -215,6 +217,51 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "50", "SELECT * FROM Album ");
       expectSuffix(addIn, alias);
       System.out.println("Accepted alias became a subsequent suggestion: " + alias);
+   }
+
+   private static boolean detailsHidden(ObjectReference addIn) {
+      var picker = (ObjectReference)get(addIn, "picker");
+      if (picker == null) return false;
+      var side = (ObjectReference)get(picker, "side");
+      if (side == null) return false;
+      var layout = (ObjectReference)get(side, "layoutData");
+      return layout != null && ((BooleanValue)get(layout, "exclude")).value();
+   }
+
+   private static void explicitCompact(ObjectReference addIn, boolean samples) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "50", "SELECT * FROM Album a WHERE a");
+      xdo("key", "period", "Escape", "Escape", "ctrl+alt+g");
+      if (await(() -> detailsHidden(addIn) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Explicit compact picker did not open");
+      if (System.getenv("SQL_GHOST_SCREENSHOT_DIR") != null)
+         new ProcessBuilder("import", "-window", "root", System.getenv("SQL_GHOST_SCREENSHOT_DIR") + "/explicit-compact.png").start().waitFor();
+      xdo("key", "F2");
+      if (await(() -> get(addIn, "picker") != null && !detailsHidden(addIn) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("F2 did not show details");
+      if (System.getenv("SQL_GHOST_SCREENSHOT_DIR") != null)
+         new ProcessBuilder("import", "-window", "root", System.getenv("SQL_GHOST_SCREENSHOT_DIR") + "/explicit-details.png").start().waitFor();
+      xdo("key", "F2");
+      if (await(() -> detailsHidden(addIn) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("F2 did not hide details");
+      if (samples) {
+         if (await(() -> {
+            var picker = (ObjectReference)get(addIn, "picker");
+            return picker != null && get(picker, "info") != null ? Boolean.TRUE : null;
+         }) == null) throw new AssertionError("Column metadata was not loaded");
+         xdo("key", "shift+Tab");
+         if (await(() -> get(addIn, "picker") != null && !detailsHidden(addIn) ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Shift+Tab did not open the examples panel");
+         System.out.println("Shift+Tab opened the examples panel");
+         xdo("key", "Escape");
+         return;
+      }
+      int before = documentLength(addIn);
+      xdo("key", "Return");
+      if (await(() -> documentLength(addIn) > before && get(addIn, "picker") == null ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Enter did not accept the selected completion");
+      System.out.println("Explicit compact picker supports F2 details and Enter");
    }
 
    private static void longLiteralEdit(ObjectReference addIn) throws Exception {

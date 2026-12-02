@@ -5,6 +5,7 @@
 - Protect cropped PostgreSQL dollar-quoted strings with a background partitioner using DBeaver's SQL rules, including unfinished tags and document edits.
 - Complete `WHERE`, `GROUP BY` and `ORDER BY` from unambiguous prefixes in simple, eligible statements without requiring query history.
 - Learn an explicitly accepted table alias within its connection, dialect, catalog, schema and relation; automatic use still requires matching metadata. Ambiguous legacy alias records are not reused when a default scope is known.
+- The explicit completion picker starts with a compact six-row list. F2 opens column details; Shift+Tab opens examples on request.
 
 These changes remain under development. Native completion popup coordination, broader prediction and interface work, platform verification, and the 3.0 release gates are incomplete; see [development progress](qa/3.0/PROGRESS.md).
 
