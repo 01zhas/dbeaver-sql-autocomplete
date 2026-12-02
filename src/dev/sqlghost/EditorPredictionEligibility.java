@@ -15,6 +15,8 @@ final class EditorPredictionEligibility {
       int previousStart = previousEnd;
       while (previousStart > 0 && document.charAt(previousStart - 1) != '\n' && document.charAt(previousStart - 1) != '\r') previousStart--;
       String previous = document.substring(previousStart, previousEnd).strip();
-      return !previous.isEmpty() && !previous.endsWith(";");
+      // Statement boundaries belong to the SQL lexer: a trailing semicolon may
+      // instead be part of a comment or a quoted token.
+      return !previous.isEmpty();
    }
 }

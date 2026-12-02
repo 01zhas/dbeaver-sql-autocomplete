@@ -64,3 +64,8 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 - Bundle `3.0.0.dev20261202b` built after full standard: 130 JUnit passed, 1 skipped, 28 Python passed; MySQL and StarRocks skipped. ZIP SHA-256 `33f226e485e512db4590568b3ec3c3ddebb20541d97ae33e200424ad37b13185`; packaged JAR `bdc3f1c8a637914c850a4104690b839eb5592d3625782465acbc0fa51178d80f`.
 - In isolated `/tmp/sg3-probe/dbeaver`, backed up previous configuration and p2 to `/tmp/sg3-probe/backup-b`, then p2 updated build A to B. `bundles.info` names B and its installed JAR hash matches. This did not alter the user's macOS app or workspace. B runtime activation, installed editor flow and rollback remain unverified.
 - Next: run B in a separate disposable runtime configuration, verify OSGi activation and editor behavior, test rollback and build independent coverage corpus. Continue 3B–3I; no 3.0 completeness or release readiness claim.
+
+### 2026-12-02 — newline following a comment
+- Fixed the editor eligibility gate incorrectly treating a semicolon at the end of a line comment as a statement terminator. The lexer remains responsible for actual statement isolation; eligible empty lines do not themselves imply an offered completion.
+- Reproduced the old gate in `EditorPredictionEligibilityTest`; legacy suite now passes, including the existing statement-isolation contracts. SQLite is available; MySQL and StarRocks remain skipped. Installed editor behavior remains unverified.
+- Next action: exercise comment and actual terminator behavior through the production prediction context, then run standard and produce a new identifiable development build.

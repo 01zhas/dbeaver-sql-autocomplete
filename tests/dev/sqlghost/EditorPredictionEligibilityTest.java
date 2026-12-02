@@ -9,7 +9,8 @@ public class EditorPredictionEligibilityTest {
       check("SELECT * FROM customers WHERE\n", "", true);
       check("SELECT * FROM customers WHERE\r\n    ", "    ", true);
       check("SELECT * FROM customers WHERE\n \n  ", "  ", false);
-      check("SELECT 1;\n", "", false);
+      check("SELECT 1;\n", "", true);
+      check("SELECT * FROM customers c WHERE -- trailing ;\n", "", true);
       check("\n", "", false);
       check("select", "select", true);
       String newline = "SELECT * FROM customers c WHERE\n    ";
