@@ -91,6 +91,15 @@ public class PredictionEngineTest {
       PredictionMathTest.near(bounded.getFirst().finalScore(), .60);
       PredictionMathTest.near(bounded.stream().mapToDouble(PredictionEngine.Ranked::finalScore).sum(), 1);
       check(!ConfidenceGate.confident(bounded, .65), "No rendering OTHER");
+      var newlineTable = context("SELECT * FROM\n");
+      var fresh = new PredictionEngine(new HistoryIndex());
+      var verifiedTable = PredictionEngine.candidates(newlineTable, List.of("Album"), List.of(), List.of(), true);
+      var newlineRanking = fresh.distribution(newlineTable, verifiedTable, Map.of(), NOW);
+      check(ConfidenceGate.confident(newlineRanking, RankingConfig.MIN_FIRST_PROBABILITY)
+            && newlineRanking.getFirst().candidate().insertionText().equals("Album"),
+         "A single verified table remains available after FROM newline");
+      check(fresh.distribution(newlineTable, PredictionEngine.candidates(newlineTable, List.of(), List.of(), List.of(), false),
+         Map.of(), NOW).isEmpty(), "No table may be fabricated while metadata is unavailable");
       var table = context("SELECT * FROM pay");
       var complete = new IdentifierIndex(List.of("payments", "customers"));
       var matches = complete.matching(table.partialToken(), Long.MAX_VALUE);

@@ -55,7 +55,8 @@ public class TypingFlowTest {
 
          expectOpening("", null);
          expectOpening("   ", null);
-         expectOpening("SELECT * FROM\n", null);
+         if (opening("SELECT * FROM\n", "SELECT * FROM\n".length()) != null)
+            throw new AssertionError("A table continuation on a new line must reach metadata providers");
          expectOpening("S", "ELECT");
          expectOpening("SEL", "ECT");
          expectOpening("sel", "ect");
