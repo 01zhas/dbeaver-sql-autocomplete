@@ -41,7 +41,11 @@ public final class SwtLifecycleProbe {
             case "script-position" -> scriptPosition(addIn);
             case "where-newline" -> whereNewline(addIn);
             case "logical-boundary" -> logicalBoundary(addIn);
-            case "long-literal" -> longLiteral(addIn);
+            case "long-literal" -> longLiteral(addIn, args.length > 2 ? Integer.parseInt(args[2]) : 5000,
+               args.length > 3 ? args[3] : "string");
+            case "long-literal-edit" -> longLiteralEdit(addIn);
+            case "long-literal-closed" -> longLiteralClosed(addIn);
+            case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
@@ -70,7 +74,8 @@ public final class SwtLifecycleProbe {
 
    /** Real keyboard replay in a disposable SQLite SQL Script with Album metadata warmed. */
    private static void scriptPosition(ObjectReference addIn) throws Exception {
-      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
       xdo("type", "--delay", "65", "SELECT * FROM Artist ar");
       xdo("key", "Return", "Return");
       xdo("type", "--delay", "100", "S");
@@ -86,39 +91,107 @@ public final class SwtLifecycleProbe {
    }
 
    private static void logicalBoundary(ObjectReference addIn) throws Exception {
-      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
       String prefix = "SELECT * FROM Artist ar\n \t\u00a0\u200b\ufeff\u2060\n";
-      pasteText(prefix);
+      pasteText(addIn, prefix);
       xdo("type", "--delay", "100", "SEL");
       expectSuffix(addIn, "ECT");
       System.out.println("SQL Script preview followed a mixed invisible-character blank line");
    }
 
-   private static void longLiteral(ObjectReference addIn) throws Exception {
-      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
-      pasteText("SELECT '" + "x".repeat(5000) + "\n\n");
+   private static void longLiteral(ObjectReference addIn, int size, String kind) throws Exception {
+      String opener = switch (kind) {
+         case "string" -> "SELECT '";
+         case "quoted" -> "SELECT \"";
+         case "backtick" -> "SELECT `";
+         case "comment" -> "SELECT /*";
+         case "dollar" -> "SELECT $tag$";
+         default -> throw new IllegalArgumentException(kind);
+      };
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      pasteText(addIn, opener + "x".repeat(size) + "\n\n");
       xdo("type", "--delay", "100", "SEL");
       Thread.sleep(1000);
-      if (!suffix(addIn).isEmpty()) throw new AssertionError("Prediction leaked into a cropped string literal: " + suffix(addIn));
-      System.out.println("No preview inside a long string literal");
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Prediction leaked into a cropped " + kind + ": " + suffix(addIn));
+      System.out.println("No preview inside cropped " + kind + " (" + size + " characters)");
    }
 
-   private static void pasteText(String prefix) throws Exception {
+   private static void longScript(ObjectReference addIn, int statements) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      pasteText(addIn, "SELECT * FROM Artist ar\n\n".repeat(statements));
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      System.out.println("Prediction remained available after " + statements + " previous statements");
+   }
+
+   private static void longLiteralClosed(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      pasteText(addIn, "SELECT '" + "x".repeat(5000) + "'\n\n");
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      System.out.println("Closed cropped string permits prediction after a real blank boundary");
+   }
+
+   private static void longLiteralEdit(ObjectReference addIn) throws Exception {
+      longLiteral(addIn, 5000, "string");
+      xdo("key", "Escape", "Escape", "ctrl+Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right", "Delete");
+      xdo("key", "ctrl+End", "BackSpace", "BackSpace", "BackSpace");
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      xdo("key", "Escape", "Escape", "ctrl+Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right", "apostrophe", "ctrl+End");
+      if (await(() -> documentLength(addIn) == 5013 ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Opening quote was not restored");
+      Thread.sleep(600);
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Quote edit left a stale preview");
+      xdo("key", "ctrl+z", "ctrl+End");
+      if (await(() -> documentLength(addIn) == 5012 ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Undo did not remove the quote");
+      expectSuffix(addIn, "ECT");
+      xdo("key", "Escape", "Escape", "ctrl+shift+z", "ctrl+End");
+      if (await(() -> documentLength(addIn) == 5013 ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Redo did not restore the quote");
+      Thread.sleep(600);
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Redo left a stale preview inside a quote");
+      System.out.println("Edit, undo and redo before the cropped window updated the SQL partition");
+   }
+
+   private static void pasteText(ObjectReference addIn, String prefix) throws Exception {
       var clipboard = new ProcessBuilder("python3", "-c",
-         "import sys,tkinter; w=tkinter.Tk(); w.withdraw(); w.clipboard_clear(); w.clipboard_append(sys.argv[1]); w.update(); w.after(10000,w.destroy); w.mainloop()", prefix)
-         .inheritIO().start();
+         "import sys,tkinter; s=sys.stdin.read(); w=tkinter.Tk(); w.withdraw(); w.clipboard_clear(); w.clipboard_append(s); w.update(); w.after(10000,w.destroy); w.mainloop()")
+         .inheritIO().redirectInput(ProcessBuilder.Redirect.PIPE).start();
       try {
+         try (var input = clipboard.getOutputStream()) { input.write(prefix.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
          Thread.sleep(500);
          if (!clipboard.isAlive()) throw new IllegalStateException("Tk clipboard fixture did not start");
          xdo("key", "ctrl+v");
-         Thread.sleep(300);
+         if (await(() -> documentLength(addIn) == prefix.length() ? Boolean.TRUE : null) == null)
+            throw new AssertionError("Clipboard paste did not produce the expected document length; got " + documentLength(addIn));
       } finally {
          clipboard.destroy();
       }
    }
 
+   // JDI reads the disposable editor's JFace gap store without invoking methods on its UI thread.
+   private static int documentLength(ObjectReference addIn) {
+      var widget = (ObjectReference) get(addIn, "widget");
+      var adapter = (ObjectReference) get(widget, "content");
+      var projection = (ObjectReference) get(adapter, "fDocument");
+      var master = (ObjectReference) get(projection, "fMasterDocument");
+      var wrapper = (ObjectReference) get(master, "fStore");
+      var store = (ObjectReference) get(wrapper, "fTextStore");
+      var chars = (ArrayReference) get(store, "fContent");
+      int start = ((IntegerValue) get(store, "fGapStart")).value();
+      int end = ((IntegerValue) get(store, "fGapEnd")).value();
+      return chars.length() - (end - start);
+   }
+
    private static void whereNewline(ObjectReference addIn) throws Exception {
-      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
       xdo("type", "--delay", "65", "SELECT * FROM Album a WHERE");
       xdo("key", "Escape");
       xdo("key", "Return");
