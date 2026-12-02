@@ -41,6 +41,7 @@ public final class SwtLifecycleProbe {
             case "script-position" -> scriptPosition(addIn);
             case "where-newline" -> whereNewline(addIn);
             case "logical-boundary" -> logicalBoundary(addIn);
+            case "long-literal" -> longLiteral(addIn);
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
@@ -87,6 +88,22 @@ public final class SwtLifecycleProbe {
    private static void logicalBoundary(ObjectReference addIn) throws Exception {
       xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
       String prefix = "SELECT * FROM Artist ar\n \t\u00a0\u200b\ufeff\u2060\n";
+      pasteText(prefix);
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      System.out.println("SQL Script preview followed a mixed invisible-character blank line");
+   }
+
+   private static void longLiteral(ObjectReference addIn) throws Exception {
+      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      pasteText("SELECT '" + "x".repeat(5000) + "\n\n");
+      xdo("type", "--delay", "100", "SEL");
+      Thread.sleep(1000);
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Prediction leaked into a cropped string literal: " + suffix(addIn));
+      System.out.println("No preview inside a long string literal");
+   }
+
+   private static void pasteText(String prefix) throws Exception {
       var clipboard = new ProcessBuilder("python3", "-c",
          "import sys,tkinter; w=tkinter.Tk(); w.withdraw(); w.clipboard_clear(); w.clipboard_append(sys.argv[1]); w.update(); w.after(10000,w.destroy); w.mainloop()", prefix)
          .inheritIO().start();
@@ -98,9 +115,6 @@ public final class SwtLifecycleProbe {
       } finally {
          clipboard.destroy();
       }
-      xdo("type", "--delay", "100", "SEL");
-      expectSuffix(addIn, "ECT");
-      System.out.println("SQL Script preview followed a mixed invisible-character blank line");
    }
 
    private static void whereNewline(ObjectReference addIn) throws Exception {
