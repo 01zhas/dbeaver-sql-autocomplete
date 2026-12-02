@@ -38,6 +38,7 @@ public final class SwtLifecycleProbe {
             .filter(value -> get(value, "editor") != null && get(value, "widget") != null).findFirst().orElse(null));
          if (addIn == null) throw new IllegalStateException("Open a writable SQL editor before running this probe");
          switch (args[1]) {
+            case "script-position" -> scriptPosition(addIn);
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
@@ -62,6 +63,28 @@ public final class SwtLifecycleProbe {
       } finally {
          vm.dispose();
       }
+   }
+
+   /** Real keyboard replay in a disposable SQLite SQL Script with Album metadata warmed. */
+   private static void scriptPosition(ObjectReference addIn) throws Exception {
+      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "65", "SELECT * FROM Artist ar");
+      xdo("key", "Return", "Return");
+      xdo("type", "--delay", "100", "S");
+      expectSuffix(addIn, "ELECT");
+      xdo("type", "--delay", "100", "EL");
+      expectSuffix(addIn, "ECT");
+      xdo("key", "Tab");
+      expectSuffix(addIn, " * FROM ");
+      xdo("key", "Tab");
+      xdo("type", "--delay", "100", "Al");
+      expectSuffix(addIn, "bum");
+      System.out.println("Real SQL Script events delivered second-statement SELECT and Album previews");
+   }
+
+   private static void expectSuffix(ObjectReference addIn, String expected) throws Exception {
+      if (await(() -> suffix(addIn).equals(expected) ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Expected Ghost Text suffix " + expected + ", got " + suffix(addIn));
    }
 
    private static void popupDetails(ObjectReference addIn, String expected) throws Exception {
