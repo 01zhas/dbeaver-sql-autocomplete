@@ -320,10 +320,12 @@ final class PredictionEngine {
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
          char last = nextSuffix.charAt(nextSuffix.length() - 1);
          String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
-         var next = simulated(context, nextSuffix, boundary);
-         if (next == null || expired(deadline)) break;
+         // Preserve the already validated continuation even if the next simulated
+         // context cannot be built or the remaining time budget expires.
          explanation.add(replayEvidence(candidate, origin));
          suffix = nextSuffix;
+         var next = simulated(context, nextSuffix, boundary);
+         if (next == null || expired(deadline)) break;
          state = next;
          previous = candidate;
          i += consumed - 1;
