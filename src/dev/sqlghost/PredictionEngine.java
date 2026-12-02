@@ -91,7 +91,8 @@ final class PredictionEngine {
             String suffix = token.substring(prefix.length());
             if (prefix.isEmpty() && !context.leftText().isEmpty() &&
                   Character.isJavaIdentifierPart(context.leftText().charAt(context.leftText().length()-1))) suffix = " " + suffix;
-            result.add(new Candidate(token, suffix, TokenType.KEYWORD, HistoryIndex.key(token), "", deterministic, false));
+            result.add(new Candidate(token, suffix, TokenType.KEYWORD, HistoryIndex.key(token), "",
+               deterministic || safeSimpleClause(context, token), false));
          }
       }
       for (var alternative : CompletionChoices.predicateAliases(analysis)) {
@@ -100,6 +101,19 @@ final class PredictionEngine {
          if (name != null) result.add(new Candidate(name, alternative.suffix(), TokenType.ALIAS, name, "", false, false));
       }
       return List.copyOf(result);
+   }
+
+   private static boolean safeSimpleClause(SQLContext context, String token) {
+      if (context.parser().syntax().slot() != SqlSyntax.Slot.CLAUSE || context.partialToken().length() < 3
+            || !context.rightText().isBlank()) return false;
+      var words = context.tokens();
+      if (!words.contains("FROM") || words.contains("(") || words.contains(")") || words.contains("JOIN")) return false;
+      return switch (token.toUpperCase(Locale.ROOT)) {
+         case "WHERE" -> java.util.Collections.disjoint(words, List.of("WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
+         case "GROUP" -> java.util.Collections.disjoint(words, List.of("GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
+         case "ORDER" -> java.util.Collections.disjoint(words, List.of("ORDER", "LIMIT", "UNION"));
+         default -> false;
+      };
    }
 
    private static boolean grammarAllows(SQLContext context, String word) {

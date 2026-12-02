@@ -93,6 +93,24 @@ public class PredictionEngineTest {
       check(!ConfidenceGate.confident(bounded, .65), "No rendering OTHER");
       var newlineTable = context("SELECT * FROM\n");
       var fresh = new PredictionEngine(new HistoryIndex());
+      for (var example : Map.of("SELECT x FROM t WHER", "E", "SELECT x FROM t GROU", "P BY",
+            "SELECT x FROM t ORDE", "R BY", "select x from t wher", "e").entrySet()) {
+         var clause = context(example.getKey());
+         var result = fresh.predict(clause, state -> fresh.distribution(state,
+            PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().equals(example.getValue()), "Unambiguous clause continuation: " + example + " got " + result);
+      }
+      var duplicateWhere = context("SELECT x FROM t WHERE x = 1 WHER");
+      var duplicateChoices = PredictionEngine.candidates(duplicateWhere, List.of(), List.of(), List.of());
+      check(fresh.predict(duplicateWhere, state -> fresh.distribution(state, duplicateChoices, Map.of(), NOW), Long.MAX_VALUE)
+         .insertionText().isEmpty(), "A second WHERE must not become deterministic");
+      for (String unsafe : List.of("SELECT x FROM t LIMIT 1 ORDE", "SELECT x FROM t ORDER BY x GROU",
+            "SELECT x FROM t JOIN u ON t.x = u.x WHER", "SELECT x WHER")) {
+         var state = context(unsafe);
+         var options = PredictionEngine.candidates(state, List.of(), List.of(), List.of());
+         check(fresh.predict(state, current -> fresh.distribution(current, options, Map.of(), NOW), Long.MAX_VALUE)
+            .insertionText().isEmpty(), "Unsafe or complex clause must not become deterministic: " + unsafe);
+      }
       var verifiedTable = PredictionEngine.candidates(newlineTable, List.of("Album"), List.of(), List.of(), true);
       var newlineRanking = fresh.distribution(newlineTable, verifiedTable, Map.of(), NOW);
       check(ConfidenceGate.confident(newlineRanking, RankingConfig.MIN_FIRST_PROBABILITY)

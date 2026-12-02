@@ -48,6 +48,7 @@ public final class SwtLifecycleProbe {
             case "long-literal-closed" -> longLiteralClosed(addIn);
             case "long-dollar-edit" -> longDollarEdit(addIn);
             case "long-dollar-closed" -> longDollarClosed(addIn);
+            case "clause-quality" -> clauseQuality(addIn);
             case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
@@ -163,6 +164,17 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "100", "SEL");
       expectSuffix(addIn, "ECT");
       System.out.println("Closed cropped dollar string permits prediction after a blank boundary");
+   }
+
+   private static void clauseQuality(ObjectReference addIn) throws Exception {
+      for (var item : java.util.Map.of("SELECT x FROM t GROU", "P BY", "SELECT x FROM t ORDE", "R BY",
+            "SELECT x FROM t WHER", "E").entrySet()) {
+         xdo("key", "Escape", "Escape");
+         xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+         xdo("type", "--delay", "30", item.getKey());
+         expectSuffix(addIn, item.getValue());
+      }
+      System.out.println("Real editor delivered clause completions");
    }
 
    private static void longLiteralEdit(ObjectReference addIn) throws Exception {
