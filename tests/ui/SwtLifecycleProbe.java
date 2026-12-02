@@ -50,8 +50,9 @@ public final class SwtLifecycleProbe {
             case "long-dollar-closed" -> longDollarClosed(addIn);
             case "clause-quality" -> clauseQuality(addIn);
             case "alias-learning" -> aliasLearning(addIn);
-            case "explicit-compact" -> explicitCompact(addIn, false);
-            case "explicit-samples" -> explicitCompact(addIn, true);
+            case "explicit-compact" -> explicitCompact(addIn, false, false);
+            case "explicit-samples" -> explicitCompact(addIn, true, false);
+            case "explicit-list-focus" -> explicitCompact(addIn, false, true);
             case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
@@ -228,7 +229,7 @@ public final class SwtLifecycleProbe {
       return layout != null && ((BooleanValue)get(layout, "exclude")).value();
    }
 
-   private static void explicitCompact(ObjectReference addIn, boolean samples) throws Exception {
+   private static void explicitCompact(ObjectReference addIn, boolean samples, boolean listFocus) throws Exception {
       xdo("key", "Escape", "Escape");
       xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
       xdo("type", "--delay", "50", "SELECT * FROM Album a WHERE a");
@@ -237,6 +238,7 @@ public final class SwtLifecycleProbe {
          throw new AssertionError("Explicit compact picker did not open");
       if (System.getenv("SQL_GHOST_SCREENSHOT_DIR") != null)
          new ProcessBuilder("import", "-window", "root", System.getenv("SQL_GHOST_SCREENSHOT_DIR") + "/explicit-compact.png").start().waitFor();
+      if (listFocus) xdo("mousemove", "600", "252", "click", "1");
       xdo("key", "F2");
       if (await(() -> get(addIn, "picker") != null && !detailsHidden(addIn) ? Boolean.TRUE : null) == null)
          throw new AssertionError("F2 did not show details");

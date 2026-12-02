@@ -94,6 +94,13 @@ final class SuggestionPicker extends PopupDialog {
          else if (e.keyCode == SWT.F5) { loadSamples(); e.doit = false; }
          else if (e.keyCode == SWT.F2 && compact) { toggleDetails(); e.doit = false; }
       });
+      rows.addListener(SWT.Traverse, e -> {
+         if (e.detail == SWT.TRAVERSE_TAB_PREVIOUS) { loadSamples(); e.doit = false; }
+      });
+      rows.addListener(SWT.KeyDown, e -> {
+         if (e.keyCode == SWT.F5) { loadSamples(); e.doit = false; }
+         else if (e.keyCode == SWT.F2 && compact) { toggleDetails(); e.doit = false; }
+      });
       refresh(); preload(); return area;
    }
    private void toggleDetails() {
