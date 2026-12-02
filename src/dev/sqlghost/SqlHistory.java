@@ -116,6 +116,12 @@ final class SqlHistory {
       this.record(var1, var2.strip(), 0, 1, true);
    }
 
+   synchronized void acceptAlias(String connection, AliasSuggestions.Site site, String alias) {
+      if (connection == null || site == null || !AliasSuggestions.validDeclaration(site, alias)
+            || !site.relation().matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) return;
+      record(connection, "FROM " + site.relation() + " " + alias, 0, 1, true);
+   }
+
    private void record(String var1, String var2, int var3, int var4, boolean var5) {
       if (!var1.isEmpty() && var1.length() <= 256 && var2.length() > 3 && var2.length() <= 512 && !var2.startsWith("--") && !var2.startsWith("/*")) {
          SqlHistory.Key var6 = new SqlHistory.Key(var1, normalize(var2));
@@ -439,7 +445,8 @@ final class SqlHistory {
          if (!connection.equals(item.connection())) continue;
          for (AliasSuggestions.Binding binding : AliasSuggestions.bindings(item.line())) {
             String aliasOnlyEntry = "FROM " + binding.relation() + " " + binding.alias();
-            if (binding.relation().equals(relation) && item.line().equals(aliasOnlyEntry) && item.uses() >= 2) {
+            if (binding.relation().equals(relation) && item.line().equals(aliasOnlyEntry)
+                  && (item.uses() >= 2 || item.accepts() > 0)) {
                scores.merge(binding.alias(), Math.min(item.uses(), 8) + 4 * Math.min(item.accepts(), 8), Integer::sum);
             }
          }

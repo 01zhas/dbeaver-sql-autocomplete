@@ -1009,6 +1009,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (completed && context.connection() != null) {
          if (choice.learned() != null) HistoryCapture.HISTORY.accept(context.connection(), choice.learned());
          else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(context.connection(), context.prefix() + inserted);
+         else if (confirmed != null && choice.cursorBack() == 0 && confirmed.cursor() >= inserted.length()) {
+            int start = confirmed.cursor() - inserted.length();
+            if (confirmed.sql().substring(start, confirmed.cursor()).equals(inserted)) {
+               String beforeAlias = confirmed.sql().substring(0, start);
+               var site = AliasSuggestions.detect(beforeAlias, beforeAlias.length());
+               if (site != null && choice.label().equals(site.prefix() + inserted + "  ·  Alias"))
+                  HistoryCapture.HISTORY.acceptAlias(context.connection(), site, site.prefix() + inserted);
+            }
+         }
       }
       return true;
    }

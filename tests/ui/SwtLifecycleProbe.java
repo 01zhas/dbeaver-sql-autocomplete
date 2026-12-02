@@ -49,6 +49,7 @@ public final class SwtLifecycleProbe {
             case "long-dollar-edit" -> longDollarEdit(addIn);
             case "long-dollar-closed" -> longDollarClosed(addIn);
             case "clause-quality" -> clauseQuality(addIn);
+            case "alias-learning" -> aliasLearning(addIn);
             case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
@@ -175,6 +176,45 @@ public final class SwtLifecycleProbe {
          expectSuffix(addIn, item.getValue());
       }
       System.out.println("Real editor delivered clause completions");
+   }
+
+   private static void aliasLearning(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "50", "SELECT * FROM Album ");
+      xdo("key", "Escape");
+      xdo("key", "ctrl+alt+g");
+      var alias = await(() -> {
+         var picker = (ObjectReference)get(addIn, "picker");
+         if (picker == null) return null;
+         var visible = (ObjectReference)get(picker, "visible");
+         if (visible == null) return null;
+         var storage = visible.referenceType().fieldByName("elementData");
+         if (storage == null) storage = visible.referenceType().fieldByName("elements");
+         if (storage == null) return null;
+         var items = (ArrayReference)visible.getValue(storage);
+         var sizeField = visible.referenceType().fieldByName("size");
+         int size = sizeField == null ? items.length() : ((IntegerValue)visible.getValue(sizeField)).value();
+         for (int i = 0; i < size; i++) {
+            var item = (ObjectReference)items.getValue(i);
+            var label = ((com.sun.jdi.StringReference)get(item, "label")).value();
+            if (label.endsWith("  ·  Alias")) return i + ":" + label.substring(0, label.indexOf("  ·  Alias"));
+         }
+         return null;
+      });
+      if (alias == null) throw new AssertionError("Alias suggestion did not appear");
+      int split = alias.indexOf(':');
+      int row = Integer.parseInt(alias.substring(0, split));
+      alias = alias.substring(split + 1);
+      for (int i = 0; i < row; i++) xdo("key", "Down");
+      xdo("key", "Return");
+      if (await(() -> get(addIn, "picker") == null ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Alias selection did not close");
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "50", "SELECT * FROM Album ");
+      expectSuffix(addIn, alias);
+      System.out.println("Accepted alias became a subsequent suggestion: " + alias);
    }
 
    private static void longLiteralEdit(ObjectReference addIn) throws Exception {

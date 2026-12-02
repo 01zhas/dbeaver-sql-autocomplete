@@ -120,6 +120,20 @@ public class AliasSuggestionsTest {
       var oneExecution = new SqlHistory();
       oneExecution.remember("db", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
       check(oneExecution.learnedAliases("db", "album").isEmpty(), "multiple stored fragments still count as one execution");
+      var accepted = new SqlHistory();
+      accepted.acceptAlias("db", site("SELECT * FROM sales.customer_orders |"), "cust");
+      accepted.acceptAlias("db", site("SELECT * FROM sales.customer_orders |"), "WHERE");
+      accepted.acceptAlias("db", site("SELECT * FROM other cust JOIN sales.customer_orders |"), "cust");
+      check(accepted.learnedAliases("db", "sales.customer_orders").equals(List.of("cust")),
+         "an explicitly accepted alias is usable without two executions");
+      check(accepted.learnedAliases("other", "sales.customer_orders").isEmpty(), "accepted alias stays in its connection");
+      check(accepted.learnedAliases("db", "archive.customer_orders").isEmpty(), "accepted alias stays with its relation");
+      var acceptedRestored = new SqlHistory();
+      acceptedRestored.restore(accepted.snapshot());
+      check(acceptedRestored.learnedAliases("db", "sales.customer_orders").equals(List.of("cust")),
+         "accepted alias survives restart");
+      acceptedRestored.clear("db");
+      check(acceptedRestored.learnedAliases("db", "sales.customer_orders").isEmpty(), "scoped reset clears accepted alias");
       System.out.println("Alias suggestions passed");
    }
 }
