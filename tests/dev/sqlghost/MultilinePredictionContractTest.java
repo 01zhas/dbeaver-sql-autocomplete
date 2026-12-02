@@ -19,6 +19,7 @@ public class MultilinePredictionContractTest {
    public static void main(String[] args) {
       expect("SELECT * FROM customers c WHERE ", "c");
       expect("SELECT * FROM customers c WHERE\n", "c");
+      expect("SELECT * FROM customers c WHERE -- trailing ;\n", "c");
       expect("SELECT * FROM customers c\nWHERE ", "c");
       expect("SELECT\n *\nFROM\n customers c\nWHERE\n", "c");
       expect("SELECT\r\n *\r\nFROM\r\n customers c\r\nWHERE\r\n", "c");
