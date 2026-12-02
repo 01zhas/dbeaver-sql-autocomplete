@@ -134,6 +134,18 @@ public class AliasSuggestionsTest {
          "accepted alias survives restart");
       acceptedRestored.clear("db");
       check(acceptedRestored.learnedAliases("db", "sales.customer_orders").isEmpty(), "scoped reset clears accepted alias");
+      var habits = new SqlHistory();
+      var habitSite = site("SELECT * FROM sales.customer_orders |");
+      for (int count = 0; count <= 100; count++) {
+         if (count > 0) habits.acceptAlias("db", habitSite, "co");
+         if (List.of(0, 1, 2, 5, 10, 50, 100).contains(count)) {
+            var choices = habits.learnedAliases("db", "sales.customer_orders");
+            check(count == 0 ? choices.isEmpty() : choices.getFirst().equals("co"), "learning event " + count);
+         }
+      }
+      for (int count = 0; count < 8; count++) habits.acceptAlias("db", habitSite, "cust");
+      check(habits.learnedAliases("db", "sales.customer_orders").getFirst().equals("cust"),
+         "recent habit replaces saturated older habit");
       System.out.println("Alias suggestions passed");
    }
 }
