@@ -26,6 +26,7 @@ final class WindowPartition {
 
    private static boolean protectedType(String type) {
       return SQLParserPartitions.CONTENT_TYPE_SQL_STRING.equals(type)
+         || PostgresPartitionScanner.DOLLAR.equals(type)
          || SQLParserPartitions.CONTENT_TYPE_SQL_QUOTED.equals(type)
          || SQLParserPartitions.CONTENT_TYPE_SQL_COMMENT.equals(type)
          || SQLParserPartitions.CONTENT_TYPE_SQL_MULTILINE_COMMENT.equals(type);

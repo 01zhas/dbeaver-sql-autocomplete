@@ -46,6 +46,8 @@ public final class SwtLifecycleProbe {
                args.length > 3 ? args[3] : "string");
             case "long-literal-edit" -> longLiteralEdit(addIn);
             case "long-literal-closed" -> longLiteralClosed(addIn);
+            case "long-dollar-edit" -> longDollarEdit(addIn);
+            case "long-dollar-closed" -> longDollarClosed(addIn);
             case "long-script" -> longScript(addIn, Integer.parseInt(args[2]));
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
@@ -110,6 +112,8 @@ public final class SwtLifecycleProbe {
          case "backtick" -> "SELECT `";
          case "comment" -> "SELECT /*";
          case "dollar" -> "SELECT $tag$";
+         case "dollar-empty" -> "SELECT $$";
+         case "dollar-case" -> "SELECT $Tag$ $tag$";
          default -> throw new IllegalArgumentException(kind);
       };
       xdo("key", "Escape", "Escape");
@@ -137,6 +141,28 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "100", "SEL");
       expectSuffix(addIn, "ECT");
       System.out.println("Closed cropped string permits prediction after a real blank boundary");
+   }
+
+   private static void longDollarEdit(ObjectReference addIn) throws Exception {
+      longLiteral(addIn, 5000, "dollar");
+      xdo("key", "Escape", "Escape", "ctrl+Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right", "Delete");
+      xdo("key", "ctrl+End");
+      expectSuffix(addIn, "ECT");
+      xdo("key", "Escape", "Escape", "ctrl+z", "ctrl+End");
+      Thread.sleep(600);
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Undo left a preview inside a dollar string");
+      xdo("key", "ctrl+shift+z", "ctrl+End");
+      expectSuffix(addIn, "ECT");
+      System.out.println("Dollar tag edit, undo and redo updated prediction state");
+   }
+
+   private static void longDollarClosed(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      pasteText(addIn, "SELECT $tag$" + "x".repeat(5000) + "$tag$\n\n");
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      System.out.println("Closed cropped dollar string permits prediction after a blank boundary");
    }
 
    private static void longLiteralEdit(ObjectReference addIn) throws Exception {

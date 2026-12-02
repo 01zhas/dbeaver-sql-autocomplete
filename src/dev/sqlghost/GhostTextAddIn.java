@@ -65,6 +65,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private long revision;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long partitionRetryRevision = -1;
+   private PostgresPartitions postgresPartitions;
    private long automaticPickerRevision = -1L;
    private GhostTextAddIn.Context dismissed;
    private Runnable loadMetadata;
@@ -177,6 +178,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       HistoryCapture.SEMANTICS.release(var1);
       cancelPrediction();
       predictor.shutdownNow();
+      if (postgresPartitions != null) postgresPartitions.close();
+      postgresPartitions = null;
       this.cancelMetadata();
       GhostPreferences.STORE.removePropertyChangeListener(preferencesChanged);
       if (handlers != null) {
@@ -694,7 +697,26 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                retryPartition();
                return null;
             }
-            var region = partitioned.getPartition(SQLParserPartitions.SQL_PARTITIONING, start, false);
+            var dialect = editor.getSQLDialect();
+            boolean postgres = dialect.getDialectId().toLowerCase(java.util.Locale.ROOT).contains("postgres");
+            if (postgresPartitions != null && (!postgres
+                  || !postgresPartitions.matches(document, dialect, editor.getDataSource()))) {
+               postgresPartitions.close();
+               postgresPartitions = null;
+            }
+            org.eclipse.jface.text.ITypedRegion region;
+            if (postgres) {
+               if (postgresPartitions == null) {
+                  postgresPartitions = new PostgresPartitions(document, dialect, editor.getDataSource(),
+                     editor.getSyntaxManager(), () -> display.asyncExec(() -> {
+                        if (enabled && widget != null && !widget.isDisposed()) scheduleRefresh();
+                     }));
+               }
+               region = postgresPartitions.request(start);
+               if (region == null) return null;
+            } else {
+               region = partitioned.getPartition(SQLParserPartitions.SQL_PARTITIONING, start, false);
+            }
             if (region == null || !WindowPartition.recognizedType(region.getType())) {
                retryPartition();
                return null;
