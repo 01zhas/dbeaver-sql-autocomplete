@@ -40,6 +40,7 @@ public final class SwtLifecycleProbe {
          switch (args[1]) {
             case "script-position" -> scriptPosition(addIn);
             case "where-newline" -> whereNewline(addIn);
+            case "from-newline" -> fromNewline(addIn);
             case "logical-boundary" -> logicalBoundary(addIn);
             case "long-literal" -> longLiteral(addIn, args.length > 2 ? Integer.parseInt(args[2]) : 5000,
                args.length > 3 ? args[3] : "string");
@@ -194,6 +195,20 @@ public final class SwtLifecycleProbe {
       int start = ((IntegerValue) get(store, "fGapStart")).value();
       int end = ((IntegerValue) get(store, "fGapEnd")).value();
       return chars.length() - (end - start);
+   }
+
+   private static void fromNewline(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "65", "SELECT * FROM");
+      xdo("key", "Escape", "Return");
+      if (await(() -> documentLength(addIn) == "SELECT * FROM\n".length() ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Expected a single newline after FROM");
+      Thread.sleep(800);
+      if (!suffix(addIn).isEmpty()) throw new AssertionError("Unjustified table preview with multiple tables: " + suffix(addIn));
+      xdo("type", "--delay", "100", "Al");
+      expectSuffix(addIn, "bum");
+      System.out.println("FROM newline avoided a guess and completed a verified table prefix");
    }
 
    private static void whereNewline(ObjectReference addIn) throws Exception {
