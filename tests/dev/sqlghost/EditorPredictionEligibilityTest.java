@@ -12,6 +12,12 @@ public class EditorPredictionEligibilityTest {
       check("SELECT 1;\n", "", false);
       check("\n", "", false);
       check("select", "select", true);
+      String newline = "SELECT * FROM customers c WHERE\n    ";
+      var context = PredictionEngine.context("db", "postgresql", "public", newline, newline.length(), "fixture");
+      if (context == null || context.parser() == null) throw new AssertionError("Missing multiline prediction context");
+      var choices = CompletionChoices.predicateAliases(context.parser());
+      if (choices.size() != 1 || !"c.".equals(choices.getFirst().suffix())) throw new AssertionError("Multiline alias continuation: " + choices);
+      if (!"c.".equals(PredictionEngine.validatedInsertion(context, choices.getFirst().suffix()))) throw new AssertionError("Multiline continuation must be safe");
       System.out.println("Multiline prediction eligibility passed");
    }
 }
