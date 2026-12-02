@@ -57,3 +57,10 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 - Changed the loop to retain the checked token before attempting the next context. It still stops generation when the next context is unavailable; confidence and validation are unchanged. `PredictionEngineTest` adds the failing window-edge regression. This is one targeted correctness/coverage improvement, not evidence that overall coverage or length goals have been met.
 - Standard on Linux: 130 JUnit passed, 1 skipped, 28 Python tests; SQLite; MySQL and StarRocks skipped. Log `/tmp/sg-jdk/standard-safe-prefix.log`. Baseline comparison on a broader independent corpus remains open.
 - Next: compare the new edge contract against frozen 2.0 and this candidate, then build and verify a new unique dev artifact before further changes. Installed macOS application remains unavailable.
+
+### 3C development build B and paired regression
+
+- Commit `3788e9e336a4ccc874e4421b95d3444b63612575` fixes the discarded checked token. `PredictionEngineTest` compiled once and run against the verified frozen 2.0 JAR fails the new 8,192-character window-edge assertion with EMPTY; the identical test passes against the modified engine. This is one controlled scenario, not overall coverage or latency evidence.
+- Bundle `3.0.0.dev20261202b` built after full standard: 130 JUnit passed, 1 skipped, 28 Python passed; MySQL and StarRocks skipped. ZIP SHA-256 `33f226e485e512db4590568b3ec3c3ddebb20541d97ae33e200424ad37b13185`; packaged JAR `bdc3f1c8a637914c850a4104690b839eb5592d3625782465acbc0fa51178d80f`.
+- In isolated `/tmp/sg3-probe/dbeaver`, backed up previous configuration and p2 to `/tmp/sg3-probe/backup-b`, then p2 updated build A to B. `bundles.info` names B and its installed JAR hash matches. This did not alter the user's macOS app or workspace. B runtime activation, installed editor flow and rollback remain unverified.
+- Next: run B in a separate disposable runtime configuration, verify OSGi activation and editor behavior, test rollback and build independent coverage corpus. Continue 3B–3I; no 3.0 completeness or release readiness claim.
