@@ -69,6 +69,9 @@ public class PredictionEngineTest {
       check(safeAtEdge.insertionText().equals("NULL"), "Keep validated first token when next context exceeds window: " + safeAtEdge);
       var replayAtEdge = engine.latestExact(windowEdge, state -> ranked, Long.MAX_VALUE);
       check(replayAtEdge.insertionText().equals("NULL"), "Exact replay must keep a validated token at the window edge: " + replayAtEdge);
+      var templateAtEdge = engine.predictTemplate(windowEdge,
+         (state, expected) -> ranked.stream().map(PredictionEngine.Ranked::candidate).toList(), Long.MAX_VALUE, null, null);
+      check(templateAtEdge.insertionText().equals("NULL"), "Template replay must retain a validated token at the window edge: " + templateAtEdge);
       var invalid = new PredictionEngine.Candidate("wrong", "wrong.", PredictionEngine.TokenType.ALIAS, "wrong", "", false, false);
       check(engine.distribution(ctx, List.of(invalid), Map.of(), NOW).isEmpty(), "Unknown alias must never be ranked");
       check(!PredictionEngine.validInsertion(PredictionEngine.context("sample", "sqlite", "main", PREFIX + "NULL", PREFIX.length(), "1"), "NULL"),
