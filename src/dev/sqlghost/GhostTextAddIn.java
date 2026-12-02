@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Objects;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
+import org.eclipse.jface.text.IDocumentExtension3;
+import org.eclipse.jface.text.BadPartitioningException;
+import org.jkiss.dbeaver.model.sql.parser.SQLParserPartitions;
 import org.eclipse.jface.text.ITextViewerExtension5;
 import org.eclipse.jface.text.TextViewer;
 import org.eclipse.core.commands.AbstractHandler;
@@ -61,6 +64,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private int selected;
    private long revision;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
+   private long partitionRetryRevision = -1;
    private long automaticPickerRevision = -1L;
    private GhostTextAddIn.Context dismissed;
    private Runnable loadMetadata;
@@ -682,13 +686,38 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       int start = Math.max(0, modelOffset - SqlCompletionContext.WINDOW);
       int end = Math.min(document.getLength(), modelOffset + SqlCompletionContext.WINDOW);
       try {
-         return new EditorSnapshot(document.get(start, end - start), modelOffset - start, start == 0, editor.getSQLDialect(), editor.getSyntaxManager().getPreferenceStore());
-      } catch (BadLocationException e) {
+         String window = document.get(start, end - start);
+         int safeAfter = 0;
+         if (start > 0) {
+            if (!(document instanceof IDocumentExtension3 partitioned)
+                  || partitioned.getDocumentPartitioner(SQLParserPartitions.SQL_PARTITIONING) == null) {
+               retryPartition();
+               return null;
+            }
+            var region = partitioned.getPartition(SQLParserPartitions.SQL_PARTITIONING, start, false);
+            var protectedWindow = WindowPartition.protect(window, modelOffset - start, start, region);
+            if (protectedWindow == null) return null;
+            window = protectedWindow.text();
+            safeAfter = protectedWindow.safeAfter();
+         }
+         return new EditorSnapshot(window, modelOffset - start, start == 0, safeAfter,
+            editor.getSQLDialect(), editor.getSyntaxManager().getPreferenceStore());
+      } catch (BadLocationException | BadPartitioningException e) {
+         retryPartition();
          return null;
       }
    }
 
-   private record EditorSnapshot(String sql, int cursor, boolean completeStart,
+   private void retryPartition() {
+      if (partitionRetryRevision == revision) return;
+      long requested = revision;
+      partitionRetryRevision = requested;
+      display.timerExec(150, () -> {
+         if (enabled && widget != null && !widget.isDisposed() && revision == requested) scheduleRefresh();
+      });
+   }
+
+   private record EditorSnapshot(String sql, int cursor, boolean completeStart, int safeAfter,
          org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences) {
       EditorStatement resolve() {
@@ -696,7 +725,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int lineStart = Math.max(sql.lastIndexOf('\n', cursor - 1), sql.lastIndexOf('\r', cursor - 1)) + 1;
          if (!masked.regionMatches(lineStart, sql, lineStart, cursor - lineStart)) return null;
          var bounds = SqlCompletionContext.activeStatement(masked, cursor);
-         if (bounds == null) return null;
+         if (bounds == null || bounds.start() < safeAfter) return null;
          return new EditorStatement(masked.substring(bounds.start(), bounds.end()), cursor - bounds.start(),
             completeStart || bounds.start() > 0);
       }
