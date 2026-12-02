@@ -39,6 +39,7 @@ public final class SwtLifecycleProbe {
          if (addIn == null) throw new IllegalStateException("Open a writable SQL editor before running this probe");
          switch (args[1]) {
             case "script-position" -> scriptPosition(addIn);
+            case "where-newline" -> whereNewline(addIn);
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
@@ -80,6 +81,15 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "100", "Al");
       expectSuffix(addIn, "bum");
       System.out.println("Real SQL Script events delivered second-statement SELECT and Album previews");
+   }
+
+   private static void whereNewline(ObjectReference addIn) throws Exception {
+      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "65", "SELECT * FROM Album a WHERE");
+      xdo("key", "Escape");
+      xdo("key", "Return");
+      expectSuffix(addIn, "a.");
+      System.out.println("Real SQL Script event delivered a visible-alias preview on the next line");
    }
 
    private static void expectSuffix(ObjectReference addIn, String expected) throws Exception {
