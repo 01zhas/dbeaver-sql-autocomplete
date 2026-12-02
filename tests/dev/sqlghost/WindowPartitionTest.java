@@ -21,6 +21,11 @@ public class WindowPartitionTest {
          if (bounds.start() != 11 || bounds.start() < safe.safeAfter()) throw new AssertionError("Actual blank boundary missing: " + bounds);
          if (!after.equals("abc\n\ndef'\n\nSEL")) throw new AssertionError("Source changed");
       }
+      if (WindowPartition.protect("SEL", 3, 20, new TypedRegion(0, 50, "unknown-dialect-token")) != null)
+         throw new AssertionError("Unknown partition type must fail safely");
+      if (WindowPartition.protect("SEL", 3, 20, new TypedRegion(0, 50,
+            org.eclipse.jface.text.IDocument.DEFAULT_CONTENT_TYPE)) == null)
+         throw new AssertionError("Known default partition should remain eligible");
       System.out.println("Cropped SQL partition safety passed");
    }
 }

@@ -695,6 +695,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                return null;
             }
             var region = partitioned.getPartition(SQLParserPartitions.SQL_PARTITIONING, start, false);
+            if (region == null || !WindowPartition.recognizedType(region.getType())) {
+               retryPartition();
+               return null;
+            }
             var protectedWindow = WindowPartition.protect(window, modelOffset - start, start, region);
             if (protectedWindow == null) return null;
             window = protectedWindow.text();
