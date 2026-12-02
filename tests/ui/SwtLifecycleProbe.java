@@ -182,9 +182,14 @@ public final class SwtLifecycleProbe {
       var widget = (ObjectReference) get(addIn, "widget");
       var adapter = (ObjectReference) get(widget, "content");
       var projection = (ObjectReference) get(adapter, "fDocument");
-      var master = (ObjectReference) get(projection, "fMasterDocument");
+      var masterField = projection.referenceType().fieldByName("fMasterDocument");
+      var master = masterField == null ? projection : (ObjectReference) projection.getValue(masterField);
+      if (master == null) return -1;
       var wrapper = (ObjectReference) get(master, "fStore");
-      var store = (ObjectReference) get(wrapper, "fTextStore");
+      if (wrapper == null) return -1;
+      var storeField = wrapper.referenceType().fieldByName("fTextStore");
+      var store = storeField == null ? wrapper : (ObjectReference) wrapper.getValue(storeField);
+      if (store == null || store.referenceType().fieldByName("fContent") == null) return -1;
       var chars = (ArrayReference) get(store, "fContent");
       int start = ((IntegerValue) get(store, "fGapStart")).value();
       int end = ((IntegerValue) get(store, "fGapEnd")).value();
