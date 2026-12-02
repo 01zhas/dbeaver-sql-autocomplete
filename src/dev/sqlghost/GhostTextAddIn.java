@@ -331,7 +331,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
             ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
          List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
-            : HistoryCapture.HISTORY.learnedAliases(var1.connection(), automaticAliasSite.relation());
+            : HistoryCapture.HISTORY.learnedAliases(var1.connection(), automaticAliasSite, var1.dialect(),
+               HistoryCapture.activeCatalog(editor.getExecutionContext()), var1.schema());
          var aliasRelation = automaticAliasSite == null ? null : automaticAliasSite.object();
          var defaults = this.editor.getExecutionContext() == null || this.editor.getExecutionContext().getContextDefaults() == null
             ? null : this.editor.getExecutionContext().getContextDefaults().getCachedDefault();
@@ -473,9 +474,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             if (!editorAliases.names().isEmpty()) {
                java.util.Set<String> used = new java.util.HashSet<>(aliasSite.used());
                for (String name : editorAliases.names()) used.add(name.toLowerCase(java.util.Locale.ROOT));
-               aliasSite = new AliasSuggestions.Site(aliasSite.relation(), aliasSite.table(), aliasSite.prefix(), java.util.Set.copyOf(used));
+               aliasSite = new AliasSuggestions.Site(aliasSite.relation(), aliasSite.table(), aliasSite.prefix(),
+                  java.util.Set.copyOf(used), aliasSite.object(), aliasSite.tableStart(), aliasSite.tableEnd());
             }
-            List<String> learnedAliases = HistoryCapture.HISTORY.learnedAliases(var1.connection(), aliasSite.relation());
+            List<String> learnedAliases = HistoryCapture.HISTORY.learnedAliases(var1.connection(), aliasSite, var1.dialect(),
+               HistoryCapture.activeCatalog(editor.getExecutionContext()), var1.schema());
             AliasSuggestions.Site currentAliasSite = aliasSite;
             List<CompletionChoices.Choice> aliasChoices = AliasSuggestions.suggest(currentAliasSite, learnedAliases).stream()
                .map(alias -> new CompletionChoices.Choice(alias.substring(currentAliasSite.prefix().length()), alias + "  ·  Alias", null, false))
@@ -1015,7 +1018,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                String beforeAlias = confirmed.sql().substring(0, start);
                var site = AliasSuggestions.detect(beforeAlias, beforeAlias.length());
                if (site != null && choice.label().equals(site.prefix() + inserted + "  ·  Alias"))
-                  HistoryCapture.HISTORY.acceptAlias(context.connection(), site, site.prefix() + inserted);
+                  HistoryCapture.HISTORY.acceptAlias(context.connection(), site, site.prefix() + inserted, context.dialect(),
+                     HistoryCapture.activeCatalog(editor.getExecutionContext()), context.schema());
             }
          }
       }

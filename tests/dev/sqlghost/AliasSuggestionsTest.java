@@ -121,31 +121,45 @@ public class AliasSuggestionsTest {
       oneExecution.remember("db", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
       check(oneExecution.learnedAliases("db", "album").isEmpty(), "multiple stored fragments still count as one execution");
       var accepted = new SqlHistory();
-      accepted.acceptAlias("db", site("SELECT * FROM sales.customer_orders |"), "cust");
-      accepted.acceptAlias("db", site("SELECT * FROM sales.customer_orders |"), "WHERE");
-      accepted.acceptAlias("db", site("SELECT * FROM other cust JOIN sales.customer_orders |"), "cust");
-      check(accepted.learnedAliases("db", "sales.customer_orders").equals(List.of("cust")),
+      var acceptedSite = site("SELECT * FROM sales.customer_orders |");
+      accepted.acceptAlias("db", acceptedSite, "cust", "sqlite", "", "");
+      accepted.acceptAlias("db", acceptedSite, "WHERE", "sqlite", "", "");
+      accepted.acceptAlias("db", site("SELECT * FROM other cust JOIN sales.customer_orders |"), "cust", "sqlite", "", "");
+      check(accepted.learnedAliases("db", acceptedSite, "sqlite", "", "").equals(List.of("cust")),
          "an explicitly accepted alias is usable without two executions");
-      check(accepted.learnedAliases("other", "sales.customer_orders").isEmpty(), "accepted alias stays in its connection");
-      check(accepted.learnedAliases("db", "archive.customer_orders").isEmpty(), "accepted alias stays with its relation");
+      check(accepted.learnedAliases("other", acceptedSite, "sqlite", "", "").isEmpty(), "accepted alias stays in its connection");
+      check(accepted.learnedAliases("db", site("SELECT * FROM archive.customer_orders |"), "sqlite", "", "").isEmpty(), "accepted alias stays with its relation");
       var acceptedRestored = new SqlHistory();
       acceptedRestored.restore(accepted.snapshot());
-      check(acceptedRestored.learnedAliases("db", "sales.customer_orders").equals(List.of("cust")),
+      check(acceptedRestored.learnedAliases("db", acceptedSite, "sqlite", "", "").equals(List.of("cust")),
          "accepted alias survives restart");
       acceptedRestored.clear("db");
-      check(acceptedRestored.learnedAliases("db", "sales.customer_orders").isEmpty(), "scoped reset clears accepted alias");
+      check(acceptedRestored.learnedAliases("db", acceptedSite, "sqlite", "", "").isEmpty(), "scoped reset clears accepted alias");
       var habits = new SqlHistory();
       var habitSite = site("SELECT * FROM sales.customer_orders |");
       for (int count = 0; count <= 100; count++) {
-         if (count > 0) habits.acceptAlias("db", habitSite, "co");
+         if (count > 0) habits.acceptAlias("db", habitSite, "co", "sqlite", "", "");
          if (List.of(0, 1, 2, 5, 10, 50, 100).contains(count)) {
-            var choices = habits.learnedAliases("db", "sales.customer_orders");
+            var choices = habits.learnedAliases("db", habitSite, "sqlite", "", "");
             check(count == 0 ? choices.isEmpty() : choices.getFirst().equals("co"), "learning event " + count);
          }
       }
-      for (int count = 0; count < 8; count++) habits.acceptAlias("db", habitSite, "cust");
-      check(habits.learnedAliases("db", "sales.customer_orders").getFirst().equals("cust"),
+      for (int count = 0; count < 8; count++) habits.acceptAlias("db", habitSite, "cust", "sqlite", "", "");
+      check(habits.learnedAliases("db", habitSite, "sqlite", "", "").getFirst().equals("cust"),
          "recent habit replaces saturated older habit");
+      var scoped = new SqlHistory();
+      var unqualified = site("SELECT * FROM customer_orders |");
+      scoped.acceptAlias("db", unqualified, "co", "postgresql", "warehouse", "sales");
+      check(scoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "sales").equals(List.of("co")),
+         "accepted alias belongs to its datasource scope");
+      check(scoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "archive").isEmpty(),
+         "same unqualified table in another default schema does not inherit accepted alias");
+      check(scoped.learnedAliases("db", unqualified, "postgresql", "other", "sales").isEmpty(), "catalog isolation");
+      check(scoped.learnedAliases("db", unqualified, "mysql", "warehouse", "sales").isEmpty(), "dialect isolation");
+      scoped.remember("db", "SELECT * FROM customer_orders old_alias");
+      scoped.remember("db", "SELECT * FROM customer_orders old_alias");
+      check(scoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "archive").isEmpty(),
+         "ambiguous legacy alias does not cross default schemas");
       System.out.println("Alias suggestions passed");
    }
 }

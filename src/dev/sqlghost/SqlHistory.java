@@ -116,10 +116,38 @@ final class SqlHistory {
       this.record(var1, var2.strip(), 0, 1, true);
    }
 
-   synchronized void acceptAlias(String connection, AliasSuggestions.Site site, String alias) {
-      if (connection == null || site == null || !AliasSuggestions.validDeclaration(site, alias)
-            || !site.relation().matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) return;
-      record(connection, "FROM " + site.relation() + " " + alias, 0, 1, true);
+   synchronized void acceptAlias(String connection, AliasSuggestions.Site site, String alias,
+         String dialect, String catalog, String schema) {
+      if (connection == null || site == null || site.object() == null || !AliasSuggestions.validDeclaration(site, alias)) return;
+      record(connection, "FROM " + scopedAliasKey(site, dialect, catalog, schema) + " " + alias, 0, 1, true);
+   }
+
+   synchronized List<String> learnedAliases(String connection, AliasSuggestions.Site site,
+         String dialect, String catalog, String schema) {
+      if (site == null || site.object() == null) return List.of();
+      var result = new java.util.LinkedHashSet<>(learnedAliases(connection, scopedAliasKey(site, dialect, catalog, schema)));
+      boolean legacyScoped = (schema == null || schema.isBlank() || site.object().schema() != null)
+         && (catalog == null || catalog.isBlank() || site.object().catalog() != null);
+      if (legacyScoped) result.addAll(learnedAliases(connection, site.relation()));
+      return List.copyOf(result);
+   }
+
+   private static String scopedAliasKey(AliasSuggestions.Site site, String dialect, String catalog, String schema) {
+      var relation = site.object();
+      String scope = java.util.Objects.toString(dialect, "") + "\0"
+         + (relation.catalog() == null ? java.util.Objects.toString(catalog, "") : scopedName(relation.catalog())) + "\0"
+         + (relation.schema() == null ? java.util.Objects.toString(schema, "") : scopedName(relation.schema())) + "\0"
+         + scopedName(relation.table());
+      try {
+         byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(scope.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+         return "sqlghost_" + java.util.HexFormat.of().formatHex(digest);
+      } catch (java.security.NoSuchAlgorithmException impossible) {
+         throw new IllegalStateException(impossible);
+      }
+   }
+
+   private static String scopedName(SqlCompletionContext.Name name) {
+      return name.quoted() ? "q:" + name.text() : "u:" + name.text().toLowerCase(Locale.ROOT);
    }
 
    private void record(String var1, String var2, int var3, int var4, boolean var5) {
