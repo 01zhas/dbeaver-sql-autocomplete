@@ -161,6 +161,8 @@ public final class HistoryCapture implements BundleActivator {
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          HISTORY.remember(var3.getId(), sql);
          var dialect = var1.getDataSource().getSQLDialect();
+         if (dialect != null) HISTORY.rememberScopedAliases(var3.getId(), sql, dialect.getDialectId(),
+            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
          if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
             org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);

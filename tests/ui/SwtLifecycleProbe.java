@@ -50,6 +50,7 @@ public final class SwtLifecycleProbe {
             case "long-dollar-closed" -> longDollarClosed(addIn);
             case "clause-quality" -> clauseQuality(addIn);
             case "alias-learning" -> aliasLearning(addIn);
+            case "execution-alias-learning" -> executionAliasLearning(addIn);
             case "explicit-compact" -> explicitCompact(addIn, false, false);
             case "explicit-samples" -> explicitCompact(addIn, true, false);
             case "explicit-list-focus" -> explicitCompact(addIn, false, true);
@@ -218,6 +219,22 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "50", "SELECT * FROM Album ");
       expectSuffix(addIn, alias);
       System.out.println("Accepted alias became a subsequent suggestion: " + alias);
+   }
+
+   private static void executionAliasLearning(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "35", "SELECT * FROM Album al");
+      xdo("key", "Escape", "ctrl+Return");
+      Thread.sleep(1200);
+      xdo("mousemove", "400", "145", "click", "1");
+      xdo("key", "ctrl+Return");
+      Thread.sleep(1200);
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "35", "SELECT * FROM Album ");
+      expectSuffix(addIn, "al");
+      System.out.println("Two executed queries taught a scoped alias in the editor");
    }
 
    private static boolean detailsHidden(ObjectReference addIn) {

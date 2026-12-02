@@ -122,6 +122,14 @@ final class SqlHistory {
       record(connection, "FROM " + scopedAliasKey(site, dialect, catalog, schema) + " " + alias, 0, 1, true);
    }
 
+   synchronized void rememberScopedAliases(String connection, String sql, String dialect, String catalog, String schema) {
+      if (connection == null || sql == null || sql.length() > MAX_STATEMENT_LENGTH) return;
+      for (var binding : new HashSet<>(AliasSuggestions.resolvedBindings(sql))) {
+         var relation = binding.relation();
+         record(connection, "FROM " + scopedAliasKey(relation, dialect, catalog, schema) + " " + binding.alias(), 1, 0, true);
+      }
+   }
+
    synchronized List<String> learnedAliases(String connection, AliasSuggestions.Site site,
          String dialect, String catalog, String schema) {
       if (site == null || site.object() == null) return List.of();
@@ -133,7 +141,10 @@ final class SqlHistory {
    }
 
    private static String scopedAliasKey(AliasSuggestions.Site site, String dialect, String catalog, String schema) {
-      var relation = site.object();
+      return scopedAliasKey(site.object(), dialect, catalog, schema);
+   }
+
+   private static String scopedAliasKey(SqlCompletionContext.Relation relation, String dialect, String catalog, String schema) {
       String scope = java.util.Objects.toString(dialect, "") + "\0"
          + (relation.catalog() == null ? java.util.Objects.toString(catalog, "") : scopedName(relation.catalog())) + "\0"
          + (relation.schema() == null ? java.util.Objects.toString(schema, "") : scopedName(relation.schema())) + "\0"
