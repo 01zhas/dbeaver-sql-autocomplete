@@ -65,6 +65,8 @@ public class TypingFlowTest {
          expectOpening("SELECT *", " FROM ");
          expectOpening("SELECT * ", "FROM ");
          expectOpening("select * fr", "om ");
+         expectOpening("SELECT * fr", "om ");
+         expectOpening("select * FR", "OM ");
          expectOpening("SELECT * FROM", null);
          String accepted = "S";
          for (int step = 0; step < 2; step++) {

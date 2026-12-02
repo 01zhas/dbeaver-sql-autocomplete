@@ -127,7 +127,9 @@ final class SqlSyntax {
          String var4 = var0.prefix();
          if (var0.slot() == Slot.SELECT_FROM) {
             if (var4.length() == 4) return List.of();
-            String keyword = "lower".equals(SqlHistory.keywordStyle(context)) ? "from" : "FROM";
+            boolean lower = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context))
+               : var4.equals(var4.toLowerCase(Locale.ROOT));
+            String keyword = lower ? "from" : "FROM";
             String suffix = var4.isEmpty()
                ? (!context.isEmpty() && Character.isWhitespace(context.charAt(context.length() - 1)) ? "" : " ") + keyword + " "
                : keyword.substring(var4.length()) + " ";
