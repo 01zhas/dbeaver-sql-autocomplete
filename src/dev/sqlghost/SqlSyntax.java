@@ -89,7 +89,8 @@ final class SqlSyntax {
    // A non-null result owns this stage, even when there is nothing to show.
    static List<CompletionChoices.Choice> openingChoices(Site site, String linePrefix, boolean explicit,
          Collection<String> statementKeywords, Map<String, Integer> observations) {
-      if (!explicit && linePrefix.isBlank()) return List.of();
+      // An indented continuation after WHERE still needs alias/metadata providers.
+      if (!explicit && linePrefix.isBlank() && (site == null || site.slot() != Slot.EXPRESSION)) return List.of();
       if (site == null) return null;
       return switch (site.slot()) {
          case START, SELECT_LIST, SELECT_FROM ->
