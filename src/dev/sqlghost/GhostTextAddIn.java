@@ -10,6 +10,11 @@ import org.eclipse.jface.text.BadPartitioningException;
 import org.jkiss.dbeaver.model.sql.parser.SQLParserPartitions;
 import org.eclipse.jface.text.ITextViewerExtension5;
 import org.eclipse.jface.text.TextViewer;
+import org.eclipse.jface.text.contentassist.ContentAssistEvent;
+import org.eclipse.jface.text.contentassist.ICompletionListener;
+import org.eclipse.jface.text.contentassist.ICompletionProposal;
+import org.eclipse.jface.text.source.ContentAssistantFacade;
+import org.eclipse.jface.text.source.SourceViewer;
 import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.jface.dialogs.MessageDialog;
@@ -66,6 +71,16 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long partitionRetryRevision = -1;
    private PostgresPartitions postgresPartitions;
+   private ContentAssistantFacade nativeAssistant;
+   private boolean nativeAssistActive;
+   private final ICompletionListener nativeCompletion = new ICompletionListener() {
+      @Override public void assistSessionStarted(ContentAssistEvent event) {
+         nativeAssistActive = true;
+         if (automaticPicker) closePicker();
+      }
+      @Override public void assistSessionEnded(ContentAssistEvent event) { nativeAssistActive = false; }
+      @Override public void selectionChanged(ICompletionProposal proposal, boolean smartToggle) {}
+   };
    private long automaticPickerRevision = -1L;
    private GhostTextAddIn.Context dismissed;
    private Runnable loadMetadata;
@@ -153,6 +168,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                this.widget.addListener(15, this.onFocusIn);
                this.widget.addListener(16, this.onFocusOut);
                this.viewer.prependVerifyKeyListener(this.onKey);
+               if (viewer instanceof SourceViewer sourceViewer) {
+                  nativeAssistant = sourceViewer.getContentAssistantFacade();
+                  if (nativeAssistant != null) nativeAssistant.addCompletionListener(nativeCompletion);
+               }
                handlers = editor.getSite().getService(IHandlerService.class);
                showCommand = bind("dev.sqlghost.show", this::requestPicker);
                clearCommand = bind("dev.sqlghost.clear", this::clearConnectionHistory);
@@ -176,6 +195,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       HistoryCapture.unregisterEditor(this);
       HistoryCapture.FEEDBACK.finish(feedbackId);
       HistoryCapture.SEMANTICS.release(var1);
+      if (nativeAssistant != null) nativeAssistant.removeCompletionListener(nativeCompletion);
+      nativeAssistant = null;
+      nativeAssistActive = false;
       cancelPrediction();
       predictor.shutdownNow();
       if (postgresPartitions != null) postgresPartitions.close();
@@ -305,7 +327,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         boolean offerColumnPicker = !var2 && this.automaticPickerRevision == var1.revision()
+         boolean offerColumnPicker = !var2 && !nativeAssistActive && this.automaticPickerRevision == var1.revision()
             && var1.prefix().endsWith(".") && var20 != null && var20.atQualifiedColumnStart();
 
          this.automaticPickerRevision = -1L;
@@ -652,6 +674,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
+      if (nativeAssistActive) {
+         present(context, modelOffset, List.of(), false, false);
+         return;
+      }
       pickerContext = context;
       automaticPicker = true;
       refreshResolved(context, true, modelOffset, statement,

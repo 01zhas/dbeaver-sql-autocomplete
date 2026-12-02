@@ -51,6 +51,7 @@ public final class SwtLifecycleProbe {
             case "clause-quality" -> clauseQuality(addIn);
             case "alias-learning" -> aliasLearning(addIn);
             case "execution-alias-learning" -> executionAliasLearning(addIn);
+            case "native-auto-popup" -> nativeAutoPopup(addIn);
             case "explicit-compact" -> explicitCompact(addIn, false, false);
             case "explicit-samples" -> explicitCompact(addIn, true, false);
             case "explicit-list-focus" -> explicitCompact(addIn, false, true);
@@ -235,6 +236,23 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "35", "SELECT * FROM Album ");
       expectSuffix(addIn, "al");
       System.out.println("Two executed queries taught a scoped alias in the editor");
+   }
+
+   private static void nativeAutoPopup(ObjectReference addIn) throws Exception {
+      xdo("key", "Escape", "Escape");
+      xdo("mousemove", "375", "145", "click", "1", "key", "ctrl+a");
+      xdo("type", "--delay", "50", "SELECT * FROM Album a WHERE a");
+      xdo("key", "period");
+      if (await(() -> ((BooleanValue)get(addIn, "nativeAssistActive")).value() ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Native completion did not open");
+      Thread.sleep(500);
+      if (get(addIn, "picker") != null) throw new AssertionError("Plugin opened a second automatic popup");
+      if (System.getenv("SQL_GHOST_SCREENSHOT_DIR") != null)
+         new ProcessBuilder("import", "-window", "root", System.getenv("SQL_GHOST_SCREENSHOT_DIR") + "/native-auto.png").start().waitFor();
+      xdo("key", "Escape");
+      if (await(() -> !((BooleanValue)get(addIn, "nativeAssistActive")).value() ? Boolean.TRUE : null) == null)
+         throw new AssertionError("Native completion did not close");
+      System.out.println("Native automatic completion opened without a second plugin popup");
    }
 
    private static boolean detailsHidden(ObjectReference addIn) {
