@@ -103,6 +103,8 @@ public final class SwtLifecycleProbe {
    private static void longLiteral(ObjectReference addIn, int size, String kind) throws Exception {
       String opener = switch (kind) {
          case "string" -> "SELECT '";
+         case "string-escape" -> "SELECT 'foo''bar";
+         case "identifier-escape" -> "SELECT \"foo\"\"bar";
          case "quoted" -> "SELECT \"";
          case "backtick" -> "SELECT `";
          case "comment" -> "SELECT /*";
