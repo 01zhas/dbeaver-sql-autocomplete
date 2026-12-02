@@ -40,6 +40,7 @@ public final class SwtLifecycleProbe {
          switch (args[1]) {
             case "script-position" -> scriptPosition(addIn);
             case "where-newline" -> whereNewline(addIn);
+            case "logical-boundary" -> logicalBoundary(addIn);
             case "cancel" -> cancellation(vm, addIn);
             case "listeners" -> closeEditor(vm, addIn);
             case "metadata-delay" -> measureMetadataDelay(vm, addIn, args.length > 2 && args[2].equals("long-document"));
@@ -81,6 +82,25 @@ public final class SwtLifecycleProbe {
       xdo("type", "--delay", "100", "Al");
       expectSuffix(addIn, "bum");
       System.out.println("Real SQL Script events delivered second-statement SELECT and Album previews");
+   }
+
+   private static void logicalBoundary(ObjectReference addIn) throws Exception {
+      xdo("mousemove", "375", "164", "click", "1", "key", "ctrl+a");
+      String prefix = "SELECT * FROM Artist ar\n \t\u00a0\u200b\ufeff\u2060\n";
+      var clipboard = new ProcessBuilder("python3", "-c",
+         "import sys,tkinter; w=tkinter.Tk(); w.withdraw(); w.clipboard_clear(); w.clipboard_append(sys.argv[1]); w.update(); w.after(10000,w.destroy); w.mainloop()", prefix)
+         .inheritIO().start();
+      try {
+         Thread.sleep(500);
+         if (!clipboard.isAlive()) throw new IllegalStateException("Tk clipboard fixture did not start");
+         xdo("key", "ctrl+v");
+         Thread.sleep(300);
+      } finally {
+         clipboard.destroy();
+      }
+      xdo("type", "--delay", "100", "SEL");
+      expectSuffix(addIn, "ECT");
+      System.out.println("SQL Script preview followed a mixed invisible-character blank line");
    }
 
    private static void whereNewline(ObjectReference addIn) throws Exception {
