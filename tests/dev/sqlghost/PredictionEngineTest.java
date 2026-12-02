@@ -104,7 +104,8 @@ public class PredictionEngineTest {
       var duplicateChoices = PredictionEngine.candidates(duplicateWhere, List.of(), List.of(), List.of());
       check(fresh.predict(duplicateWhere, state -> fresh.distribution(state, duplicateChoices, Map.of(), NOW), Long.MAX_VALUE)
          .insertionText().isEmpty(), "A second WHERE must not become deterministic");
-      for (String unsafe : List.of("SELECT x FROM t LIMIT 1 ORDE", "SELECT x FROM t ORDER BY x GROU",
+      for (String unsafe : List.of("SELECT x FROM t LIMIT 1 ORDE", "SELECT x FROM t OFFSET 1 ORDE",
+            "SELECT x FROM t FETCH FIRST 1 ROWS ONLY WHER", "SELECT x FROM t ORDER BY x GROU",
             "SELECT x FROM t JOIN u ON t.x = u.x WHER", "SELECT x WHER")) {
          var state = context(unsafe);
          var options = PredictionEngine.candidates(state, List.of(), List.of(), List.of());

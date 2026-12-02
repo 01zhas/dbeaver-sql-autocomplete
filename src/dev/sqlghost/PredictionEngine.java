@@ -107,7 +107,8 @@ final class PredictionEngine {
       if (context.parser().syntax().slot() != SqlSyntax.Slot.CLAUSE || context.partialToken().length() < 3
             || !context.rightText().isBlank()) return false;
       var words = context.tokens();
-      if (!words.contains("FROM") || words.contains("(") || words.contains(")") || words.contains("JOIN")) return false;
+      if (!words.contains("FROM") || !java.util.Collections.disjoint(words,
+            List.of("(", ")", "JOIN", "OFFSET", "FETCH", "INTERSECT", "EXCEPT", "RETURNING", "FOR", "WINDOW", "QUALIFY"))) return false;
       return switch (token.toUpperCase(Locale.ROOT)) {
          case "WHERE" -> java.util.Collections.disjoint(words, List.of("WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
          case "GROUP" -> java.util.Collections.disjoint(words, List.of("GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
