@@ -83,6 +83,7 @@ public final class PublicAutomationReplay {
    interface Predictor {
       void observe(Family family, int count);
       String predict(Family family, Position position);
+      default String emptyReason() { return "UNCLASSIFIED"; }
    }
 
    private static final class Stable implements Predictor {
@@ -111,6 +112,7 @@ public final class PublicAutomationReplay {
       private final HistoryIndex history = new HistoryIndex();
       private final PredictionEngine engine = new PredictionEngine(history);
       private final java.lang.reflect.Method capability;
+      private String emptyReason = "UNCLASSIFIED";
 
       Adaptive() {
          java.lang.reflect.Method entry;
@@ -128,9 +130,13 @@ public final class PublicAutomationReplay {
       }
 
       public String predict(Family family, Position position) {
+         emptyReason = "UNCLASSIFIED";
          String sql = position.sql();
+         String configuredBudget = System.getenv("SQL_GHOST_REPLAY_BUDGET_MS");
+         long deadline = configuredBudget == null ? Long.MAX_VALUE
+            : System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Long.parseLong(configuredBudget));
          var parsed = SqlCompletionContext.analyze(sql, sql.length());
-         if (parsed == null) return "";
+         if (parsed == null) { emptyReason = "INVALID_CONTEXT"; return ""; }
          var opening = SqlSyntax.openingChoices(parsed.syntax(), sql, false, List.of("SHOW"), Map.of());
          if (opening != null) return opening.isEmpty() ? "" : opening.getFirst().suffix();
          if (position.context().equals("coldFunction") && capability != null) {
@@ -143,13 +149,20 @@ public final class PublicAutomationReplay {
          var context = PredictionEngine.context(family.connection(), "sqlite", "main", activeSql,
             sql.length() - statement.start(), "public-replay");
          if (context == null) return "";
+         int[] initial = {-1, -1, -1};
          java.util.function.Function<PredictionEngine.SQLContext,List<PredictionEngine.Ranked>> rank = state -> {
             var target = state.parser().target();
             boolean metadataReady = !position.context().startsWith("coldMetadata");
             List<String> names = !metadataReady || target == null ? List.of() : target.tableSearch() ? List.of(family.table())
                : target.relation() != null && target.relation().table().key().equals(family.table())
                   ? ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? family.columns() : List.of(family.field())) : List.of();
-            return engine.distribution(state, PredictionEngine.candidates(state, names, List.of(), List.of(), metadataReady), Map.of(), NOW);
+            var candidates = PredictionEngine.candidates(state, names, List.of(), List.of(), metadataReady);
+            var ranked = engine.distribution(state, candidates, Map.of(), NOW);
+            if (state == context) {
+               initial[0] = candidates.size(); initial[1] = ranked.size();
+               initial[2] = ConfidenceGate.confident(ranked, RankingConfig.MIN_FIRST_PROBABILITY) ? 1 : 0;
+            }
+            return ranked;
          };
          if (!"1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED"))) {
             var exact = engine.latestExact(context, rank, Long.MAX_VALUE);
@@ -157,19 +170,26 @@ public final class PublicAutomationReplay {
          }
          java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> offered =
             (state, expected) -> rank.apply(state).stream().map(PredictionEngine.Ranked::candidate).toList();
-         var exact = engine.latestExact(context, offered, Long.MAX_VALUE, true, null, null);
+         var exact = engine.latestExact(context, offered, deadline, true, null, null);
          if (exact == PredictionEngine.Result.EMPTY)
-            exact = engine.predictTemplate(context, offered, Long.MAX_VALUE, null, null);
-         return (exact == PredictionEngine.Result.EMPTY ? engine.predict(context, rank, Long.MAX_VALUE) : exact).insertionText();
+            exact = engine.predictTemplate(context, offered, deadline, null, null);
+         var result = exact == PredictionEngine.Result.EMPTY ? engine.predict(context, rank, deadline) : exact;
+         if (result.insertionText().isEmpty()) emptyReason = System.nanoTime() >= deadline ? "DEADLINE"
+            : initial[0] < 0 ? "INITIAL_RANK_NOT_CALLED" : initial[0] == 0 ? "NO_CANDIDATE"
+            : initial[1] == 0 ? "ALL_FILTERED" : initial[2] == 0 ? "INSUFFICIENT_CONFIDENCE" : "OTHER";
+         return result.insertionText();
       }
+      public String emptyReason() { return emptyReason; }
    }
 
    private static final class Metrics {
       int eligible, offered, outsideScope, correct, invalid, missedScope, aliasTotal, aliasCorrect, replayTotal, replayCorrect,
          coldTotal, coldCorrect, manualKeys, tabSaved;
       final Map<String, int[]> groups = new java.util.TreeMap<>();
+      final Map<String, Integer> emptyReasons = new java.util.TreeMap<>();
+      final Map<String, Integer> emptyGroups = new java.util.TreeMap<>();
 
-      void add(Position position, String ghost) {
+      void add(Position position, String ghost, String reason) {
          int[] group = groups.computeIfAbsent(position.context(), ignored -> new int[5]);
          group[0]++;
          if (ghost.isEmpty()) group[1]++;
@@ -179,6 +199,10 @@ public final class PublicAutomationReplay {
          if (!position.expected().isEmpty()) {
             eligible++;
             manualKeys += keys(position.expected());
+            if (ghost.isEmpty()) {
+               emptyReasons.merge(reason, 1, Integer::sum);
+               emptyGroups.merge(position.context() + ":" + reason, 1, Integer::sum);
+            }
          } else {
             missedScope++;
             if (!ghost.isEmpty()) {
@@ -211,6 +235,10 @@ public final class PublicAutomationReplay {
             groups.forEach((name, values) -> System.out.printf(Locale.ROOT,
                "GROUP %s %s total=%d empty=%d useful=%d wrong=%d useful-chars=%d%n", label, name,
                values[0], values[1], values[2], values[3], values[4]));
+         if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
+            emptyReasons.forEach((reason, count) -> System.out.printf("EMPTY-REASON %s %s=%d%n", label, reason, count));
+         if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
+            emptyGroups.forEach((reason, count) -> System.out.printf("EMPTY-GROUP %s %s=%d%n", label, reason, count));
       }
 
       static int keys(String text) { return text.codePointCount(0, text.length()); }
@@ -234,6 +262,9 @@ public final class PublicAutomationReplay {
       String corpusName = "1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? "public-v1-extended" : "public-v1";
       System.out.printf("Public replay %s corpus=%s sha256=%s typingCases=%d familySplit=140/30/30 sealed=false%n",
          args[0], corpusName, HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size());
+      if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
+         System.out.println("Engine budget ms=" + java.util.Objects.toString(System.getenv("SQL_GHOST_REPLAY_BUDGET_MS"), "unlimited")
+            + "; empty reasons cover expected-continuation cases only");
       if (trace && stable) for (Family family : corpus) {
          var positions = family.positions();
          for (int i = 0; i < positions.size(); i++) {
@@ -254,7 +285,7 @@ public final class PublicAutomationReplay {
                for (int i = 0; i < positions.size(); i++) {
                   var position = positions.get(i);
                   String suggestion = predictor.predict(family, position);
-                  metrics.add(position, suggestion);
+                  metrics.add(position, suggestion, predictor.emptyReason());
                   if (trace) System.out.printf("TRACE\t%s\t%d:%d\t%d\t%s%n",
                      args[0], family.id(), i, count, encoded(suggestion));
                }
