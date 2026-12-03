@@ -175,6 +175,24 @@ final class GoldenScenarioAcceptanceTest {
       return new Outcome(scenario, insertion, source, violations, hallucinations(scenario, insertion), first.equals(second));
    }
 
+   /** A scenario for generated tests; {@code marked} contains {@code |} at the caret. */
+   static Scenario scenario(String id, String dialect, String connection, String schema, String marked, boolean warm,
+         Map<String, List<String>> metadata, List<Event> history) {
+      int caret = marked.indexOf('|');
+      return new Scenario(id, "generated", "generated", connection, dialect, null, schema,
+         marked.substring(0, caret) + marked.substring(caret + 1), caret, warm, metadata, history,
+         List.of(new Expectation(Kind.MAY, List.of(""))), null);
+   }
+
+   /** The production insertion for the scenario's caret (empty when nothing is offered). */
+   static String insertion(Scenario scenario) throws Exception {
+      String result = predict(scenario);
+      return result.substring(result.indexOf('\0') + 1);
+   }
+
+   /** Identifiers and literals the insertion would invent (see {@link #hallucinations}). */
+   static List<String> invented(Scenario scenario, String insertion) { return hallucinations(scenario, insertion); }
+
    /** Returns {@code source + '\0' + insertion} for a fresh production state built from the scenario. */
    private static String predict(Scenario scenario) throws Exception {
       var index = new HistoryIndex();
@@ -184,6 +202,9 @@ final class GoldenScenarioAcceptanceTest {
          feedback.learnValues = false;
          int editor = 0;
          for (var event : scenario.history()) for (int i = 0; i < event.times(); i++) {
+            // Real observations happen at different moments; equal timestamps would make recency order depend on timing.
+            long stamp = System.currentTimeMillis();
+            while (System.currentTimeMillis() == stamp) Thread.sleep(1);
             if (event.type() == HistoryIndex.ObservationType.EXECUTION) {
                sqlHistory.remember(event.connection(), event.sql(), scenario.dialect(), event.catalog(), event.schema());
                feedback.confirmed(null, event.connection(), scenario.dialect(), event.catalog(), event.schema(), event.sql(), event.type());

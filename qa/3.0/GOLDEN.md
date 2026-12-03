@@ -6,7 +6,7 @@ Runner: `tests/acceptance/GoldenScenarioAcceptanceTest.java` (part of `./test.sh
 
 For each scenario the runner builds a fresh state and runs it twice (determinism):
 
-1. History events go through `SqlHistory.remember` and `FeedbackCollector.confirmed` as DBeaver execution and acceptance events do; acceptances are finished per editor. Literal-value learning is off.
+1. History events go through `SqlHistory.remember` and `FeedbackCollector.confirmed` as DBeaver execution and acceptance events do; acceptances are finished per editor. Each event gets its own millisecond, in fixture order, so recency is defined. Literal-value learning is off.
 2. The caret must end the line and pass `EditorPredictionEligibility.mayPredict`, as in the editor.
 3. `PredictionPipeline.statement` resolves the active statement, `SqlCompletionContext.analyzeStatement` analyses it.
 4. `PredictionPipeline.opening` and `rule` apply the keyword opening rule; otherwise `PredictionPipeline.predict` runs exact replay, normalized templates, verified functions and the statistical model, the same code the editor's background worker calls.
