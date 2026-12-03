@@ -137,13 +137,16 @@ public final class LightweightEditorTest {
       long current = ++revision;
       int caret = text.getCaretOffset();
       String sql = snapshot(caret), selectedDialect = dialect;
+      boolean endsLine;
+      try { endsLine = caret == document.getLength() || "\n\r".indexOf(document.getChar(caret)) >= 0; }
+      catch (org.eclipse.jface.text.BadLocationException e) { throw new AssertionError(e); }
       List<String> names = List.copyOf(metadata);
       worker.submit(() -> {
          String suffix;
          try {
             var block = release;
             if (block != null) { started.countDown(); block.await(); }
-            suffix = predict(sql, sql.length(), selectedDialect, names);
+            suffix = endsLine ? predict(sql, sql.length(), selectedDialect, names) : "";
          }
          catch (Throwable error) { error.printStackTrace(); return; }
          if (!display.isDisposed()) {
@@ -214,9 +217,14 @@ public final class LightweightEditorTest {
       if (analysis == null || !analysis.atQualifiedColumnStart()) throw new AssertionError("Multiline alias context");
       text.setText("SELECT * FROM Al"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("bum"));
-      text.setText("SELECT * FROM Album a;\n\n".repeat(50_000) + "SEL"); text.setSelection(text.getCharCount()); schedule();
-      waitFor(() -> preview.equals("ECT"));
-      if (document.getLength() < 1_000_000) throw new AssertionError("Expected 1 MB document");
+      text.setText("SEL other"); text.setSelection(3); schedule();
+      waitFor(() -> previewCaret == 3 && preview.isEmpty());
+      if (!document.get().equals("SEL other")) throw new AssertionError("Middle-of-line SQL changed");
+      for (int statements : new int[]{5_000, 50_000}) {
+         text.setText("SELECT * FROM Album a;\n\n".repeat(statements) + "SEL"); text.setSelection(text.getCharCount()); schedule();
+         waitFor(() -> preview.equals("ECT"));
+         if (document.getLength() < statements * 20) throw new AssertionError("Long document truncated");
+      }
       started = new java.util.concurrent.CountDownLatch(1); release = new java.util.concurrent.CountDownLatch(1);
       text.setText("SEL"); text.setSelection(3); schedule();
       waitFor(() -> started.getCount() == 0);
@@ -242,10 +250,7 @@ public final class LightweightEditorTest {
       if (document.get().equals("SELECT")) {
          if (accepted != priorAcceptances) throw new AssertionError("Ghost intercepted native completion");
       } else {
-         var proposals = assistant.getContentAssistProcessor(IDocument.DEFAULT_CONTENT_TYPE)
-            .computeCompletionProposals(viewer, text.getCaretOffset());
-         if (proposals.length != 1) throw new AssertionError("Native proposal unavailable");
-         proposals[0].apply(document);
+         key(SWT.CR);
          waitFor(() -> document.get().equals("SELECT"));
       }
       if (accepted != priorAcceptances) throw new AssertionError("Ghost intercepted native completion");
@@ -255,6 +260,8 @@ public final class LightweightEditorTest {
       if (info == null || !info[0].getInformationDisplayString().contains("Current argument: 2")
             || !info[0].getInformationDisplayString().contains("Result: text"))
          throw new AssertionError("Nested function argument information");
+      String contextError = assistant.showContextInformation();
+      if (contextError != null) throw new AssertionError("JFace parameter information: " + contextError);
       dialect = "postgresql"; text.setText("SEL"); text.setSelection(3); schedule(); waitFor(() -> preview.equals("ECT"));
       history.remember("fixture", "SELECT * FROM Album a");
       index.observe("fixture", dialect, "event-1", "SELECT * FROM Album a", System.currentTimeMillis(), HistoryIndex.ObservationType.EXECUTION);
