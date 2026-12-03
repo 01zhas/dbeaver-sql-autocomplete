@@ -22,6 +22,7 @@ public final class PublicAutomationReplay {
       String from() { return "SELECT * FROM " + table; }
       String predicate() { return " WHERE " + alias + "." + field + " ="; }
       String execution() { return from() + " " + alias + predicate() + " 'fixture-" + id + "'"; }
+      List<String> columns() { return List.of(field, "id", "created_at", "updated_at"); }
 
       List<Position> positions() {
          var positions = new ArrayList<>(List.of(new Position("SEL", "ECT", "opening"),
@@ -145,7 +146,7 @@ public final class PublicAutomationReplay {
             boolean metadataReady = !position.context().startsWith("coldMetadata");
             List<String> names = !metadataReady || target == null ? List.of() : target.tableSearch() ? List.of(family.table())
                : target.relation() != null && target.relation().table().key().equals(family.table())
-                  ? List.of(family.field()) : List.of();
+                  ? ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? family.columns() : List.of(family.field())) : List.of();
             return engine.distribution(state, PredictionEngine.candidates(state, names, List.of(), List.of(), metadataReady), Map.of(), NOW);
          };
          var exact = engine.latestExact(context, rank, Long.MAX_VALUE);
@@ -217,6 +218,8 @@ public final class PublicAutomationReplay {
       var digest = MessageDigest.getInstance("SHA-256");
       for (Family family : corpus) {
          digest.update((family.execution() + "\n" + family.positions() + "\n").getBytes(StandardCharsets.UTF_8));
+         if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
+            digest.update(("metadata=" + family.columns() + "\n").getBytes(StandardCharsets.UTF_8));
       }
       String corpusName = "1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? "public-v1-extended" : "public-v1";
       System.out.printf("Public replay %s corpus=%s sha256=%s typingCases=%d familySplit=140/30/30 sealed=false%n",
