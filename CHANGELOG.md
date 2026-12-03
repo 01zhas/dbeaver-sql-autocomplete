@@ -13,7 +13,7 @@
 - Complete learned aliases in the case already typed by the user, while retaining collision checks.
 - Learn table aliases from explicit acceptance or repeated executed queries within their connection, dialect, catalog, schema and relation; automatic use still requires matching metadata. Ambiguous legacy alias records are not reused when a default scope is known.
 - Parse alias bindings once per executed query while retaining legacy and scoped learning records.
-- Reopen automatic column suggestions as an unquoted column prefix is typed or erased.
+- Reopen automatic column suggestions as an unquoted column prefix is typed or erased; discard stale contexts after catalog changes.
 - Completion lists open above the cursor when there is insufficient room below.
 - Automatic and explicit completion lists use a compact six-row layout. Automatic lists hide the filter; F2 opens details, and Shift+Tab opens examples on request.
 - Avoid opening the plugin's automatic column list while DBeaver's native completion session is active.

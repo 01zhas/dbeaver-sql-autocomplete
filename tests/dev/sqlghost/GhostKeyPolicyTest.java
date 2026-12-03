@@ -13,6 +13,10 @@ public class GhostKeyPolicyTest {
       if (next != GhostKeyAcceptance.Action.ACCEPT_NEXT_TOKEN) throw new AssertionError("Right Arrow regressed");
       var noPreview = GhostKeyAcceptance.action(SWT.TAB, 0, true, false, false, true, true);
       if (noPreview != GhostKeyAcceptance.Action.PASS_THROUGH) throw new AssertionError("Native Tab without ghost");
+      var before = new GhostTextAddIn.Context("connection", 4, "a.T", true, 10, "mysql", "catalog-a", "schema");
+      var after = new GhostTextAddIn.Context("connection", 4, "a.T", true, 10, "mysql", "catalog-b", "schema");
+      if (PredictionEngine.current(1, 1, before, after, null))
+         throw new AssertionError("A result from another catalog must be stale");
       System.out.println("Ghost and native completion Tab policy passed");
    }
 }

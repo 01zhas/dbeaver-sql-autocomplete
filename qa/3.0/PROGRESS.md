@@ -285,3 +285,7 @@ A regression reproduced the statistical provider suggesting `DISTINCT` after MyS
 ### 2026-12-03 — automatic picker after typing
 
 For an open automatic column list, typing or deleting an unquoted identifier prefix now requests a fresh list for the same qualifier, connection, dialect and schema. Context changes close it; the existing revision/generation and selection-context guards remain in place. This implementation closes and reopens the popup rather than updating it in place, so flicker is possible. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Unit cases cover prefix transitions; the SWT fixture checks production picker updates and filtering, but does not instantiate `GhostTextAddIn`, reproduce its editor-event path, or prove focus behavior. Quoted-prefix filtering and installed-DBeaver verification remain open.
+
+### 2026-12-03 — rapid picker edits and catalog isolation
+
+Preserved the automatic-picker retry context across rapid edits and metadata callbacks; clear it on completion or context reset. Added the active catalog to editor snapshots, partial acceptance checks and prediction scope, so a result calculated for another catalog is stale. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Prefix and snapshot regressions are headless; the full rapid-typing / delayed-metadata event sequence and catalog switching still need a real installed DBeaver check.

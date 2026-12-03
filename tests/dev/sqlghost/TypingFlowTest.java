@@ -37,6 +37,7 @@ public class TypingFlowTest {
 
    public static void main(String[] args) {
       if (!CompletionChoices.continuesQualifiedPrefix("SELECT a.", "SELECT a.T")
+            || !CompletionChoices.continuesQualifiedPrefix("SELECT a.", "SELECT a.Title")
             || !CompletionChoices.continuesQualifiedPrefix("SELECT a.Ti", "SELECT a.T")
             || !CompletionChoices.continuesQualifiedPrefix("SELECT a.T", "SELECT a."))
          throw new AssertionError("Typing or deleting a column prefix should keep its completion list");

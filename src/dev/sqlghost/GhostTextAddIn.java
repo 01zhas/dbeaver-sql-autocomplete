@@ -91,7 +91,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.Context continuationContext;
    private boolean automaticPicker;
    private final ModifyListener onModify = var1 -> {
-      Context previousPicker = automaticPicker ? pickerContext : null;
+      Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
          HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
       this.revision++;
@@ -326,20 +326,24 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             commandStart ? HistoryCapture.HISTORY.statementStarts(var1.connection()) : java.util.Map.of());
          if (opening != null) {
             automaticPickerRevision = -1L;
+            continuationContext = null;
             cancelMetadata();
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
          boolean continuingPicker = continuationContext != null && var20 != null && var20.target() != null
             && !var20.target().tableSearch() && Objects.equals(continuationContext.connection(), var1.connection())
-            && Objects.equals(continuationContext.dialect(), var1.dialect()) && Objects.equals(continuationContext.schema(), var1.schema())
+            && Objects.equals(continuationContext.dialect(), var1.dialect()) && Objects.equals(continuationContext.catalog(), var1.catalog())
+            && Objects.equals(continuationContext.schema(), var1.schema())
             && continuationContext.offset() - continuationContext.prefix().length() == var1.offset() - var1.prefix().length()
             && CompletionChoices.continuesQualifiedPrefix(continuationContext.prefix(), var1.prefix());
          boolean offerColumnPicker = !var2 && !nativeAssistActive && this.automaticPickerRevision == var1.revision()
             && var20 != null && (var1.prefix().endsWith(".") && var20.atQualifiedColumnStart() || continuingPicker);
 
-         this.automaticPickerRevision = -1L;
-         this.continuationContext = null;
+         if (var2 || !continuingPicker) {
+            this.automaticPickerRevision = -1L;
+            this.continuationContext = null;
+         }
          var predicateAliases = CompletionChoices.predicateAliases(var20);
          if (semantic != null && var20 != null && !predicateAliases.isEmpty()) {
             predicateAliases = CompletionChoices.predicateAliases(new SqlCompletionContext.Analysis(var20.target(), var20.syntax(),
@@ -566,14 +570,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       long traceId = diagnosticId, traceStart = diagnosticStart;
       String dialect = editorContext.dialect();
       String schema = editorContext.schema();
-      String statementId = (modelOffset - statement.cursor()) + ":" + schema;
+      String catalog = editorContext.catalog();
+      String statementId = (modelOffset - statement.cursor()) + ":" + catalog + "\0" + schema;
       List<String> functions = List.of();
       List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
       var capabilities = DatabaseCapabilities.snapshot(editorContext.connection(), editor.getExecutionContext(), dialect,
          functions, analysis.syntax() == null ? "" : analysis.syntax().prefix(), metadataReady);
       var scopeSnapshot = MetadataSuggestions.scope(editorContext.connection(), editor.getExecutionContext());
-      String catalog = HistoryCapture.activeCatalog(editor.getExecutionContext());
       var previous = previousPrediction;
       var names = List.copyOf(verifiedNames);
       var target = analysis.target();
@@ -676,6 +680,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   present(editorContext, modelOffset, List.of(), false, false);
                }
             } else {
+               continuationContext = null;
+               automaticPickerRevision = -1L;
                previousPrediction = new PredictionEngine.Previous(context, result);
                present(editorContext, modelOffset, List.of(new CompletionChoices.Choice(
                   result.insertionText(), result.insertionText(), null, false)), false, false);
@@ -831,6 +837,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          DBPDataSourceContainer connection = this.editor.getDataSourceContainer();
          return new GhostTextAddIn.Context(connection == null ? null : connection.getId(), var1,
             prefix, endsLine, this.revision, editor.getSQLDialect().getDialectId(),
+            HistoryCapture.activeCatalog(editor.getExecutionContext()),
             HistoryCapture.activeSchema(editor.getExecutionContext()));
       } else {
          return null;
@@ -1031,7 +1038,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             Context after = currentContext();
             if (after != null && after.revision() == context.revision() + 1 && after.offset() == end
                   && Objects.equals(after.connection(), context.connection()) && after.dialect().equals(context.dialect())
-                  && Objects.equals(after.schema(), context.schema())) {
+                  && Objects.equals(after.catalog(), context.catalog()) && Objects.equals(after.schema(), context.schema())) {
                String remaining = suffix.substring(added);
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
                   choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
@@ -1080,6 +1087,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       cancelPrediction();
       this.closePicker();
       this.continuationContext = null;
+      this.automaticPickerRevision = -1L;
       this.choices = null;
       this.selected = 0;
       this.cancelMetadata();
@@ -1101,7 +1109,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private record ChoicesAt(GhostTextAddIn.Context context, int modelOffset, List<CompletionChoices.Choice> choices) {
    }
 
-   private record Context(String connection, int offset, String prefix, boolean endsLine, long revision, String dialect, String schema) {
+   record Context(String connection, int offset, String prefix, boolean endsLine, long revision, String dialect, String catalog, String schema) {
    }
 
    private record Preview(GhostTextAddIn.Context context, CompletionChoices.Choice choice, boolean nativePaint) {
