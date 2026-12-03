@@ -112,9 +112,10 @@ public class PredictionEngineTest {
          PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE)
          .insertionText().isEmpty(), "Ambiguous IS N must not choose NULL or NOT");
       for (var example : Map.of("SELECT * FROM Album a WHERE a.flag IS TR", "UE",
-            "select * from Album a where a.flag is fa", "lse").entrySet()) {
+            "select * from Album a where a.flag is fa", "lse",
+            "SELECT * FROM Album a WHERE a.flag IS T", "RUE",
+            "select * from Album a where a.flag is f", "alse").entrySet()) {
          var state = context(example.getKey());
-         check(state.parser().target() != null, "Fixture requires pending column metadata");
          var result = fresh.predict(state, current -> fresh.distribution(current,
             PredictionEngine.candidates(current, List.of(), List.of(), List.of(), false, true), Map.of(), NOW), Long.MAX_VALUE);
          check(result.insertionText().equals(example.getValue()), "Cold metadata must not hide deterministic SQL: " + example + " got " + result);

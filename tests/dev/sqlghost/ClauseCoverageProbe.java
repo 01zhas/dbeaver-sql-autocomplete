@@ -14,6 +14,8 @@ public class ClauseCoverageProbe {
       new Case("select x from t wher", "e"),
       new Case("SELECT x FROM t WHERE x IS NO", "T"),
       new Case("SELECT x FROM t WHERE x IS NU", "LL"),
+      new Case("SELECT x FROM t WHERE x IS T", "RUE"),
+      new Case("select x from t where x is f", "alse"),
       new Case("SELECT x FROM t WHERE x IS N", ""),
       new Case("SELECT x FROM t LIMIT 1 ORDE", ""),
       new Case("SELECT x FROM t ORDER BY x GROU", ""),

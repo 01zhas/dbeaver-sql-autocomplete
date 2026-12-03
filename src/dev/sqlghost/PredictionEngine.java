@@ -114,7 +114,8 @@ final class PredictionEngine {
    }
 
    private static boolean safeIsCompletion(SQLContext context, String token) {
-      if (context.partialToken().length() < 2 || !context.rightText().isBlank()) return false;
+      if (context.partialToken().isEmpty() || !context.rightText().isBlank()) return false;
+      if (context.partialToken().length() == 1 && !token.equalsIgnoreCase("TRUE") && !token.equalsIgnoreCase("FALSE")) return false;
       var words = context.tokens();
       if (words.isEmpty()) return false;
       String last = words.getLast();

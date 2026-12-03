@@ -245,6 +245,10 @@ public final class LightweightEditorTest {
       waitFor(() -> preview.equals("UE"));
       key(SWT.TAB);
       waitFor(() -> document.get().endsWith("IS TRUE"));
+      text.setText("select * from Album a where a.flag is f"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("alse"));
+      key(SWT.TAB);
+      waitFor(() -> document.get().endsWith("is false"));
       metadataReady = true;
       text.setText("SEL other"); text.setSelection(3); schedule();
       waitFor(() -> previewCaret == 3 && preview.isEmpty());
