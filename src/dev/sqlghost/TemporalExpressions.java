@@ -1,0 +1,104 @@
+package dev.sqlghost;
+
+import java.sql.Types;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Right-hand expressions for a comparison against a column whose declared type is temporal (#30). Works without
+ * history: the current date or instant in the dialect's documented spelling, and a typed literal to edit.
+ * The type comes from JDBC metadata only, never from the column name; unknown dialects and SQLite (whose storage
+ * convention metadata cannot verify) get nothing.
+ */
+final class TemporalExpressions {
+   enum Kind { DATE, TIMESTAMP, TIMESTAMP_TZ }
+   record Expression(String text, String detail) {}
+   record Offer(String insertion, Expression expression) {}
+
+   private TemporalExpressions() {}
+
+   /** The temporal kind of a declared column type, or null for text, numbers and unknown types. */
+   static Kind kind(int jdbcType, String typeName) {
+      String name = typeName == null ? "" : typeName.toLowerCase(Locale.ROOT).strip();
+      if (jdbcType == Types.TIMESTAMP_WITH_TIMEZONE || name.equals("timestamptz") || name.equals("timestamp with time zone"))
+         return Kind.TIMESTAMP_TZ;
+      if (jdbcType == Types.DATE || name.equals("date")) return Kind.DATE;
+      if (jdbcType == Types.TIMESTAMP || name.equals("timestamp") || name.equals("timestamp without time zone")
+            || name.equals("datetime")) return Kind.TIMESTAMP;
+      return null;
+   }
+
+   private static String dialect(String dialect) {
+      String name = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      if (name.contains("starrocks") || name.contains("doris")) return "starrocks";
+      if (name.contains("postgres")) return "postgresql";
+      if (name.contains("mysql") || name.contains("mariadb")) return "mysql";
+      return "";
+   }
+
+   /** Documented spellings for {@code dialect}; {@code today} only illustrates the literal's format. */
+   static List<Expression> expressions(String dialect, Kind kind, LocalDate today) {
+      if (kind == null) return List.of();
+      String date = today.toString(), midnight = date + " 00:00:00";
+      var result = new ArrayList<Expression>();
+      switch (dialect(dialect)) {
+         case "postgresql" -> {
+            switch (kind) {
+               case DATE -> {
+                  result.add(new Expression("CURRENT_DATE", "Current date (session time zone)"));
+                  result.add(new Expression("DATE '" + date + "'", "Date literal: DATE 'YYYY-MM-DD'"));
+               }
+               case TIMESTAMP -> {
+                  result.add(new Expression("LOCALTIMESTAMP", "Current instant as timestamp without time zone"));
+                  result.add(new Expression("TIMESTAMP '" + midnight + "'", "Timestamp literal: TIMESTAMP 'YYYY-MM-DD hh:mm:ss'"));
+               }
+               case TIMESTAMP_TZ -> {
+                  result.add(new Expression("now()", "Current instant (transaction start)"));
+                  result.add(new Expression("TIMESTAMPTZ '" + midnight + "+00'", "Timestamp literal with offset: 'YYYY-MM-DD hh:mm:ss+hh'"));
+               }
+            }
+         }
+         case "mysql" -> {
+            if (kind == Kind.DATE) {
+               result.add(new Expression("CURRENT_DATE", "Current date (session time zone)"));
+               result.add(new Expression("DATE '" + date + "'", "Date literal: DATE 'YYYY-MM-DD'"));
+            } else {
+               result.add(new Expression("NOW()", "Current instant (statement start, session time zone)"));
+               result.add(new Expression("TIMESTAMP '" + midnight + "'", "Timestamp literal: TIMESTAMP 'YYYY-MM-DD hh:mm:ss'"));
+            }
+         }
+         case "starrocks" -> {
+            if (kind == Kind.DATE) {
+               result.add(new Expression("CURRENT_DATE()", "Current date"));
+               result.add(new Expression("'" + date + "'", "Date string: 'YYYY-MM-DD'"));
+            } else {
+               result.add(new Expression("NOW()", "Current instant"));
+               result.add(new Expression("'" + midnight + "'", "Datetime string: 'YYYY-MM-DD hh:mm:ss'"));
+            }
+         }
+         default -> { }
+      }
+      return List.copyOf(result);
+   }
+
+   /** The plain quoted literal for an already opened quote; null when the dialect is not supported. */
+   static Expression quoted(String dialect, Kind kind, LocalDate today) {
+      if (kind == null || dialect(dialect).isEmpty()) return null;
+      String text = kind == Kind.DATE ? today.toString() : today + " 00:00:00";
+      return new Expression("'" + text + "'", kind == Kind.DATE ? "Date string: 'YYYY-MM-DD'" : "Timestamp string: 'YYYY-MM-DD hh:mm:ss'");
+   }
+
+   /** Insertions for the value typed so far; respects an auto-closed quote right of the caret. */
+   static List<Offer> suggestions(String dialect, Kind kind, String typed, String right, LocalDate today) {
+      var candidates = typed.startsWith("'") ? java.util.Optional.ofNullable(quoted(dialect, kind, today)).map(List::of).orElse(List.of())
+         : expressions(dialect, kind, today);
+      var result = new ArrayList<Offer>();
+      for (var expression : candidates) {
+         String insertion = LiteralValues.insertion(expression.text(), typed, right);
+         if (!insertion.isEmpty()) result.add(new Offer(insertion, expression));
+      }
+      return List.copyOf(result);
+   }
+}

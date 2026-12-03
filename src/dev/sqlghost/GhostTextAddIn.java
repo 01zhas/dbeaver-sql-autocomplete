@@ -714,19 +714,21 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    /** Learned literal values: one candidate as Ghost Text, several in the compact list; false when the caret is not at a value. */
    private boolean offerValues(Context context, boolean explicit, int modelOffset, EditorStatement statement) {
-      if (statement == null || nativeAssistActive || !HistoryCapture.FEEDBACK.learnValues || explicit && automaticPicker && !valuePicker)
-         return false;
-      var values = LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(), context.dialect(), context.catalog(),
-         context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis());
-      if (values.isEmpty()) {
+      if (statement == null || nativeAssistActive || explicit && automaticPicker && !valuePicker) return false;
+      var values = HistoryCapture.FEEDBACK.learnValues ? LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(),
+         context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis())
+         : List.<LiteralValues.Suggestion>of();
+      var choices = new java.util.ArrayList<CompletionChoices.Choice>();
+      for (var value : values) choices.add(new CompletionChoices.Choice(value.insertion(), value.value() + "  ·  Value", null, false));
+      for (var temporal : temporalChoices(context, statement))
+         if (choices.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) choices.add(temporal);
+      if (choices.isEmpty()) {
          if (!valuePicker) return false;
          closePicker();
          present(context, modelOffset, List.of(), false, false);
          return true;
       }
-      var choices = values.stream().map(value -> new CompletionChoices.Choice(value.insertion(),
-         value.value() + "  ·  Value", null, false)).toList();
-      if (values.size() == 1 && !explicit && context.endsLine()) {
+      if (choices.size() == 1 && values.size() == 1 && !explicit && context.endsLine()) {
          present(context, modelOffset, choices, false, false);
          return true;
       }
@@ -738,6 +740,29 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       valuePicker = true;
       present(context, modelOffset, choices, true, false);
       return true;
+   }
+
+   /**
+    * Current date or instant and an editable literal for a comparison against a temporal column (#30), from the
+    * column's declared JDBC type only; the type is read once through cached metadata, never by querying data.
+    */
+   private List<CompletionChoices.Choice> temporalChoices(Context context, EditorStatement statement) {
+      var column = LiteralValues.comparedColumn(statement.sql(), statement.cursor());
+      String typed = column == null ? null : LiteralValues.typedValue(statement.sql(), statement.cursor());
+      if (typed == null || editor == null) return List.of();
+      var execution = editor.getExecutionContext();
+      var info = HistoryCapture.INSPECTOR.cachedInfo(execution, column);
+      if (info == null) {
+         HistoryCapture.INSPECTOR.inspect(execution, column, loaded -> {
+            if (TemporalExpressions.kind(loaded.type(), loaded.typeName()) != null) metadataReady.run();
+         });
+         return List.of();
+      }
+      return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.kind(info.type(), info.typeName()), typed,
+            statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+         .map(offer -> new CompletionChoices.Choice(offer.insertion(),
+            offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
+         .toList();
    }
 
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
