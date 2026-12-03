@@ -15,14 +15,14 @@ Pre-release of SQL Ghost Text 3.0 for evaluation on a backed-up DBeaver installa
 - **Set operations**: each `UNION` / `INTERSECT` / `EXCEPT` branch has its own aliases.
 - **Foreign key JOIN predicates** in the suggestion list with any projection and after a comment above the statement (#4).
 - **Shift+Tab** loads examples only for a column; otherwise DBeaver's own Shift+Tab runs (#2).
-- **Update site**: install and update through **Help → Install New Software** and **Check for Updates** ([INSTALL.md](INSTALL.md)).
+- **Update site**: install through **Help → Install New Software**, update through **Installed Software → Update…**; 2.0 is updated in place ([INSTALL.md](INSTALL.md)).
 - Inline Ghost Text, multi-token acceptance (Tab, →), alias learning, context-aware completion and local-only operation continue from 2.0.
 
 ### Verification
 
 - Headless, on the production prediction pipeline: 380 golden scenarios (219/221 required suggestions, 0 incorrect offers in 258, 82/82 required abstentions, 0 invented names, deterministic); about 12,500 property variants; 160 stateful typing and learning sequences; 49 of 54 semantic mutations killed (3 equivalent, 2 blocked); against frozen 2.0 on the same workload, +70% correct suggestions cold and +28% warm.
 - FAST and STANDARD on the release commit; the lightweight SWT editor test is blocked on macOS (focus) and was not run.
-- Disposable DBeaver 26.2.5 copy on macOS arm64 with a synthetic SQLite database: install, update, uninstall and reinstall through P2; the README recordings come from this copy.
+- Disposable DBeaver 26.2.5 copy on macOS arm64 with a synthetic SQLite database, through the DBeaver UI: update from an older 3.0 build to this beta and from this beta to a later test build (**Installed Software → Update…**), update from 2.0 with **Install New Software**, uninstall and rollback to 2.0; one active bundle each time, the installed JAR matches the release ZIP, preferences and learned history kept. The README recordings come from this copy.
 - The owner accepted the UI on macOS arm64 development builds.
 
 ### Known limitations
@@ -37,6 +37,7 @@ Pre-release of SQL Ghost Text 3.0 for evaluation on a backed-up DBeaver installa
 - Editor lifecycle mutations MUT-13/16 need a Linux display.
 - DBeaver may keep closed SQL editors in memory (upstream CT-138).
 - The plug-in is not signed; DBeaver asks to confirm unsigned content during installation.
+- DBeaver's **Help → Check for Updates** checks only DBeaver itself; plug-in updates come from **Installed Software → Update…**.
 - Learned history and values may contain SQL and literal values from executed queries; they stay in the local workspace.
 
 ### Install, update, rollback

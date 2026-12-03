@@ -16,14 +16,14 @@ Applies to 3.0.0 Beta 1 (plug-in version `3.0.0.v202612031830-beta1`) on DBeaver
 
 1. **Help → Install New Software…**
 2. Paste the beta URL into **Work with** and press Enter.
-3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next**, **Next**, accept the license and **Finish**.
-4. DBeaver warns that the content is unsigned. Choose **Install anyway** (or **Trust**) to continue.
+3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
+4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 5. Restart DBeaver when asked.
-6. Check: **Help → About DBeaver → Installation Details → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612031830-beta1` once. Open a SQL editor and type `SEL`.
+6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612031830-beta1` once. Open a SQL editor and type `SEL`.
 
 ## Updates
 
-**Help → Check for Updates** offers a newer SQL Ghost Text from the channel you added. Nothing is checked or downloaded in the background by the plug-in; DBeaver's own update check uses the sites listed in **Preferences → Install/Update → Available Software Sites**. Updates within 3.x replace the plug-in in place and keep your workspace data.
+**Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Update…**: P2 offers the newest version from the channel you added, then **Finish**, trust the unsigned content and restart. **Install New Software** with the channel URL does the same. DBeaver's own **Help → Check for Updates** checks only for new DBeaver versions, not for plug-ins. The plug-in never checks or downloads anything by itself. Updates replace the plug-in in place and keep your workspace data.
 
 Version order: each beta has a higher version than the previous one, and stable 3.0.0 has a higher version than every 3.0 beta, so the beta channel moves to stable on its own. P2 never offers an older version as an update.
 
@@ -39,17 +39,17 @@ Version order: each beta has a higher version than the previous one, and stable 
 
 2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
 
-The ZIP registers the beta update site, so **Check for Updates** works afterwards when the site is reachable.
+To receive updates after an offline install, add the channel URL once with **Install New Software**.
 
 ## Upgrade from 2.0
 
-History, aliases and preferences stay in the workspace and are read by 3.0. Install 3.0 from the update site or the ZIP as above; P2 replaces 2.0 with 3.0. If P2 reports a conflict instead, uninstall **SQL Ghost Text for DBeaver** 2.0 (**Installed Software → Uninstall**), restart, then install 3.0. Keep your backup.
+History, aliases and preferences stay in the workspace and are read by 3.0. Install 3.0 with **Install New Software** as above: P2 reports that SQL Ghost Text is already installed and performs an update instead, so no uninstall is needed. Keep your backup.
 
 **Development builds** (`3.0.0.dev…`) from before the beta are replaced by the beta in the same way.
 
 ## Roll back or uninstall
 
-- **Uninstall:** **Installation Details → Installed Software**, select **SQL Ghost Text for DBeaver**, **Uninstall**, restart.
+- **Uninstall:** **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Uninstall**, restart.
 - **Return to an earlier version:** P2 does not downgrade through updates. Uninstall, restart, then install the earlier version's ZIP (for example [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)) with **Add → Archive**. Learned history stays in the workspace.
 - **If DBeaver does not start:** restore the backed-up `configuration` and `p2` folders, or the whole application folder.
 

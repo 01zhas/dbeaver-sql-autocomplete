@@ -16,7 +16,7 @@ In DBeaver: **Help → Install New Software…**, paste the update site into **W
 https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/
 ```
 
-Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, accept the warning about unsigned content, and restart DBeaver. Later betas arrive through **Help → Check for Updates**.
+Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later betas install from **Help → Installation Information → Installed Software → Update…**; an existing 2.0 installation is updated in place.
 
 Offline or for rollback, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 

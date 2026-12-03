@@ -18,7 +18,7 @@ The manifest is the single version source; the feature, P2 metadata and file nam
 - `update/beta/` lists every release;
 - `update/stable/` lists stable releases only.
 
-`release.py site` refuses to change a published release directory. Each ZIP's metadata registers its own channel, so **Check for Updates** works after an offline install.
+`release.py site` refuses to change a published release directory. Each ZIP's metadata also names its channel. Users update through **Installed Software → Update…**; DBeaver's **Check for Updates** checks only DBeaver itself.
 
 ## Procedure
 
