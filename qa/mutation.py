@@ -187,6 +187,44 @@ MUTATIONS = {
                  "      if (!masked.regionMatches(lineStart, window, lineStart, cursor - lineStart)) return null;",
                  "int lineStart = Math.max(window.lastIndexOf('\\n', cursor - 1), window.lastIndexOf('\\r', cursor - 1)) + 1;")],
                [GOLDEN]),
+    # Issue #5 replay reach and scope rules (2026-12-03).
+    "MUT-48": ("Replay an unqualified column without verified metadata", "PredictionEngine",
+               [("&& candidate.metadataVerified() && HistoryIndex.key(candidate.token()).equals(expected) && semanticValid(probe, candidate))",
+                 "&& HistoryIndex.key(candidate.token()).equals(expected))")],
+               [GOLDEN]),
+    "MUT-49": ("Replay a qualifier that is not bound in the active scope", "PredictionEngine",
+               [("String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);\n"
+                 "      if (name == null || lexicalScore(state.partialToken(), name) == 0) return null;",
+                 "String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);\n"
+                 "      if (name == null) name = expected.toLowerCase(java.util.Locale.ROOT);\n"
+                 "      if (lexicalScore(state.partialToken(), name) == 0) return null;")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    "MUT-50": ("Treat an open string literal as closed at the caret", "SqlCompletionContext",
+               [("return token.length() >= 2 && token.charAt(0) == '\\'' && CLOSED_STRING.matcher(token).matches();",
+                 "return token.length() >= 2 && token.charAt(0) == '\\'';")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    "MUT-51": ("Share aliases across set-operation branches", "SqlCompletionContext",
+               [("} else if (var11 && SET_OPERATIONS.contains(var23.keyword())) {", "} else if (false) {")],
+               [GOLDEN]),
+    "MUT-52": ("Replay any keyword the user typed as structural", "PredictionEngine",
+               [("if (!castType && !STRUCTURAL_KEYWORDS.contains(expected)) return null;", "")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    # MUT-48 and MUT-49 are equivalent: replay offers only metadata-verified columns, and an unbound qualifier
+    # never parses to a column target. MUT-53/54 remove the whole safety layer instead.
+    "MUT-53": ("Replay an unqualified column without any verification", "PredictionEngine",
+               [("      if (matches.size() != 1) return null;\n      var column = matches.getFirst();\n      String head",
+                 "      if (matches.size() != 1) return replayToken(spelling, spelling.substring(typed.length()), TokenType.COLUMN);\n"
+                 "      var column = matches.getFirst();\n      String head")],
+               [GOLDEN]),
+    "MUT-54": ("Replay any historical qualifier without scope binding", "PredictionEngine",
+               [("      String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);\n"
+                 "      if (name == null || lexicalScore(state.partialToken(), name) == 0) return null;",
+                 "      String name = expected.toLowerCase(java.util.Locale.ROOT);\n"
+                 "      if (lexicalScore(state.partialToken(), name) == 0) return null;"),
+                ("      if (probe == null || probe.parser().target() == null || probe.parser().target().tableSearch()) return null;\n"
+                 "      return replayToken(name, suffix, TokenType.ALIAS_REFERENCE);",
+                 "      if (probe == null) return null;\n      return replayToken(name, suffix, TokenType.ALIAS_REFERENCE);")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
     # MUT-27 is equivalent: HistoryIndex already keys exact and template replay by (dialect, catalog, schema).
     "MUT-47": ("Ignore default scope in statistical n-grams", "HistoryIndex",
                [("new NGram(dialect, catalog, schema, site, List.copyOf(", "new NGram(dialect, null, null, site, List.copyOf("),

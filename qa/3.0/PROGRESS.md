@@ -479,3 +479,9 @@ Owner instruction: issues #2, #4, #5, #6, #9, #10 are 3.0 acceptance candidates;
   - Runner defects found on the way: several MAY lines were not alternatives (CAS-015); the caret marker was the first `|`, so `||` fixtures were evaluated mid-line (CAS-112).
 - Remaining 2, for independent semantic review (expectations unchanged): WIN-003 expects `PARTITION BY t.AlbumId` where the statement has no FROM yet, so `t` is bound to no relation and the column cannot be verified (now offers `PARTITION BY`); WIN-004 expects `Date` after `i.Invoice` with no history although the fixture's Invoice has both `InvoiceId` and `InvoiceDate` (abstention is the safe result).
 - Golden 380 scenarios: recall 219/221, false abstention 1, incorrect offers 0/258, required abstentions 82/82, hallucinations 0, deterministic 380/380. FAST 28 classes; JUnit acceptance/property/stateful/learning/personalization 478 passed, 0 failed.
+
+## 2026-12-03 — Mutation rerun after the recall corrections
+
+- Full run against `7ef9f4e` plus MUT-48..52 for the new rules: all earlier mutations still killed (MUT-13/16 BLOCKED, MUT-27 equivalent); MUT-50 (open literal treated as closed), MUT-51 (shared set-operation scope) and MUT-52 (any keyword replayed) killed by the golden runner.
+- MUT-48 (drop the metadata check in unqualified-column replay) and MUT-49 (fall back to an unbound qualifier) survived because a second guard enforces the same rule: replay only offers metadata-verified columns, and an unbound qualifier never parses to a column target. Recorded as equivalent; MUT-53 (no verification at all) and MUT-54 (no scope binding and no target check) remove the whole layer and are killed by HIS-036 and HIS-037.
+- Total 54: 49 killed, 3 equivalent, 2 BLOCKED.
