@@ -39,6 +39,30 @@ public class ScriptPositionRegressionTest {
       check(ranked.getFirst().candidate().insertionText().equals("bum"), "expected Album continuation: " + ranked);
    }
 
+   /** Owner's script: the first block has no semicolon; the second block must get what the first got, learned or not. */
+   private static void ownerShortScript() {
+      var accepted = List.of("SELECT * FROM", "SELECT * FROM Album", "SELECT * FROM Album al");
+      for (String separator : List.of("\n\n", "\r\n\r\n")) {
+         String first = "SELECT * FROM Album al" + separator;
+         for (String prefix : List.of("S", "SEL", "SELE")) opening(first, prefix);
+         for (int trained = 0; trained <= accepted.size(); trained++) {
+            var index = new HistoryIndex();
+            for (int i = 0; i < trained; i++) index.observe(new PredictionHistoryFile.Entry("sample", "sqlite", "a" + i, accepted.get(i),
+               1000L + i, HistoryIndex.ObservationType.ACCEPTANCE, "", "main"), true);
+            var engine = new PredictionEngine(index);
+            for (String document : List.of(first + "SELECT * FROM Al", "SELECT * FROM Al")) {
+               String sql = active(document);
+               var context = PredictionEngine.scopedContext("sample", "sqlite", "", "main", sql, sql.length(), "owner");
+               var names = new IdentifierIndex(List.of("Album", "Artist"));
+               var result = engine.predict(context, state -> engine.distribution(state, PredictionEngine.candidates(state,
+                  names.matching(state.partialToken(), Long.MAX_VALUE), List.of(), List.of(), true, true), Map.of(), 2000L), Long.MAX_VALUE);
+               check(result.insertionText().equals("bum"), "owner script, trained " + trained + ": " + document.replace("\n", "\\n")
+                  + " -> " + result.insertionText());
+            }
+         }
+      }
+   }
+
    public static void main(String[] args) {
       for (int count : new int[]{0, 1, 10, 100, 1000, 10000}) {
          for (String separator : List.of(";\n", "\n\n", "\r\n\r\n")) {
@@ -50,6 +74,7 @@ public class ScriptPositionRegressionTest {
          }
       }
       table("SELECT *\nFROM Artist ar\nWHERE ar.ArtistId = 1\n\n");
+      ownerShortScript();
       String multiline = active("SELECT *\nFROM Al");
       var multilineContext = PredictionEngine.context("sample", "sqlite", "main", multiline, multiline.length(), "test");
       check(multilineContext != null && multilineContext.parser().target().tableSearch(),
