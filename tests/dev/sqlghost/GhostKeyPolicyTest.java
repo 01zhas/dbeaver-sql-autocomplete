@@ -27,6 +27,22 @@ public class GhostKeyPolicyTest {
       var typed = new GhostTextAddIn.Context("connection", 5, "a.Ti", true, 11, "mysql", "catalog-a", "schema");
       if (PredictionEngine.current(1, 2, before, typed, null) || PredictionEngine.current(2, 2, before, typed, null))
          throw new AssertionError("A delayed result from before rapid typing must be stale");
+      // Issue #13: after Right Arrow accepted " WHERE", the alias rule offers only " c." and used to replace
+      // the verified rest of the replay (" c.Country = 'Canada'").
+      String where = "SELECT c.FirstName, c.LastName FROM Customer c WHERE";
+      var rule = CompletionChoices.predicateAliases(SqlCompletionContext.analyzeStatement(where, where.length(), false));
+      if (rule.isEmpty() || !rule.getFirst().suffix().equals(" c."))
+         throw new AssertionError("The competing alias rule changed: " + rule);
+      var accepted = new GhostTextAddIn.Context("connection", 53, "WHERE", true, 11, "sqlite", null, "main");
+      if (!GhostTextAddIn.keepsRemainder(accepted, accepted, false))
+         throw new AssertionError("The rest of a partially accepted suggestion must survive the refresh");
+      if (GhostTextAddIn.keepsRemainder(accepted, accepted, true))
+         throw new AssertionError("An explicit list request must not be answered with the remainder");
+      var edited = new GhostTextAddIn.Context("connection", 53, "WHERE", true, 12, "sqlite", null, "main");
+      var moved = new GhostTextAddIn.Context("connection", 40, "c", true, 11, "sqlite", null, "main");
+      if (GhostTextAddIn.keepsRemainder(accepted, edited, false) || GhostTextAddIn.keepsRemainder(accepted, moved, false)
+            || GhostTextAddIn.keepsRemainder(null, accepted, false))
+         throw new AssertionError("Any edit or caret move must drop the remainder");
       System.out.println("Ghost and native completion Tab policy passed");
    }
 }

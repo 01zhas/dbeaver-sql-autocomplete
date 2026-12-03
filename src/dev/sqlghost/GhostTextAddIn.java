@@ -65,6 +65,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private Display display;
    private SQLSuggestionTextPainter inlinePainter;
    private GhostTextAddIn.Preview preview;
+   /** The rest of a suggestion after Right Arrow accepted its first token. */
+   private GhostTextAddIn.Preview acceptedRemainder;
    private GhostTextAddIn.ChoicesAt choices;
    private int selected;
    private long revision;
@@ -378,6 +380,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
          SqlCompletionContext.Analysis var20, long deadline, SemanticAliases.Scope semantic) {
          updateParameterInfo(var1, statement);
+         if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), var1, var2)) {
+            present(var1, var3, List.of(acceptedRemainder.choice()), false, false);
+            return;
+         }
          if (offerValues(var1, var2, var3, statement)) return;
          SqlSyntax.Site site = var20 == null ? null : var20.syntax();
          var opening = PredictionPipeline.opening(var20, var1.prefix(), var2, editor.getSQLDialect().getCompletionStatementKeywords(),
@@ -1092,6 +1098,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                String remaining = suffix.substring(added);
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
                   choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
+               if (preview != null && preview.context().equals(after)) acceptedRemainder = preview;
             }
             scheduleRefresh();
          }
@@ -1157,6 +1164,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private record ChoicesAt(GhostTextAddIn.Context context, int modelOffset, List<CompletionChoices.Choice> choices) {
+   }
+
+   /**
+    * After a partial acceptance the rest of the suggestion was verified for exactly this context, so a refresh
+    * keeps it instead of letting a shorter rule (for example the alias after WHERE) replace it.
+    */
+   static boolean keepsRemainder(Context remainder, Context current, boolean explicit) {
+      return !explicit && remainder != null && remainder.equals(current);
    }
 
    record Context(String connection, int offset, String prefix, boolean endsLine, long revision, String dialect, String catalog, String schema) {
