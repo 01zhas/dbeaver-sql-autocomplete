@@ -162,10 +162,10 @@ public class AliasSuggestionsTest {
          "ambiguous legacy alias does not cross default schemas");
       var executedScoped = new SqlHistory();
       String query = "SELECT * FROM customer_orders co WHERE co.id = 1";
-      executedScoped.rememberScopedAliases("db", query, "postgresql", "warehouse", "sales");
+      executedScoped.remember("db", query, "postgresql", "warehouse", "sales");
       check(executedScoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "sales").isEmpty(),
          "one execution is insufficient for a scoped alias");
-      executedScoped.rememberScopedAliases("db", query, "postgresql", "warehouse", "sales");
+      executedScoped.remember("db", query, "postgresql", "warehouse", "sales");
       check(executedScoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "sales").equals(List.of("co")),
          "two executions teach an alias in the active scope");
       check(executedScoped.learnedAliases("db", unqualified, "postgresql", "warehouse", "archive").isEmpty(),

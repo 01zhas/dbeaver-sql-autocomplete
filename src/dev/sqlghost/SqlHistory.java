@@ -50,6 +50,10 @@ final class SqlHistory {
    }
 
    synchronized void remember(String connection, String sql) {
+      remember(connection, sql, null, null, null);
+   }
+
+   synchronized void remember(String connection, String sql, String dialect, String catalog, String schema) {
       if (connection == null || sql == null || sql.length() > MAX_STATEMENT_LENGTH) return;
       boolean persistable = true;
       Iterator<String> lines = sql.lines().iterator();
@@ -71,10 +75,15 @@ final class SqlHistory {
          }
       }
       // Alias-only entries reuse the existing history file and contain no SQL values.
-      for (AliasSuggestions.Binding binding : new HashSet<>(AliasSuggestions.bindings(sql))) {
-         if (binding.relation().matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) {
-            record(connection, "FROM " + binding.relation() + " " + binding.alias(), 1, 0, true);
+      var legacyBindings = new HashSet<AliasSuggestions.Binding>();
+      for (var binding : new HashSet<>(AliasSuggestions.resolvedBindings(sql))) {
+         String key = AliasSuggestions.relationKey(binding.relation());
+         if (legacyBindings.add(new AliasSuggestions.Binding(key, binding.alias()))
+               && key.matches("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*(?:\\.[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*){0,2}")) {
+            record(connection, "FROM " + key + " " + binding.alias(), 1, 0, true);
          }
+         if (dialect != null)
+            record(connection, "FROM " + scopedAliasKey(binding.relation(), dialect, catalog, schema) + " " + binding.alias(), 1, 0, true);
       }
       rebuildStatementCounts();
    }
@@ -120,14 +129,6 @@ final class SqlHistory {
          String dialect, String catalog, String schema) {
       if (connection == null || site == null || site.object() == null || !AliasSuggestions.validDeclaration(site, alias)) return;
       record(connection, "FROM " + scopedAliasKey(site, dialect, catalog, schema) + " " + alias, 0, 1, true);
-   }
-
-   synchronized void rememberScopedAliases(String connection, String sql, String dialect, String catalog, String schema) {
-      if (connection == null || sql == null || sql.length() > MAX_STATEMENT_LENGTH) return;
-      for (var binding : new HashSet<>(AliasSuggestions.resolvedBindings(sql))) {
-         var relation = binding.relation();
-         record(connection, "FROM " + scopedAliasKey(relation, dialect, catalog, schema) + " " + binding.alias(), 1, 0, true);
-      }
    }
 
    synchronized List<String> learnedAliases(String connection, AliasSuggestions.Site site,

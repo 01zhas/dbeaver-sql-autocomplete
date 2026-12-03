@@ -104,12 +104,13 @@ final class AliasSuggestions {
    }
 
    static List<Binding> bindings(String sql) {
-      return resolvedBindings(sql).stream().map(entry -> {
-         var relation = entry.relation();
-         return new Binding(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
-            .filter(java.util.Objects::nonNull).map(name -> name.text().toLowerCase(Locale.ROOT))
-            .collect(java.util.stream.Collectors.joining(".")), entry.alias());
-      }).toList();
+      return resolvedBindings(sql).stream().map(entry -> new Binding(relationKey(entry.relation()), entry.alias())).toList();
+   }
+
+   static String relationKey(SqlCompletionContext.Relation relation) {
+      return java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+         .filter(java.util.Objects::nonNull).map(name -> name.text().toLowerCase(Locale.ROOT))
+         .collect(java.util.stream.Collectors.joining("."));
    }
 
    static List<ResolvedBinding> resolvedBindings(String sql) {

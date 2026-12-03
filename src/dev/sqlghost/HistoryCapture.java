@@ -159,9 +159,8 @@ public final class HistoryCapture implements BundleActivator {
          String sql = var0.getQueryString();
          if (DatabaseCapabilities.changesCatalog(sql)) DatabaseCapabilities.invalidate(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
-         HISTORY.remember(var3.getId(), sql);
          var dialect = var1.getDataSource().getSQLDialect();
-         if (dialect != null) HISTORY.rememberScopedAliases(var3.getId(), sql, dialect.getDialectId(),
+         HISTORY.remember(var3.getId(), sql, dialect == null ? null : dialect.getDialectId(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
          if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
