@@ -2,12 +2,14 @@
 
 ## 3.0.0-beta.1 — 2026-12-03 (pre-release)
 
-Highlights: automatic adaptive dropdown, Quick Documentation (F2), five-row example preview (Shift+Tab), standalone Parameter Info, learned literal values, longer verified historical replay. Stable 3.0.0 acceptance is open; see [release notes](RELEASE-NOTES.md#300-beta1).
+Plug-in version `3.0.0.v202612031830-beta1`. Highlights: automatic adaptive dropdown, Quick Documentation (F2), five-row example preview (Shift+Tab), standalone Parameter Info, learned literal values, longer verified historical replay. Stable 3.0.0 acceptance is open; see [release notes](RELEASE-NOTES.md#300-beta1).
 
 - Continue exact history through GROUP BY, ORDER BY, HAVING, window and CAST clauses, after closed string literals and with quoted identifiers; every replayed qualifier, alias and column is checked against the current scope and metadata.
 - Do not skip a learned alias in a statistical continuation.
 - Give each branch of UNION, INTERSECT, EXCEPT and MINUS its own alias scope.
-- Offer foreign key JOIN predicates with aggregates, comments or quoted identifiers in the SELECT list (#4).
+- Offer foreign key JOIN predicates with aggregates, comments or quoted identifiers in the SELECT list (#4), and after comments above the statement.
+- Keep Enter and Tab for the learned-value list while DBeaver's linked mode for auto-closed quotes is active.
+- Publish releases to a P2 update site with beta and stable channels; versions use a timestamped qualifier so later betas and the stable release sort higher.
 - Shift+Tab loads examples only for a column with examples enabled; otherwise DBeaver's own Shift+Tab runs; the hint names Shift+Tab (#2).
 - Clear learned literal values separately from other history, with confirmation and an error message if the write fails (#10).
 - Learn literal values locally, skipping statements with credentials, secrets or account commands.

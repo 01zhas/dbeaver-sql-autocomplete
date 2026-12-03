@@ -1,0 +1,81 @@
+name: Publish update site
+
+# Manual only: adds the assets already attached to a GitHub release to the P2 update site.
+# It never rebuilds them. Betas go to the beta channel; stable releases to beta and stable.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v3.0.0-beta.1
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Configure required reviewers for this environment to add a manual approval step.
+    environment: release
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Check tag and release
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]] || { echo "bad tag $TAG"; exit 1; }
+          label="${TAG#v}"
+          prerelease=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          if [[ "$label" == *-* ]]; then want=true; else want=false; fi
+          [[ "$prerelease" == "$want" ]] || { echo "release pre-release flag $prerelease does not match $TAG"; exit 1; }
+          echo "LABEL=$label" >> "$GITHUB_ENV"
+
+      - name: Download and verify assets
+        run: |
+          mkdir assets
+          gh release download "$TAG" -D assets -p "sql-ghost-text-$LABEL-p2.zip" -p SHA256SUMS.txt
+          (cd assets && sha256sum -c SHA256SUMS.txt)
+          version=$(sed -n 's/^Bundle-Version: //p' META-INF/MANIFEST.MF | tr -d '\r')
+          unzip -l "assets/sql-ghost-text-$LABEL-p2.zip" | grep -q "plugins/dev.sqlghost.dbeaver_${version}.jar" \
+            || { echo "ZIP does not contain the tagged Bundle-Version $version"; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Add release and regenerate channels
+        run: python3 packaging/release.py site site "assets/sql-ghost-text-$LABEL-p2.zip" "$LABEL"
+
+      - name: Push update site
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "nothing to publish"; exit 0; }
+          git commit -m "Publish $TAG to the update site"
+          git push origin gh-pages
+
+      - name: Verify published files
+        run: |
+          base=https://01zhas.github.io/dbeaver-sql-autocomplete/update
+          for url in "$base/releases/$LABEL/content.jar" "$base/releases/$LABEL/artifacts.jar" "$base/beta/compositeContent.xml"; do
+            for attempt in $(seq 1 30); do
+              curl -fsS -o /dev/null "$url" && break
+              [[ $attempt == 30 ]] && { echo "not reachable: $url"; exit 1; }
+              sleep 10
+            done
+          done
+          curl -fsS "$base/beta/compositeContent.xml" | grep -q "releases/$LABEL" || { echo "beta channel lacks $LABEL"; exit 1; }
+          plugin=$(unzip -Z1 "assets/sql-ghost-text-$LABEL-p2.zip" | grep '^plugins/')
+          curl -fsS "$base/releases/$LABEL/$plugin" | sha256sum | cut -d' ' -f1 > hosted.sha
+          unzip -p "assets/sql-ghost-text-$LABEL-p2.zip" "$plugin" | sha256sum | cut -d' ' -f1 | diff - hosted.sha

@@ -11,7 +11,7 @@ body:
     attributes:
       label: Versions
       description: Plugin version (Preferences → SQL Ghost Text → Installation diagnostics), DBeaver edition and version, OS and architecture.
-      placeholder: 3.0.0.beta1 · DBeaver CE 26.2.5 · macOS 15 arm64
+      placeholder: 3.0.0.v202612031830-beta1 · DBeaver CE 26.2.5 · macOS 15 arm64
     validations:
       required: true
   - type: dropdown
