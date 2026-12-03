@@ -89,6 +89,23 @@ class PredictionProperties {
       Assertions.assertEquals(0, SqlCompletionContext.activeStatement(literal, literal.length()).start());
    }
 
+   @Property(tries = 500)
+   @Label("PROP-EDITOR-LOGICAL-BLANK")
+   void editorEligibilityRespectsLogicalWhitespace(@ForAll long seed) {
+      var random = new java.util.Random(seed);
+      String[] endings = {"\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"};
+      String[] spaces = {" ", "\t", "\u00a0", "\u200b", "\ufeff", "\u2060", "\u2003"};
+      String first = endings[random.nextInt(endings.length)], second = endings[random.nextInt(endings.length)];
+      var whitespace = new StringBuilder();
+      for (int i = 0, count = random.nextInt(8); i < count; i++) whitespace.append(spaces[random.nextInt(spaces.length)]);
+      if (first.equals("\r") && second.equals("\n") && whitespace.isEmpty()) whitespace.append(' ');
+      String prefix = "SELECT * FROM customers WHERE" + first;
+      String continuation = prefix + whitespace;
+      Assertions.assertTrue(EditorPredictionEligibility.mayPredict(whitespace.toString(), continuation, continuation.length()));
+      String blank = continuation + second + "\t";
+      Assertions.assertFalse(EditorPredictionEligibility.mayPredict("\t", blank, blank.length()));
+   }
+
    private static void assertInsertion(SqlScenario scenario, String suffix, String expectedSuffix) {
       int newCaret = scenario.cursor() + suffix.length();
       String actual = scenario.sql().substring(0, scenario.cursor()) + suffix + scenario.sql().substring(scenario.cursor());

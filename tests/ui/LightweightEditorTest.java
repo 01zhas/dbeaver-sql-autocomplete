@@ -137,6 +137,9 @@ public final class LightweightEditorTest {
       long current = ++revision;
       int caret = text.getCaretOffset();
       String sql = snapshot(caret), selectedDialect = dialect;
+      int lineStart = sql.length();
+      while (lineStart > 0 && !SqlCompletionContext.isLineBreak(sql.charAt(lineStart - 1))) lineStart--;
+      boolean eligible = EditorPredictionEligibility.mayPredict(sql.substring(lineStart), sql, sql.length());
       boolean endsLine;
       try { endsLine = caret == document.getLength() || "\n\r".indexOf(document.getChar(caret)) >= 0; }
       catch (org.eclipse.jface.text.BadLocationException e) { throw new AssertionError(e); }
@@ -146,7 +149,7 @@ public final class LightweightEditorTest {
          try {
             var block = release;
             if (block != null) { started.countDown(); block.await(); }
-            suffix = endsLine ? predict(sql, sql.length(), selectedDialect, names) : "";
+            suffix = endsLine && eligible ? predict(sql, sql.length(), selectedDialect, names) : "";
          }
          catch (Throwable error) { error.printStackTrace(); return; }
          if (!display.isDisposed()) {
@@ -173,6 +176,9 @@ public final class LightweightEditorTest {
       int lineStart = Math.max(active.lastIndexOf('\n'), active.lastIndexOf('\r')) + 1;
       var opening = SqlSyntax.openingChoices(analysis.syntax(), active.substring(lineStart), false, List.of(), Map.of());
       if (opening != null) return opening.isEmpty() ? "" : opening.getFirst().suffix();
+      var aliases = CompletionChoices.predicateAliases(analysis);
+      if (aliases.size() == 1 && EditorPredictionEligibility.endsWithWhere(active, active.length()))
+         return aliases.getFirst().suffix();
       var context = PredictionEngine.context("fixture", selectedDialect, "main", active, active.length(), "editor");
       if (context == null) return "";
       if (analysis.syntax() != null && SqlSyntax.dialectTemplatePrefix(analysis.syntax().prefix())) {
@@ -190,7 +196,12 @@ public final class LightweightEditorTest {
          while (display.readAndDispatch()) { }
          try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
       }
-      if (!condition.getAsBoolean()) throw new AssertionError("Timed out: sql=" + text.getText() + " caret=" + text.getCaretOffset() + " preview=" + preview);
+      if (!condition.getAsBoolean()) {
+         int length = text.getCharCount();
+         throw new AssertionError("Timed out: length=" + length + " tail="
+            + text.getTextRange(Math.max(0, length - 120), Math.min(length, 120))
+            + " caret=" + text.getCaretOffset() + " preview=" + preview);
+      }
    }
 
    private boolean key(int key) {
@@ -219,6 +230,8 @@ public final class LightweightEditorTest {
       text.setText("SELECT * FROM Album a\nWHERE a."); text.setSelection(text.getCharCount());
       var analysis = SqlCompletionContext.analyze(document.get(), document.getLength(), false);
       if (analysis == null || !analysis.atQualifiedColumnStart()) throw new AssertionError("Multiline alias context");
+      text.setText("SELECT * FROM Album a WHERE\u2028\u00a0"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("a."));
       text.setText("SELECT * FROM Al"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("bum"));
       text.setText("SELECT x FROM t WHERE x IS N"); text.setSelection(text.getCharCount()); schedule();

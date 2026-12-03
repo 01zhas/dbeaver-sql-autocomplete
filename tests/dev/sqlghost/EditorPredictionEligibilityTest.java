@@ -13,6 +13,16 @@ public class EditorPredictionEligibilityTest {
       check("SELECT * FROM customers c WHERE -- trailing ;\n", "", true);
       check("\n", "", false);
       check("select", "select", true);
+      for (String line : new String[]{"\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"}) {
+         check("SELECT * FROM customers WHERE" + line + "\u00a0\u200b", "\u00a0\u200b", true);
+         check("SELECT * FROM customers WHERE" + line + "\u200b\ufeff\u2060" + line + "\t", "\t", false);
+      }
+      String invisibleWhere = "SELECT * FROM customers c WHERE\u2028\u00a0\u200b\ufeff\u2060";
+      if (!EditorPredictionEligibility.endsWithWhere(invisibleWhere, invisibleWhere.length()))
+         throw new AssertionError("WHERE followed by logical whitespace");
+      String notWhere = "SELECT somewhere\u00a0";
+      if (EditorPredictionEligibility.endsWithWhere(notWhere, notWhere.length()))
+         throw new AssertionError("Identifier is not a WHERE keyword");
       String newline = "SELECT * FROM customers c WHERE\n    ";
       var context = PredictionEngine.context("db", "postgresql", "public", newline, newline.length(), "fixture");
       if (context == null || context.parser() == null) throw new AssertionError("Missing multiline prediction context");

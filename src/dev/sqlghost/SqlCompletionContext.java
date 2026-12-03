@@ -107,11 +107,11 @@ final class SqlCompletionContext {
       return -1;
    }
 
-   private static boolean isLineBreak(char ch) {
+   static boolean isLineBreak(char ch) {
       return ch == '\r' || ch == '\n' || ch == '\u0085' || ch == '\u2028' || ch == '\u2029';
    }
 
-   private static boolean isBoundaryWhitespace(char ch) {
+   static boolean isBoundaryWhitespace(char ch) {
       return Character.isWhitespace(ch) || Character.isSpaceChar(ch)
          || ch == '\u200B' || ch == '\uFEFF' || ch == '\u2060';
    }

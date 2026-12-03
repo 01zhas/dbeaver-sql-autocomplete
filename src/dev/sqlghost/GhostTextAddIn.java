@@ -338,7 +338,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (!var2 && statement != null && !predicateAliases.isEmpty() && var20.visibleAliases().size() == 1
                && (site.prefix().equalsIgnoreCase("WHERE") || site.prefix().isEmpty()
-                  && statement.sql().substring(0, statement.cursor()).stripTrailing().toUpperCase(java.util.Locale.ROOT).matches("(?s).*\\bWHERE"))) {
+                  && EditorPredictionEligibility.endsWithWhere(statement.sql(), statement.cursor()))) {
             present(var1, var3, validatedRule(statement, predicateAliases), false, false);
             return;
          }

@@ -245,3 +245,7 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 - The earlier engine-only `IS` change was bypassed by the production dialect-template path: `IS N` chose `NOT NULL`, and `IS No` forced `NULL`. The dialect template now abstains for ambiguous `IS N` and completes only `NOT` for `IS No`, leaving `NULL`, `TRUE`, `FALSE` or another supported operand to the user. `IS NU` and `IS NOT NU` still complete `NULL`.
 - Targeted syntax/prediction regressions and a lightweight editor event flow passed. STANDARD passed: 461 JUnit passed, 1 skipped, 28 Python tests and lightweight editor; MySQL and StarRocks integration skipped. Actual installed DBeaver remains unverified for this change.
 - Next: continue the remaining prediction, personalization and interface queue; validate the real native-popup Tab interaction at final DBeaver integration.
+
+### Editor eligibility: logical whitespace and line breaks
+
+Reused context boundary character rules for editor eligibility and the WHERE alias fast path, including CR/LF, Unicode line separators and invisible whitespace. Added focused regressions, 500 jqwik cases and a lightweight editor scenario. STANDARD: 462 passed, 1 skipped, 0 failed; lightweight editor passed. This is not installed DBeaver verification. No release gates changed.
