@@ -171,8 +171,8 @@ final class AliasSuggestions {
       visibleAliases.forEach(alias -> used.add(alias.toLowerCase(Locale.ROOT)));
       var scoped = new Site(site.relation(), site.table(), site.prefix(), Set.copyOf(used), site.object(),
          site.tableStart(), site.tableEnd());
-      Set<String> learned = new HashSet<>(aliases);
-      return suggest(scoped, aliases).stream().filter(learned::contains).toList();
+      return suggest(scoped, aliases).stream()
+         .filter(candidate -> aliases.stream().anyMatch(alias -> alias.equalsIgnoreCase(candidate))).toList();
    }
 
    private static boolean sameMetadataName(SqlCompletionContext.Name identifier, String metadataName) {
@@ -183,8 +183,18 @@ final class AliasSuggestions {
    }
 
    private static void addCandidate(Set<String> candidates, String alias, Site site) {
+      String prefix = site.prefix();
+      if (alias == null || alias.length() <= prefix.length() || !alias.regionMatches(true, 0, prefix, 0, prefix.length())) return;
+      if (!prefix.isEmpty()) {
+         String suffix = alias.substring(prefix.length());
+         String upper = prefix.toUpperCase(Locale.ROOT), lower = prefix.toLowerCase(Locale.ROOT);
+         if (!upper.equals(lower)) {
+            if (prefix.equals(upper)) suffix = suffix.toUpperCase(Locale.ROOT);
+            else if (prefix.equals(lower)) suffix = suffix.toLowerCase(Locale.ROOT);
+         }
+         alias = prefix + suffix;
+      }
       if (!validDeclaration(site, alias)) return;
-      if (!alias.startsWith(site.prefix()) || alias.length() <= site.prefix().length()) return;
       candidates.add(alias);
    }
 

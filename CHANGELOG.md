@@ -8,6 +8,7 @@
 - Allow deterministic SQL keyword continuations while column metadata is loading; unverified identifiers remain suppressed.
 - Preserve WHERE continuation after logical Unicode whitespace and line breaks.
 - Do not force `NULL` when a user begins typing `IS NOT`; the remaining operand stays under user control.
+- Complete learned aliases in the case already typed by the user, while retaining collision checks.
 - Learn table aliases from explicit acceptance or repeated executed queries within their connection, dialect, catalog, schema and relation; automatic use still requires matching metadata. Ambiguous legacy alias records are not reused when a default scope is known.
 - Parse alias bindings once per executed query while retaining legacy and scoped learning records.
 - Completion lists open above the cursor when there is insufficient room below.

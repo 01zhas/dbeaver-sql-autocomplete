@@ -117,6 +117,17 @@ public class AliasSuggestionsTest {
          "unverified metadata is rejected");
       check(AliasSuggestions.learned(automatic, executions.learnedAliases("db", "album"), List.of(), List.of("album"), true).equals(List.of("al")),
          "unquoted metadata matching is case insensitive");
+      var upperPrefix = site("SELECT * FROM Album A|");
+      check(AliasSuggestions.learned(upperPrefix, executions.learnedAliases("db", "album"), List.of(), List.of("Album"), true)
+         .equals(List.of("AL")), "a typed uppercase prefix should complete a learned lowercase alias in uppercase");
+      var lowerPrefix = site("SELECT * FROM Album a|");
+      check(AliasSuggestions.learned(lowerPrefix, List.of("AL"), List.of(), List.of("Album"), true)
+         .equals(List.of("al")), "a typed lowercase prefix should complete a learned uppercase alias in lowercase");
+      check(AliasSuggestions.learned(upperPrefix, List.of("al"), List.of("AL"), List.of("Album"), true).isEmpty(),
+         "case conversion must still reject aliases occupied in this scope");
+      var mixedPrefix = site("SELECT * FROM customer_orders Cu|");
+      check(AliasSuggestions.learned(mixedPrefix, List.of("customer"), List.of(), List.of("customer_orders"), true)
+         .equals(List.of("Customer")), "mixed typed prefix must remain unchanged");
       var oneExecution = new SqlHistory();
       oneExecution.remember("db", "SELECT * FROM Album al\nWHERE al.Title = 'Big Ones'");
       check(oneExecution.learnedAliases("db", "album").isEmpty(), "multiple stored fragments still count as one execution");

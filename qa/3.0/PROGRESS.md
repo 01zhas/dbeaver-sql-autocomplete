@@ -269,3 +269,7 @@ The automatic column picker now starts with six visible rows, hides its unused f
 ### 2026-12-03 — completion picker placement
 
 When the popup would extend below the current monitor, place it above the editor line when space permits; otherwise keep it within the monitor. The lightweight SWT test checks bottom-edge placement using the production picker. FAST passed; STANDARD: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor passed. Real DBeaver multi-monitor, HiDPI and theme verification remains an RC gate.
+
+### 2026-12-03 — learned alias casing
+
+Learned unquoted aliases now match a typed prefix case-insensitively and retain the typed prefix; all-upper and all-lower prefixes use the same case for the continuation. Collision checks and metadata verification remain in force. Targeted regressions cover upper, lower, mixed case and occupied aliases. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Installed DBeaver and real database behavior remain unverified.
