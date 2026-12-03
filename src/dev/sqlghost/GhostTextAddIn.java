@@ -921,8 +921,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       boolean writable = viewer.isEditable() && widget.getEditable() && !widget.getBlockSelection()
          && widget.getSelectionRanges().length == 2 && widget.getSelectionCount() == 0;
       if (writable && !popupFocused && automaticPicker && picker != null) {
-         if (modifiers == SWT.SHIFT && key == SWT.TAB) {
-            picker.loadSamples();
+         if (modifiers == SWT.SHIFT && key == SWT.TAB && picker.loadSamples()) {
             event.doit = false;
             return;
          }

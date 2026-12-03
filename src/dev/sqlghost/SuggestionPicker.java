@@ -168,7 +168,7 @@ final class SuggestionPicker extends PopupDialog {
       TableColumn exampleValue = new TableColumn(exampleRows, SWT.LEFT); exampleValue.setWidth(290);
       GridData examplesData = new GridData(SWT.FILL, SWT.FILL, true, true, 3, 1); examplesData.heightHint = 100; exampleRows.setLayoutData(examplesData);
       samples = new Button(columnPart, SWT.PUSH); samples.setText("Load examples"); samples.setEnabled(false);
-      samples.setToolTipText("Read sample values of this column from the database (Shift+Tab or F5)");
+      samples.setToolTipText("Read sample values of this column from the database (Shift+Tab)");
       samples.addListener(SWT.Selection, e -> loadSamples());
       cancelSamples = new Button(columnPart, SWT.PUSH); cancelSamples.setText("Cancel"); cancelSamples.setEnabled(false);
       cancelSamples.addListener(SWT.Selection, e -> cancelSample());
@@ -190,11 +190,11 @@ final class SuggestionPicker extends PopupDialog {
       rows.addListener(SWT.Selection, e -> showDetails());
       for (Control control : new Control[]{filter, rows}) {
          control.addListener(SWT.Traverse, e -> {
-            if (e.detail == SWT.TRAVERSE_TAB_PREVIOUS) { loadSamples(); e.doit = false; }
+            if (e.detail == SWT.TRAVERSE_TAB_PREVIOUS) e.doit = !loadSamples();
          });
          control.addListener(SWT.KeyDown, e -> {
             if (control == filter && (e.keyCode == SWT.ARROW_UP || e.keyCode == SWT.ARROW_DOWN)) e.doit = !moveSelection(e.keyCode == SWT.ARROW_UP ? -1 : 1);
-            else if (e.keyCode == SWT.F5) { loadSamples(); e.doit = false; }
+            else if (e.keyCode == SWT.F5) e.doit = !loadSamples();
             else if (e.keyCode == SWT.F2) { toggleDetails(); e.doit = false; }
          });
       }
@@ -449,9 +449,9 @@ final class SuggestionPicker extends PopupDialog {
    private void updateStatus() {
       if (status == null || status.isDisposed()) return;
       CompletionChoices.Choice choice = selected();
-      boolean column = choice != null && choice.column() != null && !choice.column().table() && GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES);
+      boolean column = sampleable(choice, GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
       status.setText(suspended ? "Updating suggestions…" : loading ? "Loading metadata…" : visible == null || visible.isEmpty() ? "No matching suggestions"
-         : side.getVisible() ? (column ? "Shift+Tab or F5 examples  ·  F2 hide details" : "F2 hide details")
+         : side.getVisible() ? (column ? "Shift+Tab examples  ·  F2 hide details" : "F2 hide details")
          : "Enter insert  ·  F2 details" + (column ? "  ·  Shift+Tab examples" : ""));
    }
    private String displayLabel(CompletionChoices.Choice choice) {
@@ -542,11 +542,16 @@ final class SuggestionPicker extends PopupDialog {
       var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
       return defaults == null ? "" : String.valueOf(defaults.catalogName()) + "\0" + String.valueOf(defaults.schemaName());
    }
-   void loadSamples() {
+   /** Whether the examples action applies to {@code choice}; the editor passes Shift+Tab on to DBeaver otherwise. */
+   static boolean sampleable(CompletionChoices.Choice choice, boolean samplesEnabled) {
+      return samplesEnabled && choice != null && choice.column() != null && !choice.column().table();
+   }
+   /** Loads examples of the selected column; false, without side effects, when the action does not apply. */
+   boolean loadSamples() {
       CompletionChoices.Choice choice = selected();
-      if (choice == null || choice.column() == null || choice.column().table()) return;
+      if (!sampleable(choice, GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES))) return false;
       if (!side.getVisible()) toggleDetails();
-      if (info == null || !samples.isEnabled()) return;
+      if (info == null || !samples.isEnabled()) return true;
       if (samples.getText().startsWith("Refresh")) HistoryCapture.INSPECTOR.clearExamples(context, choice.column());
       int revision = selectionRevision; int sampleId = ++sampleRevision; String requestedScope = scope(); samples.setEnabled(false); cancelSamples.setEnabled(true);
       setExamples("Loading examples…", false);
@@ -562,6 +567,7 @@ final class SuggestionPicker extends PopupDialog {
          sampleRequest = null; cancelSamples.setEnabled(false);
          setExamples(result, !ColumnInspector.sampleMessage(result)); samples.setText("Refresh examples"); samples.setEnabled(true);
       }));
+      return true;
    }
    private void setExamples(String text, boolean values) {
       exampleRows.setRedraw(false);

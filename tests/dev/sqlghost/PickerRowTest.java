@@ -25,6 +25,13 @@ public class PickerRowTest {
       var foreign = new ColumnInspector.Info("Column: main.Album.ArtistId\nType: INTEGER\nForeign key → Artist.ArtistId", Types.INTEGER, "INTEGER");
       expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
 
+      // Issue #2: Shift+Tab is taken from the editor only when the examples action applies.
+      if (!SuggestionPicker.sampleable(column, true)) throw new AssertionError("A verified column must offer examples");
+      if (SuggestionPicker.sampleable(column, false)) throw new AssertionError("Disabled examples must leave Shift+Tab to DBeaver");
+      if (SuggestionPicker.sampleable(choice("ERE", "WHERE  ·  SQL"), true) || SuggestionPicker.sampleable(null, true)
+            || SuggestionPicker.sampleable(new CompletionChoices.Choice("bum", "Album  ·  Table", null, true,
+               new ColumnInspector.Ref(relation, null)), true))
+         throw new AssertionError("A keyword, table or empty selection must leave Shift+Tab to DBeaver");
       expect(SuggestionPicker.row(choice("bum", "Album  ·  Table"), null, null), "Album", "Table", SuggestionPicker.Kind.TABLE, 0, 2);
       var tableRef = new ColumnInspector.Ref(relation, null);
       var table = new CompletionChoices.Choice("bum", "Album  ·  Table", null, true, tableRef);
