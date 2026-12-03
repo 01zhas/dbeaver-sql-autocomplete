@@ -76,7 +76,8 @@ final class PredictionWorkload {
       var result = engine.predictTemplate(context, (state, expected) ->
          PredictionEngine.candidates(state, expected.equals("TITLE") ? List.of("Title") : List.of(),
             List.of(), List.of(), true), deadline, null, null).insertionText();
-      if (!result.isEmpty() && !result.equals("Title =")) throw new AssertionError(result);
+      // Replay keeps the tokens verified before the deadline, so a slow sample may stop after "Title".
+      if (!List.of("", "Title", "Title =").contains(result)) throw new AssertionError(result);
       return result;
    }
 
