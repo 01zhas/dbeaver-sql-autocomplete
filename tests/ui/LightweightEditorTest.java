@@ -219,6 +219,11 @@ public final class LightweightEditorTest {
       }
    }
 
+   private static org.eclipse.swt.widgets.Table role(List<org.eclipse.swt.widgets.Control> controls, String role) {
+      return controls.stream().filter(c -> role.equals(c.getData("sqlghost.role")))
+         .map(c -> (org.eclipse.swt.widgets.Table)c).findFirst().orElseThrow();
+   }
+
    private void compactPicker() {
       var selected = new java.util.concurrent.atomic.AtomicReference<CompletionChoices.Choice>();
       var activePopup = new java.util.concurrent.atomic.AtomicReference<SuggestionPicker>();
@@ -237,10 +242,12 @@ public final class LightweightEditorTest {
          collectControls(popup.getShell(), controls);
          var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
          if (filters.size() != 1 || filters.getFirst().getVisible()) throw new AssertionError("Automatic picker must hide its filter");
-         var list = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.List)
-            .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow();
-         if (((org.eclipse.swt.layout.GridData)list.getLayoutData()).heightHint != list.getItemHeight() * 6)
-            throw new AssertionError("Automatic picker must use six rows");
+         var list = role(controls, "suggestions");
+         if (((org.eclipse.swt.layout.GridData)list.getLayoutData()).heightHint != list.getItemHeight() * 2)
+            throw new AssertionError("Automatic picker height must follow its two rows");
+         int width = ((org.eclipse.swt.layout.GridData)list.getLayoutData()).widthHint;
+         if (width < SuggestionPicker.MIN_WIDTH || width > SuggestionPicker.MAX_WIDTH)
+            throw new AssertionError("Automatic picker width out of bounds: " + width);
          var originalShell = popup.getShell();
          if (!popup.moveSelection(1)) throw new AssertionError("Select second candidate");
          org.eclipse.swt.events.ModifyListener pendingRefresh = event -> popup.suspend();
@@ -268,10 +275,10 @@ public final class LightweightEditorTest {
             throw new AssertionError("An older result must not replace the current selection");
          var matches = JdbcNames.suffixes(List.of("Title", "Name"), "Ti", null, 8);
          popup.update(CompletionChoices.combine(matches, "Ti", "Column", List.of(), 8), false);
-         if (list.getItemCount() != 1 || !list.getItem(0).startsWith("Title"))
+         if (list.getItemCount() != 1 || !list.getItem(0).getText().startsWith("Title"))
             throw new AssertionError("Picker must show only matching columns");
          popup.update(List.of(first, second), false);
-         var details = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Table).findFirst().orElseThrow();
+         var details = role(controls, "details");
          if (details.isVisible()) throw new AssertionError("Details must start closed");
          popup.toggleDetails();
          if (!details.isVisible()) throw new AssertionError("F2 details must open");
@@ -296,13 +303,11 @@ public final class LightweightEditorTest {
          parameters.open();
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(parameters.getShell(), controls);
-         var row = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.List)
-            .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow().getItem(0);
+         var row = role(controls, "suggestions").getItem(0).getText();
          if (!row.contains("mock_fn(text, integer)") || !row.contains("Argument 2") || !row.contains("→ text"))
             throw new AssertionError("Parameter row must show signature, active argument and return type: " + row);
          parameters.toggleDetails();
-         var detailTable = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Table)
-            .map(c -> (org.eclipse.swt.widgets.Table)c).findFirst().orElseThrow();
+         var detailTable = role(controls, "details");
          if (java.util.Arrays.stream(detailTable.getItems()).noneMatch(item -> item.getText(0).equals("Signature")))
             throw new AssertionError("Function documentation must show the verified signature");
       } finally { if (parameters.getShell() != null && !parameters.getShell().isDisposed()) parameters.close(); }

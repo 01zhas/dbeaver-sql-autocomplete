@@ -116,6 +116,12 @@ final class ColumnInspector implements AutoCloseable {
          pendingInfo.remove(key);
       }
    }
+   /** True when an examples result is a status message rather than database values. */
+   static boolean sampleMessage(String result) {
+      return result.equals("No rows") || result.equals("Connection unavailable") || result.equals("JDBC connection unavailable")
+         || result.equals("Too many requests. Try again.") || result.equals("Examples unavailable for this data type")
+         || result.startsWith("Could not load examples: ");
+   }
    void clearExamples(DBCExecutionContext context, Ref ref) { if (context != null) examples.remove(key(context, ref)); }
    private static Key key(DBCExecutionContext context, Ref ref) {
       var defaults = context.getContextDefaults();

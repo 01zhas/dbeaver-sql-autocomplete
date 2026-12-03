@@ -1,0 +1,64 @@
+package dev.sqlghost;
+
+import java.sql.Types;
+import java.util.List;
+
+/** Picker rows: kind icon, typed part highlighted, type or kind on the right; width follows content within bounds. */
+public class PickerRowTest {
+   private static void expect(SuggestionPicker.Row row, String name, String meta, SuggestionPicker.Kind kind, int start, int end) {
+      var expected = new SuggestionPicker.Row(name, meta, kind, start, end);
+      if (!row.equals(expected)) throw new AssertionError("Row " + row + ", expected " + expected);
+   }
+
+   private static CompletionChoices.Choice choice(String suffix, String label) {
+      return new CompletionChoices.Choice(suffix, label, null, false);
+   }
+
+   public static void main(String[] args) {
+      var relation = SqlCompletionContext.analyzeStatement("SELECT * FROM Album al WHERE al.", 32, false).target().relation();
+      var column = new CompletionChoices.Choice("tle", "Title  ·  Column", null, true, new ColumnInspector.Ref(relation, "Title"));
+      expect(SuggestionPicker.row(column, null, null), "Title", "Column", SuggestionPicker.Kind.COLUMN, 0, 2);
+      var info = new ColumnInspector.Info("Column: main.Album.Title\nType: NVARCHAR  (size 160)\nNULL: No", Types.NVARCHAR, "NVARCHAR");
+      expect(SuggestionPicker.row(column, info, null), "Title", "NVARCHAR", SuggestionPicker.Kind.COLUMN, 0, 2);
+      var key = new ColumnInspector.Info("Column: main.Album.AlbumId\nType: INTEGER\nNULL: No\nPrimary key", Types.INTEGER, "INTEGER");
+      expect(SuggestionPicker.row(column, key, null), "Title", "INTEGER", SuggestionPicker.Kind.PRIMARY_KEY, 0, 2);
+      var foreign = new ColumnInspector.Info("Column: main.Album.ArtistId\nType: INTEGER\nForeign key → Artist.ArtistId", Types.INTEGER, "INTEGER");
+      expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
+
+      expect(SuggestionPicker.row(choice("bum", "Album  ·  Table"), null, null), "Album", "Table", SuggestionPicker.Kind.TABLE, 0, 2);
+      expect(SuggestionPicker.row(choice("l.", "al.  ·  Alias"), null, null), "al.", "Alias", SuggestionPicker.Kind.ALIAS, 0, 1);
+      expect(SuggestionPicker.row(choice("ERE", "WHERE  ·  SQL"), null, null), "WHERE", "SQL", SuggestionPicker.Kind.KEYWORD, 0, 2);
+      expect(SuggestionPicker.row(choice("kson", "'Jackson'  ·  Value"), null, null), "'Jackson'", "Value", SuggestionPicker.Kind.TEXT, 0, 4);
+      expect(SuggestionPicker.row(choice("kson'", "'Jackson'  ·  Value"), null, null), "'Jackson'", "Value", SuggestionPicker.Kind.TEXT, 0, 4);
+      expect(SuggestionPicker.row(choice("2", "42  ·  Value"), null, null), "42", "Value", SuggestionPicker.Kind.NUMBER, 0, 1);
+      expect(SuggestionPicker.row(choice("NULL", "NULL  ·  Value"), null, null), "NULL", "Value", SuggestionPicker.Kind.NULL, 0, 0);
+      expect(SuggestionPicker.row(choice("TRUE", "TRUE  ·  Value"), null, null), "TRUE", "Value", SuggestionPicker.Kind.BOOLEAN, 0, 0);
+      expect(SuggestionPicker.row(choice("2024-01-01'", "DATE '2024-01-01'  ·  Value"), null, null), "DATE '2024-01-01'", "Value",
+         SuggestionPicker.Kind.DATE, 0, 6);
+      expect(SuggestionPicker.row(choice("'A', 'B'", "'A', 'B'  ·  Value"), null, null), "'A', 'B'", "Value", SuggestionPicker.Kind.LIST, 0, 0);
+      expect(SuggestionPicker.row(choice("10 AND 20", "10 AND 20  ·  Value"), null, null), "10 AND 20", "Value", SuggestionPicker.Kind.LIST, 0, 0);
+      expect(SuggestionPicker.row(choice(" ORDER BY x", "…ORDER BY x  ·  History"), null, null), "…ORDER BY x", "History",
+         SuggestionPicker.Kind.HISTORY, 0, 0);
+      // Explicit filter text is highlighted wherever it occurs.
+      expect(SuggestionPicker.row(choice("Title", "Title  ·  Column"), null, "it"), "Title", "Column", SuggestionPicker.Kind.COLUMN, 1, 3);
+
+      var function = new DatabaseCapabilities.Descriptor("fixture", "mock_fn", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         "text, integer", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
+      var parameter = new DatabaseCapabilities.FunctionInfo(List.of(function), 1);
+      var summary = new CompletionChoices.Choice("", parameter.summary(), null, false, null, 0, parameter);
+      var row = SuggestionPicker.row(summary, null, null);
+      if (row.kind() != SuggestionPicker.Kind.FUNCTION || !row.name().equals(parameter.summary()) || !row.meta().isEmpty())
+         throw new AssertionError("Parameter summary must stay one function row: " + row);
+
+      check(SuggestionPicker.fitWidth(100, 1920, 0) == SuggestionPicker.MIN_WIDTH, "narrow content uses the minimum width");
+      check(SuggestionPicker.fitWidth(420, 1920, 0) == 420, "width follows content");
+      check(SuggestionPicker.fitWidth(2000, 1920, 0) == SuggestionPicker.MAX_WIDTH, "wide content is capped");
+      check(SuggestionPicker.fitWidth(2000, 400, 0) == 384, "small screens bound the width");
+      check(SuggestionPicker.fitWidth(300, 1920, 450) == 450, "width does not shrink while filtering");
+      System.out.println("Picker row model passed");
+   }
+
+   private static void check(boolean condition, String message) {
+      if (!condition) throw new AssertionError(message);
+   }
+}
