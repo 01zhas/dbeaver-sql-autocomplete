@@ -1,0 +1,121 @@
+# JOIN chains, keys and conditions.
+@dialect: sqlite
+@schema: main
+@table: main.Album = AlbumId, Title, ArtistId
+@table: main.Artist = ArtistId, Name
+@table: main.Track = TrackId, Name, AlbumId, GenreId, Milliseconds, UnitPrice
+@table: main.Genre = GenreId, Name
+@table: main.Customer = CustomerId, FirstName, LastName, Country, SupportRepId
+@table: main.Invoice = InvoiceId, CustomerId, InvoiceDate, Total, BillingCountry
+@table: main.InvoiceLine = InvoiceLineId, InvoiceId, TrackId, UnitPrice, Quantity
+@table: main.Employee = EmployeeId, LastName, FirstName, ReportsTo
+id: JON-001 join
+sql: SELECT * FROM Album al JOIN Art|
+expect: MUST "ist"
+
+id: JON-002 join
+sql: SELECT * FROM Album al JOIN Artist ar ON ar.Artis|
+expect: MUST "tId"
+
+id: JON-003 join
+sql: SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.Artis|
+expect: MUST "tId"
+
+id: JON-004 join
+history: exec*2 SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Album al JOIN Artist ar|
+expect: MUST " ON ar.ArtistId = al.ArtistId"
+
+id: JON-005 join
+history: exec*2 SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Album al JOIN Artist ar ON |
+expect: MUST "ar.ArtistId = al.ArtistId"
+
+id: JON-006 join
+history: exec*2 SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Album x JOIN Artist y|
+expect: MAY " ON y.ArtistId = x.ArtistId"
+expect: MUST_NOT " ON ar."
+
+id: JON-007 join
+history: exec*2 SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId|
+expect: MUST_NOT " ON"
+expect: MUST_NOT " AND ar.ArtistId = al.ArtistId"
+
+id: JON-008 join
+sql: SELECT * FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId JOIN Artist ar ON ar.ArtistId = al.Artis|
+expect: MUST "tId"
+
+id: JON-009 join
+sql: SELECT * FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId JOIN Genre g ON g.GenreId = t.Genr|
+expect: MUST "eId"
+
+id: JON-010 join
+sql: SELECT * FROM InvoiceLine il JOIN Invoice i ON i.InvoiceId = il.InvoiceId JOIN Customer c ON c.CustomerId = i.Custom|
+expect: MUST "erId"
+
+id: JON-011 join
+sql: SELECT * FROM InvoiceLine il JOIN Invoice i ON i.InvoiceId = il.InvoiceId JOIN Customer c ON c.CustomerId = i.CustomerId JOIN Employee e ON e.EmployeeId = c.Support|
+expect: MUST "RepId"
+
+id: JON-012 join
+sql: SELECT * FROM Album al LEFT OUTER JOIN Track t ON t.Album|
+expect: MUST "Id"
+
+id: JON-013 join
+sql: SELECT * FROM Album al RIGHT JOIN Track t ON t.AlbumId = al.Album|
+expect: MUST "Id"
+
+id: JON-014 join
+sql: SELECT * FROM Album al FULL JOIN Track t ON t.AlbumId = al.AlbumId WHERE t.Milli|
+expect: MUST "seconds"
+
+id: JON-015 join
+history: exec*2 SELECT * FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId JOIN Artist ar|
+expect: MUST " ON ar.ArtistId = al.ArtistId"
+
+id: JON-016 join
+history: exec*2 SELECT * FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId
+sql: SELECT * FROM Track t JOIN Al|
+expect: MUST "bum"
+
+id: JON-017 join
+sql: SELECT * FROM Album al JOIN Artist ar USING (Artis|
+expect: MAY "tId"
+
+id: JON-018 join
+sql: SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId AND ar.Na|
+expect: MUST "me"
+
+id: JON-019 join
+sql: SELECT * FROM Album al JOIN Zzz z ON z.Ab|
+expect: ABSTAIN
+
+id: JON-020 join
+history: exec*2 SELECT * FROM Employee e JOIN Employee m ON m.EmployeeId = e.ReportsTo
+sql: SELECT * FROM Employee e JOIN Employee m|
+expect: MUST " ON m.EmployeeId = e.ReportsTo"
+
+id: JON-021 join
+sql: SELECT * FROM Customer c JOIN Invoice i ON i.CustomerId = c.Custom|
+expect: MUST "erId"
+
+id: JON-022 join
+sql: SELECT * FROM Customer c JOIN Invoice i ON i.CustomerId = c.CustomerId WHERE i.Billing|
+expect: MUST "Country"
+
+id: JON-023 join
+history: exec*3 SELECT * FROM Invoice i JOIN InvoiceLine il ON il.InvoiceId = i.InvoiceId
+sql: SELECT * FROM Invoice i JOIN InvoiceLine il ON il.|
+expect: MUST "InvoiceId = i.InvoiceId"
+
+id: JON-024 join
+sql: SELECT * FROM Album al, Artist ar WHERE ar.ArtistId = al.Artis|
+expect: MUST "tId"
+
+id: JON-025 join
+history: exec*2 SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId
+sql: SELECT * FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId\n\nSELECT * FROM Album al JOIN Artist ar|
+expect: MUST " ON ar.ArtistId = al.ArtistId"

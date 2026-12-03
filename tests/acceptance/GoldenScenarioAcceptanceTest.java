@@ -143,7 +143,13 @@ final class GoldenScenarioAcceptanceTest {
       return new Expectation(kind, List.copyOf(texts));
    }
 
-   private static String unescape(String text) { return text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t"); }
+   private static String unescape(String text) {
+      var matcher = Pattern.compile("\\\\u([0-9a-fA-F]{4})").matcher(text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t"));
+      var result = new StringBuilder();
+      while (matcher.find()) matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
+         String.valueOf((char) Integer.parseInt(matcher.group(1), 16))));
+      return matcher.appendTail(result).toString();
+   }
 
    // ---- Production path ------------------------------------------------------------------------------------------
 
@@ -154,9 +160,14 @@ final class GoldenScenarioAcceptanceTest {
       var violations = new ArrayList<String>();
       for (var expectation : scenario.expectations()) {
          boolean matches = expectation.texts().stream().anyMatch(insertion::startsWith);
+         // A correct but shorter continuation misses recall; it is not an incorrect offer.
+         boolean shorter = !insertion.isEmpty() && expectation.texts().stream().anyMatch(text -> text.startsWith(insertion));
          switch (expectation.kind()) {
-            case MUST, ONE_OF -> { if (insertion.isEmpty()) violations.add("FALSE_ABSTENTION"); else if (!matches) violations.add("INCORRECT"); }
-            case MAY -> { if (!insertion.isEmpty() && !matches) violations.add("INCORRECT"); }
+            case MUST, ONE_OF -> {
+               if (insertion.isEmpty()) violations.add("FALSE_ABSTENTION");
+               else if (!matches) violations.add(shorter ? "SHORT" : "INCORRECT");
+            }
+            case MAY -> { if (!insertion.isEmpty() && !matches && !shorter) violations.add("INCORRECT"); }
             case MUST_NOT -> { if (!insertion.isEmpty() && matches) violations.add("FORBIDDEN"); }
             case ABSTAIN -> { if (!insertion.isEmpty()) violations.add("UNJUSTIFIED_OFFER"); }
          }
@@ -322,7 +333,8 @@ final class GoldenScenarioAcceptanceTest {
          if (kinds.contains(Kind.ABSTAIN)) { abstainCases++; if (outcome.insertion().isEmpty()) abstainMet++; }
          if (!outcome.insertion().isEmpty()) {
             offers++;
-            boolean bad = outcome.violations().stream().anyMatch(v -> !v.equals("FALSE_ABSTENTION")) || !outcome.hallucinations().isEmpty();
+            boolean bad = outcome.violations().stream().anyMatch(v -> !v.equals("FALSE_ABSTENTION") && !v.equals("SHORT"))
+               || !outcome.hallucinations().isEmpty();
             if (bad) incorrectOffers++; else usefulChars += outcome.insertion().length();
          }
          if (!outcome.hallucinations().isEmpty()) hallucinated++;

@@ -1,0 +1,114 @@
+# Statement boundaries: semicolons, adjacent statements, comments and strings.
+@dialect: sqlite
+@schema: main
+@table: main.Album = AlbumId, Title, ArtistId
+@table: main.Artist = ArtistId, Name
+@table: main.Track = TrackId, Name, AlbumId, GenreId, Milliseconds, UnitPrice
+@table: main.Genre = GenreId, Name
+@table: main.Customer = CustomerId, FirstName, LastName, Country, SupportRepId
+@table: main.Invoice = InvoiceId, CustomerId, InvoiceDate, Total, BillingCountry
+@table: main.InvoiceLine = InvoiceLineId, InvoiceId, TrackId, UnitPrice, Quantity
+@table: main.Employee = EmployeeId, LastName, FirstName, ReportsTo
+
+id: BND-001 boundary
+sql: SELECT * FROM Album al; SELECT al.Tit|
+expect: ABSTAIN
+
+id: BND-002 boundary
+sql: SELECT * FROM Artist al; SELECT * FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-003 boundary
+sql: SELECT * FROM Album al;\nSELECT * FROM Artist al WHERE al.Na|
+expect: MUST "me"
+
+id: BND-004 boundary
+sql: SELECT * FROM Album al;\nSELECT * FROM Artist al WHERE al.Tit|
+expect: ABSTAIN
+
+id: BND-005 boundary
+sql: SELECT ';' AS x, al.Tit| FROM Album al
+expect: ABSTAIN
+
+id: BND-006 boundary
+sql: SELECT ';', al.Ti|\nFROM Album al
+expect: MUST "tle"
+
+id: BND-007 boundary
+sql: SELECT * -- ; not a boundary\nFROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-008 boundary
+sql: SELECT * /* ; */ FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-009 boundary
+sql: SELECT * FROM Album al WHERE al.Title = 'a;b' AND al.Artis|
+expect: MUST "tId"
+
+id: BND-010 boundary
+sql: SELECT * FROM Album al WHERE al.Title = "a;b" AND al.Artis|
+expect: MAY "tId"
+
+id: BND-011 boundary
+history: exec*2 SELECT * FROM Album al
+sql: SELECT 1; SELECT * FROM Al|
+expect: MUST "bum"
+
+id: BND-012 boundary
+history: exec*2 SELECT * FROM Album al
+sql: SELECT 1;\n\nSELECT 2;\nSELECT * FROM Al|
+expect: MUST "bum"
+
+id: BND-013 boundary
+sql: SELECT * FROM Track t;;; SELECT * FROM Album t WHERE t.Tit|
+expect: MUST "le"
+
+id: BND-014 boundary
+sql: SELECT * FROM Album al\nSELECT al.Tit|
+expect: MAY "le"
+
+id: BND-015 boundary
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT * FROM Track t; SELECT * FROM Album al|
+expect: MUST " WHERE al.Title"
+
+id: BND-016 boundary
+sql: SELECT * FROM Album al -- ;\nWHERE al.Tit|
+expect: MUST "le"
+
+id: BND-017 boundary
+sql: SELECT '--' AS x FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-018 boundary
+sql: SELECT '/*' AS x FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-019 boundary
+sql: SELECT * FROM Album al /* \n\n */ WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-020 boundary
+sql: SELECT * FROM Album al WHERE al.Title = '\n\n' AND al.Tit|
+expect: MUST "le"
+
+id: BND-021 boundary
+sql: BEGIN; SELECT * FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: BND-022 boundary
+sql: SELECT * FROM Album al; -- trailing\nSELECT al.Tit|
+expect: ABSTAIN
+
+id: BND-023 boundary
+sql: SELECT * FROM Album al WHERE al.Title = 'it''s; fine' AND al.Tit|
+expect: MUST "le"
+
+id: BND-024 boundary
+sql: SELECT * FROM Album al WHERE al.Title = 'unterminated; SELECT al.Tit|
+expect: ABSTAIN
+
+id: BND-025 boundary
+sql: SELECT * FROM Album "x;y" WHERE "x;y".Tit|
+expect: MAY "le"

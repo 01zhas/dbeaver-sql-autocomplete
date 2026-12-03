@@ -1,0 +1,131 @@
+# CTEs, derived tables, nested and correlated subqueries, set operations.
+@dialect: sqlite
+@schema: main
+@table: main.Album = AlbumId, Title, ArtistId
+@table: main.Artist = ArtistId, Name
+@table: main.Track = TrackId, Name, AlbumId, GenreId, Milliseconds, UnitPrice
+@table: main.Genre = GenreId, Name
+@table: main.Customer = CustomerId, FirstName, LastName, Country, SupportRepId
+@table: main.Invoice = InvoiceId, CustomerId, InvoiceDate, Total, BillingCountry
+@table: main.InvoiceLine = InvoiceLineId, InvoiceId, TrackId, UnitPrice, Quantity
+@table: main.Employee = EmployeeId, LastName, FirstName, ReportsTo
+id: CTE-001 cte
+sql: WITH x AS (SELECT * FROM Album) SELECT * FROM x WHERE x.Tit|
+expect: MAY "le"
+
+id: CTE-002 cte
+sql: WITH x AS (SELECT al.Tit|\nFROM Album al) SELECT * FROM x
+expect: MUST "le"
+
+id: CTE-003 cte
+sql: WITH x AS (SELECT * FROM Album al WHERE al.Artis|
+expect: MUST "tId"
+
+id: CTE-004 cte
+sql: WITH x AS (SELECT * FROM Album al), y AS (SELECT * FROM Artist ar WHERE ar.Na|
+expect: MUST "me"
+
+id: CTE-005 cte
+sql: WITH x AS (SELECT * FROM Album al) SELECT * FROM x JOIN Artist ar ON ar.Artis|
+expect: MUST "tId"
+
+id: CTE-006 cte
+sql: WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM Track t WHERE t.Milli|
+expect: MUST "seconds"
+
+id: CTE-007 cte
+sql: WITH RECURSIVE chain AS (SELECT e.EmployeeId FROM Employee e UNION ALL SELECT m.Employ|
+expect: ABSTAIN
+
+id: CTE-008 cte
+sql: WITH RECURSIVE chain AS (SELECT e.EmployeeId FROM Employee e UNION ALL SELECT m.Employ|\nFROM Employee m JOIN chain c ON m.ReportsTo = c.EmployeeId) SELECT * FROM chain
+expect: MUST "eeId"
+
+id: CTE-009 cte
+sql: WITH Album AS (SELECT 1 AS One) SELECT a.Tit|\nFROM Album a
+expect: ABSTAIN
+
+id: CTE-010 cte
+history: exec*2 WITH t AS (SELECT * FROM Track) SELECT * FROM t
+sql: WITH t AS (SELECT * FROM Tr|
+expect: MUST "ack"
+
+id: SUB-001 subquery
+sql: SELECT * FROM (SELECT * FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: SUB-002 subquery
+sql: SELECT * FROM (SELECT * FROM Album) d WHERE d.Tit|
+expect: MAY "le"
+
+id: SUB-003 subquery
+sql: SELECT * FROM Album al WHERE al.ArtistId IN (SELECT ar.Artis|
+expect: ABSTAIN
+
+id: SUB-004 subquery
+sql: SELECT * FROM Album al WHERE al.ArtistId IN (SELECT ar.Artis|\nFROM Artist ar)
+expect: MUST "tId"
+
+id: SUB-005 subquery
+sql: SELECT * FROM Album al WHERE EXISTS (SELECT 1 FROM Track t WHERE t.AlbumId = al.Album|
+expect: MUST "Id"
+
+id: SUB-006 subquery
+sql: SELECT * FROM Album al WHERE EXISTS (SELECT 1 FROM Track t WHERE t.Album|
+expect: MUST "Id"
+
+id: SUB-007 subquery
+sql: SELECT (SELECT COUNT(*) FROM Track t WHERE t.AlbumId = al.AlbumId) AS n FROM Album al WHERE al.Tit|
+expect: MUST "le"
+
+id: SUB-008 subquery
+sql: SELECT * FROM Album al WHERE al.AlbumId IN (SELECT t.AlbumId FROM Track t WHERE t.GenreId IN (SELECT g.Genr|
+expect: ABSTAIN
+
+id: SUB-009 subquery
+sql: SELECT * FROM Album al WHERE al.AlbumId IN (SELECT t.AlbumId FROM Track t WHERE t.GenreId IN (SELECT g.Genr|\nFROM Genre g))
+expect: MUST "eId"
+
+id: SUB-010 subquery
+sql: SELECT * FROM Album al WHERE al.AlbumId IN (SELECT t.AlbumId FROM Track t WHERE t.Genre|
+expect: MUST "Id"
+
+id: SUB-011 subquery
+sql: SELECT * FROM (SELECT * FROM (SELECT * FROM Track t WHERE t.Unit|
+expect: MUST "Price"
+
+id: SUB-012 subquery
+sql: SELECT * FROM Album al WHERE (SELECT MAX(t.Milli|
+expect: ABSTAIN
+
+id: SUB-013 subquery
+sql: SELECT * FROM Album al WHERE (SELECT MAX(t.Milli|\nFROM Track t) > 0
+expect: MUST "seconds"
+
+id: SUB-014 subquery
+sql: SELECT * FROM Album al WHERE al.AlbumId = ANY (SELECT t.Album|\nFROM Track t)
+expect: MUST "Id"
+
+id: SUB-015 subquery
+sql: SELECT * FROM Album al WHERE NOT EXISTS (SELECT 1 FROM Artist ar WHERE ar.ArtistId = al.Artis|
+expect: MUST "tId"
+
+id: SET-001 setop
+sql: SELECT a.Name FROM Artist a UNION SELECT g.Na|\nFROM Genre g
+expect: MUST "me"
+
+id: SET-002 setop
+sql: SELECT a.Name FROM Artist a INTERSECT SELECT g.Na|\nFROM Genre g
+expect: MUST "me"
+
+id: SET-003 setop
+sql: SELECT a.Name FROM Artist a EXCEPT SELECT g.Na|\nFROM Genre g
+expect: MUST "me"
+
+id: SET-004 setop
+sql: SELECT a.Name FROM Artist a UNION SELECT a.Tit|\nFROM Album a
+expect: MUST "le"
+
+id: SET-005 setop
+sql: SELECT a.Name FROM Artist a UNION ALL SELECT g.Name FROM Genre g WHERE g.Genr|
+expect: MUST "eId"
