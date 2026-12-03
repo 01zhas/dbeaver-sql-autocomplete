@@ -13,5 +13,7 @@
     </extension>
     <extension point="org.eclipse.ui.bindings">
         <key commandId="dev.sqlghost.show" sequence="M1+M3+G" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.textEditorScope"/>
+        <!-- SWT on macOS reports the key in the active input source: the G key is П in Russian, Ukrainian and Belarusian (#14). -->
+        <key commandId="dev.sqlghost.show" sequence="M1+M3+П" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.textEditorScope" platform="cocoa"/>
     </extension>
 </plugin>
