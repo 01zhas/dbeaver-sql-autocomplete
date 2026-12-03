@@ -218,7 +218,7 @@ final class GoldenScenarioAcceptanceTest {
          var keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.<String>of()
             : List.copyOf(dialect.getMatchedKeywords(analysis.syntax().prefix()));
          var capabilities = new DatabaseCapabilities.Snapshot(product(scenario.dialect()), version(scenario.dialect()), "",
-            List.of(), List.of(), false);
+            List.of(), List.of(), scenario.warm());
          var response = PredictionPipeline.predict(new PredictionPipeline.Request(scenario.connection(), scenario.dialect(),
             scenario.catalog(), scenario.schema(), statement.sql(), statement.cursor(), statement.completeStart(),
             (caret - statement.cursor()) + ":" + scenario.catalog() + "\0" + scenario.schema(), analysis, names,
@@ -284,6 +284,11 @@ final class GoldenScenarioAcceptanceTest {
          String word = words.group();
          String key = word.toLowerCase(Locale.ROOT);
          boolean keyword = dialect.getKeywordType(word.toUpperCase(Locale.ROOT)) != null;
+         // A call to a function the production capability catalog verifies for this database is not invented.
+         boolean verifiedFunction = full.startsWith("(", words.end()) && new DatabaseCapabilities.Snapshot(product(scenario.dialect()),
+            version(scenario.dialect()), "", List.of(), List.of(), scenario.warm())
+            .arguments(new SqlCompletionContext.FunctionCall(word, 0)) != null;
+         keyword |= verifiedFunction;
          if (!keyword && !known.contains(key) && !known.contains(key.replace("\"", "")) ) result.add(word);
       }
       var strings = STRING.matcher(full);

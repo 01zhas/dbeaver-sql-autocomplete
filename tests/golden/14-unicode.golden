@@ -1,0 +1,72 @@
+# Unicode, quoted and special identifiers.
+@dialect: postgresql
+@schema: public
+@table: public.заказы = номер, клиент, сумма
+@table: public.订单 = 编号, 客户
+@table: public.Customer Orders = Order Id, Total Amount
+@table: public.MixedCase = MixedColumn, lower_column
+@table: public.emoji😀 = value😀, other
+
+id: UNI-001 unicode
+sql: SELECT * FROM заказы з WHERE з.кли|
+expect: MUST "ент"
+
+id: UNI-002 unicode
+sql: SELECT * FROM зак|
+expect: MUST "азы"
+
+id: UNI-003 unicode
+sql: SELECT * FROM 订单 d WHERE d.客|
+expect: MUST "户"
+
+id: UNI-004 unicode
+sql: SELECT * FROM "Customer Orders" co WHERE co."Total|
+expect: MAY " Amount\""
+
+id: UNI-005 unicode
+sql: SELECT * FROM "Customer Ord|
+expect: MAY "ers\""
+
+id: UNI-006 unicode
+sql: SELECT * FROM "MixedCase" m WHERE m."Mixed|
+expect: MAY "Column\""
+
+id: UNI-007 unicode
+sql: SELECT * FROM "MixedCase" m WHERE m."mixed|
+expect: ABSTAIN
+
+# Unquoted folding to a quoted mixed-case table is DBeaver's metadata lookup, not modelled by this runner.
+id: UNI-008 unicode
+sql: SELECT * FROM "MixedCase" m WHERE m.lower_c|
+expect: MUST "olumn"
+
+id: UNI-009 unicode
+sql: SELECT * FROM "emoji😀" e WHERE e.oth|
+expect: MUST "er"
+
+id: UNI-010 unicode
+sql: SELECT * FROM "emoji😀" e WHERE e."value|
+expect: MAY "😀\""
+
+id: UNI-011 unicode
+history: exec*2 SELECT * FROM заказы з WHERE з.сумма > 10
+sql: SELECT * FROM заказы з|
+expect: MUST " WHERE з.сумма"
+
+id: UNI-012 unicode
+history: exec*2 SELECT * FROM "Customer Orders" co WHERE co."Total Amount" > 1
+sql: SELECT * FROM "Customer Orders" co|
+expect: MUST " WHERE co.\"Total Amount\""
+known: GAP-QUOTED-REPLAY
+
+id: UNI-013 unicode
+sql: SELECT 'ünïcødé', з.ном|\nFROM заказы з
+expect: MUST "ер"
+
+id: UNI-014 unicode
+sql: SELECT * FROM заказы з WHERE з.ном| \n
+expect: ABSTAIN
+
+id: UNI-015 unicode
+sql: SELECT * FROM заказы "з з" WHERE "з з".сум|
+expect: MAY "ма"

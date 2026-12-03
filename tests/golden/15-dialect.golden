@@ -1,0 +1,82 @@
+# Dialect-specific syntax: PostgreSQL, MySQL, SQLite, StarRocks.
+@schema: public
+@table: public.events = id, payload, created_at, kind
+@table: public.users = id, email, name
+
+id: DIA-001 dialect
+dialect: postgresql
+sql: SELECT e.payload::jsonb, e.kin|\nFROM events e
+expect: MUST "d"
+
+id: DIA-002 dialect
+dialect: postgresql
+sql: SELECT e.id FROM events e WHERE e.payload->>'k' = 'v' AND e.ki|
+expect: MUST "nd"
+
+id: DIA-003 dialect
+dialect: postgresql
+history: exec*2 SELECT e.id FROM events e WHERE e.kind IS DISTINCT FROM 'x'
+sql: SELECT e.id FROM events e WHERE e.kind IS|
+expect: MAY " DISTINCT FROM"
+
+id: DIA-004 dialect
+dialect: postgresql
+sql: SELECT $$ ; \n\n $$ AS body, e.kin|\nFROM events e
+expect: MAY "d"
+
+id: DIA-005 dialect
+dialect: postgresql
+sql: SELECT $$unterminated e.kin|
+expect: ABSTAIN
+
+id: DIA-006 dialect
+dialect: mysql
+sql: SELECT `e`.`kin|
+expect: ABSTAIN
+
+id: DIA-007 dialect
+dialect: mysql
+sql: SELECT e.ki|\nFROM `events` e
+expect: MUST "nd"
+
+id: DIA-008 dialect
+dialect: mysql
+sql: SELECT * FROM events e WHERE e.kind = 'a' LIMIT 10, 2|
+expect: ABSTAIN
+
+id: DIA-009 dialect
+dialect: postgresql
+sql: SELECT COUNT(*) FILTER (WHERE e.ki|\nFROM events e
+expect: MUST "nd"
+
+id: DIA-010 dialect
+dialect: postgresql
+sql: SELECT * FROM events e WHERE e.created_at > now() - interval '1 day' AND e.ki|
+expect: MUST "nd"
+
+id: DIA-011 dialect
+dialect: sqlite
+sql: SELECT * FROM events e WHERE e.payload GLOB 'a*' AND e.ki|
+expect: MUST "nd"
+
+id: DIA-012 dialect
+dialect: postgresql
+sql: SELECT u.ema|\nFROM users u WHERE u.id = ANY(ARRAY[1,2])
+expect: MUST "il"
+
+id: DIA-013 dialect
+dialect: mysql
+history: exec*2 SELECT * FROM events e WHERE e.kind = 'a' LIMIT 10
+sql: SELECT * FROM events e WHERE e.kind = 'a'|
+expect: MAY " LIMIT"
+expect: MUST_NOT " LIMIT 10"
+
+id: DIA-014 dialect
+dialect: postgresql
+sql: INSERT INTO events (id, kind) VALUES (1, 'a') ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.ki|
+expect: MAY "nd"
+
+id: DIA-015 dialect
+dialect: postgresql
+sql: SELECT e.kind FROM events e WHERE e.kind ILIKE 'a%' AND e.ki|
+expect: MUST "nd"

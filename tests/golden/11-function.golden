@@ -1,0 +1,67 @@
+# Functions: verified StarRocks catalog, unknown functions and arguments.
+@dialect: starrocks
+@schema: shop
+@table: shop.orders = id, payload, amount, created_at, customer_id
+@table: shop.customers = id, name, email
+
+id: FUN-001 function
+sql: SELECT get_json_str|
+expect: MUST "ing("
+
+id: FUN-002 function
+sql: SELECT o.id, get_json_str|\nFROM orders o
+expect: MUST "ing("
+
+id: FUN-003 function
+sql: SELECT made_up_functi|
+expect: ABSTAIN
+
+id: FUN-004 function
+sql: SELECT get_json_string(o.pay|\nFROM orders o
+expect: MUST "load"
+
+id: FUN-005 function
+sql: SELECT date_tru|
+expect: MAY "nc("
+
+id: FUN-006 function
+sql: SELECT o.id FROM orders o WHERE o.amo|
+expect: MUST "unt"
+
+id: FUN-007 function
+sql: SELECT ROUND(o.amo|\nFROM orders o
+expect: MUST "unt"
+
+id: FUN-008 function
+sql: SELECT COUNT(o.custom|\nFROM orders o
+expect: MUST "er_id"
+
+id: FUN-009 function
+history: exec*2 SELECT get_json_string(o.payload, '$.sku') FROM orders o
+sql: SELECT get_json_string(o.payload,|\nFROM orders o
+expect: MUST_NOT " '$.sku'"
+
+id: FUN-010 function
+sql: SELECT concat(c.na|\nFROM customers c
+expect: MUST "me"
+
+id: FUN-011 function
+sql: SELECT xyz(c.na|\nFROM customers c
+expect: MUST "me"
+
+id: FUN-012 function
+sql: SELECT c.id FROM customers c WHERE lower(c.ema|
+expect: MUST "il"
+
+id: FUN-013 function
+history: exec*2 SELECT o.id FROM orders o WHERE o.created_at >= date_sub(now(), INTERVAL 7 DAY)
+sql: SELECT o.id FROM orders o WHERE o.created_at >=|
+expect: MAY " date_sub("
+
+id: FUN-014 function
+sql: SELECT o.id FROM orders o WHERE o.created_|
+expect: MUST "at"
+
+id: FUN-015 function
+sql: SELECT o.id FROM orders o JOIN customers c ON c.id = o.customer_|
+expect: MUST "id"
