@@ -265,3 +265,7 @@ Added a controlled production-ranking test for 0, 1, 2, 5, 10, 50 and 100 accept
 ### 2026-12-03 — compact automatic picker
 
 The automatic column picker now starts with six visible rows, hides its unused filter and details pane, and exposes details via F2 from the editor. The explicit picker keeps its search field. The SWT/JFace lightweight fixture instantiates the production `SuggestionPicker` and checks the hidden automatic filter, six-row size, details toggle, selection and acceptance, and visible manual filter; it does not instantiate the DBeaver add-in or verify the actual editor's F2 key path. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Continuing to type currently closes the automatic picker instead of filtering it in place; native DBeaver focus, theme, positioning and popup conflict checks remain open for installed integration.
+
+### 2026-12-03 — completion picker placement
+
+When the popup would extend below the current monitor, place it above the editor line when space permits; otherwise keep it within the monitor. The lightweight SWT test checks bottom-edge placement using the production picker. FAST passed; STANDARD: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor passed. Real DBeaver multi-monitor, HiDPI and theme verification remains an RC gate.

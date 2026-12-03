@@ -11,7 +11,7 @@ import org.eclipse.swt.widgets.*;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 
 final class SuggestionPicker extends PopupDialog {
-   private final Point anchor;
+   private final Point anchor, aboveAnchor;
    private final Consumer<CompletionChoices.Choice> accept;
    private final Runnable onClose;
    private final DBCExecutionContext context;
@@ -33,10 +33,10 @@ final class SuggestionPicker extends PopupDialog {
    private final java.util.Map<ColumnInspector.Ref, ColumnInspector.Info> columnInfo = new java.util.HashMap<>();
    private ColumnInspector.Info info;
 
-   SuggestionPicker(Shell shell, Point anchor, List<CompletionChoices.Choice> choices, boolean takeFocus,
+   SuggestionPicker(Shell shell, Point anchor, Point aboveAnchor, List<CompletionChoices.Choice> choices, boolean takeFocus,
          DBCExecutionContext context, Consumer<CompletionChoices.Choice> accept, Runnable onClose) {
       super(shell, SWT.RESIZE, takeFocus, false, false, false, false, "SQL Ghost Text", null);
-      this.anchor = anchor; this.choices = choices; this.accept = accept; this.onClose = onClose; this.context = context;
+      this.anchor = anchor; this.aboveAnchor = aboveAnchor; this.choices = choices; this.accept = accept; this.onClose = onClose; this.context = context;
       this.automatic = !takeFocus;
    }
    protected Control createDialogArea(Composite parent) {
@@ -118,8 +118,10 @@ final class SuggestionPicker extends PopupDialog {
    protected Control getFocusControl() { return filter; }
    protected Point getInitialLocation(Point size) {
       var bounds = getParentShell().getMonitor().getClientArea();
+      int y = anchor.y + size.y > bounds.y + bounds.height && aboveAnchor.y - size.y >= bounds.y
+         ? aboveAnchor.y - size.y : anchor.y;
       return new Point(Math.max(bounds.x, Math.min(anchor.x, bounds.x + bounds.width - size.x)),
-         Math.max(bounds.y, Math.min(anchor.y, bounds.y + bounds.height - size.y)));
+         Math.max(bounds.y, Math.min(y, bounds.y + bounds.height - size.y)));
    }
    void update(List<CompletionChoices.Choice> choices, boolean loading) {
       if (!this.choices.equals(choices) || this.loading != loading) {

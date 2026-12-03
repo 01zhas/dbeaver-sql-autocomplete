@@ -964,7 +964,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int var4 = var1.offset();
          Point var5 = this.widget.getLocationAtOffset(var4);
          Point var6 = this.widget.toDisplay(var5.x, var5.y + this.widget.getLineHeight(var4));
-         this.picker = new SuggestionPicker(this.widget.getShell(), var6, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> this.display.asyncExec(() -> {
+         Point above = this.widget.toDisplay(var5.x, var5.y);
+         this.picker = new SuggestionPicker(this.widget.getShell(), var6, above, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> this.display.asyncExec(() -> {
             if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
                this.widget.setFocus();
                if (var1.equals(this.currentContext(true))) {

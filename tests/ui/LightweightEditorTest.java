@@ -223,7 +223,7 @@ public final class LightweightEditorTest {
       var selected = new java.util.concurrent.atomic.AtomicReference<CompletionChoices.Choice>();
       var first = new CompletionChoices.Choice("Title", "Title", null, false);
       var second = new CompletionChoices.Choice("Name", "Name", null, false);
-      var popup = new SuggestionPicker(shell, text.toDisplay(20, 20), List.of(first, second), false, null,
+      var popup = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(first, second), false, null,
          selected::set, () -> {});
       try {
          popup.open();
@@ -242,7 +242,7 @@ public final class LightweightEditorTest {
          if (!popup.moveSelection(1) || !popup.acceptSelection() || selected.get() != second)
             throw new AssertionError("Picker navigation or acceptance failed");
       } finally { if (popup.getShell() != null && !popup.getShell().isDisposed()) popup.close(); }
-      var manual = new SuggestionPicker(shell, text.toDisplay(20, 20), List.of(first), true, null, ignored -> {}, () -> {});
+      var manual = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(first), true, null, ignored -> {}, () -> {});
       try {
          manual.open();
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
@@ -250,6 +250,12 @@ public final class LightweightEditorTest {
          if (controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).noneMatch(c -> c.getVisible()))
             throw new AssertionError("Manual picker must retain its search field");
       } finally { if (manual.getShell() != null && !manual.getShell().isDisposed()) manual.close(); }
+      var bounds = shell.getMonitor().getClientArea();
+      var bottom = new org.eclipse.swt.graphics.Point(bounds.x + 20, bounds.y + bounds.height - 5);
+      var top = new org.eclipse.swt.graphics.Point(bottom.x, bottom.y - 20);
+      var edge = new SuggestionPicker(shell, bottom, top, List.of(first), false, null, ignored -> {}, () -> {});
+      var location = edge.getInitialLocation(new org.eclipse.swt.graphics.Point(100, 100));
+      if (location.y != top.y - 100) throw new AssertionError("Picker should open above the cursor near the monitor bottom");
    }
 
    private void selfTest() throws Exception {

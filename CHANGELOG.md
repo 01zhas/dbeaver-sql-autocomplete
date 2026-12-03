@@ -10,6 +10,7 @@
 - Do not force `NULL` when a user begins typing `IS NOT`; the remaining operand stays under user control.
 - Learn table aliases from explicit acceptance or repeated executed queries within their connection, dialect, catalog, schema and relation; automatic use still requires matching metadata. Ambiguous legacy alias records are not reused when a default scope is known.
 - Parse alias bindings once per executed query while retaining legacy and scoped learning records.
+- Completion lists open above the cursor when there is insufficient room below.
 - Automatic and explicit completion lists use a compact six-row layout. Automatic lists hide the filter; F2 opens details, and Shift+Tab opens examples on request.
 - Avoid opening the plugin's automatic column list while DBeaver's native completion session is active.
 - Pass Tab to an active native completion session and clear the inline preview; installed DBeaver verification remains pending.
