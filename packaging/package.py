@@ -26,7 +26,15 @@ feature = jar({"feature.xml": f'''<?xml version="1.0" encoding="UTF-8"?>
 <description>Adaptive SQL completions using local history and database metadata.</description>
 <plugin id="dev.sqlghost.dbeaver" version="{version}" unpack="false"/>
 </feature>'''.encode()})
+# Prerelease qualifiers end in -betaN or -rcN and go to the beta channel only.
+channel = "beta" if re.search(r"-(?:beta|rc)\d+$", version) else "stable"
+site = f"https://01zhas.github.io/dbeaver-sql-autocomplete/update/{channel}/"
 content = (root / "packaging" / "content.xml").read_text().replace("0.5.1", version)
+content = content.replace("1.0.0.0791cLZOnh", version)
+content = content.replace("  <units size='4'>", "  <references size='2'>\n"
+    f"    <repository uri='{site}' url='{site}' type='0' options='1'/>\n"
+    f"    <repository uri='{site}' url='{site}' type='1' options='1'/>\n"
+    "  </references>\n  <units size='4'>", 1)
 content = content.replace("<requires size='14'>", "<requires size='17'>", 1)
 content = content.replace("<required namespace='java.package' name='org.osgi.framework'",
     "<required namespace='osgi.bundle' name='org.eclipse.core.commands' range='0.0.0'/>\n"
