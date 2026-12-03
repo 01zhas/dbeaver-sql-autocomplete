@@ -9,5 +9,6 @@
 - Compact automatic picker updates in place; rapid typing tested only via SWT/JFace adapter. Native popup/Tab/focus, installed UI and standalone Parameter Info remain open.
 - Open synthetic replay and its constraints are in HANDOFF and PROGRESS; not representative telemetry or a sealed holdout. The 50-vs-10 confidence abstention remains open.
 - macOS toolchain and RTK setup: CLAUDE.md. `./build.sh` rebuilds; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X` runs FAST.
-- Installed `3.0.0.dev20261203a` into the owner's DBeaver for owner testing (backup and rollback: PROGRESS). No independent audit, RC, merge or 3.0 release.
-- Next: QUEUE item 2 (short SQL-script regression) after installed confirmation of the right-context P0 when DBeaver access is available.
+- Owner P0 automatic column list after `qualifier.` restored before history replay (`f517dcf`, `AutomaticColumnPickerTest`). Owner P1 literal value completion added (`LiteralValues`, `LiteralValuesTest`); STANDARD JUnit 465/1 skipped/0, editor BLOCKED. Contract change: values are stored locally by default (PROGRESS).
+- Installed builds for owner testing only (backups and rollback: PROGRESS). No independent audit, RC, merge or 3.0 release.
+- Next: owner's installed check of dropdown and values (QUEUE 1), then QUEUE item 2 (short SQL-script regression) after installed confirmation of the right-context P0 when DBeaver access is available.

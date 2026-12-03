@@ -35,6 +35,8 @@ final class FeedbackCollector implements AutoCloseable {
       }, MAX_QUEUED / 2);
    }
    private PredictionHistoryFile file = new PredictionHistoryFile(null);
+   /** Literal-value learning; on by default, switched from the preference page. */
+   volatile boolean learnValues = true;
    private volatile java.util.function.Consumer<Exception> log;
    private long rejected;
    private boolean reportedOverload;
@@ -133,10 +135,42 @@ final class FeedbackCollector implements AutoCloseable {
       }, MAX_QUEUED + CONTROL_RESERVE);
    }
 
+   /** Switches literal-value learning; switching it off also removes every stored value. */
+   void setLearnValues(boolean enabled) {
+      learnValues = enabled;
+      if (!enabled) forgetValues();
+   }
+
+   /** Rewrites journal rows without their literal values and rebuilds the affected connections. */
+   java.util.concurrent.Future<?> forgetValues() {
+      var done = new java.util.concurrent.CompletableFuture<Void>();
+      if (!enqueue(() -> {
+         for (String connection : file.connections()) {
+            var rows = file.connection(connection);
+            if (rows.stream().noneMatch(PredictionHistoryFile.Entry::literals)) continue;
+            file.clear(connection);
+            for (var row : rows) {
+               var kept = !row.literals() ? row : new PredictionHistoryFile.Entry(row.connection(), row.dialect(),
+                  row.id().substring(PredictionHistoryFile.LITERAL_ID.length()), HistoryIndex.sanitizedStatement(row.sql()),
+                  row.timestamp(), row.type(), row.catalog(), row.schema());
+               if (sessionIds.remove(row.id())) sessionIds.add(kept.id());
+               file.remember(kept);
+            }
+            rebuild.add(connection);
+         }
+         dirty = true;
+         save();
+         done.complete(null);
+      }, MAX_QUEUED + CONTROL_RESERVE)) done.cancel(false);
+      return done;
+   }
+
    private void commit(Pending event) {
       if (event == null) return;
-      var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(), java.util.UUID.randomUUID().toString(),
-         HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
+      boolean values = learnValues && event.sql().length() <= 2 * SqlCompletionContext.WINDOW && !LiteralValues.sensitive(event.sql());
+      var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(),
+         (values ? PredictionHistoryFile.LITERAL_ID : "") + java.util.UUID.randomUUID(),
+         values ? event.sql() : HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
       sessionIds.add(entry.id());
       for (var evicted : file.remember(entry)) {
          sessionIds.remove(evicted.id());

@@ -90,6 +90,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.Context pickerContext;
    private GhostTextAddIn.Context continuationContext;
    private boolean automaticPicker;
+   /** The open automatic list holds learned literal values rather than columns. */
+   private boolean valuePicker;
    private final ModifyListener onModify = var1 -> {
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
@@ -332,16 +334,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
-   private static boolean continuesPicker(Context before, Context after) {
+   private boolean continuesPicker(Context before, Context after) {
       return before != null && after != null && Objects.equals(before.connection(), after.connection())
          && Objects.equals(before.dialect(), after.dialect()) && Objects.equals(before.catalog(), after.catalog())
          && Objects.equals(before.schema(), after.schema())
          && before.offset() - before.prefix().length() == after.offset() - after.prefix().length()
-         && CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix());
+         && (valuePicker ? after.prefix().startsWith(before.prefix())
+            : CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix()));
    }
 
    private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
          SqlCompletionContext.Analysis var20, long deadline, SemanticAliases.Scope semantic) {
+         if (offerValues(var1, var2, var3, statement)) return;
          SqlSyntax.Site site = var20 == null ? null : var20.syntax();
          boolean commandStart = site != null && site.slot() == SqlSyntax.Slot.START && !site.prefix().isEmpty();
          var opening = SqlSyntax.openingChoices(site, var1.prefix(), var2,
@@ -716,6 +720,34 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       });
    }
 
+   /** Learned literal values: one candidate as Ghost Text, several in the compact list; false when the caret is not at a value. */
+   private boolean offerValues(Context context, boolean explicit, int modelOffset, EditorStatement statement) {
+      if (statement == null || nativeAssistActive || !HistoryCapture.FEEDBACK.learnValues || explicit && automaticPicker && !valuePicker)
+         return false;
+      var values = LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(), context.dialect(), context.catalog(),
+         context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis());
+      if (values.isEmpty()) {
+         if (!valuePicker) return false;
+         closePicker();
+         present(context, modelOffset, List.of(), false, false);
+         return true;
+      }
+      var choices = values.stream().map(value -> new CompletionChoices.Choice(value.insertion(),
+         value.value() + "  ·  Value", null, false)).toList();
+      if (values.size() == 1 && !explicit && context.endsLine()) {
+         present(context, modelOffset, choices, false, false);
+         return true;
+      }
+      automaticPickerRevision = -1L;
+      continuationContext = null;
+      cancelMetadata();
+      pickerContext = context;
+      automaticPicker = !explicit || automaticPicker;
+      valuePicker = true;
+      present(context, modelOffset, choices, true, false);
+      return true;
+   }
+
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
       if (nativeAssistActive) {
          present(context, modelOffset, List.of(), false, false);
@@ -1047,6 +1079,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
       this.pickerContext = null;
       this.automaticPicker = false;
+      this.valuePicker = false;
    }
 
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {

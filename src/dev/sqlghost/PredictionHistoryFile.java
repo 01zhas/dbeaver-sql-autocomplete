@@ -22,7 +22,10 @@ final class PredictionHistoryFile {
       Entry(String connection, String dialect, String id, String sql, long timestamp, HistoryIndex.ObservationType type) {
          this(connection, dialect, id, sql, timestamp, type, null, null);
       }
+      /** Rows whose SQL kept literal values; the id prefix keeps the 2.0 journal format readable after a downgrade. */
+      boolean literals() { return id.startsWith(LITERAL_ID); }
    }
+   static final String LITERAL_ID = "L-";
 
    PredictionHistoryFile(Path path) { this.path = path; }
 
@@ -71,6 +74,10 @@ final class PredictionHistoryFile {
 
    java.util.Set<String> ids() {
       return entries.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet());
+   }
+
+   List<String> connections() {
+      return entries.stream().map(Entry::connection).distinct().toList();
    }
 
    List<Entry> connection(String connection) {

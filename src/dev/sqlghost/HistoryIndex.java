@@ -122,7 +122,39 @@ final class HistoryIndex {
       final Map<StatementKey,StatementIndex> exact = new ConcurrentHashMap<>();
       final Map<StatementKey,StatementIndex> templates = new ConcurrentHashMap<>();
       final Map<String,Double> observed = new HashMap<>();
+      final Map<ValueKey, Map<String, Count>> values = new ConcurrentHashMap<>();
       volatile long revision;
+   }
+
+   static final int MAX_VALUE_SITES = 4096, MAX_VALUES_PER_SITE = 64;
+   private record ValueKey(String dialect, String catalog, String schema, LiteralValues.Site site) {}
+   /** A learned literal value as written, ranked by decayed frequency and recency. */
+   record Value(String spelling, double score, long observations, long latest) {}
+
+   private static void recordValues(ConnectionIndex index, String dialect, String catalog, String schema, String sql,
+         double increment, long timestamp, boolean sessionObservation) {
+      for (var observed : LiteralValues.extract(sql)) {
+         var key = new ValueKey(dialect, catalog, schema, observed.site());
+         if (!index.values.containsKey(key) && index.values.size() >= MAX_VALUE_SITES) continue;
+         var row = new HashMap<>(index.values.getOrDefault(key, Map.of()));
+         row.merge(observed.value(), EMPTY.add(increment, timestamp, sessionObservation),
+            (old, ignored) -> old.add(increment, timestamp, sessionObservation));
+         if (row.size() > MAX_VALUES_PER_SITE) row.entrySet().stream()
+            .min(java.util.Comparator.comparingDouble(entry -> entry.getValue().read(2, timestamp)))
+            .ifPresent(weakest -> row.remove(weakest.getKey()));
+         index.values.put(key, Map.copyOf(row));
+      }
+   }
+
+   List<Value> values(String connection, String dialect, String catalog, String schema, LiteralValues.Site site, long now) {
+      var index = connection == null ? null : connections.get(connection);
+      var row = index == null ? null : index.values.get(new ValueKey(dialect, catalog, schema, site));
+      if (row == null) return List.of();
+      return row.entrySet().stream().map(entry -> new Value(entry.getKey(),
+            entry.getValue().read(1, now) + entry.getValue().read(2, now), entry.getValue().raw(), entry.getValue().latest()))
+         .sorted(java.util.Comparator.comparingDouble(Value::score).reversed()
+            .thenComparing(java.util.Comparator.comparingLong(Value::latest).reversed()).thenComparing(Value::spelling))
+         .toList();
    }
    record Counts(double[] weighted, long[] raw, long[] latest) {}
    record Evidence(List<Counts> ngrams, Counts template, Counts exact) {}
@@ -145,10 +177,7 @@ final class HistoryIndex {
 
    void replaceConnection(String connection, List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
       var replacement = new HistoryIndex(true);
-      for (var entry : entries) {
-         replacement.observe(connection, entry.dialect(), entry.catalog(), entry.schema(), entry.id(), entry.sql(),
-            entry.timestamp(), entry.type(), sessionIds.contains(entry.id()));
-      }
+      for (var entry : entries) replacement.observe(entry, sessionIds.contains(entry.id()));
       var index = replacement.connections.get(connection);
       if (index == null) connections.remove(connection);
       else connections.put(connection, index);
@@ -207,12 +236,19 @@ final class HistoryIndex {
    }
 
    void observe(PredictionHistoryFile.Entry entry, boolean sessionObservation) {
-      observe(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.id(), entry.sql(),
-         entry.timestamp(), entry.type(), sessionObservation);
+      // Structure is always learned from the sanitized text; literal values only from rows that retained them.
+      observe(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.id(),
+         entry.literals() ? sanitizedStatement(entry.sql()) : entry.sql(), entry.timestamp(), entry.type(), sessionObservation,
+         entry.literals() ? entry.sql() : null);
    }
 
    private void observe(String connection, String dialect, String catalog, String schema, String observationId, String sql, long timestamp,
          ObservationType type, boolean sessionObservation) {
+      observe(connection, dialect, catalog, schema, observationId, sql, timestamp, type, sessionObservation, null);
+   }
+
+   private void observe(String connection, String dialect, String catalog, String schema, String observationId, String sql, long timestamp,
+         ObservationType type, boolean sessionObservation, String valueSql) {
       if (connection == null || sql.isBlank() || sql.length() > MAX_INDEXED_CHARACTERS) return;
       var lexemes = tokenize(sql);
       if (!lexemes.isEmpty() && lexemes.getLast().token().equals(";")) {
@@ -235,6 +271,7 @@ final class HistoryIndex {
          if (increment <= 0) return;
          index.observed.put(event.id(), type.weight);
          index.revision++;
+         if (valueSql != null) recordValues(index, dialect, catalog, schema, valueSql, increment, timestamp, sessionObservation);
          try {
             List<Integer> exactIds = intern(index, exactTokens);
             List<Integer> templateIds = intern(index, normalized);

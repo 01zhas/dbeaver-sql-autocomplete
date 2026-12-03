@@ -19,6 +19,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String MODE = "completionMode";
    static final String RECORD = "recordHistory";
    static final String SAMPLES = "allowExamples";
+   static final String LEARN_VALUES = "learnLiteralValues";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    static final ScopedPreferenceStore STORE = new ScopedPreferenceStore(InstanceScope.INSTANCE, "dev.sqlghost.dbeaver");
@@ -26,6 +27,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static {
       STORE.setDefault(MODE, "auto");
       STORE.setDefault(RECORD, true);
+      STORE.setDefault(LEARN_VALUES, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -59,6 +61,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
       Composite history = group("History");
       addField(new BooleanFieldEditor(RECORD, "Learn from executed SQL and accepted suggestions", history));
+      addField(new BooleanFieldEditor(LEARN_VALUES, "Learn literal values (stored only on this computer; turning off deletes them)", history));
       exampleGroup = group("Examples");
       samples = new BooleanFieldEditor(SAMPLES, "Allow loading column examples on request", exampleGroup); addField(samples);
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
@@ -73,6 +76,11 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       if (event.getSource() == samples && rows != null && timeout != null) {
          boolean enabled = samples.getBooleanValue(); rows.setEnabled(enabled, exampleGroup); timeout.setEnabled(enabled, exampleGroup);
       }
+   }
+   @Override public boolean performOk() {
+      boolean saved = super.performOk();
+      HistoryCapture.FEEDBACK.setLearnValues(STORE.getBoolean(LEARN_VALUES));
+      return saved;
    }
    @Override protected void initialize() {
       super.initialize();

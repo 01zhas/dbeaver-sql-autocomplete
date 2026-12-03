@@ -67,6 +67,7 @@ public final class HistoryCapture implements BundleActivator {
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
+         FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
          FEEDBACK.open(state.resolve("prediction-history.tsv"), error -> this.log.warn("Could not access SQL Ghost prediction history", error));
          HISTORY.restore(this.historyFile.read());
          this.savedRevision = HISTORY.revision();

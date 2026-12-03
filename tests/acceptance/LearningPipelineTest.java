@@ -214,6 +214,41 @@ final class LearningPipelineTest {
       }
    }
 
+   @Test void literalValuesPersistLocallyAndAreForgottenWhenDisabled(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("values.tsv");
+      String valued = "SELECT * FROM Album WHERE Title = 'Jackson'", typed = "SELECT * FROM Album WHERE Title = '";
+      try (var first = new Pipeline(journal)) {
+         first.execute(valued);
+         first.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Jackson'"), values(first.history, typed));
+      }
+      var restored = new HistoryIndex();
+      try (var second = new Pipeline(restored, journal)) {
+         second.await();
+         assertEquals(List.of("Jackson'"), values(restored, typed), "values survive a restart");
+         second.collector.setLearnValues(false);
+         second.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of(), values(restored, typed), "disabling learning forgets stored values");
+         assertEquals(1, second.count("connection-a", valued), "structure stays learned");
+         second.execute("SELECT * FROM Album WHERE Title = 'Thriller'");
+         second.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of(), values(restored, typed), "nothing is learned while disabled");
+      }
+      var reopened = new HistoryIndex();
+      try (var third = new Pipeline(reopened, journal)) {
+         third.await();
+         assertEquals(List.of(), values(reopened, typed), "forgotten values do not come back after a restart");
+         assertEquals(2, new PredictionHistoryFile(journal).read().size());
+         assertTrue(new PredictionHistoryFile(journal).read().stream()
+            .noneMatch(row -> row.literals() || row.sql().contains("Jackson") || row.sql().contains("Thriller")));
+      }
+   }
+
+   private static List<String> values(HistoryIndex history, String sql) {
+      return LiteralValues.suggestions(history, "connection-a", "sqlite", "catalog", "main", sql, sql.length(),
+         System.currentTimeMillis()).stream().map(LiteralValues.Suggestion::insertion).toList();
+   }
+
    @Test void learn010_clearRemovesOnlySelectedConnection() throws Exception {
       try (var pipeline = new Pipeline()) {
          pipeline.collector.confirmed(null, "connection-a", "sqlite", "catalog", "main", SQL,
@@ -281,12 +316,26 @@ final class LearningPipelineTest {
 
    @Test void learn012_sensitiveLiteralIsAbsentFromPredictionJournal(@TempDir Path directory) throws Exception {
       Path journal = directory.resolve("prediction.tsv");
+      // 3.0 stores values locally by default (owner requirement); with value learning off the 2.x guarantee holds unchanged.
       try (var pipeline = new Pipeline(journal)) {
+         pipeline.collector.learnValues = false;
          pipeline.execute(SQL);
          pipeline.collector.flush().get(5, TimeUnit.SECONDS);
       }
       assertFalse(Files.readString(journal).contains("Private value"));
       assertFalse(new PredictionHistoryFile(journal).read().getFirst().sql().contains("Private value"));
+   }
+
+   @Test void credentialLiteralIsAbsentEvenWhileLearningValues(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("prediction.tsv");
+      try (var pipeline = new Pipeline(journal)) {
+         pipeline.execute("ALTER USER reporter PASSWORD 'Private value'");
+         pipeline.execute("SELECT * FROM Account WHERE api_key = 'Private value'");
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+      }
+      assertFalse(Files.readString(journal).contains("Private value"));
+      assertTrue(new PredictionHistoryFile(journal).read().stream()
+         .noneMatch(row -> row.literals() || row.sql().contains("Private value")));
    }
 
    private static List<String> tokens(String sql) {

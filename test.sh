@@ -152,7 +152,7 @@ PY
   java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
   exit
 fi
-for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest ScopeIsolationTest AutomaticColumnPickerTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
+for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest ScopeIsolationTest AutomaticColumnPickerTest LiteralValuesTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
