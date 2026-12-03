@@ -878,6 +878,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             return;
          }
          if (modifiers == 0) {
+            if (key == SWT.F2) {
+               picker.toggleDetails();
+               event.doit = false;
+               return;
+            }
             if (key == SWT.ESC) {
                dismissed = currentContext();
                clear();

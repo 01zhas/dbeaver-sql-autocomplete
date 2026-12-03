@@ -212,7 +212,49 @@ public final class LightweightEditorTest {
       return event.doit;
    }
 
+   private static void collectControls(org.eclipse.swt.widgets.Composite root, List<org.eclipse.swt.widgets.Control> controls) {
+      for (var control : root.getChildren()) {
+         controls.add(control);
+         if (control instanceof org.eclipse.swt.widgets.Composite child) collectControls(child, controls);
+      }
+   }
+
+   private void compactPicker() {
+      var selected = new java.util.concurrent.atomic.AtomicReference<CompletionChoices.Choice>();
+      var first = new CompletionChoices.Choice("Title", "Title", null, false);
+      var second = new CompletionChoices.Choice("Name", "Name", null, false);
+      var popup = new SuggestionPicker(shell, text.toDisplay(20, 20), List.of(first, second), false, null,
+         selected::set, () -> {});
+      try {
+         popup.open();
+         var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
+         collectControls(popup.getShell(), controls);
+         var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
+         if (filters.size() != 1 || filters.getFirst().getVisible()) throw new AssertionError("Automatic picker must hide its filter");
+         var list = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.List)
+            .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow();
+         if (((org.eclipse.swt.layout.GridData)list.getLayoutData()).heightHint != list.getItemHeight() * 6)
+            throw new AssertionError("Automatic picker must use six rows");
+         var details = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Table).findFirst().orElseThrow();
+         if (details.isVisible()) throw new AssertionError("Details must start closed");
+         popup.toggleDetails();
+         if (!details.isVisible()) throw new AssertionError("F2 details must open");
+         if (!popup.moveSelection(1) || !popup.acceptSelection() || selected.get() != second)
+            throw new AssertionError("Picker navigation or acceptance failed");
+      } finally { if (popup.getShell() != null && !popup.getShell().isDisposed()) popup.close(); }
+      var manual = new SuggestionPicker(shell, text.toDisplay(20, 20), List.of(first), true, null, ignored -> {}, () -> {});
+      try {
+         manual.open();
+         var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
+         collectControls(manual.getShell(), controls);
+         if (controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).noneMatch(c -> c.getVisible()))
+            throw new AssertionError("Manual picker must retain its search field");
+      } finally { if (manual.getShell() != null && !manual.getShell().isDisposed()) manual.close(); }
+   }
+
    private void selfTest() throws Exception {
+      compactPicker();
+      text.setFocus();
       for (char c : "SEL".toCharArray()) { int offset = text.getCaretOffset(); text.insert(String.valueOf(c)); text.setSelection(offset + 1); }
       waitFor(() -> preview.equals("ECT"));
       nativeCompletion = true;
