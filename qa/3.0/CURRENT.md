@@ -1,6 +1,7 @@
 # Current checkpoint
 
 - Branch: `dev/3.0.0`; identify the current commit with `git rev-parse HEAD` and verify `git ls-remote origin refs/heads/dev/3.0.0`.
+- **Feature freeze** (owner, 2026-12-03): no new features; gate status in [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
 - **Not release-ready.** Done this session (see PROGRESS 2026-12-03): right-context P0 validator fix (`RightContextTest`) and catalog/schema history isolation completing WIP `01ae8e7` (`ScopeIsolationTest`).
 - STANDARD on the scope package: legacy suites, 28 Python, JUnit 463 passed / 1 skipped / 0 failed. Lightweight editor BLOCKED on macOS (focus; see PROGRESS); rerun `./test.sh editor` on Linux/Xvfb or a foreground macOS session.
 - Right-context P0: the owner's exact single-keyword ` WHERE` was not reproduced headlessly; the general clause-duplication defect was reproduced and fixed. Open: confirm in installed DBeaver with mouse/keyboard caret moves and async refresh.

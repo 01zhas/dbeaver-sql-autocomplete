@@ -1,0 +1,42 @@
+# 3.0.0 acceptance matrix
+
+Status per gate of the 3.0 release contract (owner brief "Feature Freeze, Advanced QA, Acceptance and Release", 2026-12-03) and the inherited 2.0 contracts. Values: PASS, FAIL, BLOCKED, NOT RUN, PARTIAL (evidence exists but does not meet the stated scope). A gate is PASS only when its stated scope and target are met on the stated dataset. Owner acceptance of the UX on installed `3.0.0.dev20261203c`/`d` (macOS arm64) is recorded as manual acceptance of that UX on that platform only; it does not pass any automated, platform, database or user-acceptance gate.
+
+Reconciled at commit `0f60bca` (feature freeze start). Update the row and its evidence when a gate changes.
+
+| # | Gate | Target | Status | Evidence / blocker |
+|---|---|---|---|---|
+| 1 | Owner UX acceptance | Owner accepts current UI | PASS (macOS arm64, owner only) | Owner messages "Works now" and acceptance of dev20261203c; PROGRESS 2026-12-03 |
+| 2 | Requirements reconciliation | Every 2.0/3.0 contract has an honest status | PARTIAL | This file; 2.0 traceability below is unchanged, not re-run |
+| 3 | Independent prediction runner | Production pipeline, fixture format with MUST/ONE_OF/MAY/MUST_NOT/ABSTAIN | NOT RUN | Existing harnesses (`PredictionProbe`, `PublicAutomationReplay`, acceptance helpers) re-create parts of the editor orchestration |
+| 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | NOT RUN | Scattered component and acceptance cases exist; no categorized golden set |
+| 5 | Property testing | ≥10,000 generated variants, reproducible seeds | PARTIAL | jqwik properties total about 2,800 tries per run (`tests/property`) |
+| 6 | Stateful sequences | ≥100 meaningful typing/learning sequences | NOT RUN | `TypingFlowTest`, lightweight editor (BLOCKED on macOS focus) |
+| 7 | Semantic mutations | 30–50 plausible defects, 100% critical detection | PARTIAL | 32 mutations defined in `qa/mutation.py`; not run for 3.0 candidate |
+| 8 | Independent holdout | ≥1,000 sealed positions controlled by auditor | BLOCKED | Requires an independent auditor; open replay is not holdout |
+| 9 | Quality metrics on control datasets | Mandatory recall 100%, precision 100%, 0 invalid/hallucination/leakage, determinism 100% | NOT RUN | Depends on 3 and 4 |
+| 10 | Frozen 2.0 vs 3.0 | Same hardware/JVM/workload; +50% useful coverage and length, half the unjustified abstentions | PARTIAL | Open synthetic replay: cold 300→510/690, 2 executions 540→690/690; continuation length not improved on shared cases (HANDOFF) |
+| 11 | Personalization curves | 0,1,2,5,10,50,100 observations, listed signals | NOT RUN | Single-point acceptance tests only |
+| 12 | Performance | Engine P95 ≤30 ms, P99 ≤50 ms; installed Ghost P95 ≤50 ms, popup P95 ≤100 ms; 1k/100k catalogs; 100 KB/1 MB documents | NOT RUN (3.0) | JMH/JFR infrastructure exists (`qa/benchmark.sh`); 2.0 results are historical |
+| 13 | Memory and soak | 100k observations, 100k objects, ≥20 contexts, 2–8 h, bounded resources | NOT RUN (3.0) | `PredictionMemoryProbe`; CT-138 FAIL (upstream ToolBarManagerRenderer) |
+| 14 | Real JDBC | SQLite, PostgreSQL, MySQL, StarRocks | PARTIAL | SQLite PASS (`ColumnInspectorTest`, `JoinTest`, `DatabaseCapabilitiesJdbcTest`); others BLOCKED: Docker daemon not running on this machine, no URLs |
+| 15 | Platform and installation | macOS/Windows/Linux, fresh, upgrade from 2.0, migration, rollback, OSGi, themes, HiDPI, monitors | PARTIAL | macOS arm64 owner install of dev builds with backups and checksum/bundles.info verification; Windows, Linux, fresh/upgrade/uninstall matrix NOT RUN |
+| 16 | Five independent users | 5 genuine external users | BLOCKED | No external testers available to the agent |
+| 17 | Release Candidate | Frozen commit, unique P2, checksums, gates on exact artifact | NOT RUN | Requires gates 3–15 |
+| 18 | Independent audit | Separate agent in fresh context | BLOCKED | Implementation agent cannot audit itself |
+| 19 | Publication package | README, CHANGELOG, notes, PR | NOT RUN | Owner approval required for merge/release |
+
+## In-scope functionality still open
+
+| Item | Status | Note |
+|---|---|---|
+| Learned-value acceptance feedback and ranking | PASS (headless) | `LearningPipelineTest.acceptedValuesRankHigherAndAreLearnedComplete`; installed check requested from owner on dev20261203d |
+| Values-only history reset | PASS (disable path) / open (command) | Disabling value learning rewrites the journal without values (`forgetValues`); no separate menu command |
+| Scoped history migration | PARTIAL | Pre-2.0 rows (null scope) are kept and not used for scoped prediction; no migration of unknown scope by design |
+| Owner short-script regression | PASS (owner, installed dev20261203c) | Guard `ScriptPositionRegressionTest.ownerShortScript` |
+| Conflicting-history confidence | PASS (headless, intended) | Changed habit offered; equally recent mixed habits below 5:1 abstain (PROGRESS) |
+| Advanced SQL and dialect coverage | PARTIAL | Parser/acceptance contracts for CTE, set operations, nesting; real-database coverage blocked for 3 of 4 dialects |
+
+## Inherited 2.0 traceability (`qa/requirements-traceability.json`)
+
+293 requirements as last recorded by the 2.0 gate: 56 PASS, 50 PARTIAL, 119 BLOCKED, 1 FAIL (CT-138), 67 without a coverage record (FR, PE, UF, PERF-04/05, UX, SOURCE-160, ALGO-2.0). Most BLOCKED rows are `LIVE-CT-*` manual scenarios in an installed DBeaver; the agent may not run them in the owner's DBeaver, and a disposable installed environment on this macOS session cannot take UI focus. These statuses are carried unchanged until each is re-executed against the 3.0 candidate; none is reinterpreted as PASS from headless evidence.
