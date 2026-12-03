@@ -94,6 +94,10 @@ public final class DatabaseCapabilitiesJdbcTest {
 
    public static void main(String[] args) throws Exception {
       sqlite();
+      var snapshot = new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), false);
+      var info = snapshot.arguments(new SqlCompletionContext.FunctionCall("get_json_string", 1));
+      check(info != null && info.summary().contains("get_json_string(") && info.summary().contains("Argument 2")
+         && info.summary().contains("2 overloads"), "Parameter summary must show the verified signature, active argument and overloads");
       if (!System.getenv().getOrDefault("POSTGRES_URL", "").isBlank()) postgres(System.getenv("POSTGRES_URL"));
       if (!System.getenv().getOrDefault("MYSQL_URL", "").isBlank())
          mysql(System.getenv("MYSQL_URL"), System.getenv().getOrDefault("MYSQL_USER", "root"), System.getenv().getOrDefault("MYSQL_PASSWORD", ""));

@@ -286,6 +286,26 @@ public final class LightweightEditorTest {
          if (controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).noneMatch(c -> c.getVisible()))
             throw new AssertionError("Manual picker must retain its search field");
       } finally { if (manual.getShell() != null && !manual.getShell().isDisposed()) manual.close(); }
+      var function = new DatabaseCapabilities.Descriptor("fixture", "mock_fn", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         "text, integer", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
+      var info = new DatabaseCapabilities.FunctionInfo(List.of(function), 1);
+      var argument = new CompletionChoices.Choice("", info.summary(), null, false, null, 0, info);
+      var parameters = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(argument), true,
+         null, ignored -> {}, () -> {});
+      try {
+         parameters.open();
+         var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
+         collectControls(parameters.getShell(), controls);
+         var row = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.List)
+            .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow().getItem(0);
+         if (!row.contains("mock_fn(text, integer)") || !row.contains("Argument 2") || !row.contains("→ text"))
+            throw new AssertionError("Parameter row must show signature, active argument and return type: " + row);
+         parameters.toggleDetails();
+         var detailTable = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Table)
+            .map(c -> (org.eclipse.swt.widgets.Table)c).findFirst().orElseThrow();
+         if (java.util.Arrays.stream(detailTable.getItems()).noneMatch(item -> item.getText(0).equals("Signature")))
+            throw new AssertionError("Function documentation must show the verified signature");
+      } finally { if (parameters.getShell() != null && !parameters.getShell().isDisposed()) parameters.close(); }
       var bounds = shell.getMonitor().getClientArea();
       var bottom = new org.eclipse.swt.graphics.Point(bounds.x + 20, bounds.y + bounds.height - 5);
       var top = new org.eclipse.swt.graphics.Point(bottom.x, bottom.y - 20);

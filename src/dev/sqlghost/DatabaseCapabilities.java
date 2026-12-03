@@ -81,6 +81,13 @@ final class DatabaseCapabilities {
    record FunctionInfo(List<Descriptor> overloads, int argumentIndex) {
       FunctionInfo(List<Descriptor> overloads) { this(overloads, -1); }
 
+      String summary() {
+         var first = overloads.getFirst();
+         return (argumentIndex < 0 ? "" : "Argument " + (argumentIndex + 1) + "  ·  ")
+            + first.signature() + (first.returnType().isBlank() ? "" : " → " + first.returnType())
+            + (overloads.size() < 2 ? "" : "  ·  " + overloads.size() + " overloads");
+      }
+
       Compatibility compatibility(String actualType) {
          if (actualType == null || actualType.isBlank()) return Compatibility.UNKNOWN;
          boolean unknown = false;

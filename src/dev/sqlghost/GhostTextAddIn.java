@@ -498,8 +498,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                var signature = capabilities.arguments(call);
                if (signature != null) {
                   var arguments = new java.util.ArrayList<CompletionChoices.Choice>();
-                  arguments.add(new CompletionChoices.Choice("", call.name() + "  ·  Argument "
-                     + (call.argumentIndex() + 1), null, false, null, 0, signature));
+                  arguments.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
                   int pending = 0;
                   var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
                      statement.sql(), statement.cursor(), "");
