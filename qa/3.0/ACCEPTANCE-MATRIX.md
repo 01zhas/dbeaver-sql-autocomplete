@@ -33,9 +33,9 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 | #2 Shift+Tab / F5 hint | 3.0 defect | Fixed headless (`e3f1718`); installed check open | `PickerRowTest`, `KeyboardAcceptanceTest` |
 | #4 FK JOIN with aggregate/comment/quoted projection | 3.0 defect | Fixed headless (`6f2ff92`); CTE shadowing, duplicate-role FKs, installed check open | `JoinTest` |
 | #5 Historical continuation through GROUP/ORDER BY | 3.0 recall gate | 15 of 17 gaps fixed (`d704a50`, `d8b960d`, `7ef9f4e`); 2 for semantic review | Golden, gate 9 |
-| #6 Scoped personalization | 3.0 benchmark | Reconcile with gate 11 | `PersonalizationCurveAcceptanceTest` |
-| #9 Keyboard precedence | Installed acceptance | Manual scenarios for owner | gate 15 |
-| #10 Clear learned values | Agreed 3.0 item | Open | In-scope table |
+| #6 Scoped personalization | 3.0 benchmark | Reconciled with gate 11 (comment); baseline comparison post-freeze | `PersonalizationCurveAcceptanceTest` |
+| #9 Keyboard precedence | Installed acceptance | Manual scenarios K-1..K-12 in INSTALLED-ACCEPTANCE.md; owner run pending | gate 15 |
+| #10 Clear learned values | Agreed 3.0 item | Implemented headless (`01f282d`); installed check F-3/F-4 pending | `LearningPipelineTest` |
 | #3, #7, #8, #11 | Deferred to next version | #7 measured in performance package only | — |
 
 ## In-scope functionality still open
@@ -43,7 +43,7 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 | Item | Status | Note |
 |---|---|---|
 | Learned-value acceptance feedback and ranking | PASS (headless) | `LearningPipelineTest.acceptedValuesRankHigherAndAreLearnedComplete`; installed check requested from owner on dev20261203d |
-| Values-only history reset | PASS (disable path) / open (command) | Disabling value learning rewrites the journal without values (`forgetValues`); no separate menu command |
+| Values-only history reset | PASS (headless) | Preferences → History → Clear learned values… (`01f282d`, issue #10); installed check pending |
 | Scoped history migration | PARTIAL | Pre-2.0 rows (null scope) are kept and not used for scoped prediction; no migration of unknown scope by design |
 | Owner short-script regression | PASS (owner, installed dev20261203c) | Guard `ScriptPositionRegressionTest.ownerShortScript` |
 | Conflicting-history confidence | PASS (headless, intended) | Changed habit offered; equally recent mixed habits below 5:1 abstain (PROGRESS) |
