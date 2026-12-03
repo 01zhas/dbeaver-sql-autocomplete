@@ -2,12 +2,18 @@ package dev.sqlghost;
 
 import java.util.List;
 
-/** #34: SELECT output aliases are offered at ORDER BY name positions only. */
+/** #34: SELECT output aliases at ORDER BY name positions, and at GROUP BY where the dialect allows it. */
 public class OutputAliasTest {
    private static void expect(String marked, List<String> expected) {
       int caret = marked.indexOf('|');
       var actual = SqlCompletionContext.outputAliases(marked.replace("|", ""), caret);
       if (!actual.equals(expected)) throw new AssertionError(marked + " -> " + actual + ", expected " + expected);
+   }
+
+   private static void expectIn(String dialect, String marked, List<String> expected) {
+      int caret = marked.indexOf('|');
+      var actual = SqlCompletionContext.outputAliases(marked.replace("|", ""), caret, dialect);
+      if (!actual.equals(expected)) throw new AssertionError(dialect + ": " + marked + " -> " + actual + ", expected " + expected);
    }
 
    public static void main(String[] args) {
@@ -25,6 +31,16 @@ public class OutputAliasTest {
             "SELECT Title AS t FROM Album UNION SELECT Name AS t FROM Artist ORDER BY |", select + "ORDER BY revenue LIMIT |",
             "SELECT Title AS t FROM Album -- ORDER BY |", "SELECT Title AS t FROM Album WHERE Title = 'ORDER BY |"))
          expect(negative, List.of());
+      // GROUP BY: only where the dialect resolves output aliases, and never an aggregate or window alias.
+      String grouped = "SELECT i.BillingCountry AS country, SUM(i.Total) AS revenue, upper(i.BillingCity) AS city, "
+         + "row_number() OVER (ORDER BY i.Total) AS rn FROM Invoice i GROUP BY ";
+      for (String dialect : List.of("postgresql", "MySQL", "mariadb", "sqlite", "StarRocks"))
+         expectIn(dialect, grouped + "|", List.of("country", "city"));
+      expectIn("postgresql", grouped + "country, |", List.of("country", "city"));
+      expectIn("postgresql", "SELECT count(*) AS n FROM Invoice GROUP BY |", List.of());
+      expectIn("postgresql", "SELECT coalesce(max(Total), 0) AS top FROM Invoice GROUP BY |", List.of());
+      for (String dialect : java.util.Arrays.asList("oracle", "sqlserver", "", null)) expectIn(dialect, grouped + "|", List.of());
+      expectIn("postgresql", grouped + "country ORDER BY |", List.of("country", "revenue", "city", "rn"));
       var choices = CompletionChoices.outputAliases(List.of("country", "revenue"), "re");
       if (choices.size() != 1 || !choices.getFirst().suffix().equals("venue") || !choices.getFirst().label().equals("revenue  ·  Output alias"))
          throw new AssertionError("Choices: " + choices);

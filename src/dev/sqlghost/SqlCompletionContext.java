@@ -787,6 +787,24 @@ final class SqlCompletionContext {
     * (after {@code BY} or a comma). Empty elsewhere, after a qualifier and for set operations (#34).
     */
    static List<String> outputAliases(String sql, int cursor) {
+      return outputAliases(sql, cursor, null);
+   }
+
+   /** Dialects whose GROUP BY resolves SELECT output aliases (PostgreSQL, MySQL/MariaDB, SQLite, StarRocks/Doris). */
+   private static boolean groupByAliases(String dialect) {
+      String name = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      return java.util.stream.Stream.of("postgres", "mysql", "mariadb", "sqlite", "starrocks", "doris").anyMatch(name::contains);
+   }
+
+   private static final Set<String> AGGREGATES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX", "ARRAY_AGG", "STRING_AGG",
+      "GROUP_CONCAT", "LISTAGG", "BIT_AND", "BIT_OR", "BOOL_AND", "BOOL_OR", "EVERY", "STDDEV", "VARIANCE", "JSON_AGG",
+      "JSONB_AGG", "JSON_ARRAYAGG", "JSON_OBJECTAGG", "PERCENTILE_CONT", "PERCENTILE_DISC", "APPROX_COUNT_DISTINCT");
+
+   /**
+    * As {@link #outputAliases(String, int)}, also at GROUP BY for {@code dialect}s that allow it (#34); there, aliases of
+    * aggregates and window functions are left out because grouping by them is an error.
+    */
+   static List<String> outputAliases(String sql, int cursor, String dialect) {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
       var lexemes = new ArrayList<Lexeme>();
       Matcher matcher = TOKEN.matcher(sql).region(0, cursor);
@@ -807,7 +825,8 @@ final class SqlCompletionContext {
          if (lexeme.depth() != depth) continue;
          if (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT")) return List.of();
          if (order < 0 && CLAUSE.contains(lexeme.text().toUpperCase(Locale.ROOT)) && lexeme.name()) {
-            if (!lexeme.is("ORDER") || i + 1 > at || !lexemes.get(i + 1).is("BY")) return List.of();
+            if (!(lexeme.is("ORDER") || lexeme.is("GROUP") && groupByAliases(dialect)) || i + 1 > at || !lexemes.get(i + 1).is("BY"))
+               return List.of();
             order = i;
          } else if (order >= 0 && lexeme.is("SELECT")) {
             select = i;
@@ -820,7 +839,13 @@ final class SqlCompletionContext {
          var lexeme = lexemes.get(i);
          boolean end = i == order || lexeme.depth() == depth && (lexeme.text().equals(",") || lexeme.is("FROM"));
          if (!end) continue;
-         if (i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
+         boolean aggregate = false;
+         if (lexemes.get(order).is("GROUP")) for (int k = itemStart; k < i; k++) {
+            var part = lexemes.get(k);
+            aggregate |= part.is("OVER") || part.name() && AGGREGATES.contains(part.text().toUpperCase(Locale.ROOT))
+               && k + 1 < i && lexemes.get(k + 1).text().equals("(");
+         }
+         if (!aggregate && i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
                && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
          if (lexeme.is("FROM")) break;
          itemStart = i + 1;
