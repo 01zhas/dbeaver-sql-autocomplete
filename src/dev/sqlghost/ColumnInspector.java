@@ -278,19 +278,64 @@ final class ColumnInspector implements AutoCloseable {
          try (ResultSet rows = statement.executeQuery(sql)) {
             int actualType = rows.getMetaData().getColumnType(1);
             if (Set.of(Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB, Types.CLOB, Types.NCLOB, Types.SQLXML, Types.ARRAY, Types.STRUCT, Types.OTHER).contains(actualType)) return "Examples unavailable for this data type";
-            List<String> values = new ArrayList<>();
+            List<String> values = new ArrayList<>(), originals = new ArrayList<>();
             while (values.size() < limit && rows.next()) {
                String value = rows.getString(1);
+               originals.add(value);
+               if (value != null) value = value.replace(SUMMARY, ' ');
                if (value == null) value = "NULL (SQL)";
                else if (value.isEmpty()) value = "'' (empty string)";
                else if (value.equals("NULL")) value = "'NULL' (text)";
                else { value = value.replace("\r", " ").replace("\n", " "); if (value.length() > 160) value = value.substring(0, 160) + "…"; }
                values.add(value);
             }
-            return values.isEmpty() ? "No rows" : String.join("\n", values);
+            if (values.isEmpty()) return "No rows";
+            String summary = TEXT_TYPES.contains(actualType) ? caseSummary(originals, 512) : "";
+            return (summary.isEmpty() ? "" : SUMMARY + summary + "\n") + String.join("\n", values);
          }
       }
    }
+   /** Marks the first line of an examples result as the case summary rather than a value (#11). */
+   static final char SUMMARY = '\u0001';
+   private static final Set<Integer> TEXT_TYPES = Set.of(Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR, Types.NCHAR,
+      Types.NVARCHAR, Types.LONGNVARCHAR);
+
+   /**
+    * Letter case observed in the loaded examples, e.g. "Examples: 2 uppercase, 1 lowercase"; empty when no example has
+    * cased letters. Values at the driver's field size limit may be truncated and are not classified.
+    */
+   static String caseSummary(List<String> values, int fieldLimit) {
+      int upper = 0, lower = 0, mixed = 0, skipped = 0;
+      for (String value : values) {
+         if (value == null) continue;
+         if (value.length() >= fieldLimit) { skipped++; continue; }
+         boolean hasUpper = false, hasLower = false;
+         for (int i = 0; i < value.length(); ) {
+            int c = value.codePointAt(i);
+            hasUpper |= Character.isUpperCase(c) || Character.isTitleCase(c);
+            hasLower |= Character.isLowerCase(c);
+            i += Character.charCount(c);
+         }
+         if (hasUpper && hasLower) mixed++;
+         else if (hasUpper) upper++;
+         else if (hasLower) lower++;
+      }
+      var parts = new ArrayList<String>();
+      if (upper > 0) parts.add(upper + " uppercase");
+      if (lower > 0) parts.add(lower + " lowercase");
+      if (mixed > 0) parts.add(mixed + " mixed case");
+      if (parts.isEmpty()) return "";
+      if (skipped > 0) parts.add(skipped + " long, not checked");
+      return "Examples: " + String.join(", ", parts);
+   }
+
+   /** Splits an examples result into its case summary (may be empty) and the value lines. */
+   static String[] summaryAndValues(String result) {
+      if (result.isEmpty() || result.charAt(0) != SUMMARY) return new String[]{"", result};
+      int end = result.indexOf('\n');
+      return end < 0 ? new String[]{result.substring(1), ""} : new String[]{result.substring(1, end), result.substring(end + 1)};
+   }
+
    private static String safeCatalog(DatabaseMetaData md) throws SQLException {
       try { return md.getConnection().getCatalog(); } catch (SQLException | AbstractMethodError e) { return null; }
    }

@@ -572,7 +572,13 @@ final class SuggestionPicker extends PopupDialog {
    private void setExamples(String text, boolean values) {
       exampleRows.setRedraw(false);
       exampleRows.removeAll();
-      String[] lines = values ? text.split("\n", -1) : new String[]{text};
+      String[] split = values ? ColumnInspector.summaryAndValues(text) : new String[]{"", text};
+      if (!split[0].isEmpty()) {
+         TableItem summary = new TableItem(exampleRows, SWT.NONE);
+         summary.setText(new String[]{"", split[0]});
+         summary.setForeground(secondary);
+      }
+      String[] lines = values ? split[1].split("\n", -1) : new String[]{text};
       for (int i = 0; i < lines.length; i++) {
          TableItem row = new TableItem(exampleRows, SWT.NONE);
          row.setText(new String[]{values ? Integer.toString(i + 1) : "", lines[i]});

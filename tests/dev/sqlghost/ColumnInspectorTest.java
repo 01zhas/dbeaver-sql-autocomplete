@@ -32,7 +32,9 @@ public class ColumnInspectorTest {
          for (int i = 0; i < 8; i++) s.execute("INSERT INTO sg_column_demo VALUES ('EXTRA', 4)");
          String samples = ColumnInspector.sample(db.getMetaData(), ref, info.type());
          check(samples.contains("UPPER") && samples.contains("lower") && samples.contains("MiXeD"), "Examples preserve case: " + samples);
-         check(samples.split("\\n", -1).length <= 5, "At most five rows: " + samples);
+         var split = ColumnInspector.summaryAndValues(samples);
+         check(split[0].startsWith("Examples: ") && split[0].contains("mixed case"), "Case summary (#11): " + split[0]);
+         check(split[1].split("\\n", -1).length <= 5, "At most five rows: " + samples);
          s.execute("CREATE TABLE sg_parent_demo (id INTEGER PRIMARY KEY, name TEXT)");
          s.execute("CREATE TABLE sg_child_demo (id INTEGER, parent_id INTEGER REFERENCES sg_parent_demo(id), note TEXT, PRIMARY KEY (id))");
          s.execute("CREATE VIEW sg_view_demo AS SELECT id FROM sg_parent_demo");
@@ -75,8 +77,9 @@ public class ColumnInspectorTest {
             check(l.text().lines().anyMatch(line -> line.startsWith("Column: ") && line.endsWith(first + ".orders.status"))
                && l.text().contains("Description: first schema description"), "First schema: " + l.text());
             check(r.text().contains(second + ".orders") && !r.text().contains("first schema description"), "Second schema: " + r.text());
-            check(ColumnInspector.sample(db.getMetaData(), leftRef, l.type()).equals("ACTIVE"), "First schema values");
-            check(ColumnInspector.sample(db.getMetaData(), rightRef, r.type()).equals("42"), "Second schema values");
+            var active = ColumnInspector.summaryAndValues(ColumnInspector.sample(db.getMetaData(), leftRef, l.type()));
+            check(active[1].equals("ACTIVE") && active[0].equals("Examples: 1 uppercase"), "First schema values: " + java.util.List.of(active));
+            check(ColumnInspector.sample(db.getMetaData(), rightRef, r.type()).equals("42"), "Second schema values, numbers have no summary");
             var quoted = new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name(first, false), new SqlCompletionContext.Name("Orders", true));
             var quotedInfo = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(quoted, "Status"));
             check(quotedInfo.type() == Types.BIGINT, "Quoted identifiers must match case: " + quotedInfo.text());
@@ -103,7 +106,24 @@ public class ColumnInspectorTest {
          check(result.get(5, java.util.concurrent.TimeUnit.SECONDS), "Cancellation should interrupt query");
       } finally { pool.shutdownNow(); }
    }
+   /** Issue #11: letter case observed in loaded examples, from the original values only. */
+   static void caseSummary() {
+      var cs = (java.util.function.Function<java.util.List<String>, String>) values -> ColumnInspector.caseSummary(values, 512);
+      check(cs.apply(java.util.Arrays.asList("DE", "FR", "us", null)).equals("Examples: 2 uppercase, 1 lowercase"), "owner example");
+      check(cs.apply(java.util.List.of("Germany", "france")).equals("Examples: 1 lowercase, 1 mixed case"), "mixed-case string");
+      check(cs.apply(java.util.List.of("ÄRGER", "straße", "Ǆemal")).equals("Examples: 1 uppercase, 1 lowercase, 1 mixed case"), "Unicode and title case");
+      check(cs.apply(java.util.List.of("ВЕРХ", "низ")).equals("Examples: 1 uppercase, 1 lowercase"), "Cyrillic");
+      check(cs.apply(java.util.List.of("123", "", "北京", "-")).isEmpty(), "no cased letters, no summary");
+      check(cs.apply(java.util.Arrays.asList((String) null)).isEmpty(), "NULL only, no summary");
+      check(cs.apply(java.util.List.of("A1-B2", "x".repeat(512))).equals("Examples: 1 uppercase, 1 long, not checked"), "possibly truncated values are not classified");
+      check(cs.apply(java.util.List.of("x".repeat(600))).isEmpty(), "only truncated values, no summary");
+      check(ColumnInspector.summaryAndValues("ACTIVE")[1].equals("ACTIVE") && ColumnInspector.summaryAndValues("ACTIVE")[0].isEmpty(), "no marker");
+      var split = ColumnInspector.summaryAndValues(ColumnInspector.SUMMARY + "Examples: 1 uppercase\nDE");
+      check(split[0].equals("Examples: 1 uppercase") && split[1].equals("DE"), "marker split");
+   }
+
    public static void main(String[] args) throws Exception {
+      caseSummary();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
       System.out.println("Column details and examples passed");
