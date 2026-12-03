@@ -21,6 +21,10 @@ The owner has approved skipping intermediate P2 packaging and installation into 
 
 Never force-close DBeaver when SQL documents may contain unsaved edits. If a normal restart needs the user's help, report the blocker. Restore the previous working app or plugin if installation fails. Use a disposable workspace for runtime probes. Keep private SQL, credentials and raw private QA evidence out of public commits and release assets.
 
+## Mandatory GitHub checkpoints (permanent owner requirement)
+
+After every completed independent change or functional task: run the appropriate targeted tests, commit with a descriptive message, update the compact `qa/3.0/CURRENT.md`, push immediately to `dev/3.0.0`, and verify with `git ls-remote origin refs/heads/dev/3.0.0` that the remote has the commit. Do not keep several completed tasks only locally or postpone pushes to the end of a session or release. When usage, context or resources run low, commit recoverable work as clearly marked WIP, push it, record which checks passed and which are unverified, and record the next executable action; never present WIP as a completed package. Never force-push or rewrite remote history. Never commit credentials, private SQL, learned literal values, private databases, user workspaces, caches or unnecessary binaries.
+
 @RTK.md
 
 ## Agent workflow
