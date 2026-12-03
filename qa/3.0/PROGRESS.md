@@ -347,3 +347,5 @@ The existing parameter-information row now shows the active argument number, ver
 ### 2026-12-03 — transfer to Claude Code
 
 At the owner's request, stopped feature development and preserved the unfinished catalog/schema statistical-history isolation as WIP commit `01ae8e78898244fb8ed1163d0810f248062b28e8`. Production compilation and targeted `PredictionEngineTest` passed; STANDARD, migration, ingestion and installed runtime were not checked for WIP. The previous complete package at `32aa655` passed STANDARD (463 passed, 1 skipped, 28 Python tests and lightweight editor). Updated CURRENT/QUEUE and added CLAUDE.md and HANDOFF.md with frozen baseline recovery, limitations and the exact next step. No release or merge was performed.
+
+The full aggregate 20 ms synthetic replay logs were retained in Git under `qa/3.0/evidence/open-replay-20ms-{frozen,candidate}.txt`; they contain only generated case categories and aggregate counts, not user SQL. They preserve the run summarized above; other raw temporary logs and disposable runtime artifacts are not guaranteed portable.
