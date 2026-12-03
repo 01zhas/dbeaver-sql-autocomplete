@@ -7,11 +7,12 @@ case "$mode" in
   release) exec "${QA_PYTHON:-python3}" qa/release-gate.py "$@" ;;
   memory|soak) exec bash qa/benchmark.sh "$mode" "$@" ;;
   mutation) exec "${QA_PYTHON:-python3}" qa/mutation.py "$@" ;;
-  smoke|legacy|standard|acceptance|integration|performance|public-quality) ;;
+  fast|smoke|legacy|standard|acceptance|integration|performance|public-quality|editor) ;;
   *) printf 'Unknown test suite %s\n' "$mode" >&2; exit 2 ;;
 esac
-: "${DBEAVER_DIR:?Set DBEAVER_DIR}"
-: "${SQLITE_JAR:?Set SQLITE_JAR}"
+plugins=${DBEAVER_PLUGIN_DIR:-${DBEAVER_DIR:+$DBEAVER_DIR/plugins}}
+: "${plugins:?Set DBEAVER_PLUGIN_DIR or DBEAVER_DIR}"
+if [[ "$mode" != editor && "$mode" != fast ]]; then : "${SQLITE_JAR:?Set SQLITE_JAR}"; fi
 if [[ "$mode" == integration ]]; then
   if [[ "${1:-}" == --containers ]]; then
     shift
@@ -31,7 +32,13 @@ output=$(mktemp -d)
 trap '"${QA_PYTHON:-python3}" -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
 bundle=build/sql-ghost-text-experimental.jar
 dependencies=build/dependencies
-if [[ -n "${QA_ARTIFACT:-}" ]]; then
+if [[ -n "${QA_CLASSES:-}" ]]; then
+  [[ -d "$QA_CLASSES" ]] || { printf 'Missing compiled classes: %s\n' "$QA_CLASSES" >&2; exit 2; }
+  bundle="$QA_CLASSES"
+elif [[ -n "${QA_JAR:-}" ]]; then
+  [[ -f "$QA_JAR" ]] || { printf 'Missing plugin JAR: %s\n' "$QA_JAR" >&2; exit 2; }
+  bundle="$QA_JAR"
+elif [[ -n "${QA_ARTIFACT:-}" ]]; then
   bundle="$output/candidate.jar"
   "${QA_PYTHON:-python3}" - "$QA_ARTIFACT" "$bundle" <<'PY'
 import re, sys
@@ -49,8 +56,8 @@ PY
 else
   ./build.sh
 fi
-classpath=$(find "$DBEAVER_DIR/plugins" "$dependencies" -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
-classpath="$bundle:$classpath:$SQLITE_JAR"
+classpath=$(find "$plugins" "$dependencies" -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
+classpath="$bundle:$classpath:${SQLITE_JAR:-}"
 if [[ -n "${POSTGRES_JAR:-}" ]]; then classpath="$classpath:$POSTGRES_JAR"; fi
 if [[ -n "${MYSQL_URL:-}" ]]; then
   : "${MYSQL_JDBC_JAR:?Set MYSQL_JDBC_JAR when MYSQL_URL is set}"
@@ -68,6 +75,36 @@ run_junit() {
 }
 if [[ "$mode" == acceptance ]]; then
   run_junit "$@"
+  exit
+fi
+run_editor() {
+  : "${DISPLAY:?Set DISPLAY to an X11 display (or use Xvfb)}"
+  swt=$(find "$plugins" -maxdepth 1 -name 'org.eclipse.swt.gtk.linux.*.jar' -print -quit)
+  [[ -n "$swt" ]] || { printf '%s\n' 'Missing GTK SWT runtime jar' >&2; exit 2; }
+  mkdir -p "$output/swt"
+  unzip -jq "$swt" '*.so' -d "$output/swt"
+  javac --release 21 -cp "$classpath" -d "$output" tests/ui/LightweightEditorTest.java
+  java -Dorg.eclipse.swt.library.path="$output/swt" -cp "$output:$classpath" dev.sqlghost.LightweightEditorTest
+}
+if [[ "$mode" == editor ]]; then
+  run_editor
+  exit
+fi
+if [[ "$mode" == fast ]]; then
+  [[ $# -gt 0 ]] || { printf '%s\n' 'Usage: ./test.sh fast TestClass [TestClass ...]' >&2; exit 2; }
+  sources=()
+  for test in "$@"; do
+    [[ "$test" =~ ^[A-Za-z][A-Za-z0-9_]*$ && -f "tests/dev/sqlghost/$test.java" ]] || {
+      printf 'Invalid or missing test class: %s\n' "$test" >&2; exit 2;
+    }
+    sources+=("tests/dev/sqlghost/$test.java")
+  done
+  if [[ -n "${ECJ_JAR:-}" ]]; then
+    java -jar "$ECJ_JAR" -21 -nowarn -sourcepath tests -cp "$classpath" -d "$output" "${sources[@]}"
+  else
+    javac --release 21 -sourcepath tests -cp "$classpath" -d "$output" "${sources[@]}"
+  fi
+  for test in "$@"; do java -cp "$output:$classpath" "dev.sqlghost.$test"; done
   exit
 fi
 if [[ -n "${ECJ_JAR:-}" ]]; then
@@ -108,7 +145,7 @@ PY
   java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
   exit
 fi
-for test in WindowPartitionTest PostgresPartitionsTest ScriptPositionRegressionTest MultilinePredictionContractTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
+for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
@@ -152,4 +189,5 @@ fi
 if [[ "$mode" == standard ]]; then
   "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_*.py'
   run_junit "$@"
+  run_editor
 fi

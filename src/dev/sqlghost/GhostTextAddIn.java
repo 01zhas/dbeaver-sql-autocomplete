@@ -899,7 +899,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       Context context = writable && !popupFocused && modifiers == 0 && shown != null ? currentContext() : null;
       boolean visible = shown != null && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
       var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
-         shown != null && shown.context().equals(context));
+         shown != null && shown.context().equals(context), nativeAssistActive);
       switch (action) {
          case DISMISS_STALE -> clearPreview();
          case DISMISS -> {

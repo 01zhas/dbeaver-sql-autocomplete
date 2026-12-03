@@ -1,0 +1,264 @@
+package dev.sqlghost;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.jface.text.Document;
+import org.eclipse.jface.text.IDocument;
+import org.eclipse.jface.text.ITextViewer;
+import org.eclipse.jface.text.TextViewerUndoManager;
+import org.eclipse.jface.text.IDocumentExtension3;
+import org.eclipse.jface.text.rules.FastPartitioner;
+import org.eclipse.jface.text.rules.IPredicateRule;
+import org.eclipse.jface.text.rules.MultiLineRule;
+import org.eclipse.jface.text.rules.EndOfLineRule;
+import org.eclipse.jface.text.rules.RuleBasedPartitionScanner;
+import org.eclipse.jface.text.rules.Token;
+import org.jkiss.dbeaver.model.sql.parser.SQLParserPartitions;
+import org.eclipse.jface.text.contentassist.CompletionProposal;
+import org.eclipse.jface.text.contentassist.ContentAssistant;
+import org.eclipse.jface.text.contentassist.ContextInformation;
+import org.eclipse.jface.text.contentassist.ContextInformationValidator;
+import org.eclipse.jface.text.contentassist.ICompletionProposal;
+import org.eclipse.jface.text.contentassist.ContentAssistEvent;
+import org.eclipse.jface.text.contentassist.ICompletionListener;
+import org.eclipse.jface.text.contentassist.IContentAssistProcessor;
+import org.eclipse.jface.text.contentassist.IContextInformation;
+import org.eclipse.jface.text.contentassist.IContextInformationValidator;
+import org.eclipse.jface.text.source.SourceViewer;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.StyledText;
+import org.eclipse.swt.custom.ST;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.dnd.Clipboard;
+import org.eclipse.swt.dnd.TextTransfer;
+import org.eclipse.swt.dnd.Transfer;
+
+/** SWT/JFace fixture: production prediction and key policy, with a minimal editor adapter. */
+public final class LightweightEditorTest {
+   private final Display display = new Display();
+   private final Shell shell = new Shell(display);
+   private final SourceViewer viewer = new SourceViewer(shell, null, SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL);
+   private final Document document = new Document();
+   private final StyledText text = viewer.getTextWidget();
+   private final TextViewerUndoManager undo = new TextViewerUndoManager(100);
+   private final ContentAssistant assistant = new ContentAssistant();
+   private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
+   private final SqlHistory history = new SqlHistory();
+   private final HistoryIndex index = new HistoryIndex();
+   private final PredictionEngine engine = new PredictionEngine(index);
+   private List<String> metadata = List.of("Album", "Artist");
+   private String dialect = "sqlite", preview = "";
+   private long revision;
+   private int previewCaret = -1;
+   private int accepted;
+   private boolean nativeCompletion;
+   private volatile java.util.concurrent.CountDownLatch started, release;
+
+   private LightweightEditorTest() {
+      shell.setSize(800, 500);
+      viewer.getControl().setBounds(0, 0, 780, 450);
+      viewer.setDocument(document);
+      var scanner = new RuleBasedPartitionScanner();
+      scanner.setPredicateRules(new IPredicateRule[]{
+         new MultiLineRule("'", "'", new Token(SQLParserPartitions.CONTENT_TYPE_SQL_STRING)),
+         new MultiLineRule("\"", "\"", new Token(SQLParserPartitions.CONTENT_TYPE_SQL_QUOTED)),
+         new MultiLineRule("/*", "*/", new Token(SQLParserPartitions.CONTENT_TYPE_SQL_MULTILINE_COMMENT)),
+         new EndOfLineRule("--", new Token(SQLParserPartitions.CONTENT_TYPE_SQL_COMMENT))});
+      var partitioner = new FastPartitioner(scanner, SQLParserPartitions.SQL_CONTENT_TYPES);
+      ((IDocumentExtension3)document).setDocumentPartitioner(SQLParserPartitions.SQL_PARTITIONING, partitioner);
+      partitioner.connect(document);
+      viewer.setUndoManager(undo);
+      undo.connect(viewer);
+      text.addModifyListener(e -> display.asyncExec(() -> { if (!text.isDisposed()) schedule(); }));
+      text.addCaretListener(e -> {
+         if (text.getCaretOffset() != previewCaret) { preview = ""; text.redraw(); schedule(); }
+      });
+      text.addPaintListener(e -> {
+         if (!preview.isEmpty() && text.getCaretOffset() == previewCaret) {
+            var point = text.getLocationAtOffset(previewCaret);
+            e.gc.setForeground(display.getSystemColor(SWT.COLOR_DARK_GRAY));
+            e.gc.drawText(preview, point.x, point.y, true);
+         }
+      });
+      text.addVerifyKeyListener(e -> {
+         var action = GhostKeyAcceptance.action(e.keyCode == 0 ? e.character : e.keyCode,
+            e.stateMask & SWT.MODIFIER_MASK, text.getEditable(), false, !preview.isEmpty(),
+            text.getCaretOffset() == previewCaret, nativeCompletion);
+         if (action == GhostKeyAcceptance.Action.DISMISS || action == GhostKeyAcceptance.Action.DISMISS_STALE) {
+            preview = ""; text.redraw(); if (action == GhostKeyAcceptance.Action.DISMISS) e.doit = false;
+         } else if (action == GhostKeyAcceptance.Action.ACCEPT_ALL || action == GhostKeyAcceptance.Action.ACCEPT_NEXT_TOKEN) {
+            String insert = action == GhostKeyAcceptance.Action.ACCEPT_ALL ? preview
+               : GhostKeyAcceptance.nextTokenFragment(text.getText().substring(0, text.getCaretOffset()), preview);
+            int caret = text.getCaretOffset();
+            preview = ""; text.insert(insert); text.setSelection(caret + insert.length()); accepted++; e.doit = false;
+         }
+      });
+      assistant.setContentAssistProcessor(new IContentAssistProcessor() {
+         public ICompletionProposal[] computeCompletionProposals(ITextViewer ignored, int offset) {
+            String suffix = predict(snapshot(offset), offset - Math.max(0, offset - SqlCompletionContext.WINDOW));
+            return suffix.isEmpty() ? new ICompletionProposal[0]
+               : new ICompletionProposal[]{new CompletionProposal(suffix, offset, 0, suffix.length(), null,
+                  suffix, null, "SQL Ghost Text completion")};
+         }
+         public IContextInformation[] computeContextInformation(ITextViewer ignored, int offset) {
+            String sql = snapshot(offset);
+            var call = SqlCompletionContext.functionCall(sql, sql.length());
+            if (call == null || !call.name().equals("mock_fn")) return null;
+            var function = new DatabaseCapabilities.Descriptor("fixture", "mock_fn", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+               "text, integer", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
+            String details = new DatabaseCapabilities.FunctionInfo(List.of(function), call.argumentIndex()).details();
+            return new IContextInformation[]{new ContextInformation(function.signature(), details)};
+         }
+         public char[] getCompletionProposalAutoActivationCharacters() { return null; }
+         public char[] getContextInformationAutoActivationCharacters() { return null; }
+         public String getErrorMessage() { return null; }
+         public IContextInformationValidator getContextInformationValidator() { return new ContextInformationValidator(this); }
+      }, IDocument.DEFAULT_CONTENT_TYPE);
+      assistant.enableAutoInsert(false);
+      assistant.addCompletionListener(new ICompletionListener() {
+         public void assistSessionStarted(ContentAssistEvent event) { nativeCompletion = true; }
+         public void assistSessionEnded(ContentAssistEvent event) { nativeCompletion = false; }
+         public void selectionChanged(ICompletionProposal proposal, boolean smartToggle) {}
+      });
+      assistant.install(viewer);
+      shell.open(); text.setFocus();
+   }
+
+   private String snapshot(int offset) {
+      try { int start = Math.max(0, offset - SqlCompletionContext.WINDOW); return document.get(start, offset - start); }
+      catch (org.eclipse.jface.text.BadLocationException e) { throw new AssertionError(e); }
+   }
+
+   private void schedule() {
+      long current = ++revision;
+      int caret = text.getCaretOffset();
+      String sql = snapshot(caret), selectedDialect = dialect;
+      List<String> names = List.copyOf(metadata);
+      worker.submit(() -> {
+         String suffix;
+         try {
+            var block = release;
+            if (block != null) { started.countDown(); block.await(); }
+            suffix = predict(sql, sql.length(), selectedDialect, names);
+         }
+         catch (Throwable error) { error.printStackTrace(); return; }
+         display.asyncExec(() -> {
+            if (!text.isDisposed() && current == revision && text.getCaretOffset() == caret) {
+               preview = suffix; previewCaret = caret; text.redraw();
+            }
+         });
+      });
+   }
+
+   private String predict(String sql, int cursor) { return predict(sql, cursor, dialect, metadata); }
+   private String predict(String sql, int cursor, String selectedDialect, List<String> names) {
+      var statement = SqlCompletionContext.activeStatement(sql, cursor);
+      if (statement == null) return "";
+      String active = sql.substring(statement.start(), cursor);
+      var analysis = SqlCompletionContext.analyzeStatement(active, active.length(), false);
+      if (analysis == null) return "";
+      int lineStart = Math.max(active.lastIndexOf('\n'), active.lastIndexOf('\r')) + 1;
+      var opening = SqlSyntax.openingChoices(analysis.syntax(), active.substring(lineStart), false, List.of(), Map.of());
+      if (opening != null) return opening.isEmpty() ? "" : opening.getFirst().suffix();
+      var context = PredictionEngine.context("fixture", selectedDialect, "main", active, active.length(), "editor");
+      if (context == null) return "";
+      var result = engine.predict(context, state -> engine.distribution(state,
+         PredictionEngine.candidates(state, names, List.of(), List.of(), true), Map.of(), System.currentTimeMillis()), Long.MAX_VALUE);
+      return result.insertionText();
+   }
+
+   private void waitFor(java.util.function.BooleanSupplier condition) {
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+         while (display.readAndDispatch()) { }
+         try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
+      }
+      if (!condition.getAsBoolean()) throw new AssertionError("Timed out: sql=" + text.getText() + " caret=" + text.getCaretOffset() + " preview=" + preview);
+   }
+
+   private boolean key(int key) {
+      Event event = new Event(); event.type = ST.VerifyKey; event.keyCode = key; event.character = (char)key; event.doit = true;
+      text.notifyListeners(ST.VerifyKey, event);
+      return event.doit;
+   }
+
+   private void selfTest() throws Exception {
+      for (char c : "SEL".toCharArray()) { int offset = text.getCaretOffset(); text.insert(String.valueOf(c)); text.setSelection(offset + 1); }
+      waitFor(() -> preview.equals("ECT"));
+      nativeCompletion = true;
+      if (!key(SWT.TAB) || !document.get().equals("SEL") || !preview.isEmpty())
+         throw new AssertionError("Native completion must receive Tab without inserting ghost text");
+      nativeCompletion = false; schedule(); waitFor(() -> preview.equals("ECT"));
+      key(SWT.TAB); waitFor(() -> document.get().equals("SELECT"));
+      if (accepted != 1) throw new AssertionError("Tab was not handled");
+      waitFor(() -> preview.equals(" * FROM "));
+      key(SWT.ARROW_RIGHT); waitFor(() -> document.get().equals("SELECT *"));
+      waitFor(() -> preview.equals(" FROM ")); key(SWT.TAB);
+      waitFor(() -> document.get().equals("SELECT * FROM "));
+      text.setText("sel"); text.setSelection(3); waitFor(() -> preview.equals("ect"));
+      key(SWT.ESC); if (!preview.isEmpty()) throw new AssertionError("Escape did not dismiss");
+      text.setText("SELECT * FROM Album a\n\nSEL"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("ECT"));
+      text.setText("SELECT * FROM Album a\nWHERE a."); text.setSelection(text.getCharCount());
+      var analysis = SqlCompletionContext.analyze(document.get(), document.getLength(), false);
+      if (analysis == null || !analysis.atQualifiedColumnStart()) throw new AssertionError("Multiline alias context");
+      text.setText("SELECT * FROM Al"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("bum"));
+      text.setText("SELECT * FROM Album a;\n\n".repeat(50_000) + "SEL"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("ECT"));
+      if (document.getLength() < 1_000_000) throw new AssertionError("Expected 1 MB document");
+      started = new java.util.concurrent.CountDownLatch(1); release = new java.util.concurrent.CountDownLatch(1);
+      text.setText("SEL"); text.setSelection(3); schedule();
+      waitFor(() -> started.getCount() == 0);
+      text.setText("sel"); text.setSelection(3); schedule();
+      var unblock = release; release = null; unblock.countDown();
+      waitFor(() -> preview.equals("ect"));
+      undo.reset(); text.setText(""); undo.reset();
+      var clipboard = new Clipboard(display);
+      try { clipboard.setContents(new Object[]{"SEL"}, new Transfer[]{TextTransfer.getInstance()}); text.paste(); }
+      finally { clipboard.dispose(); }
+      text.setSelection(3);
+      if (!undo.undoable()) throw new AssertionError("Paste-style edit not undoable");
+      undo.undo(); if (!document.get().isEmpty()) throw new AssertionError("Undo did not restore document");
+      undo.redo(); if (!document.get().equals("SEL")) throw new AssertionError("Redo did not restore edit");
+      text.setText("SEL"); text.setSelection(3); schedule(); waitFor(() -> preview.equals("ECT"));
+      String result = assistant.showPossibleCompletions();
+      if (result != null) throw new AssertionError("ContentAssistant: " + result);
+      waitFor(() -> nativeCompletion);
+      int priorAcceptances = accepted;
+      key(SWT.TAB);
+      if (!document.get().equals("SEL") && !document.get().equals("SELECT"))
+         throw new AssertionError("Tab corrupted SQL: " + document.get());
+      if (document.get().equals("SELECT")) {
+         if (accepted != priorAcceptances) throw new AssertionError("Ghost intercepted native completion");
+      } else {
+         var proposals = assistant.getContentAssistProcessor(IDocument.DEFAULT_CONTENT_TYPE)
+            .computeCompletionProposals(viewer, text.getCaretOffset());
+         if (proposals.length != 1) throw new AssertionError("Native proposal unavailable");
+         proposals[0].apply(document);
+         waitFor(() -> document.get().equals("SELECT"));
+      }
+      if (accepted != priorAcceptances) throw new AssertionError("Ghost intercepted native completion");
+      text.setText("SELECT mock_fn(lower('x'), "); text.setSelection(text.getCharCount());
+      var info = assistant.getContentAssistProcessor(IDocument.DEFAULT_CONTENT_TYPE)
+         .computeContextInformation(viewer, text.getCaretOffset());
+      if (info == null || !info[0].getInformationDisplayString().contains("Current argument: 2")
+            || !info[0].getInformationDisplayString().contains("Result: text"))
+         throw new AssertionError("Nested function argument information");
+      dialect = "postgresql"; text.setText("SEL"); text.setSelection(3); schedule(); waitFor(() -> preview.equals("ECT"));
+      history.remember("fixture", "SELECT * FROM Album a");
+      index.observe("fixture", dialect, "event-1", "SELECT * FROM Album a", System.currentTimeMillis(), HistoryIndex.ObservationType.EXECUTION);
+      if (index.stats().observations() != 1) throw new AssertionError("History event not recorded");
+      System.out.println("LIGHTWEIGHT EDITOR: editing, async stale guard, keys, metadata, 1 MB, JFace popup, function fixture and dialect switch passed");
+   }
+
+   public static void main(String[] args) throws Exception {
+      var editor = new LightweightEditorTest();
+      try { editor.selfTest(); }
+      finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
+   }
+}

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${DBEAVER_DIR:?Set DBEAVER_DIR to a DBeaver installation}"
+plugins=${DBEAVER_PLUGIN_DIR:-${DBEAVER_DIR:+$DBEAVER_DIR/plugins}}
+: "${plugins:?Set DBEAVER_PLUGIN_DIR to DBeaver/Eclipse library jars, or DBEAVER_DIR to an installation}"
 cd "$(dirname "$0")"
 bash packaging/fetch-dependencies.sh
 output=$(mktemp -d)
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
 mkdir -p "$output/classes" "$output/plugin/META-INF" build
-classpath="$DBEAVER_DIR/plugins/*:build/dependencies/*"
+classpath="$plugins/*:build/dependencies/*"
 if [[ -n "${ECJ_JAR:-}" ]]; then
-  classpath=$(find "$DBEAVER_DIR/plugins" build/dependencies -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
+  classpath=$(find "$plugins" build/dependencies -maxdepth 1 -name '*.jar' -print | paste -s -d : -)
   java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output/classes" src/dev/sqlghost/*.java
 else
   javac --release 21 -cp "$classpath" -d "$output/classes" src/dev/sqlghost/*.java

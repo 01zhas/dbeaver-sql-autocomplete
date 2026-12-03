@@ -13,7 +13,13 @@ final class GhostKeyAcceptance {
    private GhostKeyAcceptance() {}
 
    static Action action(int key, int modifiers, boolean writable, boolean popupFocused, boolean hasPreview, boolean current) {
+      return action(key, modifiers, writable, popupFocused, hasPreview, current, false);
+   }
+
+   static Action action(int key, int modifiers, boolean writable, boolean popupFocused, boolean hasPreview, boolean current,
+         boolean nativeCompletionActive) {
       if (!writable || popupFocused || modifiers != 0 || !hasPreview) return Action.PASS_THROUGH;
+      if (nativeCompletionActive && key == SWT.TAB) return Action.DISMISS_STALE;
       if (!current) return Action.DISMISS_STALE;
       return switch (key) {
          case SWT.TAB -> Action.ACCEPT_ALL;
