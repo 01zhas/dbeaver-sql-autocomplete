@@ -171,6 +171,13 @@ final class SqlCompletionContext {
       return analyzeInternal(sql, cursor, explicit);
    }
 
+   private static final Pattern CLOSED_STRING = Pattern.compile("'(?:''|\\\\.|[^'\\\\]++|\\\\)*+'");
+
+   /** A string literal token from {@link #TOKEN} that ends with its closing quote, not at the end of the text. */
+   private static boolean closedSingleQuote(String token) {
+      return token.length() >= 2 && token.charAt(0) == '\'' && CLOSED_STRING.matcher(token).matches();
+   }
+
    private static boolean closedDoubleQuote(String token) {
       int quotes = 0;
       for (int i = token.length() - 1; i >= 0 && token.charAt(i) == '"'; i--) quotes++;
@@ -189,7 +196,8 @@ final class SqlCompletionContext {
 
          while (var9.find()) {
             if (var9.group("ignored") != null) {
-               if (var9.start() < var1 && var1 <= var9.end()) {
+               // A caret right after a closed string literal is outside it; inside comments and open strings it is not.
+               if (var9.start() < var1 && var1 <= var9.end() && !(var1 == var9.end() && closedSingleQuote(var9.group()))) {
                   return null;
                }
             } else {

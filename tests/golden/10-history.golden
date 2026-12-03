@@ -176,7 +176,6 @@ id: HIS-030 history
 history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x' AND al.ArtistId = 1
 sql: SELECT * FROM Album al WHERE al.Title = 'y'|
 expect: MUST " AND al.ArtistId"
-known: GAP-LITERAL-REPLAY
 
 # The statistical model must not skip a learned alias declaration (personalization curves, 2026-12-03).
 id: HIS-031 history

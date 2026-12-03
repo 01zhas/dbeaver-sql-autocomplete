@@ -68,6 +68,17 @@ final class PredictionPipeline {
       return List.of(insertion.equals(choice.suffix()) ? choice : new CompletionChoices.Choice(insertion, choice.label(), null, false));
    }
 
+   /** Whether metadata {@code name} is the history key {@code expected}; a quoted key matches its exact unquoted text. */
+   static boolean sameName(String name, String expected) {
+      if (expected.length() >= 2) {
+         char open = expected.charAt(0), close = expected.charAt(expected.length() - 1);
+         if (open == '"' && close == '"' || open == '`' && close == '`')
+            return name.equals(expected.substring(1, expected.length() - 1).replace(String.valueOf(open).repeat(2), String.valueOf(open)));
+         if (open == '[' && close == ']') return name.equals(expected.substring(1, expected.length() - 1).replace("]]", "]"));
+      }
+      return HistoryIndex.key(name).equals(expected);
+   }
+
    static Response predict(Request request) {
       String scope = request.statementId() + SqlCompletionContext.scopePath(request.sql(), request.cursor());
       var context = PredictionEngine.scopedContext(request.connection(), request.dialect(), request.catalog(), request.schema(),
@@ -113,7 +124,7 @@ final class PredictionPipeline {
             if (missing.size() < 2) missing.add(current);
             return PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
          }
-         var verified = snapshot.names().stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList();
+         var verified = snapshot.names().stream().filter(name -> sameName(name, expected)).toList();
          return PredictionEngine.candidates(state, verified, List.of(), request.keywords(), snapshot.complete());
       };
       String catalog = request.catalog(), schema = request.schema();

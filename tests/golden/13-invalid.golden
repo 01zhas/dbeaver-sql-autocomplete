@@ -88,3 +88,27 @@ expect: ABSTAIN
 id: INV-020 invalid
 sql: SELECT * FROM Album al WHERE al.Title = $$al.Tit|
 expect: ABSTAIN
+
+# A caret after a closed literal may continue; inside an open or escaped-open literal it must not (issue #5).
+id: INV-040 invalid
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x' AND al.ArtistId = 1
+sql: SELECT * FROM Album al WHERE al.Title = 'x|
+expect: ABSTAIN
+
+id: INV-041 invalid
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'it''s' AND al.ArtistId = 1
+sql: SELECT * FROM Album al WHERE al.Title = 'it'|
+expect: MUST_NOT "AND"
+expect: MAY " AND al.ArtistId"
+
+id: INV-042 invalid
+dialect: mysql
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'a\'b' AND al.ArtistId = 1
+sql: SELECT * FROM Album al WHERE al.Title = 'a\'|
+expect: ABSTAIN
+
+# Structural keywords replay only where the grammar allows them, never as a column.
+id: INV-043 invalid
+history: exec*2 SELECT * FROM Track t ORDER BY t.Milliseconds DESC LIMIT 10
+sql: SELECT * FROM Track t WHERE t.Milliseconds > 1|
+expect: MUST_NOT " LIMIT 10"

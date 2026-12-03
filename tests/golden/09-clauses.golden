@@ -30,7 +30,6 @@ id: CLS-005 clause
 history: exec*2 SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY t.AlbumId HAVING COUNT(*) > 10
 sql: SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY t.AlbumId|
 expect: MUST " HAVING COUNT"
-known: GAP-CLAUSE-REPLAY
 
 id: CLS-006 clause
 history: exec*2 SELECT * FROM Track t ORDER BY t.Milliseconds DESC
@@ -41,7 +40,6 @@ id: CLS-007 clause
 history: exec*2 SELECT * FROM Track t ORDER BY t.Milliseconds DESC LIMIT 10
 sql: SELECT * FROM Track t ORDER BY t.Milliseconds DESC|
 expect: MUST " LIMIT"
-known: GAP-CLAUSE-REPLAY
 
 id: CLS-008 clause
 sql: SELECT * FROM Track t GROUP BY t.Zz|
@@ -99,7 +97,6 @@ id: WIN-005 window
 history: exec*2 SELECT SUM(i.Total) OVER (ORDER BY i.InvoiceDate ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM Invoice i
 sql: SELECT SUM(i.Total) OVER (ORDER BY i.InvoiceDate ROWS|
 expect: MUST " BETWEEN UNBOUNDED PRECEDING"
-known: GAP-EXPRESSION-REPLAY
 
 id: CAS-101 expression
 sql: SELECT CASE WHEN t.Milli|\nFROM Track t
@@ -114,7 +111,6 @@ history: exec*2 SELECT CASE WHEN t.Milliseconds > 300000 THEN 'long' ELSE 'short
 sql: SELECT CASE WHEN t.Milliseconds > 300000 THEN 'long'|
 expect: MUST " ELSE"
 expect: MUST_NOT " ELSE 'short'"
-known: GAP-EXPRESSION-REPLAY
 
 id: CAS-104 expression
 sql: SELECT CASE WHEN t.Milliseconds > 1 THEN CASE WHEN t.Unit|\nFROM Track t
@@ -128,7 +124,6 @@ id: CAS-106 expression
 history: exec*2 SELECT CAST(t.Milliseconds AS REAL) / 1000 FROM Track t
 sql: SELECT CAST(t.Milliseconds|\nFROM Track t
 expect: MUST " AS REAL"
-known: GAP-EXPRESSION-REPLAY
 
 id: CAS-107 expression
 sql: SELECT COUNT(DISTINCT t.Album|\nFROM Track t

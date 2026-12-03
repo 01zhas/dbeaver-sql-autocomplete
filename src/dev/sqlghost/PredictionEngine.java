@@ -364,6 +364,8 @@ final class PredictionEngine {
          if (candidate == null) {
             candidate = candidateAt(state, offered, expected, identifiersVerified);
             if (candidate == null && identifiersVerified) candidate = unqualifiedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
+            if (candidate == null && identifiersVerified) candidate = quotedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
+            if (candidate == null) candidate = structuralKeyword(state, expected, spelling == null ? null : spelling.get(i));
             if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
                if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
                consumed++;
@@ -372,7 +374,7 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-         String nextSuffix = suffix + (virtualSpace && !part.startsWith(" ") ? " " : "") + part;
+         String nextSuffix = suffix + ((virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
@@ -454,6 +456,54 @@ final class PredictionEngine {
       return new Candidate(column.token(), head + column.insertionText(), TokenType.COLUMN, column.objectId(), column.sourceId(), false, true);
    }
 
+   /** A quoted column replays in the user's quoted spelling when its exact text is the one verified column offered. */
+   private static Candidate quotedColumn(SQLContext state, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String expected, String spelling) {
+      if (spelling == null || !spelling.equals(expected) || !state.partialToken().isEmpty() || state.parser().target() == null
+            || state.parser().target().tableSearch()) return null;
+      var matches = offered.apply(state, expected).stream().filter(candidate -> candidate.tokenType() == TokenType.COLUMN
+         && candidate.metadataVerified() && PredictionPipeline.sameName(candidate.token(), expected)).distinct().limit(2).toList();
+      if (matches.size() != 1 || HistoryIndex.key(spelling).equals(HistoryIndex.key(matches.getFirst().token()))) return null;
+      var column = matches.getFirst();
+      return new Candidate(spelling, spelling, TokenType.COLUMN, column.objectId(), column.sourceId(), false, true);
+   }
+
+   /**
+    * Clause and window keywords that are never unquoted column names. With nothing typed the expression grammar offers
+    * only a short generic list, so replay of the user's own statement accepts these by name; grammar and insertion
+    * validation still apply.
+    */
+   private static final java.util.Set<String> STRUCTURAL_KEYWORDS = java.util.Set.of("HAVING", "LIMIT", "OFFSET", "FETCH",
+      "PARTITION", "OVER", "ROWS", "RANGE", "UNBOUNDED", "PRECEDING", "FOLLOWING", "BETWEEN", "WINDOW", "UNION", "INTERSECT",
+      "EXCEPT", "ORDER", "GROUP", "WHERE", "ELSE", "END", "THEN", "WHEN", "ASC", "DESC", "NULLS");
+
+   private static Candidate structuralKeyword(SQLContext state, String expected, String spelling) {
+      if (spelling == null || !HistoryIndex.key(spelling).equals(expected) || state.parser().target() != null
+            || state.parser().syntax() == null || state.parser().syntax().slot() == SqlSyntax.Slot.RELATION) return null;
+      var tokens = state.tokens();
+      boolean castType = !tokens.isEmpty() && tokens.getLast().equals("AS") && insideCast(tokens)
+         && spelling.chars().allMatch(c -> c < 128 && Character.isJavaIdentifierPart(c));
+      if (!castType && !STRUCTURAL_KEYWORDS.contains(expected)) return null;
+      String typed = state.partialToken();
+      if (!spelling.regionMatches(true, 0, typed, 0, typed.length()) || spelling.length() <= typed.length()
+            || !grammarAllows(state, spelling)) return null;
+      String suffix = spelling.substring(typed.length());
+      if (typed.isEmpty() && !state.leftText().isEmpty()
+            && Character.isJavaIdentifierPart(state.leftText().charAt(state.leftText().length() - 1))) suffix = " " + suffix;
+      return replayToken(spelling, suffix, TokenType.KEYWORD);
+   }
+
+   /** Whether the innermost open parenthesis of {@code tokens} belongs to {@code CAST(}. */
+   private static boolean insideCast(List<String> tokens) {
+      int depth = 0;
+      for (int i = tokens.size() - 1; i >= 0; i--) {
+         String token = tokens.get(i);
+         if (token.equals(")")) depth++;
+         else if (token.equals("(") && depth-- == 0) return i > 0 && tokens.get(i - 1).equals("CAST");
+      }
+      return false;
+   }
+
    private static Candidate qualifier(SQLContext state, String expected) {
       // Any expression position (predicates, GROUP/ORDER/PARTITION BY, lists, CASE, operators): the alias must be bound
       // in the active scope and the qualified result must parse as a column target.
@@ -464,6 +514,13 @@ final class PredictionEngine {
       var probe = simulated(state, suffix, "");
       if (probe == null || probe.parser().target() == null || probe.parser().target().tableSearch()) return null;
       return replayToken(name, suffix, TokenType.ALIAS_REFERENCE);
+   }
+
+   /** A word typed right after a closed quoted literal or identifier needs a separating space. */
+   private static boolean afterClosingQuote(SQLContext context, String part) {
+      String left = context.leftText();
+      return context.partialToken().isEmpty() && !left.isEmpty() && "'\"`]".indexOf(left.charAt(left.length() - 1)) >= 0
+         && !part.isEmpty() && Character.isJavaIdentifierPart(part.charAt(0));
    }
 
    private static Candidate replayToken(String token, String suffix, TokenType kind) {
@@ -499,7 +556,8 @@ final class PredictionEngine {
          var token = top.candidate();
          if (!semanticValid(current, token)) break;
          boolean virtualSpace = current.leftText().length() > context.leftText().length() + insertion.length();
-         String separator = virtualSpace && Character.isJavaIdentifierPart(token.insertionText().charAt(0)) ? " " : "";
+         String separator = (virtualSpace || insertion.isEmpty() && afterClosingQuote(context, token.insertionText()))
+            && Character.isJavaIdentifierPart(token.insertionText().charAt(0)) ? " " : "";
          String proposed = insertion + separator + token.insertionText();
          double nextLog = accumulatedLog + Math.log(top.finalScore());
          double nextProbability = Math.exp(nextLog / (depth + 1));

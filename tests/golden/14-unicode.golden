@@ -57,7 +57,6 @@ id: UNI-012 unicode
 history: exec*2 SELECT * FROM "Customer Orders" co WHERE co."Total Amount" > 1
 sql: SELECT * FROM "Customer Orders" co|
 expect: MUST " WHERE co.\"Total Amount\""
-known: GAP-QUOTED-REPLAY
 
 id: UNI-013 unicode
 sql: SELECT 'ünïcødé', з.ном|\nFROM заказы з
