@@ -18,3 +18,5 @@ export DBEAVER_PLUGIN_DIR=/Applications/DBeaver.app/Contents/Eclipse/plugins SQL
 ```
 
 Use existing DBeaver, Eclipse, JFace, SWT and project APIs; avoid new frameworks, redundant wrappers, LLMs and external inference. Preserve semantic validation, privacy, responsiveness, user data, frozen baselines and release evidence. Do not force-close DBeaver with potentially unsaved work. Follow AGENTS.md "Mandatory GitHub checkpoints" after every completed task: targeted tests, commit, update CURRENT, push to `dev/3.0.0` and verify the remote ref; push marked WIP before running out of usage or context; never force-push. do not merge, publish a release, change the license or perform destructive operations without the owner's explicit approval.
+
+Every defect, regression, limitation or reproducible unexpected behavior that is not fully resolved in the current task must become a GitHub Issue immediately (after a duplicate search), per AGENTS.md "Track every unresolved defect in GitHub Issues". Notes in chat, logs, PROGRESS or release notes do not count.
