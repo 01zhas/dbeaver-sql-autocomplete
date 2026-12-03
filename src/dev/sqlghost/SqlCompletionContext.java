@@ -30,6 +30,19 @@ final class SqlCompletionContext {
    record FunctionCall(String name, int argumentIndex) {}
 
    static FunctionCall functionCall(String sql, int cursor) {
+      var found = findCall(sql, cursor);
+      return found == null ? null : found.call();
+   }
+
+   /** Offset of the enclosing call's function name before {@code cursor}, or -1. */
+   static int functionCallStart(String sql, int cursor) {
+      var found = findCall(sql, cursor);
+      return found == null ? -1 : found.start();
+   }
+
+   private record FoundCall(FunctionCall call, int start) {}
+
+   private static FoundCall findCall(String sql, int cursor) {
       if (cursor < 0 || cursor > sql.length() || cursor > 2 * WINDOW) return null;
       var tokens = HistoryIndex.tokenize(sql.substring(0, cursor));
       int depth = 0, argument = 0;
@@ -43,7 +56,7 @@ final class SqlCompletionContext {
                if (CLAUSE.contains(name) || EXPRESSION_OPERATORS.contains(name)
                      || Set.of("EXISTS", "OVER", "CAST", "AS").contains(name)
                      || !name.matches("[A-Z_][A-Z0-9_]{1,127}")) return null;
-               return new FunctionCall(name.toLowerCase(Locale.ROOT), argument);
+               return new FoundCall(new FunctionCall(name.toLowerCase(Locale.ROOT), argument), tokens.get(i - 1).start());
             }
             case "," -> { if (depth == 0) argument++; }
             case "SELECT", "FROM", "WHERE", "JOIN", ";" -> { if (depth == 0) return null; }

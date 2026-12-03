@@ -92,6 +92,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private boolean automaticPicker;
    /** The open automatic list holds learned literal values rather than columns. */
    private boolean valuePicker;
+   private ParameterInfoPopup parameterInfo;
+   private SqlCompletionContext.FunctionCall parameterCall, parameterDismissed;
    private final ModifyListener onModify = var1 -> {
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
@@ -123,6 +125,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.scheduleRefresh();
    };
    private final Listener onFocusOut = var1 -> {
+      hideParameterInfo();
       if (this.pickerContext == null) {
          this.clear();
       } else if (automaticPicker) {
@@ -238,6 +241,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          this.widget.removeListener(16, this.onFocusOut);
       }
       if (this.viewer != null) this.viewer.removeVerifyKeyListener(this.onKey);
+      if (parameterInfo != null) parameterInfo.dispose();
+      parameterInfo = null;
+      parameterCall = parameterDismissed = null;
       this.preview = null;
       this.choices = null;
       this.dismissed = null;
@@ -325,13 +331,39 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                });
             });
          } else {
+            hideParameterInfo();
             if (var2 && automaticPicker) closePicker();
             trace(snapshot == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT : PredictionDiagnostics.Outcome.BLANK_LINE, 0);
             present(var1, var3, List.of(), false, false);
          }
       } else {
+         hideParameterInfo();
          this.clear();
       }
+   }
+
+   /** Standalone signature help for the call around the caret, independent of the completion list. */
+   private void updateParameterInfo(Context context, EditorStatement statement) {
+      var call = statement == null ? null : SqlCompletionContext.functionCall(statement.sql(), statement.cursor());
+      if (!java.util.Objects.equals(call, parameterDismissed)) parameterDismissed = null;
+      DatabaseCapabilities.FunctionInfo signature = null;
+      if (call != null && parameterDismissed == null && widget != null && !widget.isDisposed()) {
+         signature = DatabaseCapabilities.snapshot(context.connection(), editor.getExecutionContext(), context.dialect(),
+            List.of(), call.name(), metadataReady).arguments(call);
+      }
+      if (signature == null) { hideParameterInfo(); return; }
+      int caret = Math.min(context.offset(), widget.getCharCount());
+      int start = Math.max(0, caret - (statement.cursor() - SqlCompletionContext.functionCallStart(statement.sql(), statement.cursor())));
+      Point line = widget.getLocationAtOffset(caret), name = widget.getLocationAtOffset(start);
+      Point anchor = widget.toDisplay(name.y == line.y ? name.x : line.x, line.y);
+      if (parameterInfo == null) parameterInfo = new ParameterInfoPopup(widget.getShell());
+      parameterCall = call;
+      parameterInfo.show(signature, anchor, widget.getLineHeight(caret));
+   }
+
+   private void hideParameterInfo() {
+      parameterCall = null;
+      if (parameterInfo != null) parameterInfo.hide();
    }
 
    private boolean continuesPicker(Context before, Context after) {
@@ -345,6 +377,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
          SqlCompletionContext.Analysis var20, long deadline, SemanticAliases.Scope semantic) {
+         updateParameterInfo(var1, statement);
          if (offerValues(var1, var2, var3, statement)) return;
          SqlSyntax.Site site = var20 == null ? null : var20.syntax();
          boolean commandStart = site != null && site.slot() == SqlSyntax.Slot.START && !site.prefix().isEmpty();
@@ -995,7 +1028,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          case ACCEPT_ALL, ACCEPT_NEXT_TOKEN -> {
             if (insert(context, shown.choice(), action == GhostKeyAcceptance.Action.ACCEPT_NEXT_TOKEN)) event.doit = false;
          }
-         case PASS_THROUGH -> { }
+         case PASS_THROUGH -> {
+            if (key == SWT.ESC && modifiers == 0 && parameterInfo != null && parameterInfo.visible()) {
+               parameterDismissed = parameterCall;
+               hideParameterInfo();
+               event.doit = false;
+            }
+         }
       }
    }
 

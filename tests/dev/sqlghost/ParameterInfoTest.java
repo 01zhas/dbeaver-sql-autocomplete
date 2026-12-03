@@ -1,0 +1,69 @@
+package dev.sqlghost;
+
+import java.util.List;
+
+/** Standalone parameter info: verified signature, active argument, overloads and the call's position. */
+public class ParameterInfoTest {
+   private static DatabaseCapabilities.FunctionInfo starRocks(String marked) {
+      int caret = marked.indexOf('|');
+      String sql = marked.substring(0, caret) + marked.substring(caret + 1);
+      var call = SqlCompletionContext.functionCall(sql, caret);
+      return call == null ? null : new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), false).arguments(call);
+   }
+
+   private static String active(ParameterInfoPopup.Content content) {
+      return content.activeStart() < 0 ? "" : content.text().substring(content.activeStart(), content.activeEnd());
+   }
+
+   public static void main(String[] args) {
+      var first = starRocks("SELECT get_json_string(|");
+      check(first != null && first.overloads().size() == 2, "verified StarRocks overloads: " + first);
+      var content = ParameterInfoPopup.format(first, 0);
+      check(content.text().startsWith("‹ 1/2 ›  get_json_string("), "overload counter and name: " + content.text());
+      check(content.text().contains(") → "), "return type: " + content.text());
+      check(!active(content).isEmpty() && content.text().indexOf(active(content)) > content.text().indexOf('('),
+         "first argument active: " + content);
+
+      var second = ParameterInfoPopup.format(starRocks("SELECT get_json_string(payload, |"), 0);
+      check(content.activeStart() < second.activeStart(), "comma moves the active argument: " + second);
+      var wrapped = ParameterInfoPopup.format(first, 2);
+      check(wrapped.text().startsWith("‹ 1/2 ›"), "overload navigation wraps around: " + wrapped.text());
+      check(ParameterInfoPopup.format(first, -1).text().startsWith("‹ 2/2 ›"), "previous overload wraps to the last");
+
+      // Quoted commas and nested calls do not move the argument of the outer call.
+      var quoted = starRocks("SELECT get_json_string('a,b', concat('x', 'y'), |");
+      check(quoted == null, "no overload accepts a third argument: " + quoted);
+      check(starRocks("SELECT get_json_string(concat('a,b', |") == null || !starRocks("SELECT get_json_string(concat('a,b', |")
+         .overloads().getFirst().name().equals("get_json_string"), "nested call owns the caret");
+      check(starRocks("SELECT get_json_string(x) |") == null, "closed call shows nothing");
+
+      // Reported (non-structured) signatures: split at top-level commas only; variadic stays active.
+      var reported = new DatabaseCapabilities.Descriptor("fixture", "round", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         "numeric, integer", "numeric", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
+      var round = ParameterInfoPopup.format(new DatabaseCapabilities.FunctionInfo(List.of(reported), 1), 0);
+      check(round.text().equals("round(numeric, integer) → numeric") && active(round).equals("integer"), "reported signature: " + round);
+      var decimal = new DatabaseCapabilities.Descriptor("fixture", "cast_to", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         "decimal(10, 2), text", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
+      var parenthesized = ParameterInfoPopup.format(new DatabaseCapabilities.FunctionInfo(List.of(decimal), 1), 0);
+      check(active(parenthesized).equals("text"), "type parentheses are not argument separators: " + parenthesized);
+      var unknown = new DatabaseCapabilities.Descriptor("fixture", "opaque", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         "?", "", DatabaseCapabilities.Source.JDBC, DatabaseCapabilities.Verification.VERIFIED, "");
+      check(ParameterInfoPopup.format(new DatabaseCapabilities.FunctionInfo(List.of(unknown), 0), 0).text().equals("opaque(…)"),
+         "unknown arguments are not invented");
+      var concat = new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), false)
+         .arguments(new SqlCompletionContext.FunctionCall("concat", 4));
+      if (concat != null) {
+         var variadic = ParameterInfoPopup.format(concat, 0);
+         check(variadic.activeStart() >= 0, "variadic last argument stays active: " + variadic);
+      }
+
+      String sql = "SELECT a, get_json_string(concat('a,b', 'c'), ";
+      check(SqlCompletionContext.functionCallStart(sql, sql.length()) == sql.indexOf("get_json_string"), "call name offset");
+      check(SqlCompletionContext.functionCallStart("SELECT 1", 8) == -1, "no call");
+      System.out.println("Parameter info passed");
+   }
+
+   private static void check(boolean condition, String message) {
+      if (!condition) throw new AssertionError(message);
+   }
+}
