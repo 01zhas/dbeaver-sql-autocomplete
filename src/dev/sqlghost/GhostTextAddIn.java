@@ -380,10 +380,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          updateParameterInfo(var1, statement);
          if (offerValues(var1, var2, var3, statement)) return;
          SqlSyntax.Site site = var20 == null ? null : var20.syntax();
-         boolean commandStart = site != null && site.slot() == SqlSyntax.Slot.START && !site.prefix().isEmpty();
-         var opening = SqlSyntax.openingChoices(site, var1.prefix(), var2,
-            commandStart ? editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
-            commandStart ? HistoryCapture.HISTORY.statementStarts(var1.connection()) : java.util.Map.of());
+         var opening = PredictionPipeline.opening(var20, var1.prefix(), var2, editor.getSQLDialect().getCompletionStatementKeywords(),
+            HistoryCapture.HISTORY.statementStarts(var1.connection()));
          if (opening != null) {
             automaticPickerRevision = -1L;
             continuationContext = null;
@@ -614,13 +612,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private List<CompletionChoices.Choice> validatedRule(EditorStatement statement, List<CompletionChoices.Choice> choices) {
-      if (choices.isEmpty() || statement == null) return List.of();
-      var context = PredictionEngine.context(null, "", "", statement.sql(), statement.cursor(), "");
-      var choice = choices.getFirst();
-      String insertion = PredictionEngine.validatedInsertion(context, choice.suffix());
-      if (insertion.isEmpty()) return List.of();
-      return List.of(insertion.equals(choice.suffix()) ? choice
-         : new CompletionChoices.Choice(insertion, choice.label(), null, false));
+      return statement == null ? List.of() : PredictionPipeline.rule(statement.sql(), statement.cursor(), choices);
    }
 
    private void cancelPrediction() {
@@ -650,84 +642,23 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       String schema = editorContext.schema();
       String catalog = editorContext.catalog();
       String statementId = (modelOffset - statement.cursor()) + ":" + catalog + "\0" + schema;
-      List<String> functions = List.of();
       List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
       var capabilities = DatabaseCapabilities.snapshot(editorContext.connection(), editor.getExecutionContext(), dialect,
-         functions, analysis.syntax() == null ? "" : analysis.syntax().prefix(), metadataReady);
+         List.of(), analysis.syntax() == null ? "" : analysis.syntax().prefix(), metadataReady);
       var scopeSnapshot = MetadataSuggestions.scope(editorContext.connection(), editor.getExecutionContext());
       var previous = previousPrediction;
       var names = List.copyOf(verifiedNames);
-      var target = analysis.target();
       var graph = HistoryCapture.GRAPH.snapshotGraph(editorContext.connection());
       var ui = display;
       prediction = predictor.submit(() -> {
-         String scope = statementId + SqlCompletionContext.scopePath(statement.sql(), statement.cursor());
-         var context = PredictionEngine.scopedContext(editorContext.connection(), dialect, catalog, schema, statement.sql(), statement.cursor(), scope);
-         long now = System.currentTimeMillis();
-         var identifiers = new IdentifierIndex(names);
-         java.util.function.BiFunction<PredictionEngine.SQLContext, Boolean, List<PredictionEngine.Ranked>> rank = (state, requireComplete) -> {
-            var current = state.parser().target();
-            boolean sameTarget = target != null && current != null && target.tableSearch() == current.tableSearch()
-               && Objects.equals(target.relation(), current.relation()) && Objects.equals(target.schema(), current.schema());
-            boolean metadataComplete = sameTarget && completeMetadata;
-            if (requireComplete && current != null && current.localColumns() == null && !metadataComplete) {
-               PredictionDiagnostics.record(traceId, editorContext.revision(), PredictionDiagnostics.Outcome.METADATA_UNAVAILABLE,
-                  PredictionDiagnostics.Source.STATISTICAL, 0, 0, traceStart);
-            }
-            var matches = sameTarget && (!requireComplete || metadataComplete)
-               ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
-            if (matches == null) return List.of();
-            var candidates = PredictionEngine.candidates(state, matches, functions, keywords, metadataComplete, requireComplete);
-            if (state == context && semantic != null) candidates = candidates.stream().filter(candidate -> switch (candidate.tokenType()) {
-               case TABLE -> semantic.expectsTable();
-               case COLUMN -> semantic.expectsColumn() && semantic.columns().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-               case ALIAS -> semantic.aliases().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-               case KEYWORD -> semantic.predictedWords().isEmpty() ||
-                  semantic.predictedWords().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-               default -> true;
-            }).toList();
-            var ranked = HistoryCapture.ENGINE.distribution(state, candidates, graph, now);
-            if (state == context) PredictionDiagnostics.ranked(traceId, editorContext.revision(), ranked, traceStart);
-            return ranked;
-         };
-         var missing = new java.util.LinkedHashSet<SqlCompletionContext.Target>();
-         var engine = HistoryCapture.ENGINE;
-         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> replayCandidates =
-            (state, expected) -> {
-               var current = state.parser().target();
-               if (current == null) return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
-               var snapshot = current.equals(target)
-                  ? new MetadataSuggestions.Result(List.of(), names, null, completeMetadata)
-                  : HistoryCapture.METADATA.cached(scopeSnapshot, current);
-               if (current.localColumns() == null && !snapshot.complete()) {
-                  if (missing.size() < 2) missing.add(current);
-                  return PredictionEngine.candidates(state, List.of(), List.of(), keywords);
-               }
-               var verified = snapshot.names().stream().filter(name -> HistoryIndex.key(name).equals(expected)).toList();
-               return PredictionEngine.candidates(state, verified, List.of(), keywords, snapshot.complete());
-            };
-         var exact = statement.completeStart()
-            ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
-         var source = exact != PredictionEngine.Result.EMPTY ? PredictionDiagnostics.Source.EXACT : PredictionDiagnostics.Source.NONE;
-         if (exact == PredictionEngine.Result.EMPTY && statement.completeStart())
-            exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);
-         if (exact != PredictionEngine.Result.EMPTY && source == PredictionDiagnostics.Source.NONE) source = PredictionDiagnostics.Source.TEMPLATE;
-         java.util.function.Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
-         var learned = exact;
-         if (learned == PredictionEngine.Result.EMPTY && !offerColumnPicker) {
-            String function = capabilities.best(context, deadline);
-            if (!function.isEmpty() && PredictionEngine.validInsertion(context, function)) { learned = new PredictionEngine.Result(function, 1, List.of()); source = PredictionDiagnostics.Source.FUNCTION; }
-         }
-         var result = learned != PredictionEngine.Result.EMPTY ? learned
-            : offerColumnPicker ? PredictionEngine.Result.EMPTY
-            : engine.stabilize(engine.predict(context, statisticalRank, deadline), previous, context, statisticalRank, deadline);
-         if (source == PredictionDiagnostics.Source.NONE && !result.insertionText().isEmpty()) source = PredictionDiagnostics.Source.STATISTICAL;
-         var outcome = Thread.currentThread().isInterrupted() ? PredictionDiagnostics.Outcome.CANCELLED
-            : System.nanoTime() >= deadline && result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED
-            : context == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT
-            : result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE : PredictionDiagnostics.Outcome.SUCCESS;
-         PredictionDiagnostics.record(traceId, editorContext.revision(), outcome, source, -1, result.score(), traceStart);
+         var response = PredictionPipeline.predict(new PredictionPipeline.Request(editorContext.connection(), dialect, catalog, schema,
+            statement.sql(), statement.cursor(), statement.completeStart(), statementId, analysis, names, completeMetadata, semantic,
+            keywords, capabilities, current -> HistoryCapture.METADATA.cached(scopeSnapshot, current), graph, HistoryCapture.ENGINE,
+            previous, deadline, offerColumnPicker, System.currentTimeMillis(), traceId, editorContext.revision(), traceStart));
+         var context = response.context();
+         var result = response.result();
+         var missing = response.missing();
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
             if (!currentPrediction(editorContext, generation)) {
@@ -899,13 +830,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences) {
       EditorStatement resolve() {
-         String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
-         int lineStart = Math.max(sql.lastIndexOf('\n', cursor - 1), sql.lastIndexOf('\r', cursor - 1)) + 1;
-         if (!masked.regionMatches(lineStart, sql, lineStart, cursor - lineStart)) return null;
-         var bounds = SqlCompletionContext.activeStatement(masked, cursor);
-         if (bounds == null || bounds.start() < safeAfter) return null;
-         return new EditorStatement(masked.substring(bounds.start(), bounds.end()), cursor - bounds.start(),
-            completeStart || bounds.start() > 0);
+         var statement = PredictionPipeline.statement(sql, cursor, completeStart, safeAfter, dialect);
+         return statement == null ? null : new EditorStatement(statement.sql(), statement.cursor(), statement.completeStart());
       }
    }
 

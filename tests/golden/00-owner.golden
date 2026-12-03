@@ -1,0 +1,32 @@
+# Owner-reported scenarios, preserved exactly. Format: qa/3.0/GOLDEN.md
+@dialect: sqlite
+@schema: main
+@table: main.Album = AlbumId, Title, ArtistId
+@table: main.Artist = ArtistId, Name
+@table: main.Track = TrackId, Name, AlbumId, Milliseconds
+
+id: OWN-001 owner
+history: exec*2 SELECT * FROM Album al
+sql: SEL|
+expect: MUST "ECT"
+
+id: OWN-002 owner
+history: exec*2 SELECT * FROM Album al
+sql: SELECT * FROM Al|
+expect: MUST "bum"
+
+id: OWN-003 owner
+history: exec*2 SELECT * FROM Album al
+sql: SELECT * FROM Album al\n\nSEL|
+expect: MUST "ECT"
+
+id: OWN-004 owner
+history: exec*2 SELECT * FROM Album al
+sql: SELECT * FROM Album al\n\nSELECT * FROM Al|
+expect: MUST "bum"
+
+id: OWN-005 owner
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT * FROM Album al WHERE |
+expect: MAY "al."
+expect: MUST_NOT "'x'"

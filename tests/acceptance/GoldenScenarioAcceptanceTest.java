@@ -1,0 +1,342 @@
+package dev.sqlghost;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import org.jkiss.dbeaver.model.impl.sql.BasicSQLDialect;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Golden scenarios (tests/golden/*.golden) through the production Ghost Text path: history is ingested through
+ * SqlHistory and FeedbackCollector as DBeaver events do, the statement is resolved, the keyword opening rule is
+ * applied, then {@link PredictionPipeline} predicts. Fixtures state the expected behaviour; this runner never
+ * re-implements prediction. Not covered here: learned-alias, WHERE-alias and dialect-template rules, literal values,
+ * the completion list and installed-editor timing (see qa/3.0/GOLDEN.md).
+ */
+final class GoldenScenarioAcceptanceTest {
+   enum Kind { MUST, ONE_OF, MAY, MUST_NOT, ABSTAIN }
+   record Expectation(Kind kind, List<String> texts) {}
+   record Event(HistoryIndex.ObservationType type, int times, String connection, String catalog, String schema, String sql) {}
+   record Scenario(String id, String category, String file, String connection, String dialect, String catalog, String schema,
+         String document, int caret, boolean warm, Map<String, List<String>> metadata, List<Event> history,
+         List<Expectation> expectations, String known) {}
+   record Outcome(Scenario scenario, String insertion, String source, List<String> violations, List<String> hallucinations,
+         boolean deterministic) {
+      boolean passed() { return violations.isEmpty() && hallucinations.isEmpty() && deterministic; }
+   }
+
+   private static final Pattern WORD = Pattern.compile("\"(?:[^\"]|\"\")*\"|`[^`]*`|[\\p{L}_][\\p{L}\\p{N}_$]*");
+   private static final Pattern STRING = Pattern.compile("'(?:[^']|'')*'");
+
+   // ---- Fixture parsing -------------------------------------------------------------------------------------------
+
+   static List<Scenario> load(Path directory) throws IOException {
+      var scenarios = new ArrayList<Scenario>();
+      try (var files = Files.list(directory)) {
+         for (Path file : files.filter(path -> path.toString().endsWith(".golden")).sorted().toList()) parse(file, scenarios);
+      }
+      return scenarios;
+   }
+
+   private static void parse(Path file, List<Scenario> out) throws IOException {
+      var defaults = new LinkedHashMap<String, String>(Map.of("conn", "a", "dialect", "sqlite", "schema", "main", "metadata", "warm"));
+      var catalogs = new LinkedHashMap<String, List<String>>();
+      Map<String, String> block = null;
+      List<Event> history = null;
+      List<Expectation> expectations = null;
+      int number = 0;
+      for (String raw : Files.readAllLines(file)) {
+         number++;
+         String line = raw.strip();
+         if (line.startsWith("#")) continue;
+         if (line.isEmpty()) {
+            if (block != null) out.add(scenario(file, block, defaults, catalogs, history, expectations));
+            block = null;
+            continue;
+         }
+         int colon = line.indexOf(':');
+         if (colon < 0) throw new IllegalArgumentException(file + ":" + number + " expected key: value");
+         String key = line.substring(0, colon).strip(), value = line.substring(colon + 1).strip();
+         if (key.startsWith("@")) {
+            if (key.equals("@table")) {
+               String[] parts = value.split("=", 2);
+               catalogs.put(parts[0].strip(), List.of(parts[1].strip().split("\\s*,\\s*")));
+            } else defaults.put(key.substring(1), value);
+            continue;
+         }
+         if (block == null) { block = new LinkedHashMap<>(); history = new ArrayList<>(); expectations = new ArrayList<>(); }
+         switch (key) {
+            case "history" -> history.add(event(value, defaults, block));
+            case "expect" -> expectations.add(expectation(value));
+            default -> block.put(key, value);
+         }
+      }
+      if (block != null) out.add(scenario(file, block, defaults, catalogs, history, expectations));
+   }
+
+   private static Scenario scenario(Path file, Map<String, String> block, Map<String, String> defaults,
+         Map<String, List<String>> catalogs, List<Event> history, List<Expectation> expectations) {
+      String[] id = block.get("id").split("\\s+", 2);
+      String sql = unescape(block.get("sql"));
+      int caret = sql.indexOf('|');
+      if (caret < 0 || id.length < 2 || expectations.isEmpty()) throw new IllegalArgumentException(file + ": incomplete " + block);
+      var metadata = new LinkedHashMap<>(catalogs);
+      for (var entry : block.entrySet()) if (entry.getKey().startsWith("table ")) {
+         metadata.put(entry.getKey().substring(6).strip(), List.of(entry.getValue().split("\\s*,\\s*")));
+      }
+      String catalog = block.getOrDefault("catalog", defaults.get("catalog"));
+      return new Scenario(id[0], id[1], file.getFileName().toString(), block.getOrDefault("conn", defaults.get("conn")),
+         block.getOrDefault("dialect", defaults.get("dialect")), catalog, block.getOrDefault("schema", defaults.get("schema")),
+         sql.substring(0, caret) + sql.substring(caret + 1), caret, !"cold".equals(block.getOrDefault("metadata", defaults.get("metadata"))),
+         metadata, List.copyOf(history), List.copyOf(expectations), block.get("known"));
+   }
+
+   /** {@code exec*2 [conn=b schema=archive] SELECT ...}; types exec, accept, manual. */
+   private static Event event(String value, Map<String, String> defaults, Map<String, String> block) {
+      var parts = value.split("\\s+", 2);
+      String head = parts[0], rest = parts[1];
+      int times = head.contains("*") ? Integer.parseInt(head.substring(head.indexOf('*') + 1)) : 1;
+      var type = switch (head.replaceAll("\\*.*", "")) {
+         case "exec" -> HistoryIndex.ObservationType.EXECUTION;
+         case "accept" -> HistoryIndex.ObservationType.ACCEPTANCE;
+         case "manual" -> HistoryIndex.ObservationType.MANUAL_INPUT;
+         default -> throw new IllegalArgumentException("Unknown history event " + head);
+      };
+      String connection = block.getOrDefault("conn", defaults.get("conn"));
+      String catalog = block.getOrDefault("catalog", defaults.get("catalog"));
+      String schema = block.getOrDefault("schema", defaults.get("schema"));
+      if (rest.startsWith("[")) {
+         int end = rest.indexOf(']');
+         for (String setting : rest.substring(1, end).strip().split("\\s+")) {
+            String[] pair = setting.split("=", 2);
+            switch (pair[0]) {
+               case "conn" -> connection = pair[1];
+               case "catalog" -> catalog = pair[1];
+               case "schema" -> schema = pair[1];
+               default -> throw new IllegalArgumentException("Unknown scope " + setting);
+            }
+         }
+         rest = rest.substring(end + 1).strip();
+      }
+      return new Event(type, times, connection, catalog, schema, unescape(rest));
+   }
+
+   private static Expectation expectation(String value) {
+      String[] parts = value.split("\\s+", 2);
+      var kind = Kind.valueOf(parts[0]);
+      var texts = new ArrayList<String>();
+      if (parts.length > 1) {
+         var matcher = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(parts[1]);
+         while (matcher.find()) texts.add(unescape(matcher.group(1).replace("\\\"", "\"")));
+      }
+      if ((kind == Kind.ABSTAIN) != texts.isEmpty()) throw new IllegalArgumentException("Bad expectation " + value);
+      return new Expectation(kind, List.copyOf(texts));
+   }
+
+   private static String unescape(String text) { return text.replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t"); }
+
+   // ---- Production path ------------------------------------------------------------------------------------------
+
+   static Outcome run(Scenario scenario) throws Exception {
+      String first = predict(scenario);
+      String second = predict(scenario);
+      String insertion = first.substring(first.indexOf('\0') + 1), source = first.substring(0, first.indexOf('\0'));
+      var violations = new ArrayList<String>();
+      for (var expectation : scenario.expectations()) {
+         boolean matches = expectation.texts().stream().anyMatch(insertion::startsWith);
+         switch (expectation.kind()) {
+            case MUST, ONE_OF -> { if (insertion.isEmpty()) violations.add("FALSE_ABSTENTION"); else if (!matches) violations.add("INCORRECT"); }
+            case MAY -> { if (!insertion.isEmpty() && !matches) violations.add("INCORRECT"); }
+            case MUST_NOT -> { if (!insertion.isEmpty() && matches) violations.add("FORBIDDEN"); }
+            case ABSTAIN -> { if (!insertion.isEmpty()) violations.add("UNJUSTIFIED_OFFER"); }
+         }
+      }
+      return new Outcome(scenario, insertion, source, violations, hallucinations(scenario, insertion), first.equals(second));
+   }
+
+   /** Returns {@code source + '\0' + insertion} for a fresh production state built from the scenario. */
+   private static String predict(Scenario scenario) throws Exception {
+      var index = new HistoryIndex();
+      var graph = new SchemaGraph();
+      var sqlHistory = new SqlHistory();
+      try (var feedback = new FeedbackCollector(index, graph)) {
+         feedback.learnValues = false;
+         int editor = 0;
+         for (var event : scenario.history()) for (int i = 0; i < event.times(); i++) {
+            if (event.type() == HistoryIndex.ObservationType.EXECUTION) {
+               sqlHistory.remember(event.connection(), event.sql(), scenario.dialect(), event.catalog(), event.schema());
+               feedback.confirmed(null, event.connection(), scenario.dialect(), event.catalog(), event.schema(), event.sql(), event.type());
+            } else {
+               String id = "golden-editor-" + editor++;
+               feedback.confirmed(id, event.connection(), scenario.dialect(), event.catalog(), event.schema(), event.sql(), event.type());
+               feedback.finish(id);
+            }
+         }
+         feedback.barrier().get(10, TimeUnit.SECONDS);
+         feedback.flush().get(10, TimeUnit.SECONDS);
+         var dialect = BasicSQLDialect.INSTANCE;
+         String document = scenario.document();
+         int caret = scenario.caret();
+         int lineStart = Math.max(document.lastIndexOf('\n', caret - 1), document.lastIndexOf('\r', caret - 1)) + 1;
+         String linePrefix = document.substring(lineStart, caret);
+         if (caret < document.length() && Character.isJavaIdentifierPart(document.charAt(caret))) return "NONE\0";
+         boolean endsLine = caret == document.length() || document.charAt(caret) == '\n' || document.charAt(caret) == '\r';
+         if (!endsLine || !EditorPredictionEligibility.mayPredict(linePrefix, document, caret)) return "NONE\0";
+         var statement = PredictionPipeline.statement(document, caret, true, 0, dialect);
+         if (statement == null) return "NONE\0";
+         var analysis = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
+         var opening = PredictionPipeline.opening(analysis, linePrefix, false, dialect.getCompletionStatementKeywords(),
+            sqlHistory.statementStarts(scenario.connection()));
+         if (opening != null) {
+            var rule = PredictionPipeline.rule(statement.sql(), statement.cursor(), opening);
+            return "OPENING\0" + (rule.isEmpty() ? "" : rule.getFirst().suffix());
+         }
+         if (analysis == null) return "NONE\0";
+         var target = analysis.target();
+         var names = target == null ? List.<String>of() : names(scenario, target);
+         var keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.<String>of()
+            : List.copyOf(dialect.getMatchedKeywords(analysis.syntax().prefix()));
+         var capabilities = new DatabaseCapabilities.Snapshot(product(scenario.dialect()), version(scenario.dialect()), "",
+            List.of(), List.of(), false);
+         var response = PredictionPipeline.predict(new PredictionPipeline.Request(scenario.connection(), scenario.dialect(),
+            scenario.catalog(), scenario.schema(), statement.sql(), statement.cursor(), statement.completeStart(),
+            (caret - statement.cursor()) + ":" + scenario.catalog() + "\0" + scenario.schema(), analysis, names,
+            scenario.warm() && target != null, null, keywords, capabilities,
+            current -> new MetadataSuggestions.Result(List.of(), names(scenario, current), null, scenario.warm()),
+            graph.snapshotGraph(scenario.connection()), new PredictionEngine(index), null, Long.MAX_VALUE, false,
+            System.currentTimeMillis(), 0, 0, 0));
+         return response.source() + "\0" + response.result().insertionText();
+      }
+   }
+
+   private static String product(String dialect) {
+      return switch (dialect) { case "starrocks" -> "starrocks"; case "postgresql" -> "postgresql"; case "mysql" -> "mysql"; default -> "sqlite"; };
+   }
+
+   private static String version(String dialect) { return dialect.equals("starrocks") ? "3.5.8" : ""; }
+
+   /** Verified metadata for a target: tables of the schema, or the columns of the relation. Cold metadata knows nothing. */
+   private static List<String> names(Scenario scenario, SqlCompletionContext.Target target) {
+      if (!scenario.warm()) return List.of();
+      var schemaName = target.schema() != null ? target.schema()
+         : target.relation() != null ? target.relation().schema() : null;
+      String schema = schemaName == null ? scenario.schema() : schemaName.text();
+      boolean quotedSchema = schemaName != null && schemaName.quoted();
+      var result = new ArrayList<String>();
+      for (var entry : scenario.metadata().entrySet()) {
+         String key = entry.getKey();
+         String tableSchema = key.substring(0, key.indexOf('.')), table = key.substring(key.indexOf('.') + 1);
+         if (!(quotedSchema ? tableSchema.equals(schema) : tableSchema.equalsIgnoreCase(schema))) continue;
+         if (target.tableSearch()) { result.add(table); continue; }
+         var name = target.relation().table();
+         if (name.quoted() ? table.equals(name.text()) : table.equalsIgnoreCase(name.text())) return entry.getValue();
+      }
+      return target.tableSearch() ? result : List.of();
+   }
+
+   /** Identifiers and literals in the insertion that occur nowhere in the document, metadata, history or dialect keywords. */
+   private static List<String> hallucinations(Scenario scenario, String insertion) {
+      if (insertion.isEmpty()) return List.of();
+      var known = new java.util.HashSet<String>();
+      var dialect = BasicSQLDialect.INSTANCE;
+      var sources = new ArrayList<String>();
+      sources.add(scenario.document());
+      scenario.history().forEach(event -> sources.add(event.sql()));
+      for (String source : sources) {
+         var words = WORD.matcher(source);
+         while (words.find()) known.add(words.group().toLowerCase(Locale.ROOT));
+         var strings = STRING.matcher(source);
+         while (strings.find()) known.add(strings.group());
+      }
+      scenario.metadata().forEach((table, columns) -> {
+         known.add(table.substring(table.indexOf('.') + 1).toLowerCase(Locale.ROOT));
+         known.add(table.substring(0, table.indexOf('.')).toLowerCase(Locale.ROOT));
+         columns.forEach(column -> known.add(column.toLowerCase(Locale.ROOT)));
+      });
+      var result = new ArrayList<String>();
+      String full = scenario.document().substring(0, scenario.caret()) + insertion;
+      String head = scenario.document().substring(0, scenario.caret());
+      // Judge whole tokens that the insertion completes or adds, not the typed prefix alone.
+      var words = WORD.matcher(full);
+      while (words.find()) {
+         if (words.end() <= head.length()) continue;
+         String word = words.group();
+         String key = word.toLowerCase(Locale.ROOT);
+         boolean keyword = dialect.getKeywordType(word.toUpperCase(Locale.ROOT)) != null;
+         if (!keyword && !known.contains(key) && !known.contains(key.replace("\"", "")) ) result.add(word);
+      }
+      var strings = STRING.matcher(full);
+      while (strings.find()) if (strings.end() > head.length() && !known.contains(strings.group())) result.add(strings.group());
+      return result;
+   }
+
+   // ---- Test and report ------------------------------------------------------------------------------------------
+
+   @Test
+   void goldenScenariosMeetTheirExpectations() throws Exception {
+      var scenarios = load(Path.of("tests/golden"));
+      var ids = new java.util.HashSet<String>();
+      for (var scenario : scenarios) assertTrue(ids.add(scenario.id()), "duplicate id " + scenario.id());
+      var outcomes = new ArrayList<Outcome>();
+      for (var scenario : scenarios) outcomes.add(run(scenario));
+      String report = report(outcomes);
+      System.out.println(report);
+      Path output = Path.of(System.getProperty("golden.report", "test-results/golden-report.txt"));
+      Files.createDirectories(output.toAbsolutePath().getParent());
+      Files.writeString(output, report);
+      var unexpected = outcomes.stream().filter(outcome -> !outcome.passed() && outcome.scenario().known() == null).toList();
+      var fixed = outcomes.stream().filter(outcome -> outcome.passed() && outcome.scenario().known() != null).toList();
+      assertTrue(unexpected.isEmpty() && fixed.isEmpty(), "Unexpected golden results:\n" + String.join("\n",
+         java.util.stream.Stream.concat(unexpected.stream(), fixed.stream()).map(GoldenScenarioAcceptanceTest::line).toList()));
+   }
+
+   static String line(Outcome outcome) {
+      var scenario = outcome.scenario();
+      return scenario.id() + " [" + scenario.category() + "] " + (outcome.passed() ? "PASS" : "FAIL " + outcome.violations()
+         + (outcome.hallucinations().isEmpty() ? "" : " hallucinated " + outcome.hallucinations())
+         + (outcome.deterministic() ? "" : " NONDETERMINISTIC")) + (scenario.known() == null ? "" : " known=" + scenario.known())
+         + " got=" + quote(outcome.insertion()) + " via " + outcome.source();
+   }
+
+   private static String quote(String text) { return "\"" + text.replace("\n", "\\n") + "\""; }
+
+   static String report(List<Outcome> outcomes) {
+      var text = new StringBuilder("Golden scenarios: ").append(outcomes.size()).append('\n');
+      int must = 0, mustMet = 0, falseAbstain = 0, offers = 0, incorrectOffers = 0, abstainCases = 0, abstainMet = 0, hallucinated = 0;
+      int deterministic = 0, usefulChars = 0;
+      var categories = new TreeMap<String, int[]>();
+      for (var outcome : outcomes) {
+         var kinds = outcome.scenario().expectations().stream().map(Expectation::kind).toList();
+         boolean required = kinds.contains(Kind.MUST) || kinds.contains(Kind.ONE_OF);
+         if (required) { must++; if (outcome.passed()) mustMet++; if (outcome.violations().contains("FALSE_ABSTENTION")) falseAbstain++; }
+         if (kinds.contains(Kind.ABSTAIN)) { abstainCases++; if (outcome.insertion().isEmpty()) abstainMet++; }
+         if (!outcome.insertion().isEmpty()) {
+            offers++;
+            boolean bad = outcome.violations().stream().anyMatch(v -> !v.equals("FALSE_ABSTENTION")) || !outcome.hallucinations().isEmpty();
+            if (bad) incorrectOffers++; else usefulChars += outcome.insertion().length();
+         }
+         if (!outcome.hallucinations().isEmpty()) hallucinated++;
+         if (outcome.deterministic()) deterministic++;
+         var row = categories.computeIfAbsent(outcome.scenario().category(), ignored -> new int[2]);
+         row[0]++;
+         if (outcome.passed()) row[1]++;
+      }
+      text.append(String.format(Locale.ROOT, "Mandatory recall: %d/%d; false abstention: %d/%d%n", mustMet, must, falseAbstain, must));
+      text.append(String.format(Locale.ROOT, "Offers: %d; incorrect offers: %d/%d; useful characters: %d%n", offers, incorrectOffers, offers, usefulChars));
+      text.append(String.format(Locale.ROOT, "Required abstentions met: %d/%d; hallucinating scenarios: %d; deterministic: %d/%d%n",
+         abstainMet, abstainCases, hallucinated, deterministic, outcomes.size()));
+      categories.forEach((category, row) -> text.append(String.format(Locale.ROOT, "  %-14s %3d/%3d%n", category, row[1], row[0])));
+      for (var outcome : outcomes) if (!outcome.passed() || outcome.scenario().known() != null || Boolean.getBoolean("golden.verbose")) text.append(line(outcome)).append('\n');
+      return text.toString();
+   }
+}
