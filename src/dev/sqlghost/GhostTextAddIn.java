@@ -578,14 +578,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var current = state.parser().target();
             boolean sameTarget = target != null && current != null && target.tableSearch() == current.tableSearch()
                && Objects.equals(target.relation(), current.relation()) && Objects.equals(target.schema(), current.schema());
-            if (requireComplete && current != null && current.localColumns() == null && !(sameTarget && completeMetadata)) {
+            boolean metadataComplete = sameTarget && completeMetadata;
+            if (requireComplete && current != null && current.localColumns() == null && !metadataComplete) {
                PredictionDiagnostics.record(traceId, editorContext.revision(), PredictionDiagnostics.Outcome.METADATA_UNAVAILABLE,
                   PredictionDiagnostics.Source.STATISTICAL, 0, 0, traceStart);
-               return List.of();
             }
-            var matches = sameTarget ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
+            var matches = sameTarget && (!requireComplete || metadataComplete)
+               ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
             if (matches == null) return List.of();
-            var candidates = PredictionEngine.candidates(state, matches, functions, keywords, sameTarget && completeMetadata);
+            var candidates = PredictionEngine.candidates(state, matches, functions, keywords, metadataComplete, requireComplete);
             if (state == context && semantic != null) candidates = candidates.stream().filter(candidate -> switch (candidate.tokenType()) {
                case TABLE -> semantic.expectsTable();
                case COLUMN -> semantic.expectsColumn() && semantic.columns().stream().anyMatch(candidate.token()::equalsIgnoreCase);

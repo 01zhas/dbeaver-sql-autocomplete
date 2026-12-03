@@ -5,6 +5,7 @@
 - Protect cropped PostgreSQL dollar-quoted strings with a background partitioner using DBeaver's SQL rules, including unfinished tags and document edits.
 - Complete `WHERE`, `GROUP BY` and `ORDER BY` from unambiguous prefixes in simple, eligible statements without requiring query history.
 - Complete unambiguous `IS NOT` and `IS NULL` prefixes without history; ambiguous prefixes remain uncompleted.
+- Allow deterministic SQL keyword continuations while column metadata is loading; unverified identifiers remain suppressed.
 - Preserve WHERE continuation after logical Unicode whitespace and line breaks.
 - Do not force `NULL` when a user begins typing `IS NOT`; the remaining operand stays under user control.
 - Learn table aliases from explicit acceptance or repeated executed queries within their connection, dialect, catalog, schema and relation; automatic use still requires matching metadata. Ambiguous legacy alias records are not reused when a default scope is known.

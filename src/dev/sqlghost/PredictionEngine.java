@@ -103,6 +103,16 @@ final class PredictionEngine {
       return List.copyOf(result);
    }
 
+   static List<Candidate> candidates(SQLContext context, List<String> verifiedNames,
+         java.util.Collection<String> functions, java.util.Collection<String> dialectKeywords,
+         boolean completeMetadata, boolean requireComplete) {
+      var target = context.parser().target();
+      if (requireComplete && target != null && target.localColumns() == null && !completeMetadata)
+         return candidates(context, List.of(), functions, dialectKeywords, false).stream()
+            .filter(candidate -> candidate.tokenType() == TokenType.KEYWORD && candidate.deterministic()).toList();
+      return candidates(context, verifiedNames, functions, dialectKeywords, completeMetadata);
+   }
+
    private static boolean safeIsCompletion(SQLContext context, String token) {
       if (context.partialToken().length() < 2 || !context.rightText().isBlank()) return false;
       var words = context.tokens();

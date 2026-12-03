@@ -51,6 +51,7 @@ public final class LightweightEditorTest {
    private final HistoryIndex index = new HistoryIndex();
    private final PredictionEngine engine = new PredictionEngine(index);
    private List<String> metadata = List.of("Album", "Artist");
+   private boolean metadataReady = true;
    private String dialect = "sqlite", preview = "";
    private long revision;
    private int previewCaret = -1;
@@ -144,12 +145,13 @@ public final class LightweightEditorTest {
       try { endsLine = caret == document.getLength() || "\n\r".indexOf(document.getChar(caret)) >= 0; }
       catch (org.eclipse.jface.text.BadLocationException e) { throw new AssertionError(e); }
       List<String> names = List.copyOf(metadata);
+      boolean completeMetadata = metadataReady;
       worker.submit(() -> {
          String suffix;
          try {
             var block = release;
             if (block != null) { started.countDown(); block.await(); }
-            suffix = endsLine && eligible ? predict(sql, sql.length(), selectedDialect, names) : "";
+            suffix = endsLine && eligible ? predict(sql, sql.length(), selectedDialect, names, completeMetadata) : "";
          }
          catch (Throwable error) { error.printStackTrace(); return; }
          if (!display.isDisposed()) {
@@ -166,8 +168,8 @@ public final class LightweightEditorTest {
       });
    }
 
-   private String predict(String sql, int cursor) { return predict(sql, cursor, dialect, metadata); }
-   private String predict(String sql, int cursor, String selectedDialect, List<String> names) {
+   private String predict(String sql, int cursor) { return predict(sql, cursor, dialect, metadata, metadataReady); }
+   private String predict(String sql, int cursor, String selectedDialect, List<String> names, boolean completeMetadata) {
       var statement = SqlCompletionContext.activeStatement(sql, cursor);
       if (statement == null) return "";
       String active = sql.substring(statement.start(), cursor);
@@ -186,7 +188,7 @@ public final class LightweightEditorTest {
          if (template != null) return template.suffix();
       }
       var result = engine.predict(context, state -> engine.distribution(state,
-         PredictionEngine.candidates(state, names, List.of(), List.of(), true), Map.of(), System.currentTimeMillis()), Long.MAX_VALUE);
+         PredictionEngine.candidates(state, names, List.of(), List.of(), completeMetadata, true), Map.of(), System.currentTimeMillis()), Long.MAX_VALUE);
       return result.insertionText();
    }
 
@@ -238,6 +240,12 @@ public final class LightweightEditorTest {
       waitFor(() -> previewCaret == text.getCaretOffset() && preview.isEmpty());
       text.setText("SELECT x FROM t WHERE x IS No"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("T"));
+      metadataReady = false;
+      text.setText("SELECT * FROM Album a WHERE a.flag IS TR"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("UE"));
+      key(SWT.TAB);
+      waitFor(() -> document.get().endsWith("IS TRUE"));
+      metadataReady = true;
       text.setText("SEL other"); text.setSelection(3); schedule();
       waitFor(() -> previewCaret == 3 && preview.isEmpty());
       if (!document.get().equals("SEL other")) throw new AssertionError("Middle-of-line SQL changed");

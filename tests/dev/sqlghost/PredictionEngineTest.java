@@ -111,6 +111,17 @@ public class PredictionEngineTest {
       check(fresh.predict(ambiguousIs, state -> fresh.distribution(state,
          PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE)
          .insertionText().isEmpty(), "Ambiguous IS N must not choose NULL or NOT");
+      for (var example : Map.of("SELECT * FROM Album a WHERE a.flag IS TR", "UE",
+            "select * from Album a where a.flag is fa", "lse").entrySet()) {
+         var state = context(example.getKey());
+         check(state.parser().target() != null, "Fixture requires pending column metadata");
+         var result = fresh.predict(state, current -> fresh.distribution(current,
+            PredictionEngine.candidates(current, List.of(), List.of(), List.of(), false, true), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().equals(example.getValue()), "Cold metadata must not hide deterministic SQL: " + example + " got " + result);
+      }
+      var coldColumn = context("SELECT * FROM Album a WHERE a.Ti");
+      check(PredictionEngine.candidates(coldColumn, List.of("Title"), List.of(), List.of(), false, true).isEmpty(),
+         "An incomplete metadata snapshot must not create a verified column suggestion");
       String withRight = "SELECT x FROM t WHERE x IS NOT NULL";
       var beforeRight = PredictionEngine.context("sample", "sqlite", "main", withRight, withRight.indexOf("NOT") + 2, "editor");
       check(fresh.predict(beforeRight, state -> fresh.distribution(state,

@@ -249,3 +249,7 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 ### Editor eligibility: logical whitespace and line breaks
 
 Reused context boundary character rules for editor eligibility and the WHERE alias fast path, including CR/LF, Unicode line separators and invisible whitespace. Added focused regressions, 500 jqwik cases and a lightweight editor scenario. STANDARD: 462 passed, 1 skipped, 0 failed; lightweight editor passed. This is not installed DBeaver verification. No release gates changed.
+
+### 2026-12-03 — cold metadata keyword fallback
+
+The statistical provider previously returned no candidates whenever a target required incomplete metadata, even for deterministic SQL keywords. It now permits only deterministic keyword candidates in that state; identifiers and non-deterministic choices stay suppressed, and the existing semantic and confidence gates still apply. `IS TR` and lowercase `IS fa` regressions exercise the production candidate path; an SWT/JFace fixture types and accepts `IS TRUE` with cold metadata. The separate dialect-template path already handles `IS NO`, so that example alone does not demonstrate an end-to-end failure. FAST passed; STANDARD: 462 JUnit passed, 1 skipped, 28 Python tests and the lightweight fixture passed. MySQL and StarRocks integration and installed DBeaver remain unverified. No comparable frozen-2.0 measurement was made for this change.
