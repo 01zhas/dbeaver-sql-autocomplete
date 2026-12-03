@@ -36,6 +36,13 @@ public class TypingFlowTest {
    }
 
    public static void main(String[] args) {
+      if (!CompletionChoices.continuesQualifiedPrefix("SELECT a.", "SELECT a.T")
+            || !CompletionChoices.continuesQualifiedPrefix("SELECT a.Ti", "SELECT a.T")
+            || !CompletionChoices.continuesQualifiedPrefix("SELECT a.T", "SELECT a."))
+         throw new AssertionError("Typing or deleting a column prefix should keep its completion list");
+      for (String changed : List.of("SELECT b.T", "SELECT a.T ", "SELECT a.T;", "SELECT a.\"T", "SELECT a"))
+         if (CompletionChoices.continuesQualifiedPrefix("SELECT a.T", changed))
+            throw new AssertionError("A changed SQL context must close the completion list: " + changed);
       var noise = new ArrayList<>(List.of(
          "SELECT * FROM ghost_catalog_0033 gc WHERE gc.Title",
          "SELECT * FROM Album a\nWHERE a.Title",

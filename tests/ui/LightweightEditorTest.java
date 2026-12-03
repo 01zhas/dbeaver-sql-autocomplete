@@ -235,6 +235,11 @@ public final class LightweightEditorTest {
             .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow();
          if (((org.eclipse.swt.layout.GridData)list.getLayoutData()).heightHint != list.getItemHeight() * 6)
             throw new AssertionError("Automatic picker must use six rows");
+         var matches = JdbcNames.suffixes(List.of("Title", "Name"), "Ti", null, 8);
+         popup.update(CompletionChoices.combine(matches, "Ti", "Column", List.of(), 8), false);
+         if (list.getItemCount() != 1 || !list.getItem(0).startsWith("Title"))
+            throw new AssertionError("Picker must show only matching columns");
+         popup.update(List.of(first, second), false);
          var details = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Table).findFirst().orElseThrow();
          if (details.isVisible()) throw new AssertionError("Details must start closed");
          popup.toggleDetails();

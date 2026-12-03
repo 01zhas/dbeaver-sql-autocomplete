@@ -281,3 +281,7 @@ The existing dialect-template provider can complete `IS DISTINCT FROM` and `IS N
 ### 2026-12-03 — MySQL predicate isolation
 
 A regression reproduced the statistical provider suggesting `DISTINCT` after MySQL `IS` / `IS NOT`. The semantic gate and SQL picker now reject this predicate in the MySQL dialect, including multiline context and multiword dialect matches, while retaining `SELECT DISTINCT` and PostgreSQL behavior. The picker receives the active statement prefix so the preceding predicate remains visible across lines. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. No real MySQL connection or installed DBeaver was available for this check; other dialects were not inferred from MySQL syntax.
+
+### 2026-12-03 — automatic picker after typing
+
+For an open automatic column list, typing or deleting an unquoted identifier prefix now requests a fresh list for the same qualifier, connection, dialect and schema. Context changes close it; the existing revision/generation and selection-context guards remain in place. This implementation closes and reopens the popup rather than updating it in place, so flicker is possible. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Unit cases cover prefix transitions; the SWT fixture checks production picker updates and filtering, but does not instantiate `GhostTextAddIn`, reproduce its editor-event path, or prove focus behavior. Quoted-prefix filtering and installed-DBeaver verification remain open.

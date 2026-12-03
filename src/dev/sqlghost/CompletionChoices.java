@@ -53,6 +53,16 @@ final class CompletionChoices {
       return history.size();
    }
 
+   static boolean continuesQualifiedPrefix(String before, String after) {
+      int dot = before.lastIndexOf('.');
+      if (dot < 0 || !after.startsWith(before.substring(0, dot + 1))) return false;
+      for (int i = dot + 1; i < before.length(); i++)
+         if (!Character.isUnicodeIdentifierPart(before.charAt(i)) && before.charAt(i) != '$') return false;
+      for (int i = dot + 1; i < after.length(); i++)
+         if (!Character.isUnicodeIdentifierPart(after.charAt(i)) && after.charAt(i) != '$') return false;
+      return true;
+   }
+
    static List<Choice> aliases(List<String> aliases, String prefix, String separator) {
       return aliases.stream().filter(alias -> alias.regionMatches(true, 0, prefix, 0, prefix.length()))
          .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();

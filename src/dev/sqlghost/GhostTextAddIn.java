@@ -88,13 +88,16 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private boolean refreshScheduled;
    private SuggestionPicker picker;
    private GhostTextAddIn.Context pickerContext;
+   private GhostTextAddIn.Context continuationContext;
    private boolean automaticPicker;
    private final ModifyListener onModify = var1 -> {
+      Context previousPicker = automaticPicker ? pickerContext : null;
       if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
          HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
       this.revision++;
       this.dismissed = null;
       this.clear();
+      this.continuationContext = previousPicker;
       this.automaticPickerRevision = this.revision;
       this.scheduleRefresh();
    };
@@ -327,10 +330,16 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
+         boolean continuingPicker = continuationContext != null && var20 != null && var20.target() != null
+            && !var20.target().tableSearch() && Objects.equals(continuationContext.connection(), var1.connection())
+            && Objects.equals(continuationContext.dialect(), var1.dialect()) && Objects.equals(continuationContext.schema(), var1.schema())
+            && continuationContext.offset() - continuationContext.prefix().length() == var1.offset() - var1.prefix().length()
+            && CompletionChoices.continuesQualifiedPrefix(continuationContext.prefix(), var1.prefix());
          boolean offerColumnPicker = !var2 && !nativeAssistActive && this.automaticPickerRevision == var1.revision()
-            && var1.prefix().endsWith(".") && var20 != null && var20.atQualifiedColumnStart();
+            && var20 != null && (var1.prefix().endsWith(".") && var20.atQualifiedColumnStart() || continuingPicker);
 
          this.automaticPickerRevision = -1L;
+         this.continuationContext = null;
          var predicateAliases = CompletionChoices.predicateAliases(var20);
          if (semantic != null && var20 != null && !predicateAliases.isEmpty()) {
             predicateAliases = CompletionChoices.predicateAliases(new SqlCompletionContext.Analysis(var20.target(), var20.syntax(),
@@ -1070,6 +1079,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void clear() {
       cancelPrediction();
       this.closePicker();
+      this.continuationContext = null;
       this.choices = null;
       this.selected = 0;
       this.cancelMetadata();
