@@ -82,6 +82,21 @@ public class ParameterInfoTest {
       check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(List.of(two, none), 0)) == 0
          && ParameterInfoPopup.accepts(new DatabaseCapabilities.FunctionInfo(List.of(none), 0), 0), "zero-argument call at its first slot");
 
+      // Issue #3: Alt+Up / Alt+Down switch overloads only for a visible multi-overload hint with native assist closed.
+      int ALT = org.eclipse.swt.SWT.ALT, UP = org.eclipse.swt.SWT.ARROW_UP, DOWN = org.eclipse.swt.SWT.ARROW_DOWN;
+      check(ParameterInfoPopup.keyboardStep(UP, ALT, 2, false) == -1 && ParameterInfoPopup.keyboardStep(DOWN, ALT, 2, false) == 1,
+         "Alt+Up / Alt+Down step overloads");
+      check(ParameterInfoPopup.keyboardStep(DOWN, ALT, 1, false) == 0, "single overload keeps Move Lines");
+      check(ParameterInfoPopup.keyboardStep(DOWN, ALT, 0, false) == 0, "hidden hint keeps Move Lines");
+      check(ParameterInfoPopup.keyboardStep(DOWN, ALT, 2, true) == 0, "native assist keeps its keys");
+      check(ParameterInfoPopup.keyboardStep(DOWN, 0, 2, false) == 0, "plain arrows move the caret");
+      check(ParameterInfoPopup.keyboardStep(DOWN, ALT | org.eclipse.swt.SWT.SHIFT, 2, false) == 0, "Alt+Shift+Down untouched");
+      check(ParameterInfoPopup.keyboardStep(DOWN, org.eclipse.swt.SWT.MOD1, 2, false) == 0, "Mod1+Down untouched");
+      check(ParameterInfoPopup.keyboardStep(org.eclipse.swt.SWT.ARROW_LEFT, ALT, 2, false) == 0, "Alt+Left untouched");
+      check(ParameterInfoPopup.format(first, -1 + 1).text().startsWith("‹ 1/2 ›")
+         && ParameterInfoPopup.format(first, 0 + ParameterInfoPopup.keyboardStep(DOWN, ALT, 2, false)).text().startsWith("‹ 2/2 ›"),
+         "a step renders the other signature");
+
       String sql = "SELECT a, get_json_string(concat('a,b', 'c'), ";
       check(SqlCompletionContext.functionCallStart(sql, sql.length()) == sql.indexOf("get_json_string"), "call name offset");
       check(SqlCompletionContext.functionCallStart("SELECT 1", 8) == -1, "no call");

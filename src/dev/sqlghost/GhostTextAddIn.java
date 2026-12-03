@@ -962,6 +962,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
       }
 
+      int overloadStep = writable && !popupFocused && picker == null && parameterInfo != null
+         ? ParameterInfoPopup.keyboardStep(key, modifiers, parameterInfo.overloads(), nativeAssistActive) : 0;
+      if (overloadStep != 0) {
+         parameterInfo.step(overloadStep);
+         event.doit = false;
+         return;
+      }
+
       Preview shown = preview;
       boolean pendingPicker = picker == null && continuationContext != null && automaticPickerRevision == revision;
       Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;

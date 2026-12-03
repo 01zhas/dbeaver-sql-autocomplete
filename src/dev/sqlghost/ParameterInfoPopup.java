@@ -118,6 +118,25 @@ final class ParameterInfoPopup {
       render();
    }
 
+   /** Overloads in the visible hint; 0 when hidden. */
+   int overloads() { return visible() && info != null ? info.overloads().size() : 0; }
+
+   /** Shows the previous ({@code -1}) or next ({@code +1}) overload, wrapping around. */
+   void step(int delta) {
+      if (info == null || info.overloads().size() < 2) return;
+      overload += delta;
+      render();
+   }
+
+   /**
+    * Keyboard overload navigation (#3): Alt+Up / Alt+Down while a visible hint has several overloads, the caret stays in
+    * the editor and native assist is closed; otherwise 0, and the host's command (Move Lines) keeps the key.
+    */
+   static int keyboardStep(int key, int modifiers, int overloads, boolean nativeAssistActive) {
+      if (overloads < 2 || nativeAssistActive || modifiers != SWT.ALT) return 0;
+      return key == SWT.ARROW_UP ? -1 : key == SWT.ARROW_DOWN ? 1 : 0;
+   }
+
    void hide() {
       info = null;
       if (shell != null && !shell.isDisposed()) shell.setVisible(false);
@@ -154,10 +173,9 @@ final class ParameterInfoPopup {
          int end = format(info, overload).counterEnd();
          int counterRight = layout.getBounds(0, Math.max(0, end - 1)).width + PAD;
          if (e.x > counterRight) return;
-         overload += e.x < counterRight / 2 ? -1 : 1;
-         render();
+         step(e.x < counterRight / 2 ? -1 : 1);
       });
-      canvas.setToolTipText("Click ‹ or › to switch overloads");
+      canvas.setToolTipText("Click ‹ or ›, or press " + ("cocoa".equals(SWT.getPlatform()) ? "⌥↑ / ⌥↓" : "Alt+Up / Alt+Down") + ", to switch overloads");
       shell.addDisposeListener(e -> { layout.dispose(); bold.dispose(); });
    }
 
