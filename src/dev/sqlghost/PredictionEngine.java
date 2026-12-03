@@ -133,6 +133,10 @@ final class PredictionEngine {
          case "WHERE" -> java.util.Collections.disjoint(words, List.of("WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
          case "GROUP" -> java.util.Collections.disjoint(words, List.of("GROUP", "HAVING", "ORDER", "LIMIT", "UNION"));
          case "ORDER" -> java.util.Collections.disjoint(words, List.of("ORDER", "LIMIT", "UNION"));
+         case "LIMIT" -> context.partialToken().length() >= 4 && words.getFirst().equals("SELECT")
+            && java.util.Collections.disjoint(words, List.of("LIMIT", "UNION"))
+            && List.of("postgres", "mysql", "sqlite", "starrocks").stream()
+               .anyMatch(name -> context.dialect().toLowerCase(Locale.ROOT).contains(name));
          default -> false;
       };
    }

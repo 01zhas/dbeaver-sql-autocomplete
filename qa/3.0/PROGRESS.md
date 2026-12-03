@@ -293,3 +293,7 @@ Preserved the automatic-picker retry context across rapid edits and metadata cal
 ### 2026-12-03 — cancel pending completion
 
 Escape cancels a pending automatic picker refresh. When native completion is active, Escape and Tab pass through to it while the ghost preview is cleared; starting native completion also cancels pending automatic-list retries. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Headless key-policy tests and the lightweight adapter cover these decisions, but native DBeaver session events and the pending-picker event path have not been verified in an installed runtime.
+
+### 2026-12-03 — simple SELECT LIMIT
+
+For a simple SELECT in PostgreSQL, MySQL, SQLite or StarRocks, a four-character `LIMI` prefix can complete `LIMIT` without training; expressions, existing LIMIT, shorter ambiguous prefixes, unsupported dialects and DELETE remain excluded by targeted tests. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. On 18 synthetic headless production-engine cases (10 expected completions, 8 abstentions), frozen 2.0 produced 0/10 useful, previous 3.0 8/10, and candidate 10/10; incorrect suggestions were 0/0, 0/8 and 0/10 offers. Useful inserted characters: 0, 20, 22. This does not establish real-world coverage, dialect integration or installed-editor performance.

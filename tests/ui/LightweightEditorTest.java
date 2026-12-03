@@ -296,6 +296,9 @@ public final class LightweightEditorTest {
       waitFor(() -> previewCaret == text.getCaretOffset() && preview.isEmpty());
       text.setText("SELECT x FROM t WHERE x IS No"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("T"));
+      text.setText("select x from t limi"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("t"));
+      key(SWT.TAB); waitFor(() -> document.get().endsWith(" limit"));
       metadataReady = false;
       text.setText("SELECT * FROM Album a WHERE a.flag IS TR"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("UE"));

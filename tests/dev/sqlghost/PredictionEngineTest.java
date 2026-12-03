@@ -94,11 +94,19 @@ public class PredictionEngineTest {
       var newlineTable = context("SELECT * FROM\n");
       var fresh = new PredictionEngine(new HistoryIndex());
       for (var example : Map.of("SELECT x FROM t WHER", "E", "SELECT x FROM t GROU", "P BY",
-            "SELECT x FROM t ORDE", "R BY", "select x from t wher", "e").entrySet()) {
+            "SELECT x FROM t ORDE", "R BY", "select x from t wher", "e",
+            "SELECT x FROM t LIMI", "T", "select x from t limi", "t").entrySet()) {
          var clause = context(example.getKey());
          var result = fresh.predict(clause, state -> fresh.distribution(state,
             PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
          check(result.insertionText().equals(example.getValue()), "Unambiguous clause continuation: " + example + " got " + result);
+      }
+      String limitSql = "SELECT x FROM t LIMI";
+      for (String dialect : List.of("postgresql", "mysql", "sqlite", "starrocks", "oracle")) {
+         var state = PredictionEngine.context("sample", dialect, "main", limitSql, limitSql.length(), "editor");
+         var result = fresh.predict(state, current -> fresh.distribution(current,
+            PredictionEngine.candidates(current, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().equals(dialect.equals("oracle") ? "" : "T"), "LIMIT dialect isolation: " + dialect + " " + result);
       }
       for (var example : Map.of("SELECT x FROM t WHERE x IS NO", "T",
             "SELECT x FROM t WHERE x IS NU", "LL", "select x from t where x is no", "t").entrySet()) {
@@ -143,7 +151,8 @@ public class PredictionEngineTest {
          .insertionText().isEmpty(), "A second WHERE must not become deterministic");
       for (String unsafe : List.of("SELECT x FROM t LIMIT 1 ORDE", "SELECT x FROM t OFFSET 1 ORDE",
             "SELECT x FROM t FETCH FIRST 1 ROWS ONLY WHER", "SELECT x FROM t ORDER BY x GROU",
-            "SELECT x FROM t JOIN u ON t.x = u.x WHER", "SELECT x WHER")) {
+            "SELECT x FROM t JOIN u ON t.x = u.x WHER", "SELECT x WHER", "SELECT x FROM t LIM",
+            "DELETE FROM t LIMI", "SELECT x FROM t LIMIT 1 LIMI", "SELECT x FROM t WHERE x = LIMI")) {
          var state = context(unsafe);
          var options = PredictionEngine.candidates(state, List.of(), List.of(), List.of());
          check(fresh.predict(state, current -> fresh.distribution(current, options, Map.of(), NOW), Long.MAX_VALUE)
