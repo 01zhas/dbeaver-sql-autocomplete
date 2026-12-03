@@ -252,7 +252,8 @@ final class SqlCompletionContext {
             if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
                return new SqlCompletionContext.Analysis(null, null);
             }
-         } else if (var6 < 0 && var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
+         } else if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
+            // A member of something that is not a plain identifier (`al..x`, `).x`): never an unqualified column.
             return new SqlCompletionContext.Analysis(null, null);
          }
 

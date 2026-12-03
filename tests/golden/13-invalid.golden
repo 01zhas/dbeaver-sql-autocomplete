@@ -40,7 +40,6 @@ expect: ABSTAIN
 id: INV-008 invalid
 sql: SELECT * FROM Album al WHERE al..Tit|
 expect: ABSTAIN
-known: DEFECT-DOUBLE-DOT
 
 id: INV-009 invalid
 sql: SELECT * FROM Album al WHERE .Tit|
