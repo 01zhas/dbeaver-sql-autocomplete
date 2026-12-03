@@ -57,7 +57,7 @@ final class LearningPipelineTest {
          pipeline.collector.confirmed(null, "connection-a", "sqlite", null, SQL,
             HistoryIndex.ObservationType.EXECUTION);
          pipeline.await();
-         assertEquals(1, pipeline.count("connection-a", SQL));
+         assertEquals(1, pipeline.count("connection-a", null, null, SQL));
          pipeline.collector.finish("editor");
          pipeline.await();
          assertEquals(1, pipeline.history.stats().observations());
@@ -172,7 +172,7 @@ final class LearningPipelineTest {
    @Test void learn005_failedExecutionCallbackDoesNotTrain() throws Exception {
       String connection = "failed-" + UUID.randomUUID();
       notifyExecution(connection, SQL, new java.sql.SQLException("expected test failure"));
-      assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", tokens(SQL), "", Long.MAX_VALUE).size());
+      assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
    }
 
    @Test @Disabled("BLOCKED: Eclipse preference store requires an initialized DBeaver/OSGi runtime")
@@ -182,7 +182,7 @@ final class LearningPipelineTest {
       try {
          GhostPreferences.STORE.setValue(GhostPreferences.RECORD, false);
          notifyExecution(connection, SQL, null);
-         assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", tokens(SQL), "", Long.MAX_VALUE).size());
+         assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
       } finally {
          GhostPreferences.STORE.setValue(GhostPreferences.RECORD, previous);
       }
@@ -209,7 +209,7 @@ final class LearningPipelineTest {
       try (var second = new Pipeline(restored, journal)) {
          second.await();
          assertEquals(2, second.count("connection-a", SQL));
-         assertEquals(1, second.history.latestTemplates("connection-a", "sqlite", List.of(), "", Long.MAX_VALUE)
+         assertEquals(1, second.history.latestTemplates("connection-a", "sqlite", "catalog", "main", List.of(), "", Long.MAX_VALUE)
             .stream().filter(record -> record.observations() == 2).count());
       }
    }
@@ -246,13 +246,13 @@ final class LearningPipelineTest {
       file.write();
       try (var pipeline = new Pipeline(journal)) {
          pipeline.collector.barrier().get(20, TimeUnit.SECONDS);
-         assertEquals(1, pipeline.count("connection-a", "SELECT * FROM evicted_table"));
+         assertEquals(1, pipeline.count("connection-a", null, null, "SELECT * FROM evicted_table"));
          pipeline.execute(SQL);
          pipeline.collector.flush().get(20, TimeUnit.SECONDS);
          assertEquals(limit, pipeline.history.stats().observations());
-         assertEquals(0, pipeline.count("connection-a", "SELECT * FROM evicted_table"));
-         assertEquals(limit, pipeline.count("connection-a", SQL));
-         var evidence = pipeline.history.lookup("connection-a", "sqlite",
+         assertEquals(0, pipeline.count("connection-a", null, null, "SELECT * FROM evicted_table"));
+         assertEquals(limit, pipeline.count("connection-a", null, null, SQL) + pipeline.count("connection-a", SQL));
+         var evidence = pipeline.history.lookup("connection-a", "sqlite", null, null,
             HistoryIndex.site("SELECT * FROM ", 14), List.of("SELECT", "*", "FROM"),
             List.of("SELECT", "*", "FROM"), List.of("EVICTED_TABLE"), List.of("EVICTED_TABLE"), System.currentTimeMillis());
          assertEquals(0, evidence.exact().raw()[0]);
@@ -273,7 +273,7 @@ final class LearningPipelineTest {
       assertEquals("main", file.read().getFirst().schema());
       try (var restarted = new Pipeline(new HistoryIndex(), journal)) {
          restarted.await();
-         var entries = restarted.history.latest("connection-a", "sqlite", tokens(SQL), "", Long.MAX_VALUE);
+         var entries = restarted.history.latest("connection-a", "sqlite", "catalog", "main", tokens(SQL), "", Long.MAX_VALUE);
          assertEquals("catalog", entries.getFirst().catalog());
          assertEquals("main", entries.getFirst().schema());
       }
@@ -359,12 +359,13 @@ final class LearningPipelineTest {
             HistoryIndex.ObservationType.EXECUTION);
       }
       void await() throws Exception { collector.barrier().get(5, TimeUnit.SECONDS); }
-      long count(String connection, String sql) {
-         return history.latest(connection, "sqlite", tokens(sql), "", Long.MAX_VALUE).stream()
+      long count(String connection, String sql) { return count(connection, "catalog", "main", sql); }
+      long count(String connection, String catalog, String schema, String sql) {
+         return history.latest(connection, "sqlite", catalog, schema, tokens(sql), "", Long.MAX_VALUE).stream()
             .mapToLong(HistoryIndex.HistoryRecord::observations).sum();
       }
       long modelObservations(String connection) {
-         var evidence = history.lookup(connection, "sqlite", HistoryIndex.site("", 0), List.of(), List.of(),
+         var evidence = history.lookup(connection, "sqlite", "catalog", "main", HistoryIndex.site("", 0), List.of(), List.of(),
             List.of("SELECT"), List.of("SELECT"), System.currentTimeMillis());
          return evidence.ngrams().getFirst().raw()[0];
       }

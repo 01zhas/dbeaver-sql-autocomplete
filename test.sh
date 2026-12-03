@@ -78,6 +78,13 @@ if [[ "$mode" == acceptance ]]; then
   exit
 fi
 run_editor() {
+  if [[ "$(uname -s)" == Darwin ]]; then
+    # Cocoa SWT from the plugin classpath loads its own natives; it must own the main thread.
+    find "$plugins" -maxdepth 1 -name 'org.eclipse.swt.cocoa.macosx.*.jar' | grep -q . || { printf '%s\n' 'Missing Cocoa SWT runtime jar' >&2; exit 2; }
+    javac --release 21 -cp "$classpath" -d "$output" tests/ui/LightweightEditorTest.java
+    java -XstartOnFirstThread -cp "$output:$classpath" dev.sqlghost.LightweightEditorTest
+    return
+  fi
   : "${DISPLAY:?Set DISPLAY to an X11 display (or use Xvfb)}"
   swt=$(find "$plugins" -maxdepth 1 -name 'org.eclipse.swt.gtk.linux.*.jar' -print -quit)
   [[ -n "$swt" ]] || { printf '%s\n' 'Missing GTK SWT runtime jar' >&2; exit 2; }
@@ -145,7 +152,7 @@ PY
   java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
   exit
 fi
-for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
+for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest ScopeIsolationTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then

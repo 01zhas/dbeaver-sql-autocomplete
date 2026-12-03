@@ -30,7 +30,8 @@ final class HistoryIndex {
    record Site(String clause, String expected, List<String> sources) {}
    record Lexeme(String token, int start, int end) {}
    record NGram(String dialect, String catalog, String schema, Site site, List<Integer> prefix) {}
-   private record ScopePrefix(String catalog, String schema, String prefix) {}
+   /** Exact and template statements are kept per dialect and default catalog/schema; null scope means unknown legacy data. */
+   private record StatementKey(String dialect, String catalog, String schema) {}
    record Observation(String connectionId, String dialect, String id, List<String> normalizedTokens, long timestamp,
          String statementFingerprint, ObservationType observationType) {}
    enum ObservationType {
@@ -60,15 +61,14 @@ final class HistoryIndex {
       final PatriciaTrie<HistoryRecord> statements = new PatriciaTrie<>();
       final java.util.concurrent.locks.StampedLock publication = new java.util.concurrent.locks.StampedLock();
       final Map<String, List<HistoryRecord>> recent = new java.util.concurrent.ConcurrentHashMap<>();
-      final Map<ScopePrefix, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
+      final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
             boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
             Map<Integer, SqlCompletionContext.AliasUse> aliases, boolean rebuilding) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
-            increment(prefixes, new ScopePrefix(catalog, schema, prefix.toString()), ids.get(i), increment, timestamp,
-               newObservation, sessionObservation, rebuilding);
+            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
             prefix.append(escaped(tokens.get(i))).append(DELIMITER);
          }
          if (!replayable) return;
@@ -119,8 +119,8 @@ final class HistoryIndex {
       final Object2IntOpenHashMap<String> vocabulary = new Object2IntOpenHashMap<>();
       final Map<String,Integer> interned = new ConcurrentHashMap<>();
       final Map<NGram,Int2ObjectOpenHashMap<Count>> ngrams = new ConcurrentHashMap<>();
-      final Map<String,StatementIndex> exact = new ConcurrentHashMap<>();
-      final Map<String,StatementIndex> templates = new ConcurrentHashMap<>();
+      final Map<StatementKey,StatementIndex> exact = new ConcurrentHashMap<>();
+      final Map<StatementKey,StatementIndex> templates = new ConcurrentHashMap<>();
       final Map<String,Double> observed = new HashMap<>();
       volatile long revision;
    }
@@ -239,10 +239,11 @@ final class HistoryIndex {
             List<Integer> exactIds = intern(index, exactTokens);
             List<Integer> templateIds = intern(index, normalized);
             List<String> spelling = completed ? lexemes.stream().map(token -> safeSpelling(statement, token)).toList() : null;
-            index.exact.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
+            var scope = new StatementKey(dialect, catalog, schema);
+            index.exact.computeIfAbsent(scope, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
                spelling, Map.of(), rebuilding);
-            index.templates.computeIfAbsent(dialect, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
+            index.templates.computeIfAbsent(scope, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
                spelling, templateAliases, rebuilding);
             for (int i = 0; i < lexemes.size(); i++) {
@@ -296,14 +297,23 @@ final class HistoryIndex {
    }
 
    List<HistoryRecord> latest(String connection, String dialect, List<String> prefix, String partial, long deadline) {
+      return latest(connection, dialect, null, null, prefix, partial, deadline);
+   }
+
+   List<HistoryRecord> latest(String connection, String dialect, String catalog, String schema, List<String> prefix, String partial, long deadline) {
       var index = connection == null ? null : connections.get(connection);
-      var statements = index == null ? null : index.exact.get(dialect);
+      var statements = index == null ? null : index.exact.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
    }
 
    List<HistoryRecord> latestTemplates(String connection, String dialect, List<String> prefix, String partial, long deadline) {
+      return latestTemplates(connection, dialect, null, null, prefix, partial, deadline);
+   }
+
+   List<HistoryRecord> latestTemplates(String connection, String dialect, String catalog, String schema, List<String> prefix,
+         String partial, long deadline) {
       var index = connection == null ? null : connections.get(connection);
-      var statements = index == null ? null : index.templates.get(dialect);
+      var statements = index == null ? null : index.templates.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
    }
 
@@ -327,8 +337,8 @@ final class HistoryIndex {
          levels.add(read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now));
       }
       var result = new Evidence(List.copyOf(levels),
-         prefixCounts(index.templates.get(dialect), catalog, schema, template, normalizedTargets, now),
-         prefixCounts(index.exact.get(dialect), catalog, schema, exact, targets, now));
+         prefixCounts(index.templates.get(new StatementKey(dialect, catalog, schema)), template, normalizedTargets, now),
+         prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
    }
 
@@ -341,8 +351,8 @@ final class HistoryIndex {
       return tokens.stream().map(token -> index.interned.getOrDefault(token, -1)).toList();
    }
 
-   private static Counts prefixCounts(StatementIndex index, String catalog, String schema, List<String> prefix, List<Integer> targets, long now) {
-      var row = index == null ? null : index.prefixes.get(new ScopePrefix(catalog, schema, canonical(prefix)));
+   private static Counts prefixCounts(StatementIndex index, List<String> prefix, List<Integer> targets, long now) {
+      var row = index == null ? null : index.prefixes.get(canonical(prefix));
       return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), targets, now);
    }
 

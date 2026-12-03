@@ -285,7 +285,8 @@ final class PredictionEngine {
    Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          long deadline, boolean identifiersConfirmed, String catalog, String schema) {
       if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
-      for (var match : history.latest(context.connectionId(), context.dialect(), context.tokens(), context.partialToken(), deadline)) {
+      for (var match : history.latest(context.connectionId(), context.dialect(), catalog, schema,
+            context.tokens(), context.partialToken(), deadline)) {
          var result = replay(context, offered, deadline, identifiersConfirmed && sameDefaults(match, catalog, schema),
             match.statementTokens(), match.spelling(), Origin.EXACT_HISTORY);
          if (result != Result.EMPTY || expired(deadline)) return result;
@@ -299,7 +300,8 @@ final class PredictionEngine {
       var currentAliases = new java.util.HashMap<Integer, SqlCompletionContext.AliasUse>();
       var prefix = HistoryIndex.tokenize(context.leftText().substring(0, context.leftText().length() - context.partialToken().length()));
       var normalized = SqlCompletionContext.normalizeAliases(context.statement(), prefix, currentAliases);
-      for (var match : history.latestTemplates(context.connectionId(), context.dialect(), normalized, context.partialToken(), deadline)) {
+      for (var match : history.latestTemplates(context.connectionId(), context.dialect(), catalog, schema,
+            normalized, context.partialToken(), deadline)) {
          if (expired(deadline)) break;
          if (match.observations() < 2 || !sameDefaults(match, catalog, schema)) continue;
          var spelling = SqlCompletionContext.bindTemplate(context.statement(), context.cursorOffset(), normalized, currentAliases, match);
