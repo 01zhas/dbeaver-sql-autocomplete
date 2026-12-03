@@ -25,7 +25,6 @@ id: CLS-004 clause
 history: exec*2 SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY t.AlbumId
 sql: SELECT t.AlbumId, COUNT(*) FROM Track t|
 expect: MUST " GROUP BY t.AlbumId"
-known: GAP-CLAUSE-REPLAY
 
 id: CLS-005 clause
 history: exec*2 SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY t.AlbumId HAVING COUNT(*) > 10
@@ -72,7 +71,6 @@ id: CLS-014 clause
 history: exec*2 SELECT i.BillingCountry, SUM(i.Total) FROM Invoice i GROUP BY i.BillingCountry ORDER BY 2 DESC
 sql: SELECT i.BillingCountry, SUM(i.Total) FROM Invoice i|
 expect: MUST " GROUP BY i.BillingCountry"
-known: GAP-CLAUSE-REPLAY
 
 id: CLS-015 clause
 sql: SELECT t.Name, ROW_NUMBER() OVER (PARTITION BY t.Album|

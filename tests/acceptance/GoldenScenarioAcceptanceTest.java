@@ -158,6 +158,11 @@ final class GoldenScenarioAcceptanceTest {
       String second = predict(scenario);
       String insertion = first.substring(first.indexOf('\0') + 1), source = first.substring(0, first.indexOf('\0'));
       var violations = new ArrayList<String>();
+      // Several MAY lines are alternatives: an offer is incorrect only when it matches none of them.
+      var allowed = scenario.expectations().stream().filter(expectation -> expectation.kind() == Kind.MAY)
+         .flatMap(expectation -> expectation.texts().stream()).toList();
+      if (!insertion.isEmpty() && !allowed.isEmpty() && allowed.stream().noneMatch(text -> insertion.startsWith(text) || text.startsWith(insertion)))
+         violations.add("INCORRECT");
       for (var expectation : scenario.expectations()) {
          boolean matches = expectation.texts().stream().anyMatch(insertion::startsWith);
          // A correct but shorter continuation misses recall; it is not an incorrect offer.
@@ -167,7 +172,7 @@ final class GoldenScenarioAcceptanceTest {
                if (insertion.isEmpty()) violations.add("FALSE_ABSTENTION");
                else if (!matches) violations.add(shorter ? "SHORT" : "INCORRECT");
             }
-            case MAY -> { if (!insertion.isEmpty() && !matches && !shorter) violations.add("INCORRECT"); }
+            case MAY -> { }
             case MUST_NOT -> { if (!insertion.isEmpty() && matches) violations.add("FORBIDDEN"); }
             case ABSTAIN -> { if (!insertion.isEmpty()) violations.add("UNJUSTIFIED_OFFER"); }
          }

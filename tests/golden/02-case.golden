@@ -72,7 +72,6 @@ id: CAS-014 case
 history: exec*2 select name from genre order by name
 sql: select name from genre order by |
 expect: MUST "name"
-known: GAP-UNQUALIFIED-COLUMN
 
 id: CAS-015 case
 history: exec*2 SELECT Name FROM Genre ORDER BY Name

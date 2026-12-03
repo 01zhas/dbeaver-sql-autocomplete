@@ -85,13 +85,11 @@ id: BAS-018 basic
 history: exec*2 SELECT Name FROM Artist ORDER BY Name
 sql: SELECT Name FROM Artist|
 expect: MUST " ORDER BY Name"
-known: GAP-UNQUALIFIED-COLUMN
 
 id: BAS-019 basic
 history: exec*2 SELECT Name FROM Artist ORDER BY Name
 sql: SELECT Name FROM Artist ORDER BY |
 expect: MUST "Name"
-known: GAP-UNQUALIFIED-COLUMN
 
 id: BAS-020 basic
 history: exec*3 SELECT COUNT(*) FROM Track

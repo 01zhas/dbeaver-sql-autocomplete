@@ -363,6 +363,7 @@ final class PredictionEngine {
          }
          if (candidate == null) {
             candidate = candidateAt(state, offered, expected, identifiersVerified);
+            if (candidate == null && identifiersVerified) candidate = unqualifiedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
             if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
                if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
                consumed++;
@@ -430,10 +431,33 @@ final class PredictionEngine {
       return matches.size() == 1 ? matches.getFirst() : null;
    }
 
+   /**
+    * An unqualified column with nothing typed yet binds no relation (the editor waits for two characters). Replay knows
+    * the word, so it probes exactly as if the user had typed its first two characters: the single relation in scope
+    * must bind and verified metadata must contain exactly this column.
+    */
+   private static Candidate unqualifiedColumn(SQLContext state, BiFunction<SQLContext, String, List<Candidate>> offered,
+         String expected, String spelling) {
+      String typed = state.partialToken();
+      if (spelling == null || !HistoryIndex.key(spelling).equals(expected) || state.parser().target() != null || state.parser().syntax() == null || state.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION
+            || typed.length() >= 2 || expected.length() < 2 || !expected.chars().allMatch(c -> c < 128 && Character.isJavaIdentifierPart(c))
+            || !expected.startsWith(HistoryIndex.key(typed))) return null;
+      var probe = simulated(state, spelling.substring(typed.length(), 2), "");
+      if (probe == null || probe.parser().target() == null || probe.parser().target().tableSearch()
+            || probe.parser().target().relation() == null || !HistoryIndex.key(probe.partialToken()).equals(expected.substring(0, 2))) return null;
+      var matches = offered.apply(probe, expected).stream().filter(candidate -> candidate.tokenType() == TokenType.COLUMN
+         && candidate.metadataVerified() && HistoryIndex.key(candidate.token()).equals(expected) && semanticValid(probe, candidate))
+         .distinct().limit(2).toList();
+      if (matches.size() != 1) return null;
+      var column = matches.getFirst();
+      String head = probe.partialToken().substring(typed.length());
+      return new Candidate(column.token(), head + column.insertionText(), TokenType.COLUMN, column.objectId(), column.sourceId(), false, true);
+   }
+
    private static Candidate qualifier(SQLContext state, String expected) {
+      // Any expression position (predicates, GROUP/ORDER/PARTITION BY, lists, CASE, operators): the alias must be bound
+      // in the active scope and the qualified result must parse as a column target.
       if (state.parser().syntax() == null || state.parser().syntax().slot() != SqlSyntax.Slot.EXPRESSION) return null;
-      String previous = state.tokens().isEmpty() ? "" : state.tokens().getLast();
-      if (!List.of("WHERE", "ON", "HAVING", "AND", "OR", "=", "<", ">").contains(previous)) return null;
       String name = SqlCompletionContext.visibleQualifier(state.statement(), state.cursorOffset(), expected);
       if (name == null || lexicalScore(state.partialToken(), name) == 0) return null;
       String suffix = name.substring(state.partialToken().length()) + ".";

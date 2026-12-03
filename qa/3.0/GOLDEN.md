@@ -27,7 +27,7 @@ table main.Extra: A, B         # optional per-scenario table
 history: exec*2 [schema=archive] SELECT ...   # exec | accept | manual, *N repeats, optional scope
 expect: MUST "Title"           # insertion starts with the text
 expect: ONE_OF "a" "b"         # starts with one of them
-expect: MAY "x"                # empty, or starts with the text
+expect: MAY "x"                # empty, or starts with the text; several MAY lines are alternatives
 expect: MUST_NOT "y"           # never starts with the text
 expect: ABSTAIN                # no suggestion
 known: DEFECT-ID               # expected failure, tracked; the test fails when it starts passing

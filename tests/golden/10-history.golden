@@ -26,7 +26,6 @@ history: exec*10 SELECT * FROM Album al WHERE al.Title = 'x'
 history: exec SELECT * FROM Album al ORDER BY al.Title
 sql: SELECT * FROM Album al|
 expect: MUST " ORDER BY al.Title"
-known: GAP-CLAUSE-REPLAY
 
 id: HIS-004 history
 history: exec*2 [conn=b] SELECT * FROM Album al WHERE al.Title = 'x'
@@ -201,3 +200,24 @@ id: HIS-034 history
 history: exec*5 SELECT * FROM Album WHERE Title = 'x'
 sql: SELECT 1 FROM Album |
 expect: MAY "WHERE"
+
+# Replay of unqualified columns and qualifiers after BY must stay bound to the active scope (issue #5).
+id: HIS-035 history
+history: exec*2 SELECT * FROM Artist, Track ORDER BY Name
+sql: SELECT * FROM Artist, Track ORDER BY |
+expect: ABSTAIN
+
+id: HIS-036 history
+history: exec*2 SELECT Nickname FROM Artist ORDER BY Nickname
+sql: SELECT Nickname FROM Artist ORDER BY |
+expect: MUST_NOT "Nickname"
+
+id: HIS-037 history
+history: exec*2 SELECT * FROM (SELECT * FROM Track t) x ORDER BY t.Name
+sql: SELECT * FROM (SELECT * FROM Track t) x ORDER BY |
+expect: MUST_NOT "t."
+
+id: HIS-038 history
+history: exec*2 SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY t.AlbumId ORDER BY COUNT(*) DESC
+sql: SELECT t.AlbumId, COUNT(*) FROM Track t GROUP BY |
+expect: MUST "t.AlbumId"
