@@ -1,5 +1,41 @@
 # Release Notes
 
+## 3.0.0-beta.1
+
+Pre-release of SQL Ghost Text 3.0 for evaluation on a backed-up DBeaver installation. Not a stable release.
+
+### What's new
+
+- **Automatic adaptive dropdown** after `alias.` or `table.`: icons, the typed part in bold, the type on the right, up to eight rows; it filters in place as you type.
+- **Quick Documentation (F2)** for columns, tables and views from JDBC metadata.
+- **Five-row data preview (Shift+Tab)**: example values load only on request, with a timeout; can be turned off.
+- **Standalone Parameter Info** above function calls: current argument, return type, overloads.
+- **Learned literal values** from executed queries, stored locally, never from statements with credentials, secrets or account commands; **Clear learned values…** removes only them (#10).
+- **Longer historical replay**: exact replay continues through `GROUP BY`, `ORDER BY`, `HAVING`, window and `CAST` clauses, after closed literals and with quoted identifiers; each replayed qualifier, alias and column is checked against the active scope (#5).
+- **Set operations**: each `UNION` / `INTERSECT` / `EXCEPT` branch has its own aliases.
+- **Foreign key JOINs** with any projection: aggregates, comments, quoted identifiers (#4).
+- **Shift+Tab** loads examples only for a column; otherwise DBeaver's own Shift+Tab runs (#2).
+- Inline Ghost Text, multi-token acceptance (Tab, →), alias learning, context-aware completion and local-only operation continue from 2.0.
+
+### Verification
+
+Headless, on the production prediction pipeline of this commit: 380 golden scenarios (219/221 required suggestions, 0 incorrect offers in 258, 82/82 required abstentions, 0 hallucinated names, deterministic); about 12,500 property variants; 160 stateful typing and learning sequences; 49 of 54 semantic mutations killed (3 equivalent, 2 blocked); against frozen 2.0 on the same workload, +70% correct suggestions cold and +28% warm. FAST and STANDARD test suites pass on the release commit. The owner accepted the UI on macOS arm64 development builds.
+
+### Known limitations
+
+- **Stable acceptance is incomplete.** Not done: independent sealed holdout, 3.0 performance and memory measurements, long soak test, real JDBC on PostgreSQL, MySQL and StarRocks (SQLite only), Windows and Linux, upgrade and rollback from 2.0 on a clean installation, five independent users, independent audit.
+- Two golden scenarios (WIN-003, WIN-004: expression replay inside window functions) are not suggested; they await independent semantic review.
+- The 3.0 target of +50% suggestion length over 2.0 is not met: on positions both versions cover the length is equal, and on the reference corpus the ceiling is about +10%.
+- Interface images in the README are labeled illustrations; no 3.0 screenshot from a disposable DBeaver environment exists yet.
+- The lightweight editor test cannot run on macOS (focus); editor lifecycle mutations MUT-13/16 need a Linux display.
+- DBeaver may keep closed SQL editors in memory (upstream CT-138).
+- Development builds `3.0.0.dev…` sort after `3.0.0.beta1` in P2: uninstall them first.
+- Learned history and values may contain SQL and literal values from executed queries; they stay in the local workspace.
+
+### Install, upgrade, rollback
+
+See [INSTALL.md](INSTALL.md). Verify the archive with `shasum -a 256 -c SHA256SUMS.txt`.
+
 ## 2.0.0.preview
 
 - Preview использует PatriciaTrie, fastutil и JGraphT. Точная история обрабатывается перед Greedy Decoding. Смесь 0,70 / 0,20 / 0,10 учитывает массу OTHER. Проверены JDBC на SQLite, PostgreSQL и MySQL, чистая установка p2 и обновление 1.6.2 на отдельной копии macOS. Сравнение с 1.6.3 и незакрытые критерии приёмки описаны в [PREDICTION-2.0.md](PREDICTION-2.0.md).

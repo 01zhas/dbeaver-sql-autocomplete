@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 440" role="img" aria-labelledby="title desc">
+  <title id="title">Adaptive column dropdown with Quick Documentation and a five-row preview</title>
+  <desc id="desc">Illustration: after typing "a.Ti" a compact list shows Title, with the typed part in bold and its type on the right. A details panel shows column metadata and five example values loaded on request.</desc>
+  <rect width="1280" height="440" rx="20" fill="#1B1C26"/>
+  <g font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18">
+    <text x="40" y="58"><tspan fill="#B9A8FF">SELECT</tspan><tspan fill="#ECEAF5"> * </tspan><tspan fill="#B9A8FF">FROM</tspan><tspan fill="#ECEAF5"> Album a </tspan><tspan fill="#B9A8FF">WHERE</tspan><tspan fill="#ECEAF5"> a.Ti</tspan></text>
+  </g>
+  <rect x="390" y="40" width="2" height="24" fill="#F3B35D"/>
+  <g transform="translate(330 80)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15">
+    <rect width="380" height="90" rx="8" fill="#262735" stroke="#454656"/>
+    <rect x="4" y="4" width="372" height="34" rx="5" fill="#3D3470"/>
+    <rect x="14" y="13" width="16" height="16" rx="3" fill="#5BB6F0"/><text x="22" y="26" text-anchor="middle" fill="#10202B" font-size="11" font-weight="700">C</text>
+    <text x="42" y="27" fill="#F4F2FF"><tspan font-weight="800">Ti</tspan>tle</text><text x="364" y="27" text-anchor="end" fill="#B5B0D8" font-size="13">NVARCHAR(160)</text>
+    <path d="M4 48h372" stroke="#3A3B49"/>
+    <text x="14" y="74" fill="#8D8FA0" font-size="13">Shift+Tab examples · F2 hide details</text>
+  </g>
+  <g transform="translate(726 80)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">
+    <rect width="500" height="320" rx="8" fill="#262735" stroke="#454656"/>
+    <text x="20" y="32" fill="#F4F2FF" font-weight="700" font-size="15">Album.Title</text>
+    <g fill="#8D8FA0"><text x="20" y="64">Type</text><text x="20" y="90">Nullable</text><text x="20" y="116">Key</text><text x="20" y="142">Alias</text></g>
+    <g fill="#D9D8E3"><text x="140" y="64">NVARCHAR(160)</text><text x="140" y="90">No</text><text x="140" y="116">—</text><text x="140" y="142">a</text></g>
+    <path d="M20 162h460" stroke="#3A3B49"/>
+    <text x="20" y="188" fill="#8D8FA0">Examples · 5 rows, loaded on request</text>
+    <g fill="#D9D8E3" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="13">
+      <text x="20" y="214">1  'Sample album one'</text><text x="20" y="236">2  'Sample album two'</text><text x="20" y="258">3  'Sample album three'</text><text x="20" y="280">4  'Sample album four'</text><text x="20" y="302">5  'Sample album five'</text>
+    </g>
+  </g>
+  <text x="40" y="412" fill="#8D8FA0" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Illustration · values are placeholders</text>
+</svg>

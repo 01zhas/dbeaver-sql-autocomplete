@@ -1,48 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 560" role="img" aria-labelledby="title desc">
-  <title id="title">SQL Ghost Text — SQL flow, kept moving</title>
-  <desc id="desc">Wide product hero with original ghost mark, SQL editor preview, and verified performance highlights.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 480" role="img" aria-labelledby="title desc">
+  <title id="title">SQL Ghost Text 3.0 — inline SQL completion for DBeaver</title>
+  <desc id="desc">Illustration: a SQL editor where the typed text "SELECT a.Title, r.Name FROM Album a JOIN Artist r" is followed by grey ghost text " ON a.ArtistId = r.ArtistId", accepted with Tab.</desc>
   <defs>
-    <linearGradient id="ghost" x1="64" y1="36" x2="134" y2="146" gradientUnits="userSpaceOnUse"><stop stop-color="#A995FF"/><stop offset="1" stop-color="#6147CF"/></linearGradient>
-    <linearGradient id="wash" x1="0" y1="0" x2="1400" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#F9F8F5"/><stop offset="1" stop-color="#F0EFF9"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#A995FF"/><stop offset="1" stop-color="#6147CF"/></linearGradient>
   </defs>
-  <rect width="1440" height="560" rx="34" fill="url(#wash)"/>
-  <circle cx="1270" cy="78" r="190" fill="#E9E5FB" opacity=".55"/>
-  <circle cx="940" cy="546" r="170" fill="#E0F2EC" opacity=".62"/>
-  <g transform="translate(84 88)">
-    <path d="M56 5c-29 0-51 22-51 52v54c0 4 5 6 8 3l11-10 12 10a6 6 0 0 0 8 0l12-11 12 11a6 6 0 0 0 8 0l12-10 11 10c3 3 8 1 8-3V57C107 27 85 5 56 5Z" fill="url(#ghost)"/>
+  <rect width="1280" height="480" rx="24" fill="#F7F7FA" stroke="#E1E1EA"/>
+  <g transform="translate(64 72) scale(.72)">
+    <path d="M56 5c-29 0-51 22-51 52v54c0 4 5 6 8 3l11-10 12 10a6 6 0 0 0 8 0l12-11 12 11a6 6 0 0 0 8 0l12-10 11 10c3 3 8 1 8-3V57C107 27 85 5 56 5Z" fill="url(#g)"/>
     <path d="m35 43 11 10-11 10m25 1h18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="m92 18 2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7Z" fill="#F3B35D"/>
   </g>
-  <text x="214" y="139" fill="#6952C8" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="2.6">SQL GHOST TEXT</text>
-  <text x="84" y="257" fill="#181925" font-family="Inter,Arial,sans-serif" font-size="67" font-weight="750" letter-spacing="-2.5">SQL flow,</text>
-  <text x="84" y="333" fill="#181925" font-family="Inter,Arial,sans-serif" font-size="67" font-weight="750" letter-spacing="-2.5">kept moving.</text>
-  <text x="88" y="382" fill="#5E606D" font-family="Inter,Arial,sans-serif" font-size="20">Inline SQL suggestions shaped by your query,</text>
-  <text x="88" y="411" fill="#5E606D" font-family="Inter,Arial,sans-serif" font-size="20">database metadata, and local history.</text>
-  <rect x="88" y="446" width="156" height="42" rx="21" fill="#6952C8"/>
-  <text x="166" y="473" text-anchor="middle" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700">PREVIEW · 2.0.0</text>
-  <g transform="translate(640 112)">
-    <rect width="710" height="348" rx="20" fill="#191A24"/>
-    <path d="M0 58h710" stroke="#30313D"/>
-    <circle cx="29" cy="29" r="6" fill="#FF8177"/><circle cx="51" cy="29" r="6" fill="#F2C267"/><circle cx="73" cy="29" r="6" fill="#70C99C"/>
-    <text x="355" y="34" text-anchor="middle" fill="#A8A8B4" font-family="Inter,Arial,sans-serif" font-size="13">orders.sql · SQLite</text>
-    <g font-family="SFMono-Regular,Consolas,monospace" font-size="19">
-      <text x="39" y="112" fill="#A995FF">SELECT</text><text x="126" y="112" fill="#E9E7F4"> customer_id, total</text>
-      <text x="39" y="153" fill="#A995FF">FROM</text><text x="99" y="153" fill="#E9E7F4"> orders</text>
-      <text x="39" y="194" fill="#A995FF">WHERE</text><text x="112" y="194" fill="#E9E7F4"> status = </text><text x="244" y="194" fill="#93D9BE">'open'</text><text x="314" y="194" fill="#E9E7F4">;</text>
-      <text x="39" y="247" fill="#717381">-- suggestion preview</text>
-      <text x="39" y="282" fill="#9C8CE7">ORDER BY created_at DESC</text>
+  <text x="160" y="118" fill="#5B45C2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="2.4">SQL GHOST TEXT</text>
+  <text x="64" y="208" fill="#181925" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="50" font-weight="750" letter-spacing="-1.5">Write SQL at the</text>
+  <text x="64" y="266" fill="#181925" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="50" font-weight="750" letter-spacing="-1.5">speed you think.</text>
+  <text x="66" y="314" fill="#555766" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19">Inline completion for DBeaver, grounded in your</text>
+  <text x="66" y="341" fill="#555766" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="19">schema and your own query history. Fully local.</text>
+  <rect x="66" y="374" width="170" height="38" rx="19" fill="#5B45C2"/>
+  <text x="151" y="399" text-anchor="middle" fill="#fff" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" font-weight="700">3.0.0 BETA 1</text>
+  <g transform="translate(600 64)">
+    <rect width="616" height="352" rx="16" fill="#1B1C26"/>
+    <path d="M0 48h616" stroke="#30313D"/>
+    <circle cx="26" cy="24" r="6" fill="#FF8177"/><circle cx="46" cy="24" r="6" fill="#F2C267"/><circle cx="66" cy="24" r="6" fill="#70C99C"/>
+    <text x="308" y="29" text-anchor="middle" fill="#A8A8B4" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">albums.sql · SQLite</text>
+    <g font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19">
+      <text x="32" y="104"><tspan fill="#B9A8FF">SELECT</tspan><tspan fill="#ECEAF5"> a.Title, r.Name</tspan></text>
+      <text x="32" y="142"><tspan fill="#B9A8FF">FROM</tspan><tspan fill="#ECEAF5"> Album a</tspan></text>
+      <text x="32" y="180"><tspan fill="#B9A8FF">JOIN</tspan><tspan fill="#ECEAF5"> Artist r</tspan><tspan fill="#7E8094" font-style="italic"> ON a.ArtistId = r.ArtistId</tspan></text>
     </g>
-    <rect x="543" y="257" width="125" height="34" rx="9" fill="#2B2938" stroke="#5D5189"/>
-    <text x="605" y="279" text-anchor="middle" fill="#D5CCFF" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="700">TAB · ACCEPT</text>
-    <rect x="38" y="316" width="634" height="1" fill="#363743"/>
-    <text x="39" y="337" fill="#9A9CA7" font-family="Inter,Arial,sans-serif" font-size="12">Preview inline · accept all with Tab · accept next token with →</text>
-  </g>
-  <g transform="translate(640 488)">
-    <rect width="345" height="49" rx="13" fill="#fff" stroke="#E2E0EA"/>
-    <circle cx="25" cy="24" r="5" fill="#6952C8"/><text x="42" y="22" fill="#1D1E29" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="750">33.69 ms</text><text x="42" y="39" fill="#6E707C" font-family="Inter,Arial,sans-serif" font-size="10">INSTALLED UI P95 · 1,000 EVENTS</text>
-  </g>
-  <g transform="translate(1004 488)">
-    <rect width="346" height="49" rx="13" fill="#fff" stroke="#E2E0EA"/>
-    <circle cx="25" cy="24" r="5" fill="#008D73"/><text x="42" y="22" fill="#1D1E29" font-family="Inter,Arial,sans-serif" font-size="16" font-weight="750">93% saved</text><text x="42" y="39" fill="#6E707C" font-family="Inter,Arial,sans-serif" font-size="10">OFFLINE MODEL · PUBLIC SYNTHETIC REPLAY</text>
+    <rect x="183" y="161" width="2" height="25" fill="#F3B35D"/>
+    <rect x="32" y="222" width="552" height="1" fill="#34353F"/>
+    <g font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" fill="#B5B6C2">
+      <rect x="32" y="248" width="52" height="28" rx="6" fill="#2C2D3A" stroke="#4A4B5A"/><text x="58" y="267" text-anchor="middle" fill="#E6E4F2" font-weight="700">Tab</text>
+      <text x="96" y="267">accept all</text>
+      <rect x="196" y="248" width="40" height="28" rx="6" fill="#2C2D3A" stroke="#4A4B5A"/><text x="216" y="267" text-anchor="middle" fill="#E6E4F2" font-weight="700">→</text>
+      <text x="248" y="267">next token</text>
+      <rect x="350" y="248" width="46" height="28" rx="6" fill="#2C2D3A" stroke="#4A4B5A"/><text x="373" y="267" text-anchor="middle" fill="#E6E4F2" font-weight="700">Esc</text>
+      <text x="408" y="267">dismiss</text>
+      <text x="32" y="316" fill="#8D8FA0">Foreign key JOIN predicate from live metadata · illustration</text>
+    </g>
   </g>
 </svg>

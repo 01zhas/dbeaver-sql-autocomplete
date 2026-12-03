@@ -1,12 +1,12 @@
 # Active queue
 
-1. Owner confirms in installed DBeaver: automatic column list after `alias.`/`table.` (focus, filtering, Tab/Enter/Escape/arrows, no double popup) and literal value completion (Ghost Text vs list, disable/clear). Confirm the right-context P0 fix and the scope isolation (caret moves by mouse/keyboard, async refresh, restart with an existing 2.0 journal); rerun the lightweight editor on Linux/Xvfb.
-2. Owner's short SQL-script scenario: confirmed working by the owner on `dev20261203c` (guard: `ScriptPositionRegressionTest.ownerShortScript`). The 50-vs-10 abstention was analysed (only equally recent mixed habits abstain below 5:1; threshold kept, see PROGRESS). Remaining: add competing-intent cases to the open replay.
-3. Improve prediction coverage, useful continuation length and ranking using common mechanisms, without compromising semantic validation or treating unavailable intent as an error.
-4. Finish scoped personalization, alias learning, normalized replay, ingestion/acceptance feedback and learning curves; add a values-only clear command; keep privacy and scoped reset.
-5. Finish compact popup lifecycle, Quick Documentation and standalone Parameter Info; verify native autocomplete, Tab/Enter/Escape/Right, focus, theme, HiDPI and stale results in installed DBeaver at RC.
-6. Cover complex SQL on PostgreSQL, MySQL, SQLite and StarRocks; use real JDBC when available and mark blocked environments.
-7. Complete comparable quality/performance, memory, property, mutation, stateful and soak evidence; retain unresolved upstream CT-138 and 2.0 stable gates.
-8. Build a uniquely identifiable RC, preserve rollback, safely install and verify P2/checksum/OSGi/JDBC/native editor, complete platform matrix, documentation and independent-audit handoff. Do not merge or publish.
+Owner order 2026-12-03: beta pre-release first, then full acceptance after the owner approves the beta. Feature freeze: only corrections required by existing contracts. Gate status: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
+
+1. Phase 1–3 (active): freeze `3.0.0.beta1`, FAST/STANDARD, P2 ZIP and SHA256SUMS; repository redesign (README, visuals, INSTALL, CHANGELOG, release notes, templates, CONTRIBUTING, description, topics); merge to `main`, tag `v3.0.0-beta.1`, publish the pre-release; keep 2.0 releases and frozen artifacts.
+2. Phase 4: install the exact beta into the owner's DBeaver (backup, headless p2 director, DBeaver closed by the owner); report and **stop until the owner approves the beta**.
+3. Phase 5 (after approval only): Docker; real JDBC on PostgreSQL, MySQL, StarRocks; Linux/GTK/Xvfb editor acceptance and MUT-13/16; finish JMH (gate 12, issue #7 only on a gate violation), memory and soak (gate 13, CT-138); independent review of WIN-003/WIN-004; independent holdout ([HOLDOUT-PROTOCOL.md](HOLDOUT-PROTOCOL.md)); independent audit; fix confirmed findings; stable RC.
+4. Phase 6: `v3.0.0` only after mandatory gates, the independent audit and explicit owner approval of the stable candidate. Stable Bundle-Version must sort after `3.0.0.beta1` in OSGi (DECISIONS).
+5. GitHub issues in 3.0 acceptance: #2, #4, #5, #6, #9, #10 open until owner acceptance ([INSTALLED-ACCEPTANCE.md](INSTALLED-ACCEPTANCE.md)). Deferred: #3, #7 (unless gate 12 is violated), #8, #11.
+6. Gate 10 warm coverage and length FAIL with documented ceiling; five independent users BLOCKED (no invented users).
 
 Detailed acceptance criteria: [MASTER-PLAN.md](MASTER-PLAN.md). History and evidence: [PROGRESS.md](PROGRESS.md).

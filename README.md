@@ -1,118 +1,110 @@
-<p align="center"><img src="docs/media/hero.svg" alt="SQL Ghost Text — inline SQL suggestions shaped by query context, database metadata, and local history. Installed UI P95 33.69 milliseconds; 93 percent offline keystroke savings on public synthetic replay." width="100%"></p>
+<p align="center"><img src="docs/media/hero.svg" alt="SQL Ghost Text 3.0: a DBeaver SQL editor showing grey inline ghost text that completes a JOIN predicate from foreign key metadata" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1"><img alt="Release beta.1" src="https://img.shields.io/badge/preview-2.0.0--beta.1-7257E8?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1"><img alt="Pre-release 3.0.0-beta.1" src="https://img.shields.io/badge/pre--release-3.0.0--beta.1-5B45C2?style=flat-square"></a>
+  <img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square">
   <img alt="Java 21" src="https://img.shields.io/badge/Java-21-3178C6?style=flat-square">
-  <img alt="DBeaver CE 26.2.4" src="https://img.shields.io/badge/DBeaver%20CE-26.2.4-2E8B74?style=flat-square">
-  <a href="LICENSE.md"><img alt="License status" src="https://img.shields.io/badge/license-see%20LICENSE.md-777?style=flat-square"></a>
+  <img alt="Local only" src="https://img.shields.io/badge/runtime-local%20only-555766?style=flat-square">
 </p>
 
-<p align="center"><a href="#install">Install</a> · <a href="#see-it-work">See it work</a> · <a href="#performance">Performance</a> · <a href="#privacy">Privacy</a></p>
+<p align="center"><a href="#install">Install</a> · <a href="#whats-new-in-30">What's new</a> · <a href="#features">Features</a> · <a href="#keyboard">Keyboard</a> · <a href="#quality-and-status">Status</a> · <a href="#privacy">Privacy</a></p>
 
-<p align="center"><strong>33.69 ms</strong> installed UI P95 <sub>· 1,000 events</sub> &nbsp; <strong>93%</strong> offline keystrokes saved <sub>· public synthetic replay</sub><br>
-<sub>UI timing from DBeaver CE 26.2.4 on Linux ARM64. Replay savings use a 1,200-case open synthetic set and an offline Tab model; they are not measured user behavior. <a href="qa/PACKAGE-I.md#installed-swt-and-public-replay">See evidence and limits →</a></sub></p>
+**SQL Ghost Text** is a DBeaver plug-in that completes SQL as you type. It shows the rest of the statement as grey inline text, drawn from the active connection's metadata, the dialect and your own executed queries. Accept it with **Tab**, one token at a time with **→**, or ignore it. Nothing leaves your computer, and there is no language model at runtime.
 
----
+> [!NOTE]
+> **3.0.0 Beta 1 is a pre-release.** It is for evaluation on a backed-up DBeaver installation. Stable 3.0.0 acceptance is still open: see [Quality and status](#quality-and-status).
 
-## From typing to a useful query
+## What's new in 3.0
 
-Start a clause, inspect a suggestion grounded in the active connection, then decide what to accept. SQL Ghost Text previews SQL; it does not execute or silently rewrite your query.
+- **Longer, safer continuations.** Exact replay of your recent statements now continues through `GROUP BY`, `ORDER BY`, `HAVING`, window clauses, set operations and quoted identifiers, while every replayed column and alias is checked against the current scope.
+- **Automatic adaptive dropdown.** After `alias.` or `table.` a compact list opens by itself, filters as you type and sizes itself to its content.
+- **Quick Documentation and a five-row preview.** Column and table details from JDBC metadata (**F2**), and up to five example values loaded only when you ask (**Shift+Tab**).
+- **Standalone Parameter Info.** The signature of the function you are typing, with the current argument, return type and overloads.
+- **Learned literal values.** Values you used in executed queries are suggested again for the same column, locally, and can be cleared on their own.
+- **Foreign key JOINs with any projection.** `ON` predicates are offered with aggregates, comments or quoted identifiers in the `SELECT` list.
 
-<p align="center"><img src="docs/media/workflow-before-after.svg" alt="Illustrative before and after: manually write and verify a JOIN, or review the metadata-backed JOIN preview and accept it with Tab" width="100%"></p>
+Full list: [CHANGELOG](CHANGELOG.md).
 
-## Three ways SQL Ghost Text uses context
+## Features
 
-### Alias learning
+| | |
+|---|---|
+| **Inline Ghost Text** | The likely rest of the statement, rendered in grey at the caret. It never runs SQL and never changes text until you accept. |
+| **Multi-token acceptance** | **Tab** takes the whole suggestion; **→** takes the next SQL token (keyword, identifier, `"quoted id"`, operator). |
+| **Context-aware completion** | Clause, scope, CTEs, subqueries and set operations decide which tables, columns and keywords are valid at the caret. |
+| **Alias learning** | Aliases you actually use for a table are suggested first, per connection and schema, and never collide with aliases already in the query. |
+| **Historical replay** | A statement you have run before can be completed from its familiar prefix, only within its own connection, catalog and schema. |
+| **Learned literal values** | `WHERE c.Country = '` can continue with a value you used before for that column. |
+| **Adaptive dropdown** | Icons, the typed part in bold, the type on the right; up to eight rows, 280–600 px wide. |
+| **Quick Documentation** | Type, nullability, keys, defaults and comments when the driver reports them. |
+| **Five-row data preview** | Examples load on request with a timeout; you can turn them off. |
+| **Parameter Info** | Verified signatures from the dialect and the connection, shown above the call. |
+| **Local-first** | Prediction, learning and storage run inside DBeaver. No runtime LLM, no external service, no telemetry. |
 
-<p align="center"><img src="docs/media/alias-learning.svg" alt="Successfully executed aliases are learned locally and suggested first for the same table and connection" width="100%"></p>
+<p align="center"><img src="docs/media/dropdown.svg" alt="Illustration: typing a.Ti opens a compact list with Title and its type, next to a details panel with column metadata and five example rows" width="100%"></p>
 
-Aliases from successful queries can be suggested first for the same table and connection. Occupied aliases are excluded; history follows the local learning preference.
+<p align="center"><img src="docs/media/parameter-info.svg" alt="Illustration: a Parameter Info popup above substr( showing the current argument, return type and overload counter" width="100%"></p>
 
-### Historical replay
-
-<p align="center"><img src="docs/media/historical-replay.svg" alt="A matching prefix from local query history provides a previously seen continuation in the current editor" width="100%"></p>
-
-When current SQL matches a familiar prefix, local history can offer its next continuation. History stays in the DBeaver workspace and remains scoped to its connection context.
-
-### Context-aware completion
-
-<p align="center"><img src="docs/media/context-completion.svg" alt="Typing an aliased table prefix offers columns from the table bound to that alias" width="100%"></p>
-
-The current clause and resolved table aliases narrow suggestions to relevant metadata. Incomplete or ambiguous context can produce a shorter suggestion or no result.
-
-## See it work
-
-Type a partial statement. Ghost Text previews a continuation inline; accept a token at a time with **→**, or take the full visible suggestion with **Tab**. Open the searchable popup when you want to inspect metadata before inserting it.
-
-<p align="center"><img src="docs/media/ghost-text.webp" alt="Recorded DBeaver demo: type SEL, accept SQL tokens, then open suggestions for a SQLite table alias" width="100%"></p>
-
-*Recorded in DBeaver with the installed beta bundle. The sequence shows inline completion, token acceptance, and a metadata-backed popup.*
-
-<details>
-<summary>Inspect a column before using it</summary>
-<br>
-<p align="center"><img src="docs/media/column-popup.webp" alt="DBeaver SQL Ghost Text popup with column choices and metadata details" width="100%"></p>
-The popup filters column choices and shows type, nullability, defaults, descriptions, and key information when the JDBC driver provides them. **Load examples** runs only when requested.
-</details>
-
-## What it helps with
-
-- **Keep flow:** inline SQL continuations with Tab, token-by-token Right Arrow, or Esc to dismiss.
-- **Use your schema:** tables, columns, aliases, functions, and JOIN candidates from connection metadata.
-- **Recall your patterns:** local query history can rank familiar continuations and aliases within their connection context.
-- **Inspect before inserting:** searchable popup with column details and optional sample values.
-- **Choose your pace:** automatic, command-driven, or disabled suggestions in Preferences → SQL Ghost Text.
+<sub>The images on this page are labeled illustrations of the 3.0 interface, not screenshots. No real 3.0 capture from a disposable DBeaver environment was available for this beta.</sub>
 
 ## Install
 
-<p align="center"><img src="docs/media/install-guide.svg" alt="Three steps: download and verify the beta archive, install it through DBeaver Archive, restart and try SEL" width="100%"></p>
+1. Download [`sql-ghost-text-3.0.0-beta.1-p2.zip`](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip) and [`SHA256SUMS.txt`](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v3.0.0-beta.1/SHA256SUMS.txt) and verify the archive:
+   ```bash
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+2. Save open SQL files and back up your DBeaver installation and workspace.
+3. In DBeaver: **Help → Install New Software → Add → Archive**, choose the ZIP, select **SQL Ghost Text for DBeaver** and finish.
+4. Restart. **Help → About → Installation Details → Plug-ins** shows `dev.sqlghost.dbeaver` version `3.0.0.beta1`. Open a SQL editor and type `SEL`.
 
-1. Download [SQL Ghost Text 2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v2.0.0-beta.1/sql-ghost-text-2.0.0-beta.1-p2.zip) and [SHA256SUMS.txt](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v2.0.0-beta.1/SHA256SUMS.txt). Verify archive checksum before install.
-2. In DBeaver, open **Help → Install New Software → Add → Archive**, select the downloaded ZIP, then select **SQL Ghost Text for DBeaver**.
-3. Restart DBeaver. Check **Help → About → Installation Details → Plug-ins** for `dev.sqlghost.dbeaver` version `2.0.0`; open a SQL editor and type `SEL`.
+3.0 reads the 2.0 history, aliases and preferences in place; an upgrade from a 2.0 installation has not yet been verified end to end, so keep the backup. Upgrade, rollback and uninstall steps: [INSTALL.md](INSTALL.md).
 
-Use a disposable workspace for beta evaluation. Save open SQL files and back up an existing workspace first. If p2 reports a conflict with `2.0.0.preview`, remove the old preview feature and standalone bundle from **Installation Details → Installed Software**, restart, then retry. See [INSTALL.md](INSTALL.md) for checksum commands and rollback steps.
+### Compatibility
 
-### Keyboard
-
-| Key | Action |
+| | |
 |---|---|
-| `Tab` | Accept visible inline suggestion |
-| `→` | Accept next SQL token or finish current token |
-| `Esc` | Dismiss suggestion |
-| `Ctrl+Alt+G` | Open suggestions popup on Linux and Windows |
-| `⌘+⌥+G` | Open popup on macOS with default DBeaver key scheme |
-| `↑` / `↓`, `Enter` | Navigate popup and insert selected suggestion |
+| DBeaver | Community Edition 26.2 (built and tested against 26.2.5; 2.0 was tested on 26.2.4) |
+| Java | 21 (bundled with DBeaver) |
+| Databases | Any JDBC connection DBeaver supports. Dialect knowledge for SQLite, PostgreSQL, MySQL and StarRocks. Real JDBC tests in this beta: SQLite |
+| Platforms | macOS arm64 tested by the owner. Windows and Linux not yet verified for 3.0 |
 
-Change the popup binding in DBeaver's key preferences under **Show SQL Ghost Text Suggestions**. `Ctrl+→` keeps editor navigation behavior.
+## Keyboard
 
-## Performance
+| Key | Where | Action |
+|---|---|---|
+| `Tab` | Ghost Text | Accept the whole suggestion |
+| `→` | Ghost Text | Accept the next SQL token |
+| `Esc` | Ghost Text or list | Dismiss |
+| `↑` `↓` · `Enter` / `Tab` | List | Move · insert the selected item |
+| `F2` | List | Show or hide Quick Documentation |
+| `Shift+Tab` | List, column selected | Load example values (otherwise DBeaver's own Shift+Tab) |
+| `Ctrl+Alt+G` · `⌘⌥G` | Editor | Open suggestions on Windows/Linux · macOS |
 
-These measurements come from one Apple M3 Pro ARM64 machine with Microsoft OpenJDK 21.0.7. The JMH runs compare paired builds; the installed SWT measurements use DBeaver CE 26.2.4, Linux ARM64, a 100 KB SQL document, and a SQLite catalog of 200 tables × 30 columns. Percentiles describe these workloads, not a latency guarantee for every database or machine.
+Change the shortcut under **Preferences → General → Keys → Show SQL Ghost Text Suggestions**. Suggestions can be automatic, only on request, or off in **Preferences → SQL Ghost Text**.
 
-<p align="center"><img src="docs/media/performance.svg" alt="Performance chart with separate panels: candidate headless P95 0.073 milliseconds autocomplete and 4.465 milliseconds for a 100 kilobyte document; installed DBeaver SWT P95 33.689 milliseconds key to useful Ghost Text and 15.964 milliseconds warm popup readiness" width="100%"></p>
+## Quality and status
 
-| Installed editor path | P50 | P95 | P99 | Samples |
-|---|---:|---:|---:|---:|
-| Keystroke → useful Ghost Text | 24.278 ms | 33.689 ms | 47.629 ms | 1,000 |
-| Warm metadata popup → ready controls | 12.948 ms | 15.964 ms | 20.011 ms | 1,000 |
+Measured on this beta's code (headless, production prediction pipeline):
 
-Candidate headless JMH P95: **0.073 ms** autocomplete, **0.072 ms** warm 100k-name metadata, **0.030 ms** exact replay, and **4.465 ms** on a 100 KB document. These are separate direct-provider workloads; they do not include SWT rendering, JDBC network time, or database execution. The paired G/H comparison did not establish a general speedup. See the [Package I report](qa/PACKAGE-I.md) for methodology, sample counts, allocations, and caveats.
+| Check | Result |
+|---|---|
+| Golden scenarios | 380 in 20 categories: 219/221 required suggestions, 0 incorrect offers in 258, 82/82 required abstentions, 0 hallucinated names, 380/380 deterministic |
+| Property and stateful tests | about 12,500 generated variants; 160 typing and learning sequences with restarts |
+| Semantic mutations | 49 of 54 killed, 3 equivalent, 2 blocked (need a Linux editor environment) |
+| 3.0 vs frozen 2.0, same workload | Correct suggestions +70% cold, +28% warm; unjustified abstentions 390 → 180 cold, 150 → 0 warm |
 
-## Compatibility and scope
-
-The beta targets **DBeaver CE 26.2.4** and **Java 21**. The same P2 archive passed install, uninstall, and reinstall checks on Linux ARM64 and macOS ARM64. Installed SWT interaction checks ran on Linux; macOS received bundle activation smoke checks. Windows and broader platform/database coverage remain open. PostgreSQL, MySQL, SQLite, and StarRocks JDBC integration suites passed for the candidate, with database and driver affecting metadata available to suggestions.
-
-**Preview status: not a stable 2.0 release.** Independent holdout quality, full OS/database matrix, full installed memory profiles, an eight-hour soak, five-user acceptance, and migration from 1.1.0 remain open. DBeaver may retain closed SQL editors upstream ([CT-138](qa/CT-138-UPSTREAM.md)). Complex SQL, incomplete metadata, or time limits can yield a shorter continuation or no suggestion. StarRocks native function signatures can be partial. Review [release notes](RELEASE-NOTES.md) and [known gates](qa/PACKAGE-I.md) before testing.
+Not yet done for stable 3.0, and not claimed here: independent sealed holdout, performance and memory measurements of 3.0, the long soak test, real JDBC on PostgreSQL, MySQL and StarRocks, Windows and Linux, five independent users, and an independent audit. The 3.0 target of +50% suggestion length over 2.0 is not met. Details: [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md) and [known limitations](RELEASE-NOTES.md#known-limitations).
 
 ## Privacy
 
-Prediction and learning run locally. History stays in the DBeaver workspace and may contain SQL; turn off recording in **Preferences → SQL Ghost Text** or clear the current connection's history. Column examples are fetched from the active database only when requested and can be disabled separately.
+Everything runs locally in DBeaver. Learned history and values live in your DBeaver workspace and may contain SQL and literal values from executed queries. Values from statements that mention passwords, secrets, tokens or keys, and from user and grant commands, are not learned. Example values are fetched from the active database only when you ask. You can stop learning or clear learned values in **Preferences → SQL Ghost Text**, and clear a connection's history with the **Clear SQL Ghost Text History for Current Connection** command.
 
-## Project
+## Documentation
 
-- [Installation and rollback](INSTALL.md)
-- [Release notes](RELEASE-NOTES.md)
-- [3.0 roadmap](ROADMAP-3.0.0.md)
+- [Installation, upgrade and rollback](INSTALL.md)
+- [Release notes and known limitations](RELEASE-NOTES.md)
+- [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
-- [License status and dependency notices](LICENSE.md)
+- [3.0 acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md) · [design](DESIGN.md)
+- [License](LICENSE.md)
+- Previous release: [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)

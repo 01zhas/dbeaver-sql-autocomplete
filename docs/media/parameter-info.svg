@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 220" role="img" aria-labelledby="title desc">
+  <title id="title">Standalone Parameter Info</title>
+  <desc id="desc">Illustration: while typing "substr(Title, " a small popup above the call shows "substr(X, Y, Z) → TEXT" with the current argument Y highlighted and an overload counter 1 of 2.</desc>
+  <rect width="1280" height="220" rx="20" fill="#1B1C26"/>
+  <g transform="translate(150 40)" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="16">
+    <rect width="420" height="44" rx="8" fill="#262735" stroke="#454656"/>
+    <text x="16" y="28" fill="#D9D8E3">substr(X, <tspan fill="#F4F2FF" font-weight="800" text-decoration="underline">Y</tspan>, Z) <tspan fill="#8D8FA0">→ TEXT</tspan></text>
+    <text x="404" y="28" text-anchor="end" fill="#B5B0D8" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">‹ 1/2 ›</text>
+  </g>
+  <g font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18">
+    <text x="40" y="126"><tspan fill="#B9A8FF">SELECT</tspan><tspan fill="#ECEAF5"> substr(Title, </tspan></text>
+  </g>
+  <rect x="262" y="108" width="2" height="24" fill="#F3B35D"/>
+  <text x="40" y="190" fill="#8D8FA0" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13">Verified signatures from the dialect and the active connection · current argument, return type, overloads · illustration</text>
+</svg>

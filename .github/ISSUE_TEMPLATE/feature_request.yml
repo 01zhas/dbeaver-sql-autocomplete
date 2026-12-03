@@ -1,11 +1,20 @@
 name: Feature request
-description: Describe a SQL editing workflow you want to improve.
+description: A SQL editing workflow you want SQL Ghost Text to support better.
 title: "[Feature] "
+labels: ["enhancement"]
 body:
   - type: textarea
     id: workflow
     attributes:
-      label: Workflow and expected behavior
-      description: Describe the problem, a small synthetic SQL example and the behavior you would verify.
+      label: Workflow
+      description: What you are writing, with a small synthetic SQL example and the caret marked with |.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected suggestion
+      description: What should be offered, and when it should rather stay silent.
     validations:
       required: true

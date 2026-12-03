@@ -1,18 +1,40 @@
 # Contributing
 
-Report a reproducible case with the installed bundle version, DBeaver version, Java version, OS, database and driver. Use a minimal SQL example with synthetic names and values. Remove credentials, private paths, connection identifiers and workspace data from attachments.
+Thanks for helping improve SQL Ghost Text.
+
+## Reporting
+
+Open an issue with the [bug](.github/ISSUE_TEMPLATE/bug_report.yml) or [feature](.github/ISSUE_TEMPLATE/feature_request.yml) template. A good report has the plugin and DBeaver versions, the SQL before the caret (marked with `|`), the keys pressed, and what you expected. Use synthetic names and values; never attach credentials, private SQL, learned history or workspace files.
 
 ## Build and test
 
-Use JDK 21. Set `DBEAVER_DIR` to the DBeaver installation directory containing `plugins` and `SQLITE_JAR` to the SQLite JDBC JAR used by the tests.
+Requirements: JDK 21, Python 3, a DBeaver CE 26.2 installation used read-only as build input, and the SQLite JDBC JAR for integration tests.
 
-```sh
-./test.sh smoke
-./test.sh standard
+```bash
+export DBEAVER_PLUGIN_DIR=/path/to/dbeaver/plugins SQLITE_JAR=/path/to/sqlite-jdbc.jar
 ./build.sh
+```
+
+```bash
+QA_JAR=build/sql-ghost-text-experimental.jar ./test.sh fast ContextTest JoinTest
+```
+
+```bash
+./test.sh standard
+```
+
+```bash
 python3 packaging/package.py
 ```
 
-Run targeted checks for the area changed. The P2 ZIP is written to `build/`. See [QA evidence](qa/README.md) for JDBC integration, installed SWT tests and the release gate.
+- **FAST** runs the named test classes against the built JAR. Run it after each change.
+- **STANDARD** runs all suites, the golden scenarios and the property tests. Run it before a pull request. It needs a display for the lightweight editor test.
+- The P2 archive is written to `build/`.
 
-Open a pull request with the expected behavior, observed behavior and evidence. Follow the local delivery checklist in [AGENTS.md](AGENTS.md) when changing the installed plugin.
+Prediction changes must keep the golden expectations in `tests/golden` (format: [GOLDEN.md](qa/3.0/GOLDEN.md)). Add a scenario for every fixed defect. Do not relax an expectation, a threshold or a semantic check to make a test pass.
+
+## Pull requests
+
+Describe the expected and observed behavior and include the test evidence. Keep changes small and use the existing DBeaver, Eclipse and JFace APIs. The plug-in must stay local-only: no network services, no telemetry and no runtime language model.
+
+More: [QA evidence](qa/README.md) · [design](DESIGN.md) · [agent and delivery rules](AGENTS.md)

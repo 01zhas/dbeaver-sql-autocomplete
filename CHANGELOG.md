@@ -1,6 +1,18 @@
 # Changelog
 
-## 3.0.0 — development, not released
+## 3.0.0-beta.1 — 2026-12-03 (pre-release)
+
+Highlights: automatic adaptive dropdown, Quick Documentation (F2), five-row example preview (Shift+Tab), standalone Parameter Info, learned literal values, longer verified historical replay. Stable 3.0.0 acceptance is open; see [release notes](RELEASE-NOTES.md#300-beta1).
+
+- Continue exact history through GROUP BY, ORDER BY, HAVING, window and CAST clauses, after closed string literals and with quoted identifiers; every replayed qualifier, alias and column is checked against the current scope and metadata.
+- Do not skip a learned alias in a statistical continuation.
+- Give each branch of UNION, INTERSECT, EXCEPT and MINUS its own alias scope.
+- Offer foreign key JOIN predicates with aggregates, comments or quoted identifiers in the SELECT list (#4).
+- Shift+Tab loads examples only for a column with examples enabled; otherwise DBeaver's own Shift+Tab runs; the hint names Shift+Tab (#2).
+- Clear learned literal values separately from other history, with confirmation and an error message if the write fails (#10).
+- Learn literal values locally, skipping statements with credentials, secrets or account commands.
+- Standalone Parameter Info above function calls with current argument, return type and overloads.
+- F2 shows verified table and view metadata for table candidates.
 
 - Protect cropped PostgreSQL dollar-quoted strings with a background partitioner using DBeaver's SQL rules, including unfinished tags and document edits.
 - Complete `LIMIT` from an unambiguous prefix after a simple SELECT or a completed literal condition in supported dialects.
@@ -17,11 +29,11 @@
 - Update the automatic column list in place as an unquoted prefix is typed or erased; prevent stale acceptance and discard results after catalog changes.
 - Show the verified function signature, current argument, return type and overload count in the parameter-information row.
 - Completion lists open above the cursor when there is insufficient room below.
-- Automatic and explicit completion lists use a compact six-row layout. Automatic lists hide the filter; F2 opens details, and Shift+Tab opens examples on request.
+- Automatic and explicit completion lists use a compact layout of up to eight rows. Automatic lists hide the filter; F2 opens details, and Shift+Tab opens examples on request.
 - Avoid opening the plugin's automatic column list while DBeaver's native completion session is active.
 - Pass Tab and Escape to an active native completion session and clear the inline preview; Escape also cancels a pending automatic list; installed DBeaver verification remains pending.
 
-These changes remain under development. Native completion popup coordination, broader prediction and interface work, platform verification, and the 3.0 release gates are incomplete; see [development progress](qa/3.0/PROGRESS.md).
+Stable 3.0.0 gates that remain open are listed in the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
 
 ## 2.0.0-beta.1
 
