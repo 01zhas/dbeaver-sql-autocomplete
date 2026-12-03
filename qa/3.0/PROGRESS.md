@@ -449,3 +449,16 @@ DBeaver was closed. `3.0.0.dev20261203d` (adds value-acceptance/open-string fix 
 - Defect found: after `SELECT * FROM Album al …` was learned, `SELECT 1 FROM Al|` offered `bum WHERE` (and 50 acceptances gave the same), a sequence the user never wrote. The normalized history has an alias declaration after `Album`; aliases are not statistical candidates, so the model backed off to the site unigram. Fix: `HistoryIndex.lookup` marks an alias slot when the longest observed context was followed only by alias declarations, never by an offered candidate; `PredictionEngine.distribution` then ranks nothing, so the continuation stops at `bum`. Golden HIS-031..034 (HIS-034: without aliases ` WHERE` is still offered).
 - Result after the fix: executions 2/3 → 3/3 from n=1; alias usage, joins, formatting, literal values, conflicting and changing habit full from n=1; templates from n=2; zero wrong offers at every point. Acceptances alone stay 2/3: by design only executed or typed statements become replayable (`completed`), acceptances reinforce n-grams only, avoiding self-reinforcement. The conflicting probe follows CT-044 (the latest form wins).
 - Checks: golden 368 (recall 201/218, incorrect 0/243, abstentions 77/77, hallucinations 0, deterministic 368/368); FAST 28 classes; JUnit acceptance/property 447 + learning/property/stateful/personalization 31, 0 failed.
+
+## 2026-12-03 — Frozen 2.0 vs 3.0 open replay
+
+- Frozen `candidate.jar` SHA-256 `24bad0340ac935f2acb7f86ebf58e69479fa41d4009de922871188496bfd6d8c` and ZIP `b2c48403…bd13` verified locally (no download). Candidate: commit `5aff65d`, JAR SHA-256 `86adac43117f1f80144fae349e25d194fb3ff434f81264973176a9849f8f5a29`. Same Apple M3 Pro, JDK 21.0.13, one plugin JAR per classpath, sequential runs, `SQL_GHOST_REPLAY_EXTENDED=1 SQL_GHOST_REPLAY_BUDGET_MS=20`, corpus `fbf159bc…5c98`.
+- Open-test split (690 expected continuations, 210 required abstentions per point):
+
+| Executions | Correct frozen → 3.0 | Unjustified abstentions | Useful characters | Mean chars/offer | Tab savings | Divergent |
+|---|---|---|---|---|---|---|
+| 0 (cold) | 300 → 510 (+70%) | 390 → 180 (−54%) | 2,262 → 2,682 (+18.6%) | 7.54 → 5.26 | 0.223 → 0.247 | 0 / 0 |
+| 1 | 540 → 690 (+28%) | 150 → 0 | 8,014 → 8,374 (+4.5%) | 14.84 → 12.14 | 0.848 → 0.872 | 0 / 0 |
+| 10 | 540 → 690 (+28%) | 150 → 0 | 8,074 → 8,434 (+4.5%) | 14.95 → 12.22 | 0.855 → 0.879 | 0 / 0 |
+
+- Against the targets (not moved): cold coverage and unjustified abstentions PASS; warm coverage +28% FAIL (frozen already 540/690, so +50% is unreachable on this corpus; reported, not reinterpreted); continuation length FAIL (no +50%; shared cases unchanged, mean per offer falls because the new offers are short). One deadline per run in both. Synthetic open corpus, not a holdout or real-user workload. Evidence: `evidence/open-replay-3.0-frozen-2.0.txt` (SHA-256 `225e5cc6…d181`) and `evidence/open-replay-3.0-candidate.txt` (`db8ef322…621c`).
