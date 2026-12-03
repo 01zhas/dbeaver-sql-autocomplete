@@ -226,7 +226,10 @@ public final class LightweightEditorTest {
       var popup = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(first, second), false, null,
          selected::set, () -> {});
       try {
+         var focusBefore = display.getFocusControl();
+         if (focusBefore != text) throw new AssertionError("Fixture must begin with editor focus");
          popup.open();
+         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus");
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), controls);
          var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
@@ -235,6 +238,23 @@ public final class LightweightEditorTest {
             .map(c -> (org.eclipse.swt.widgets.List)c).findFirst().orElseThrow();
          if (((org.eclipse.swt.layout.GridData)list.getLayoutData()).heightHint != list.getItemHeight() * 6)
             throw new AssertionError("Automatic picker must use six rows");
+         var originalShell = popup.getShell();
+         if (!popup.moveSelection(1)) throw new AssertionError("Select second candidate");
+         popup.suspend();
+         popup.suspend(); // Consecutive edits arrive before the previous refresh completes.
+         if (!popup.acceptSelection() || selected.get() != null || popup.getShell().isDisposed())
+            throw new AssertionError("A pending refresh must not accept stale suggestions");
+         popup.update(List.of(new CompletionChoices.Choice("itle", "Title", null, false),
+            new CompletionChoices.Choice("ame", "Name", null, false)), false);
+         if (popup.getShell() != originalShell || list.getSelectionIndex() != 1)
+            throw new AssertionError("Refreshing must preserve the popup and selected candidate");
+         if (display.getFocusControl() != focusBefore) throw new AssertionError("Refresh must preserve editor focus");
+         display.asyncExec(() -> {
+            if (PredictionEngine.current(1, 2, "old", "new", null)) popup.update(List.of(first), false);
+         });
+         while (display.readAndDispatch()) { }
+         if (list.getItemCount() != 2 || list.getSelectionIndex() != 1)
+            throw new AssertionError("An older result must not replace the current selection");
          var matches = JdbcNames.suffixes(List.of("Title", "Name"), "Ti", null, 8);
          popup.update(CompletionChoices.combine(matches, "Ti", "Column", List.of(), 8), false);
          if (list.getItemCount() != 1 || !list.getItem(0).startsWith("Title"))

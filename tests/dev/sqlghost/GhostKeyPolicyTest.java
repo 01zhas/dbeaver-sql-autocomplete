@@ -24,6 +24,9 @@ public class GhostKeyPolicyTest {
       var after = new GhostTextAddIn.Context("connection", 4, "a.T", true, 10, "mysql", "catalog-b", "schema");
       if (PredictionEngine.current(1, 1, before, after, null))
          throw new AssertionError("A result from another catalog must be stale");
+      var typed = new GhostTextAddIn.Context("connection", 5, "a.Ti", true, 11, "mysql", "catalog-a", "schema");
+      if (PredictionEngine.current(1, 2, before, typed, null) || PredictionEngine.current(2, 2, before, typed, null))
+         throw new AssertionError("A delayed result from before rapid typing must be stale");
       System.out.println("Ghost and native completion Tab policy passed");
    }
 }

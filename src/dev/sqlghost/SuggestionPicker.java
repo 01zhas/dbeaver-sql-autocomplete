@@ -25,7 +25,7 @@ final class SuggestionPicker extends PopupDialog {
    private Label status;
    private Button samples, cancelSamples;
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading;
+   private boolean loading, suspended;
    private int selectionRevision;
    private int sampleRevision;
    private int preloadRevision;
@@ -124,10 +124,19 @@ final class SuggestionPicker extends PopupDialog {
          Math.max(bounds.y, Math.min(y, bounds.y + bounds.height - size.y)));
    }
    void update(List<CompletionChoices.Choice> choices, boolean loading) {
-      if (!this.choices.equals(choices) || this.loading != loading) {
+      if (!this.choices.equals(choices) || this.loading != loading || suspended) {
+         suspended = false;
          this.choices = choices; this.loading = loading;
          if (rows != null && !rows.isDisposed()) { refresh(); preload(); }
       }
+   }
+   void suspend() {
+      suspended = true;
+      selectionRevision++; preloadRevision++;
+      cancelSample(); info = null;
+      if (samples != null && !samples.isDisposed()) samples.setEnabled(false);
+      if (details != null && !details.isDisposed()) setDetails("Updating suggestions…");
+      if (status != null && !status.isDisposed()) status.setText("Updating suggestions…");
    }
    public boolean close() { cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
    private CompletionChoices.Choice selected() {
@@ -147,8 +156,15 @@ final class SuggestionPicker extends PopupDialog {
       }
       rows.setItems(visible.stream().map(this::displayLabel).toArray(String[]::new));
       int index = CompletionChoices.selectionIndex(visible, previous);
+      if (previous != null && !visible.contains(previous)) {
+         for (int i = 0; i < visible.size(); i++) {
+            var candidate = visible.get(i);
+            if (candidate.label().equals(previous.label()) && java.util.Objects.equals(candidate.column(), previous.column())
+                  && candidate.identifier() == previous.identifier()) { index = i; break; }
+         }
+      }
       if (index >= 0) rows.setSelection(index);
-      status.setText(loading ? "Loading metadata…" : visible.isEmpty() ? "No matching suggestions"
+      status.setText(suspended ? "Updating suggestions…" : loading ? "Loading metadata…" : visible.isEmpty() ? "No matching suggestions"
          : "↑↓ select  •  Enter insert  •  F2 details");
       if (!java.util.Objects.equals(previous, selected()) || info == null) showDetails();
    }
@@ -266,9 +282,11 @@ final class SuggestionPicker extends PopupDialog {
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }
    boolean acceptSelection() {
+      if (suspended) return true;
       CompletionChoices.Choice choice = selected();
       if (choice == null) return false;
       if (choice.suffix().isEmpty()) return true;
-      close(); accept.accept(choice); return true;
+      try { accept.accept(choice); } finally { close(); }
+      return true;
    }
 }

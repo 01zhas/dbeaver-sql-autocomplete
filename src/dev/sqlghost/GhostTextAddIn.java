@@ -76,8 +76,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private final ICompletionListener nativeCompletion = new ICompletionListener() {
       @Override public void assistSessionStarted(ContentAssistEvent event) {
          nativeAssistActive = true;
-         if (automaticPicker) closePicker();
-         if (continuationContext != null) clear();
+         if (automaticPicker || continuationContext != null) clear();
       }
       @Override public void assistSessionEnded(ContentAssistEvent event) { nativeAssistActive = false; }
       @Override public void selectionChanged(ICompletionProposal proposal, boolean smartToggle) {}
@@ -97,14 +96,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
       this.revision++;
       this.dismissed = null;
-      this.clear();
+      if (automaticPicker && picker != null && previousPicker != null) {
+         cancelPrediction();
+         choices = null; selected = 0;
+         cancelMetadata(); clearPreview();
+         picker.suspend();
+      } else this.clear();
       this.continuationContext = previousPicker;
       this.automaticPickerRevision = this.revision;
       this.scheduleRefresh();
    };
    private final CaretListener onCaret = var1 -> {
       if (this.preview != null && this.preview.context().offset() != this.widget.getCaretOffset()
-         || this.pickerContext != null && this.pickerContext.offset() != this.widget.getCaretOffset()) {
+         || this.pickerContext != null && this.pickerContext.offset() != this.widget.getCaretOffset()
+            && !(automaticPicker && continuationContext != null && automaticPickerRevision == revision)) {
          this.clear();
       }
       if (dismissed != null && dismissed.offset() != widget.getCaretOffset()) dismissed = null;
@@ -118,6 +123,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private final Listener onFocusOut = var1 -> {
       if (this.pickerContext == null) {
          this.clear();
+      } else if (automaticPicker) {
+         display.asyncExec(() -> {
+            if (!enabled || widget == null || widget.isDisposed() || picker == null || !automaticPicker) return;
+            var focus = display.getFocusControl();
+            if (focus == null || focus != widget && focus.getShell() != picker.getShell()) clear();
+         });
       }
    };
    private final Runnable metadataTimer = () -> {
@@ -271,7 +282,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (var1 != null && !var1.equals(this.dismissed) && !mode.equals("off")
             && (mode.equals("auto") || var1.equals(pickerContext))) {
          if (this.pickerContext != null && !this.pickerContext.equals(var1)) {
-            this.closePicker();
+            if (automaticPicker && automaticPickerRevision == var1.revision() && continuesPicker(continuationContext, var1))
+               this.pickerContext = var1;
+            else this.closePicker();
          }
 
          cancelPrediction();
@@ -281,11 +294,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          boolean var2 = var1.equals(this.pickerContext);
          int var3 = this.viewer instanceof ITextViewerExtension5 var4 ? var4.widgetOffset2ModelOffset(var1.offset()) : var1.offset();
          EditorSnapshot snapshot = editorSnapshot(var3);
-         if (var2) {
+         if (var2 && !automaticPicker) {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
             refreshResolved(var1, true, var3, statement, statement == null ? null
                : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
-         } else if (snapshot != null && EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor())) {
+         } else if (snapshot != null && (var2 || EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor()))) {
             long generation = predictionGeneration;
             long traceId = diagnosticId, traceStart = diagnosticStart;
             var ui = display;
@@ -294,8 +307,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             prediction = predictor.submit(() -> {
                var statement = snapshot.resolve();
                var analysis = statement == null ? null
-                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
-               var semantic = statement == null || System.nanoTime() >= deadline ? null
+                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2);
+               var semantic = var2 || statement == null || System.nanoTime() >= deadline ? null
                   : SemanticAliases.inspect(syntax, snapshot.dialect(), var3, var3 - statement.cursor(), statement.sql());
                if (Thread.currentThread().isInterrupted() || ui.isDisposed()) {
                   PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.CANCELLED,
@@ -304,18 +317,27 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                }
                ui.asyncExec(() -> {
                   if (currentPrediction(var1, generation))
-                     refreshResolved(var1, false, var3, statement, analysis, deadline, semantic);
+                     refreshResolved(var1, var2, var3, statement, analysis, deadline, semantic);
                   else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                      PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                });
             });
          } else {
+            if (var2 && automaticPicker) closePicker();
             trace(snapshot == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT : PredictionDiagnostics.Outcome.BLANK_LINE, 0);
             present(var1, var3, List.of(), false, false);
          }
       } else {
          this.clear();
       }
+   }
+
+   private static boolean continuesPicker(Context before, Context after) {
+      return before != null && after != null && Objects.equals(before.connection(), after.connection())
+         && Objects.equals(before.dialect(), after.dialect()) && Objects.equals(before.catalog(), after.catalog())
+         && Objects.equals(before.schema(), after.schema())
+         && before.offset() - before.prefix().length() == after.offset() - after.prefix().length()
+         && CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix());
    }
 
    private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
@@ -332,12 +354,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         boolean continuingPicker = continuationContext != null && var20 != null && var20.target() != null
-            && !var20.target().tableSearch() && Objects.equals(continuationContext.connection(), var1.connection())
-            && Objects.equals(continuationContext.dialect(), var1.dialect()) && Objects.equals(continuationContext.catalog(), var1.catalog())
-            && Objects.equals(continuationContext.schema(), var1.schema())
-            && continuationContext.offset() - continuationContext.prefix().length() == var1.offset() - var1.prefix().length()
-            && CompletionChoices.continuesQualifiedPrefix(continuationContext.prefix(), var1.prefix());
+         boolean continuingPicker = var20 != null && var20.target() != null && !var20.target().tableSearch()
+            && continuesPicker(continuationContext, var1);
          boolean offerColumnPicker = !var2 && !nativeAssistActive && this.automaticPickerRevision == var1.revision()
             && var20 != null && (var1.prefix().endsWith(".") && var20.atQualifiedColumnStart() || continuingPicker);
 
@@ -964,8 +982,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.display.asyncExec(() -> {
          if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
             if (this.picker != null) {
-               this.picker.focusFilter();
-               return;
+               if (!this.automaticPicker) {
+                  this.picker.focusFilter();
+                  return;
+               }
+               this.closePicker();
             }
 
             this.widget.setFocus();
@@ -984,14 +1005,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          Point var5 = this.widget.getLocationAtOffset(var4);
          Point var6 = this.widget.toDisplay(var5.x, var5.y + this.widget.getLineHeight(var4));
          Point above = this.widget.toDisplay(var5.x, var5.y);
-         this.picker = new SuggestionPicker(this.widget.getShell(), var6, above, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> this.display.asyncExec(() -> {
-            if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
-               this.widget.setFocus();
-               if (var1.equals(this.currentContext(true))) {
-                  this.insert(var1, var2x, false);
+         this.picker = new SuggestionPicker(this.widget.getShell(), var6, above, var2, !this.automaticPicker, this.editor.getExecutionContext(), var2x -> {
+            Context selectedContext = this.pickerContext;
+            this.display.asyncExec(() -> {
+               if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
+                  this.widget.setFocus();
+                  if (selectedContext != null && selectedContext.equals(this.currentContext(true))) {
+                     this.insert(selectedContext, var2x, false);
+                  }
                }
-            }
-         }), () -> {
+            });
+         }, () -> {
             this.picker = null;
             this.pickerContext = null;
             this.automaticPicker = false;
