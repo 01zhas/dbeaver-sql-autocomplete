@@ -7,7 +7,7 @@
 - Pre-2.0 journal rows (null scope) stay stored but are not used for scoped prediction.
 - Owner's short script scenario confirmed working on installed `dev20261203c` (guard test added).
 - Compact automatic picker updates in place; rapid typing tested only via SWT/JFace adapter. Native popup/Tab/focus, installed UI and standalone Parameter Info remain open.
-- Open synthetic replay and its constraints are in HANDOFF and PROGRESS; not representative telemetry or a sealed holdout. The 50-vs-10 confidence abstention remains open.
+- Open synthetic replay and its constraints are in HANDOFF and PROGRESS; not representative telemetry or a sealed holdout. The 50-vs-10 abstention is intended for equally recent mixed habits; a changed habit is offered (PROGRESS).
 - macOS toolchain and RTK setup: CLAUDE.md. `./build.sh` rebuilds; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X` runs FAST.
 - Owner P0 automatic column list after `qualifier.` restored before history replay (`f517dcf`, `AutomaticColumnPickerTest`). Owner P1 literal value completion added (`LiteralValues`, `LiteralValuesTest`); STANDARD JUnit 465/1 skipped/0, editor BLOCKED. Contract change: values are stored locally by default (PROGRESS).
 - Completion list redesigned (icons, typed-part bold, type on the right, adaptive 280–600 px × ≤8 rows; `PickerRowTest`); installed look unverified.

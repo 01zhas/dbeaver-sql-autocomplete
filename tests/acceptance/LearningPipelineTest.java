@@ -169,6 +169,35 @@ final class LearningPipelineTest {
       assertTrue(ConfidenceGate.confident(ranked, .65));
    }
 
+   /** A habit that changed over time wins quickly; two equally recent habits stay ambiguous until one clearly dominates. */
+   @Test void changedHabitOvertakesOlderOneButSimultaneousConflictAbstains() {
+      String prefix = "SELECT * FROM Album a WHERE a.Title IS ";
+      long now = 1_800_000_000_000L, day = 86_400_000L;
+      var choices = List.of(
+         new PredictionEngine.Candidate("NULL", "NULL", PredictionEngine.TokenType.KEYWORD, "NULL", "", false, false),
+         new PredictionEngine.Candidate("NOT", "NOT", PredictionEngine.TokenType.KEYWORD, "NOT", "", false, false));
+      var context = PredictionEngine.context("connection-a", "sqlite", "main", prefix, prefix.length(), "editor");
+      for (long age : new long[]{1, 7, 30}) {
+         var history = new HistoryIndex();
+         for (int i = 0; i < 10; i++) history.observe("connection-a", "sqlite", "old-" + i, prefix + "NULL", now - age * day,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         for (int i = 0; i < 20; i++) history.observe("connection-a", "sqlite", "new-" + i, prefix + "NOT NULL", now,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         var ranked = new PredictionEngine(history).distribution(context, choices, java.util.Map.of(), now);
+         assertEquals("NOT", ranked.getFirst().candidate().token());
+         assertTrue(ConfidenceGate.confident(ranked, .65), "a habit changed " + age + " day(s) ago must be offered");
+      }
+      for (int newer : new int[]{20, 40, 50}) {
+         var history = new HistoryIndex();
+         for (int i = 0; i < 10; i++) history.observe("connection-a", "sqlite", "old-" + i, prefix + "NULL", now,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         for (int i = 0; i < newer; i++) history.observe("connection-a", "sqlite", "new-" + i, prefix + "NOT NULL", now,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         assertFalse(ConfidenceGate.confident(new PredictionEngine(history).distribution(context, choices, java.util.Map.of(), now), .65),
+            "equally recent conflicting habits (" + newer + " vs 10) stay ambiguous");
+      }
+   }
+
    @Test void learn005_failedExecutionCallbackDoesNotTrain() throws Exception {
       String connection = "failed-" + UUID.randomUUID();
       notifyExecution(connection, SQL, new java.sql.SQLException("expected test failure"));
