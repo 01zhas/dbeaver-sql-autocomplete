@@ -183,6 +183,14 @@ final class SqlSyntax {
                }
             }
 
+            if (!var4.isEmpty() && "DISTINCT".regionMatches(true, 0, var4, 0, var4.length())
+                  && context.endsWith(var4) && dialect != null && dialect.toLowerCase(Locale.ROOT).contains("mysql")) {
+               var tokens = HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
+                  .map(HistoryIndex.Lexeme::token).toList();
+               if (!allowsKeyword(dialect, tokens, "DISTINCT")) var5.removeIf(word -> word.equalsIgnoreCase("DISTINCT")
+                  || word.toUpperCase(Locale.ROOT).startsWith("DISTINCT "));
+            }
+
             boolean var9 = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context)) : var4.equals(var4.toLowerCase(Locale.ROOT));
             int limit = var2 ? 96 : 8;
             List<String> var10 = var0.slot() == Slot.START
@@ -203,6 +211,13 @@ final class SqlSyntax {
       } else {
          return List.of();
       }
+   }
+
+   static boolean allowsKeyword(String dialect, List<String> tokens, String keyword) {
+      if (!keyword.equalsIgnoreCase("DISTINCT") || dialect == null || !dialect.toLowerCase(Locale.ROOT).contains("mysql")
+            || tokens.isEmpty()) return true;
+      String last = tokens.getLast();
+      return !last.equals("IS") && !(last.equals("NOT") && tokens.size() > 1 && tokens.get(tokens.size() - 2).equals("IS"));
    }
 
    private static int statementScore(String candidate, Map<String, Integer> observations) {

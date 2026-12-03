@@ -139,6 +139,7 @@ final class PredictionEngine {
 
    private static boolean grammarAllows(SQLContext context, String word) {
       var tokens = context.tokens();
+      if (!SqlSyntax.allowsKeyword(context.dialect(), tokens, word)) return false;
       String last = tokens.isEmpty() ? "" : tokens.getLast();
       String candidate = word.toUpperCase(Locale.ROOT);
       if (last.equals("IS")) return java.util.Set.of("NULL", "NOT", "TRUE", "FALSE", "DISTINCT").contains(candidate);

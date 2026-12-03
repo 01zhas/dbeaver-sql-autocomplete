@@ -111,6 +111,15 @@ public class PredictionEngineTest {
       check(fresh.predict(ambiguousIs, state -> fresh.distribution(state,
          PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE)
          .insertionText().isEmpty(), "Ambiguous IS N must not choose NULL or NOT");
+      for (String sql : List.of("SELECT x FROM t WHERE x IS DI", "SELECT x FROM t WHERE x IS NOT DI")) {
+         var mysql = PredictionEngine.context("sample", "mysql", "main", sql, sql.length(), "editor");
+         var result = fresh.predict(mysql, state -> fresh.distribution(state,
+            PredictionEngine.candidates(state, List.of(), List.of(), List.of(), false, true), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().isEmpty(), "MySQL must not suggest PostgreSQL IS DISTINCT FROM: " + result);
+         var injected = new PredictionEngine.Candidate("DISTINCT", "STINCT", PredictionEngine.TokenType.KEYWORD,
+            "DISTINCT", "", true, false);
+         check(!PredictionEngine.semanticValid(mysql, injected), "Semantic validation must reject an injected MySQL IS DISTINCT");
+      }
       for (var example : Map.of("SELECT * FROM Album a WHERE a.flag IS TR", "UE",
             "select * from Album a where a.flag is fa", "lse",
             "SELECT * FROM Album a WHERE a.flag IS T", "RUE",

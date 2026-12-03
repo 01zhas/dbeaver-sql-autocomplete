@@ -38,6 +38,17 @@ public class SyntaxDialectTest {
       var expression = new SqlSyntax.Site("reg", SqlSyntax.Slot.EXPRESSION);
       check(SqlSyntax.choices(expression, List.of(), true, "where name reg", "mysql", List.of(), List.of("REGEXP")).stream().anyMatch(c -> c.label().startsWith("regexp")), "DBeaver dialect-specific predicate");
       check(SqlSyntax.choices(expression, List.of(), true, "where name reg", "sqlite", List.of(), List.of()).stream().noneMatch(c -> c.label().startsWith("regexp")), "Predicate dialect isolation");
+      var distinct = new SqlSyntax.Site("DI", SqlSyntax.Slot.EXPRESSION);
+      check(SqlSyntax.choices(distinct, List.of(), true, "SELECT x FROM t WHERE x IS\nDI", "mysql").stream()
+         .noneMatch(c -> c.label().startsWith("DISTINCT")), "MySQL popup must not offer IS DISTINCT");
+      check(SqlSyntax.choices(distinct, List.of(), true, "SELECT x FROM t WHERE x IS NOT DI", "mysql").stream()
+         .noneMatch(c -> c.label().startsWith("DISTINCT")), "MySQL popup must not offer IS NOT DISTINCT");
+      check(SqlSyntax.choices(distinct, List.of(), true, "SELECT x FROM t WHERE x IS DI", "mysql", List.of(), List.of("DISTINCT FROM"))
+         .stream().noneMatch(c -> c.label().startsWith("DISTINCT")), "Dialect matches must not bypass the predicate guard");
+      check(SqlSyntax.choices(distinct, List.of(), true, "SELECT DI", "mysql").stream()
+         .anyMatch(c -> c.label().startsWith("DISTINCT")), "MySQL must retain SELECT DISTINCT");
+      check(SqlSyntax.choices(distinct, List.of(), true, "SELECT x FROM t WHERE x IS DI", "postgresql").stream()
+         .anyMatch(c -> c.label().startsWith("DISTINCT")), "PostgreSQL popup must retain IS DISTINCT");
       String ambiguous = "SELECT x FROM t WHERE x IS N";
       var context = PredictionEngine.context("sample", "mysql", "main", ambiguous, ambiguous.length(), "editor");
       check(SqlSyntax.dialectTemplate(context) == null, "IS N is ambiguous between NOT and NULL");

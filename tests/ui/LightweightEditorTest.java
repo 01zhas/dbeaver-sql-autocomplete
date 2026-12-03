@@ -343,6 +343,8 @@ public final class LightweightEditorTest {
          throw new AssertionError("Nested function argument information");
       String contextError = assistant.showContextInformation();
       if (contextError != null) throw new AssertionError("JFace parameter information: " + contextError);
+      dialect = "mysql"; text.setText("SELECT x FROM t WHERE x IS DI"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> previewCaret == text.getCaretOffset() && preview.isEmpty());
       dialect = "postgresql"; text.setText("SEL"); text.setSelection(3); schedule(); waitFor(() -> preview.equals("ECT"));
       text.setText("select x from t where x is not di"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("stinct from "));

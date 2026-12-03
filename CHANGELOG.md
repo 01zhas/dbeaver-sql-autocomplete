@@ -4,6 +4,7 @@
 
 - Protect cropped PostgreSQL dollar-quoted strings with a background partitioner using DBeaver's SQL rules, including unfinished tags and document edits.
 - Complete `WHERE`, `GROUP BY` and `ORDER BY` from unambiguous prefixes in simple, eligible statements without requiring query history.
+- Prevent MySQL `IS DISTINCT` suggestions while retaining `SELECT DISTINCT`.
 - Complete PostgreSQL `IS DISTINCT FROM` and `IS NOT DISTINCT FROM` without query history.
 - Complete unambiguous `IS NOT`, `IS NULL`, `IS TRUE` and `IS FALSE` prefixes without history; ambiguous prefixes remain uncompleted.
 - Allow deterministic SQL keyword continuations while column metadata is loading; unverified identifiers remain suppressed.

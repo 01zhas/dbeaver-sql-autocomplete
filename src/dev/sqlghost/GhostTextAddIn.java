@@ -425,7 +425,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          String var11 = var6 != null && var6.tableSearch() ? "Table" : "Column";
          List<SqlHistory.Suggestion> var12 = var6 != null && var6.tableSearch() ? List.of() : var21;
          SqlSyntax.Site var13 = var20 == null ? null : var20.syntax();
-         List var15 = SqlSyntax.choices(var13, List.of(), var2, var1.prefix(), this.editor.getSQLDialect().getDialectId(),
+         String syntaxContext = statement == null ? var1.prefix() : statement.sql().substring(0, statement.cursor());
+         List var15 = SqlSyntax.choices(var13, List.of(), var2, syntaxContext, this.editor.getSQLDialect().getDialectId(),
             var13 != null && var13.slot() == SqlSyntax.Slot.START ? this.editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
             var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && !var13.prefix().isEmpty()
                ? this.editor.getSQLDialect().getMatchedKeywords(var13.prefix()) : List.of());

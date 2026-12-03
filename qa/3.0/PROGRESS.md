@@ -277,3 +277,7 @@ Learned unquoted aliases now match a typed prefix case-insensitively and retain 
 ### 2026-12-03 — PostgreSQL DISTINCT FROM completion
 
 The existing dialect-template provider can complete `IS DISTINCT FROM` and `IS NOT DISTINCT FROM` across multiple tokens, preserving case and avoiding duplication of an existing `FROM` to the right. It does not offer this new template for MySQL. Targeted tests and the lightweight editor's actual typing/Tab scenario passed; STANDARD: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. A five-case headless comparison of the template provider alone yielded 0/3 expected PostgreSQL completions before and 3/3 after, with both MySQL abstention cases preserved. This is not a full prediction-pipeline comparison: the earlier statistical provider could offer the shorter `DISTINCT`. PostgreSQL JDBC and installed DBeaver remain unverified.
+
+### 2026-12-03 — MySQL predicate isolation
+
+A regression reproduced the statistical provider suggesting `DISTINCT` after MySQL `IS` / `IS NOT`. The semantic gate and SQL picker now reject this predicate in the MySQL dialect, including multiline context and multiword dialect matches, while retaining `SELECT DISTINCT` and PostgreSQL behavior. The picker receives the active statement prefix so the preceding predicate remains visible across lines. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. No real MySQL connection or installed DBeaver was available for this check; other dialects were not inferred from MySQL syntax.
