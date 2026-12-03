@@ -195,27 +195,65 @@ final class GoldenScenarioAcceptanceTest {
 
    /** Returns {@code source + '\0' + insertion} for a fresh production state built from the scenario. */
    private static String predict(Scenario scenario) throws Exception {
-      var index = new HistoryIndex();
-      var graph = new SchemaGraph();
-      var sqlHistory = new SqlHistory();
-      try (var feedback = new FeedbackCollector(index, graph)) {
+      try (var state = new State(null)) {
+         for (var event : scenario.history()) for (int i = 0; i < event.times(); i++) state.ingest(event, scenario.dialect());
+         state.settle();
+         return state.predict(scenario);
+      }
+   }
+
+   /**
+    * One production learning state: SqlHistory, HistoryIndex, SchemaGraph and FeedbackCollector, optionally persisted
+    * in {@code directory} like the plugin's state location, so a new State on the same directory is a restart.
+    */
+   static final class State implements AutoCloseable {
+      final HistoryIndex index = new HistoryIndex();
+      final SchemaGraph graph = new SchemaGraph();
+      final SqlHistory sqlHistory = new SqlHistory();
+      final FeedbackCollector feedback = new FeedbackCollector(index, graph);
+      private final HistoryFile historyFile;
+      private int editors;
+
+      State(Path directory) throws IOException {
          feedback.learnValues = false;
-         int editor = 0;
-         for (var event : scenario.history()) for (int i = 0; i < event.times(); i++) {
-            // Real observations happen at different moments; equal timestamps would make recency order depend on timing.
-            long stamp = System.currentTimeMillis();
-            while (System.currentTimeMillis() == stamp) Thread.sleep(1);
-            if (event.type() == HistoryIndex.ObservationType.EXECUTION) {
-               sqlHistory.remember(event.connection(), event.sql(), scenario.dialect(), event.catalog(), event.schema());
-               feedback.confirmed(null, event.connection(), scenario.dialect(), event.catalog(), event.schema(), event.sql(), event.type());
-            } else {
-               String id = "golden-editor-" + editor++;
-               feedback.confirmed(id, event.connection(), scenario.dialect(), event.catalog(), event.schema(), event.sql(), event.type());
-               feedback.finish(id);
-            }
+         historyFile = directory == null ? null : new HistoryFile(directory.resolve("learned-sql.tsv"));
+         if (directory != null) {
+            feedback.open(directory.resolve("prediction-history.tsv"), error -> { throw new AssertionError(error); });
+            sqlHistory.restore(historyFile.read());
          }
+      }
+
+      /** Ingests one observation the way DBeaver execution and editor acceptance events do. */
+      void ingest(Event event, String dialect) throws InterruptedException {
+         // Real observations happen at different moments; equal timestamps would make recency order depend on timing.
+         long stamp = System.currentTimeMillis();
+         while (System.currentTimeMillis() == stamp) Thread.sleep(1);
+         if (event.type() == HistoryIndex.ObservationType.EXECUTION) {
+            sqlHistory.remember(event.connection(), event.sql(), dialect, event.catalog(), event.schema());
+            feedback.confirmed(null, event.connection(), dialect, event.catalog(), event.schema(), event.sql(), event.type());
+         } else {
+            String id = "golden-editor-" + editors++;
+            feedback.confirmed(id, event.connection(), dialect, event.catalog(), event.schema(), event.sql(), event.type());
+            feedback.finish(id);
+         }
+      }
+
+      /** An editor acceptance stays pending per editor until the statement is executed, diverges or the editor closes. */
+      void accept(String editor, Event event, String dialect) throws InterruptedException {
+         long stamp = System.currentTimeMillis();
+         while (System.currentTimeMillis() == stamp) Thread.sleep(1);
+         feedback.confirmed(editor, event.connection(), dialect, event.catalog(), event.schema(), event.sql(), event.type());
+      }
+
+      void finish(String editor) { feedback.finish(editor); }
+
+      void settle() throws Exception {
          feedback.barrier().get(10, TimeUnit.SECONDS);
          feedback.flush().get(10, TimeUnit.SECONDS);
+      }
+
+      /** Returns {@code source + '\0' + insertion} for the scenario's document and caret in this state. */
+      String predict(Scenario scenario) {
          var dialect = BasicSQLDialect.INSTANCE;
          String document = scenario.document();
          int caret = scenario.caret();
@@ -248,6 +286,17 @@ final class GoldenScenarioAcceptanceTest {
             graph.snapshotGraph(scenario.connection()), new PredictionEngine(index), null, Long.MAX_VALUE, false,
             System.currentTimeMillis(), 0, 0, 0));
          return response.source() + "\0" + response.result().insertionText();
+      }
+
+      /** Saves like a DBeaver shutdown: the prediction journal on close, the learned SQL through HistoryFile. */
+      @Override public void close() throws IOException {
+         feedback.close();
+         try {
+            if (!feedback.awaitClosed(10, TimeUnit.SECONDS)) throw new IOException("feedback did not stop");
+         } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+         }
+         if (historyFile != null) historyFile.write(sqlHistory.snapshot());
       }
    }
 
@@ -304,7 +353,8 @@ final class GoldenScenarioAcceptanceTest {
          if (words.end() <= head.length()) continue;
          String word = words.group();
          String key = word.toLowerCase(Locale.ROOT);
-         boolean keyword = dialect.getKeywordType(word.toUpperCase(Locale.ROOT)) != null;
+         boolean keyword = dialect.getKeywordType(word.toUpperCase(Locale.ROOT)) != null
+            || dialect.getCompletionStatementKeywords().stream().anyMatch(word::equalsIgnoreCase);
          // A call to a function the production capability catalog verifies for this database is not invented.
          boolean verifiedFunction = full.startsWith("(", words.end()) && new DatabaseCapabilities.Snapshot(product(scenario.dialect()),
             version(scenario.dialect()), "", List.of(), List.of(), scenario.warm())
