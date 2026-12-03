@@ -57,10 +57,47 @@ public class ParameterInfoTest {
          check(variadic.activeStart() >= 0, "variadic last argument stays active: " + variadic);
       }
 
+      // Issue #16: preselect the first overload whose arity takes the typed arguments; count-only metadata keeps its text.
+      var two = native_("substr", "2 arguments"); var three = native_("substr", "3 arguments");
+      var counted = List.of(two, three);
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(counted, 0)) == 0, "tie keeps declared order");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(counted, 1)) == 0, "two arguments fit substr(2)");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(counted, 2)) == 1, "third argument selects substr(3)");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(counted, 5)) == 0, "nothing fits: first overload");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(counted, -1)) == 0, "no call position: first overload");
+      check(ParameterInfoPopup.format(new DatabaseCapabilities.FunctionInfo(counted, 2), 1).text().equals("‹ 2/2 ›  substr(3 arguments)"),
+         "count-only metadata is not turned into names: " + ParameterInfoPopup.format(new DatabaseCapabilities.FunctionInfo(counted, 2), 1).text());
+      var listed = List.of(native_("round", "numeric"), native_("round", "numeric, integer"));
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(listed, 1)) == 1, "reported list arity");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(List.of(unknown, three), 2)) == 1, "unknown arity never wins");
+      var variadicConcat = structured("concat", new DatabaseCapabilities.Argument("str", "varchar", 0, false, false),
+         new DatabaseCapabilities.Argument("more", "varchar", 1, false, true));
+      var pair = structured("concat", new DatabaseCapabilities.Argument("a", "varchar", 0, false, false),
+         new DatabaseCapabilities.Argument("b", "varchar", 1, false, false));
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(List.of(pair, variadicConcat), 1)) == 0, "fixed pair first");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(List.of(pair, variadicConcat), 4)) == 1, "variadic takes more");
+      check(ParameterInfoPopup.accepts(new DatabaseCapabilities.FunctionInfo(List.of(pair, variadicConcat), 2), 1)
+         && !ParameterInfoPopup.accepts(new DatabaseCapabilities.FunctionInfo(List.of(pair, variadicConcat), 2), 0), "comma rules out the pair");
+      var none = native_("now", "");
+      check(ParameterInfoPopup.preferred(new DatabaseCapabilities.FunctionInfo(List.of(two, none), 0)) == 0
+         && ParameterInfoPopup.accepts(new DatabaseCapabilities.FunctionInfo(List.of(none), 0), 0), "zero-argument call at its first slot");
+
       String sql = "SELECT a, get_json_string(concat('a,b', 'c'), ";
       check(SqlCompletionContext.functionCallStart(sql, sql.length()) == sql.indexOf("get_json_string"), "call name offset");
       check(SqlCompletionContext.functionCallStart("SELECT 1", 8) == -1, "no call");
       System.out.println("Parameter info passed");
+   }
+
+   private static DatabaseCapabilities.Descriptor native_(String name, String arguments) {
+      return new DatabaseCapabilities.Descriptor("fixture", name, "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+         arguments, "", DatabaseCapabilities.Source.JDBC, DatabaseCapabilities.Verification.VERIFIED, "");
+   }
+
+   private static DatabaseCapabilities.Descriptor structured(String name, DatabaseCapabilities.Argument... arguments) {
+      return new DatabaseCapabilities.Descriptor("fixture", name, "", DatabaseCapabilities.Kind.SCALAR_FUNCTION, "", "varchar",
+         DatabaseCapabilities.Source.KNOWLEDGE_PACK, DatabaseCapabilities.Verification.VERIFIED, "",
+         new DatabaseCapabilities.FunctionSignature(List.of(arguments), "varchar", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
+            DatabaseCapabilities.SignatureCompleteness.COMPLETE));
    }
 
    private static void check(boolean condition, String message) {

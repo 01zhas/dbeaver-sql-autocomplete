@@ -41,6 +41,33 @@ final class ParameterInfoPopup {
       return new Content(text.toString(), counter.length(), start, end);
    }
 
+   /** The first overload whose known arity accepts the typed arguments, else the first one (#16). Unknown arities never win. */
+   static int preferred(DatabaseCapabilities.FunctionInfo info) {
+      if (info.argumentIndex() < 0) return 0;
+      for (int i = 0; i < info.overloads().size(); i++) if (accepts(info, i)) return i;
+      return 0;
+   }
+
+   /** Whether overload {@code index} is known to take the typed number of arguments. */
+   static boolean accepts(DatabaseCapabilities.FunctionInfo info, int index) {
+      int max = maxArguments(info.overloads().get(Math.floorMod(index, info.overloads().size())));
+      return max != UNKNOWN_ARITY && (info.argumentIndex() < max || max == 0 && info.argumentIndex() == 0);
+   }
+
+   private static final int UNKNOWN_ARITY = -1;
+   private static final java.util.regex.Pattern COUNT_ONLY = java.util.regex.Pattern.compile("(\\d+) arguments?");
+
+   /** Largest argument count an overload takes: variadic is unbounded; count-only metadata ("2 arguments") gives just the count. */
+   private static int maxArguments(DatabaseCapabilities.Descriptor descriptor) {
+      var structured = descriptor.structured().arguments();
+      if (!structured.isEmpty()) return structured.getLast().variadic() ? Integer.MAX_VALUE : structured.size();
+      String reported = descriptor.arguments().strip();
+      if (reported.equals("?") || reported.contains("…") || reported.contains("...")) return UNKNOWN_ARITY;
+      var count = COUNT_ONLY.matcher(reported);
+      if (count.matches()) return Integer.parseInt(count.group(1));
+      return reported.isEmpty() ? 0 : arguments(descriptor).size();
+   }
+
    /** Argument labels: structured names and types where known (optional in brackets, variadic with an ellipsis), else the reported list. */
    private static List<String> arguments(DatabaseCapabilities.Descriptor descriptor) {
       var structured = descriptor.structured().arguments();
@@ -82,7 +109,10 @@ final class ParameterInfoPopup {
 
    /** Shows or updates the popup; {@code lineTop} is the display position of the caret line's top-left corner. */
    void show(DatabaseCapabilities.FunctionInfo info, Point lineTop, int lineHeight) {
-      if (this.info == null || !this.info.overloads().equals(info.overloads())) overload = 0;
+      // A new call starts at the overload that fits; a manual choice stays until a comma rules it out (#16).
+      if (this.info == null || !this.info.overloads().equals(info.overloads())
+            || this.info.argumentIndex() != info.argumentIndex() && !accepts(info, overload) && info.argumentIndex() >= 0)
+         overload = preferred(info);
       this.info = info; this.anchor = lineTop; this.lineHeight = lineHeight;
       if (shell == null || shell.isDisposed()) create();
       render();
