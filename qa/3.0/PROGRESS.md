@@ -521,3 +521,21 @@ Owner instruction: issues #2, #4, #5, #6, #9, #10 are 3.0 acceptance candidates;
 - README GIFs and docs links on `main` return 200; repository description and topics updated.
 - Fresh install from the public URL, headless P2 director on a new copy of DBeaver 26.2.5 (plug-in removed first): `-list` shows the four 3.0.0.v202612031830-beta1 units; install gives one `bundles.info` row, JAR SHA as above. GUI fresh install and activation from the public URL not yet done (screen locked).
 - Owner install not done: the owner's DBeaver was running (installed `3.0.0.dev20261203d`). Script `~/sqlghost-backups/install-3.0.0-beta.1.sh` refuses while DBeaver runs, backs up configuration, p2, dbeaver.ini, plug-in lists, SQL Ghost workspace data and prefs (verified with diff) plus the release assets (checksum), updates from the beta site with the director, then checks one row, version, JAR SHA and unchanged SQL Ghost data. Tested on a disposable copy (dev20261203d → beta 1, synthetic data).
+
+## 2026-12-04 — Autonomous engineering loop after Beta 1 (not released)
+
+Owner brief: autonomous loop over GitHub issues, with no install into the owner's DBeaver and no publication. All work is on `dev/3.0.0` and pushed.
+
+- **JMH (#25, closed).** The gate 12 abort (`AssertionError: Title`) was a workload check that ignored the 20 ms deadline: replay legitimately stops after the verified token `Title`. Fixed in `950038a`. The full matrix ran idle: 84 results, worst P95 4.82 ms, worst P99 4.94 ms (`qa/3.0/evidence/jmh-3.0-ba4eaa2.tsv`). Gate 12 status: engine PASS headless, installed NOT RUN (#27).
+- **#13** (`ba4eaa2`). After Right Arrow, the single-alias WHERE rule replaced the kept remainder. The remainder is now kept while its context is unchanged (`GhostKeyPolicyTest`).
+- **#14** (`151a9d9`). SWT Cocoa reports the key in the active input source, so the G key arrives as `П` under a Russian layout. Added a cocoa binding `M1+M3+П`, confirmed with an Eclipse KeySequence probe.
+- **#33** (`ce7faac`). The automatic list now opens at typed table names after FROM/JOIN and at column names after SELECT/WHERE/ON/BY/commas/operators/qualifiers (`AutomaticColumnPickerTest`, `TypingFlowTest`).
+- **#34** (`cfaef8c`). ORDER BY offers SELECT output aliases first (`OutputAliasTest`, now also registered in STANDARD).
+- **#4, #29, #17 tests** (`71bbe71`). Added duplicate-role foreign keys, CTE shadowing, subquery abstention and the GIF rehearsal value case. #17 is not reproducible headless.
+- **#16** (`8ab17f1`). Parameter Info preselects the first overload whose known arity takes the typed arguments. Structured, reported, count-only and variadic arities are covered; a manual choice is kept until a comma rules it out.
+- **#3** (`93e4523`). Alt+Up / Alt+Down switch overloads only for a visible multi-overload hint with native assist and the list closed. Otherwise Move Lines keeps the keys.
+- **#30, partial** (`dc9bf01`). A comparison against a DATE or TIMESTAMP column offers the current date or instant and a typed literal for PostgreSQL, MySQL/MariaDB and StarRocks. The type comes from the column's declared JDBC type; SQLite and unknown dialects abstain. Still open: the day range, SQLite storage, and verification against Docker databases.
+- **#11** (`673ff12`). Loaded text examples show a letter-case summary computed from the original values, with no extra SQL.
+- **#18** (`66d79b2`). A single unambiguous foreign key predicate after `JOIN … ON` appears as Ghost Text when history has nothing. Roles, key pairs, self-joins and similarity candidates abstain.
+- **STANDARD at `71bbe71`.** JUnit 481 passed, 0 failed, golden pass. The lightweight editor tier is BLOCKED by macOS focus (#21).
+- **Blocked.** The Docker engine returns HTTP 500 or times out and the GUI cannot be driven while the screen is locked, so gate 14 (real JDBC), the Linux editor tier and every installed check are waiting. GitHub Actions remain billing-locked (#19).
