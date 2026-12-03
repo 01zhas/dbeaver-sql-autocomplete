@@ -54,6 +54,8 @@ public final class PublicAutomationReplay {
                new Position(from() + " " + alias + " WHERE EXISTS (SELECT * FROM " + table + " inner_t WHERE inner_t."
                   + field.substring(0, 2), field.substring(2), "nestedColumn"),
                new Position(from() + " " + alias + " JOIN " + table + " other ON missing.", "", "joinScope"),
+               new Position(from() + " " + alias + " WHER", "E " + alias + "." + field + " =", "coldMetadataClause"),
+               new Position(from() + " " + alias + " WHERE " + alias + "." + field.substring(0, 2), "", "coldMetadataColumn"),
                new Position(from() + " " + alias + " WHERE " + alias + "." + field + " IS N", "", "ambiguous"),
                new Position(from() + " " + alias + " WHERE " + alias + "." + field + " = 'secret", "", "literal"),
                new Position(from() + " " + alias + " -- SEL", "", "comment"),
@@ -140,10 +142,11 @@ public final class PublicAutomationReplay {
          if (context == null) return "";
          java.util.function.Function<PredictionEngine.SQLContext,List<PredictionEngine.Ranked>> rank = state -> {
             var target = state.parser().target();
-            List<String> names = target == null ? List.of() : target.tableSearch() ? List.of(family.table())
+            boolean metadataReady = !position.context().startsWith("coldMetadata");
+            List<String> names = !metadataReady || target == null ? List.of() : target.tableSearch() ? List.of(family.table())
                : target.relation() != null && target.relation().table().key().equals(family.table())
                   ? List.of(family.field()) : List.of();
-            return engine.distribution(state, PredictionEngine.candidates(state, names, List.of(), List.of(), true), Map.of(), NOW);
+            return engine.distribution(state, PredictionEngine.candidates(state, names, List.of(), List.of(), metadataReady), Map.of(), NOW);
          };
          var exact = engine.latestExact(context, rank, Long.MAX_VALUE);
          return (exact == PredictionEngine.Result.EMPTY ? engine.predict(context, rank, Long.MAX_VALUE) : exact).insertionText();
