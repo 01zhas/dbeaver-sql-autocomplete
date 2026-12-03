@@ -447,8 +447,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          MetadataSuggestions.Result aliasMetadata = !automaticLearnedAliases.isEmpty() && catalogMatches
             ? HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), tableTarget, null, this.metadataReady)
             : null;
-         JoinSuggestions.Query joinSite = !var2 || statement == null ? new JoinSuggestions.Query(List.of(), null)
-            : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
+         JoinSuggestions.Query joinSite = statement == null || !var2 && (nativeAssistActive || !var1.endsLine())
+            ? new JoinSuggestions.Query(List.of(), null) : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
          MetadataSuggestions.Result joinResult = joinSite.sites().isEmpty() ? null
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
@@ -492,7 +492,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                this.automaticPickerRevision == var1.revision(),
                SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                statement.sql().substring(0, statement.cursor()));
-            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerNameList);
+            String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
+            var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
+               : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
+            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic,
+               offerNameList, foreignKeyGhost);
             return;
          }
          if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
@@ -642,11 +646,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void predict(Context editorContext, int modelOffset, EditorStatement statement,
          SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic,
-         boolean offerColumnPicker) {
+         boolean offerColumnPicker, List<CompletionChoices.Choice> foreignKeyGhost) {
       if (System.nanoTime() >= deadline) {
          trace(PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED, 0);
          if (offerColumnPicker) openAutomaticColumnPicker(editorContext, modelOffset, statement);
-         else present(editorContext, modelOffset, List.of(), false, false);
+         else present(editorContext, modelOffset, foreignKeyGhost, false, false);
          return;
       }
       long generation = predictionGeneration;
@@ -699,7 +703,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   openAutomaticColumnPicker(editorContext, modelOffset, statement);
                } else {
                   if (offerColumnPicker) automaticPickerRevision = editorContext.revision();
-                  present(editorContext, modelOffset, List.of(), false, false);
+                  // History did not continue here: a single verified foreign key may (#18).
+                  present(editorContext, modelOffset, offerColumnPicker ? List.of() : foreignKeyGhost, false, false);
                }
             } else {
                continuationContext = null;

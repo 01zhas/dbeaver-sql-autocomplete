@@ -53,6 +53,17 @@ final class JoinSuggestions {
       }
       return new Query(detectSites(sql, sql.length()), null);
    }
+   /**
+    * The predicate to show as automatic Ghost Text after {@code ON} (#18): only when the loaded metadata names exactly
+    * one foreign key between the joined relation and the relations in scope. Several keys (roles, self-joins) and
+    * name-similarity candidates alone abstain; the list (explicit request) still shows them all.
+    */
+   static String inlinePredicate(List<String> loaded, String leftExpression) {
+      var keys = loaded.stream().filter(name -> name.startsWith("F:")).map(name -> name.substring(2).split("\t", 2)[0])
+         .distinct().toList();
+      return keys.size() == 1 ? rightSide(keys.getFirst(), leftExpression) : null;
+   }
+
    static String rightSide(String condition, String leftExpression) {
       if (leftExpression == null) return condition;
       String[] sides = condition.split(" = ", -1);

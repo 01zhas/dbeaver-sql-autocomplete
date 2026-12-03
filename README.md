@@ -57,7 +57,7 @@ After `column =` the values you used for that column in executed queries are off
 
 ### Foreign key JOINs
 
-After `JOIN … ON`, open the suggestion list (**⌘⌥G** on macOS, **Ctrl+Alt+G** elsewhere): predicates from the database's foreign keys come first. JOIN predicates are offered in the list, not as automatic Ghost Text.
+After `JOIN … ON`, open the suggestion list (**⌘⌥G** on macOS, **Ctrl+Alt+G** elsewhere): predicates from the database's foreign keys come first. When exactly one foreign key links the joined table to a table already in the statement and history has no other continuation, it also appears as Ghost Text; several keys (two roles, self-joins) are offered only in the list.
 
 <p align="center"><img src="docs/media/fk-join.gif" alt="After JOIN Artist r ON the suggestion list shows a.ArtistId = r.ArtistId labeled Foreign key first; Enter inserts it" width="780"></p>
 

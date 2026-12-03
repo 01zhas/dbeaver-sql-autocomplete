@@ -9,6 +9,10 @@ public class JoinTest {
       if (!condition) throw new AssertionError(message);
    }
 
+   private static String inline(List<String> conditions, String leftExpression) {
+      return JoinSuggestions.inlinePredicate(conditions.stream().map(c -> "F:" + c + "\tfk").toList(), leftExpression);
+   }
+
    private static void test(Connection db, String schema) throws Exception {
       var statement = db.createStatement();
       statement.execute("DROP TABLE IF EXISTS sg_child");
@@ -56,6 +60,25 @@ public class JoinTest {
       var roles = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_flight", "f", "sg_airport", "ap"));
       check(roles.size() == 2 && roles.contains("f.\"origin\" = ap.\"id\"") && roles.contains("f.\"destination\" = ap.\"id\""),
          "Both roles: " + roles);
+      // Issue #18: automatic Ghost Text only for exactly one foreign key; roles, pairs and self-joins abstain.
+      check(inline(roles, null) == null, "two roles abstain");
+      check(inline(values, null) == null, "composite and single key on the same pair abstain");
+      check(selfKeys.size() < 2 || inline(selfKeys, null) == null, "ambiguous self-join abstains: " + selfKeys);
+      check(JoinSuggestions.inlinePredicate(similar.stream().map(c -> "M:" + c).toList(), null) == null, "name similarity alone abstains");
+      statement.execute("CREATE TABLE sg_one (id INTEGER PRIMARY KEY)");
+      statement.execute("CREATE TABLE sg_many (id INTEGER PRIMARY KEY, one_id INTEGER REFERENCES sg_one(id))");
+      var single = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_one", "o", "sg_many", "m"));
+      String predicate = inline(single, null);
+      check("m.\"one_id\" = o.\"id\"".equals(predicate), "single foreign key inline: " + single + " -> " + predicate);
+      check("o.\"id\"".equals(inline(single, "m.one_id")), "right side after a typed left column: " + inline(single, "m.one_id"));
+      check(inline(single, "m.id") == null, "unrelated left column abstains");
+      String sql = "SELECT * FROM sg_one o JOIN sg_many m ON ";
+      var sites = JoinSuggestions.query(sql).sites();
+      check(sites.size() == 1 && sites.getFirst().rightAlias().equals("m"), "automatic JOIN site: " + sites);
+      check(!PredictionPipeline.rule(sql, sql.length(), List.of(new CompletionChoices.Choice(predicate, predicate, null, false))).isEmpty(),
+         "inline predicate passes the insertion validator");
+      statement.execute("DROP TABLE sg_many");
+      statement.execute("DROP TABLE sg_one");
       statement.execute("DROP TABLE sg_flight");
       statement.execute("DROP TABLE sg_airport");
       statement.execute("DROP TABLE customers");
