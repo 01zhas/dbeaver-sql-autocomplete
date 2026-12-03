@@ -547,6 +547,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
             var18 = annotated;
          }
+         if (statement != null && var6 != null && !var6.tableSearch())
+            var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
+               SqlCompletionContext.outputAliases(statement.sql(), statement.cursor()), var10), var18, var16);
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
          if (statement != null && var13 != null && var13.prefix().length() >= 2) {

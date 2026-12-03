@@ -71,6 +71,12 @@ final class CompletionChoices {
       return Character.isUnicodeIdentifierPart(c) || c == '$';
    }
 
+   /** SELECT output aliases offered first at ORDER BY (#34). */
+   static List<Choice> outputAliases(List<String> aliases, String prefix) {
+      return aliases.stream().filter(alias -> alias.length() > prefix.length() && alias.regionMatches(true, 0, prefix, 0, prefix.length()))
+         .map(alias -> new Choice(alias.substring(prefix.length()), alias + "  ·  Output alias", null, false)).toList();
+   }
+
    static List<Choice> aliases(List<String> aliases, String prefix, String separator) {
       return aliases.stream().filter(alias -> alias.regionMatches(true, 0, prefix, 0, prefix.length()))
          .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();

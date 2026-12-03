@@ -732,6 +732,56 @@ final class SqlCompletionContext {
       }
    }
 
+   private record Lexeme(String text, int depth, boolean name) {
+      boolean is(String keyword) { return name && text.equalsIgnoreCase(keyword); }
+   }
+
+   /**
+    * Explicit {@code AS} aliases of the SELECT whose ORDER BY holds the caret, when the caret is at a name position
+    * (after {@code BY} or a comma). Empty elsewhere, after a qualifier and for set operations (#34).
+    */
+   static List<String> outputAliases(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
+      var lexemes = new ArrayList<Lexeme>();
+      Matcher matcher = TOKEN.matcher(sql).region(0, cursor);
+      int depth = 0;
+      while (matcher.find()) {
+         if (matcher.group("ignored") != null) continue;
+         String text = matcher.group();
+         if (text.equals(")")) depth--;
+         boolean partial = matcher.end() == cursor && matcher.group("word") != null;
+         if (!partial) lexemes.add(new Lexeme(text, depth, matcher.group("word") != null || matcher.group("quoted") != null));
+         if (text.equals("(")) depth++;
+      }
+      int at = lexemes.size() - 1;
+      if (at < 1 || lexemes.get(at).depth() != depth || !lexemes.get(at).is("BY") && !lexemes.get(at).text().equals(",")) return List.of();
+      int order = -1, select = -1;
+      for (int i = at; i >= 0 && lexemes.get(i).depth() >= depth; i--) {
+         var lexeme = lexemes.get(i);
+         if (lexeme.depth() != depth) continue;
+         if (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT")) return List.of();
+         if (order < 0 && CLAUSE.contains(lexeme.text().toUpperCase(Locale.ROOT)) && lexeme.name()) {
+            if (!lexeme.is("ORDER") || i + 1 > at || !lexemes.get(i + 1).is("BY")) return List.of();
+            order = i;
+         } else if (order >= 0 && lexeme.is("SELECT")) {
+            select = i;
+         }
+      }
+      if (order < 0 || select < 0) return List.of();
+      var aliases = new ArrayList<String>();
+      int itemStart = select + 1;
+      for (int i = select + 1; i <= order; i++) {
+         var lexeme = lexemes.get(i);
+         boolean end = i == order || lexeme.depth() == depth && (lexeme.text().equals(",") || lexeme.is("FROM"));
+         if (!end) continue;
+         if (i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
+               && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
+         if (lexeme.is("FROM")) break;
+         itemStart = i + 1;
+      }
+      return List.copyOf(aliases);
+   }
+
    private static int closingParenthesis(List<SqlCompletionContext.Token> var0, int var1) {
       SqlCompletionContext.Scope var2 = ((SqlCompletionContext.Token)var0.get(var1)).scope();
 
