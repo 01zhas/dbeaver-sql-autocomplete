@@ -24,13 +24,43 @@ public final class PublicAutomationReplay {
       String execution() { return from() + " " + alias + predicate() + " 'fixture-" + id + "'"; }
 
       List<Position> positions() {
-         return List.of(new Position("SEL", "ECT", "opening"),
+         var positions = new ArrayList<>(List.of(new Position("SEL", "ECT", "opening"),
             new Position(from() + " ", alias + predicate(), "learnedAlias"),
             new Position(from() + " " + alias, predicate(), "historicalReplay"),
             new Position(from() + " " + alias + " WHERE " + alias + "." + field.substring(0, 2),
                field.substring(2) + " =", "historicalReplay"),
             new Position("SELECT get_json_s", "tring(", "coldFunction"),
-            new Position(from() + " WHERE qa_hidden.", "", "missingScope"));
+            new Position(from() + " WHERE qa_hidden.", "", "missingScope")));
+         if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED"))) {
+            positions.addAll(List.of(
+               new Position("sel", "ect", "openingLower"),
+               new Position("SELECT * FROM " + table.substring(0, 4), table.substring(4) + " " + alias + predicate(), "table"),
+               new Position(from() + " " + alias + "\nWHERE ", alias + "." + field + " =", "multilineAlias"),
+               new Position(from() + " " + alias + "\nWHERE " + alias + ".", field + " =", "multilineColumn"),
+               new Position(from() + " " + alias + " WHER", "E " + alias + "." + field + " =", "clause"),
+               new Position(from() + " " + alias + " GROU", "P BY", "clause"),
+               new Position(from() + " " + alias + " ORDE", "R BY", "clause"),
+               new Position(from() + " " + alias + " LIMI", "T", "clause"),
+               new Position(from() + " " + alias + " WHERE " + alias + "." + field + " IS NO", "T", "predicate"),
+               new Position(from() + " " + alias + " WHERE " + alias + "." + field + " IS TR", "UE", "predicate"),
+               new Position("SELECT *\nFROM " + table.substring(0, 4), table.substring(4) + " " + alias + predicate(), "multilineTable"),
+               new Position("SELECT * FROM qa_old old;\n" + from() + " " + alias + " WHERE " + alias + ".",
+                  field + " =", "scriptSemicolon"),
+               new Position("SELECT * FROM qa_old old\n\n" + from() + " " + alias + " WHERE " + alias + ".",
+                  field + " =", "scriptBlankLine"),
+               new Position("WITH recent AS (SELECT 1 AS value) SELECT * FROM recent r WHERE r.va", "lue", "cteColumn"),
+               new Position(from() + " a JOIN " + table + " b ON a." + field.substring(0, 2),
+                  field.substring(2), "selfJoinColumn"),
+               new Position(from() + " " + alias + " WHERE EXISTS (SELECT * FROM " + table + " inner_t WHERE inner_t."
+                  + field.substring(0, 2), field.substring(2), "nestedColumn"),
+               new Position(from() + " " + alias + " JOIN " + table + " other ON missing.", "", "joinScope"),
+               new Position(from() + " " + alias + " WHERE " + alias + "." + field + " IS N", "", "ambiguous"),
+               new Position(from() + " " + alias + " WHERE " + alias + "." + field + " = 'secret", "", "literal"),
+               new Position(from() + " " + alias + " -- SEL", "", "comment"),
+               new Position("SELECT * FROM qa_unknown u WHERE u.", "", "unknownTable")
+            ));
+         }
+         return List.copyOf(positions);
       }
    }
 
@@ -102,7 +132,11 @@ public final class PublicAutomationReplay {
             try { return (String) capability.invoke(null, "StarRocks", "3.5.8", "mysql", sql, sql.length()); }
             catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
          }
-         var context = PredictionEngine.context(family.connection(), "sqlite", "main", sql, sql.length(), "public-replay");
+         var statement = SqlCompletionContext.activeStatement(sql, sql.length());
+         if (statement == null) return "";
+         String activeSql = sql.substring(statement.start(), statement.end());
+         var context = PredictionEngine.context(family.connection(), "sqlite", "main", activeSql,
+            sql.length() - statement.start(), "public-replay");
          if (context == null) return "";
          java.util.function.Function<PredictionEngine.SQLContext,List<PredictionEngine.Ranked>> rank = state -> {
             var target = state.parser().target();
@@ -119,8 +153,15 @@ public final class PublicAutomationReplay {
    private static final class Metrics {
       int eligible, offered, outsideScope, correct, invalid, missedScope, aliasTotal, aliasCorrect, replayTotal, replayCorrect,
          coldTotal, coldCorrect, manualKeys, tabSaved;
+      final Map<String, int[]> groups = new java.util.TreeMap<>();
 
       void add(Position position, String ghost) {
+         int[] group = groups.computeIfAbsent(position.context(), ignored -> new int[5]);
+         group[0]++;
+         if (ghost.isEmpty()) group[1]++;
+         else if (!position.expected().isEmpty() && position.expected().startsWith(ghost)) {
+            group[2]++; group[4] += ghost.codePointCount(0, ghost.length());
+         } else group[3]++;
          if (!position.expected().isEmpty()) {
             eligible++;
             manualKeys += keys(position.expected());
@@ -152,6 +193,10 @@ public final class PublicAutomationReplay {
             label, eligible, missedScope, offered + outsideScope, correct, invalid, rate(offered, eligible), rate(correct, offered + outsideScope),
             rate(correct, eligible), rate(tabSaved, manualKeys), rate(aliasCorrect, aliasTotal),
             rate(replayCorrect, replayTotal), rate(coldCorrect, coldTotal));
+         if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
+            groups.forEach((name, values) -> System.out.printf(Locale.ROOT,
+               "GROUP %s %s total=%d empty=%d useful=%d wrong=%d useful-chars=%d%n", label, name,
+               values[0], values[1], values[2], values[3], values[4]));
       }
 
       static int keys(String text) { return text.codePointCount(0, text.length()); }
@@ -170,8 +215,9 @@ public final class PublicAutomationReplay {
       for (Family family : corpus) {
          digest.update((family.execution() + "\n" + family.positions() + "\n").getBytes(StandardCharsets.UTF_8));
       }
-      System.out.printf("Public replay %s corpus=public-v1 sha256=%s typingCases=%d familySplit=140/30/30 sealed=false%n",
-         args[0], HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size());
+      String corpusName = "1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? "public-v1-extended" : "public-v1";
+      System.out.printf("Public replay %s corpus=%s sha256=%s typingCases=%d familySplit=140/30/30 sealed=false%n",
+         args[0], corpusName, HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size());
       if (trace && stable) for (Family family : corpus) {
          var positions = family.positions();
          for (int i = 0; i < positions.size(); i++) {
