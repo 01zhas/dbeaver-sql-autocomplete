@@ -4,12 +4,12 @@ Owner order 2026-12-04: autonomous engineering loop. Beta 1 is published; no own
 
 Priority order: correctness/security/privacy/data loss → failed mandatory gates → user-facing regressions → high-impact issues → performance → integration → debt → enhancements → docs.
 
-1. Gate 12: full JMH matrix after the #25 workload fix; JFR on a violation only.
+1. Gate 12: engine matrix done headless (`ba4eaa2`); installed latency comparison (#27) needs the GUI.
 2. Defects: #13 (installed check), #17 (reproduce learned-value miss), #14 (non-Latin layout shortcut), #15 (Parameter Info click).
-3. Docker (owner-authorized): real JDBC on PostgreSQL, MySQL, StarRocks (gate 14, `tests/integration`); Linux/GTK/Xvfb editor tier and MUT-13/16 (#21); installed-editor checks for #2, #4, #9, #10, #13 in a disposable Linux DBeaver.
+3. Docker (owner-authorized): real JDBC on PostgreSQL, MySQL, StarRocks (gate 14, `tests/integration`); Linux/GTK/Xvfb editor tier and MUT-13/16 (#21); installed-editor checks for #2, #3, #4, #9, #10, #11, #13, #16, #18, #29, #30, #33, #34 in a disposable DBeaver; run #18/#29/#30 against PostgreSQL/MySQL/StarRocks fixtures.
 4. Gate 13: memory probe and soak (2–8 h, idle machine); CT-138 (#24).
 5. Gate 9/10: WIN-003/WIN-004 independent review (#22); length criterion needs owner decision (#23).
-6. Enhancements after defects: #3, #16, #18, #6 baseline, #7, #8, #11.
+6. Enhancements after defects: #33 remainder (ambiguous columns need a prefix-replacing insertion, empty slot, measurements), #30 remainder (day range, SQLite storage), #6 baseline/Top-1, #7, #8 (virtual keys; API verified, needs a running DBeaver), #28 (experimental branch only). Done in development: #3, #11, #16, #18, #29, #34 GROUP BY.
 7. External: independent holdout ([HOLDOUT-PROTOCOL.md](HOLDOUT-PROTOCOL.md)), independent audit, five users, Actions billing (#19).
 8. Stable: `v3.0.0` only after mandatory gates, the independent audit and explicit owner approval. Stable Bundle-Version `3.0.0.v<UTC build time>` sorts after every beta (RELEASING).
 
