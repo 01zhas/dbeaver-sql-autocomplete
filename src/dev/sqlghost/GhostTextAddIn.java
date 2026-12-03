@@ -1039,6 +1039,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             this.automaticPicker = false;
          });
          this.picker.update(var2, var3);
+         if (this.automaticPicker) {
+            // DBeaver's linked mode (auto-closed quotes) prepends its own key listener later and would take Enter/Tab.
+            this.viewer.removeVerifyKeyListener(this.onKey);
+            this.viewer.prependVerifyKeyListener(this.onKey);
+         }
 
          try {
             this.picker.open();
