@@ -48,6 +48,12 @@ public class LiteralValuesTest {
       expect(index, "SELECT * FROM Album WHERE Title = '|'", "Jackson");
       expect(index, "SELECT * FROM Album al WHERE al.Title = 'Jackson|'");
 
+      // Issue #17: the GIF rehearsal statement, multi-column projection and line breaks, one execution.
+      var demo = new HistoryIndex();
+      learn(demo, "SELECT c.FirstName, c.LastName\nFROM Customer c\nWHERE c.Country = 'Canada'", NOW);
+      expect(demo, "SELECT c.FirstName, c.LastName FROM Customer c WHERE c.Country = |", "'Canada'");
+      expect(demo, "SELECT c.FirstName, c.LastName\nFROM Customer c\nWHERE c.Country = '|'", "Canada");
+
       // Isolation: other table, column, operator, schema and connection get nothing.
       expect(index, "SELECT * FROM Artist ar WHERE ar.Name = '|'");
       expect(index, "SELECT * FROM Artist ar WHERE ar.Title = '|'");

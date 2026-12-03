@@ -48,6 +48,16 @@ public class JoinTest {
       check(similar.contains("o.\"customer_id\" = c.\"id\""), "Related ID match: " + similar);
       check(similar.contains("o.\"code\" = c.\"code\""), "Same-name match: " + similar);
       check(!similar.contains("o.\"id\" = c.\"id\""), "Unrelated generic IDs: " + similar);
+      // Two foreign keys to the same table (two roles) must both be offered, each with its own column.
+      statement.execute("CREATE TABLE sg_airport (id INTEGER PRIMARY KEY)");
+      statement.execute("CREATE TABLE sg_flight (id INTEGER PRIMARY KEY, origin INTEGER, destination INTEGER, "
+         + "CONSTRAINT sg_fk_origin FOREIGN KEY(origin) REFERENCES sg_airport(id), "
+         + "CONSTRAINT sg_fk_destination FOREIGN KEY(destination) REFERENCES sg_airport(id))");
+      var roles = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_flight", "f", "sg_airport", "ap"));
+      check(roles.size() == 2 && roles.contains("f.\"origin\" = ap.\"id\"") && roles.contains("f.\"destination\" = ap.\"id\""),
+         "Both roles: " + roles);
+      statement.execute("DROP TABLE sg_flight");
+      statement.execute("DROP TABLE sg_airport");
       statement.execute("DROP TABLE customers");
       statement.execute("DROP TABLE sg_orders");
       statement.execute("DROP TABLE sg_quoted");
@@ -85,6 +95,13 @@ public class JoinTest {
             "SELECT 'x' FROM (SELECT * FROM album) a JOIN artist r ON ", "SELECT COUNT(* FROM album a JOIN artist r ON ",
             "SELECT 'open FROM album a JOIN artist r ON "))
          check(JoinSuggestions.query(unsafe).sites().isEmpty(), "Unsafe JOIN text must abstain: " + unsafe);
+      // A CTE may shadow a physical table: its keys must not be used (#29 tracks support for CTE statements).
+      for (String scoped : List.of("WITH artist AS (SELECT 1 AS id) SELECT * FROM album a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON ", "SELECT * FROM (SELECT * FROM album a JOIN artist r ON "))
+         check(JoinSuggestions.query(scoped).sites().isEmpty(), "Scope not analyzed, must abstain: " + scoped);
+      // Line breaks anywhere in FROM/JOIN keep the pair.
+      check(JoinSuggestions.query("SELECT\n  *\nFROM\n  album a\n  JOIN\n  artist r\n  ON\n  ").sites()
+         .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Multiline JOIN");
       System.out.println("JOIN foreign key scenarios passed");
    }
 }
