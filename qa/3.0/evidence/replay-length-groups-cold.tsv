@@ -1,0 +1,19 @@
+group	positions	expected chars	first chars	second chars	newly covered
+clause	240	1692	0	600	240
+coldFunction	60	360	360	360	0
+coldMetadataClause	60	1152	0	60	60
+cteColumn	60	180	180	180	0
+historicalReplay	120	2088	516	516	0
+learnedAlias	60	1668	0	0	0
+multilineAlias	60	1032	0	0	0
+multilineColumn	60	756	0	0	0
+multilineTable	60	2508	780	780	0
+nestedColumn	60	516	516	516	0
+opening	60	180	180	180	0
+openingLower	60	180	180	180	0
+predicate	120	180	0	180	120
+renamedAlias	60	636	516	516	0
+scriptBlankLine	60	756	0	0	0
+scriptSemicolon	60	756	0	0	0
+selfJoinColumn	60	516	516	516	0
+table	60	2508	780	780	0

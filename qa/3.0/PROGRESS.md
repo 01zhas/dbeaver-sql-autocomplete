@@ -485,3 +485,17 @@ Owner instruction: issues #2, #4, #5, #6, #9, #10 are 3.0 acceptance candidates;
 - Full run against `7ef9f4e` plus MUT-48..52 for the new rules: all earlier mutations still killed (MUT-13/16 BLOCKED, MUT-27 equivalent); MUT-50 (open literal treated as closed), MUT-51 (shared set-operation scope) and MUT-52 (any keyword replayed) killed by the golden runner.
 - MUT-48 (drop the metadata check in unqualified-column replay) and MUT-49 (fall back to an unbound qualifier) survived because a second guard enforces the same rule: replay only offers metadata-verified columns, and an unbound qualifier never parses to a column target. Recorded as equivalent; MUT-53 (no verification at all) and MUT-54 (no scope binding and no target check) remove the whole layer and are killed by HIS-036 and HIS-037.
 - Total 54: 49 killed, 3 equivalent, 2 BLOCKED.
+
+## 2026-12-03 — Frozen 2.0 vs 3.0 rerun and continuation length
+
+- Rerun after the recall corrections (`c507fee`, JAR SHA-256 `a11ece48…9405`; frozen `24bad034…6d8c`), same M3 Pro/JDK 21.0.13, 20 ms, with `SQL_GHOST_REPLAY_TRACE=1` for per-position output. Aggregates are identical to the first run: the open corpus does not contain the scenarios fixed today (clause replay after GROUP BY, literals, quoted columns, set operations).
+- `qa/replay_length.py` splits correct offers into shared, newly covered and lost positions (both splits, 1,380 eligible per point; evidence `evidence/replay-length-3.0.tsv`, `replay-length-groups-{cold,warm}.tsv`; raw traces SHA-256 frozen `129feb97…f102`, candidate `dc8ec5bc…2ad9`, kept outside the repository):
+
+| Executions | Shared | 2.0 / 3.0 chars on shared | Shared ceiling | New (3.0 only) | New chars / ceiling | Lost |
+|---|---|---|---|---|---|---|
+| 0 | 600 | 4,524 / 4,524 | 8,220 | 420 | 840 / 3,024 | 0 |
+| 1 | 1,080 | 16,068 / 16,068 | 16,944 | 300 | 720 / 720 | 0 |
+| ≥2 | 1,080 | 16,188 / 16,188 | 16,944 | 300 | 720 / 720 | 0 |
+
+- Why length did not improve: on every shared position 3.0 offers exactly the 2.0 text. The coverage gain comes from short positions (clause keyword completions `predicate`, `clause`, `coldMetadataClause`; mean 2.0–2.4 characters), which lowers the mean per offer.
+- Feasibility (target not moved): warm, every eligible position at its full expected text gives 17,664 characters against 2.0's 16,068, at most +9.9%; 3.0 reaches +4.5%. The warm shortfall is `renamedAlias` (` =` after a renamed alias) and `coldMetadataClause` (columns without loaded metadata), both stopped where the next token is not verifiable. +50% warm length is mathematically impossible on this corpus. Cold, the ceiling is +290%, but the missing text is user-chosen aliases and columns learned only from history (`ev0`, `StatusValue`, `t_events_0 ev0 WHERE …`) in groups with no history; offering it would require inventing identifiers. Gate 10 stays FAIL for warm coverage and length.

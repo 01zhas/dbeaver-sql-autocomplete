@@ -26,12 +26,10 @@ GROUP validation executions=0 scriptSemicolon total=30 empty=30 useful=0 wrong=0
 GROUP validation executions=0 selfJoinColumn total=30 empty=0 useful=30 wrong=0 useful-chars=258
 GROUP validation executions=0 table total=30 empty=0 useful=30 wrong=0 useful-chars=390
 GROUP validation executions=0 unknownTable total=30 empty=30 useful=0 wrong=0 useful-chars=0
-EMPTY-REASON validation executions=0 DEADLINE=1
-EMPTY-REASON validation executions=0 INSUFFICIENT_CONFIDENCE=149
+EMPTY-REASON validation executions=0 INSUFFICIENT_CONFIDENCE=150
 EMPTY-REASON validation executions=0 NO_CANDIDATE=30
 EMPTY-GROUP validation executions=0 historicalReplay:NO_CANDIDATE=30
-EMPTY-GROUP validation executions=0 learnedAlias:DEADLINE=1
-EMPTY-GROUP validation executions=0 learnedAlias:INSUFFICIENT_CONFIDENCE=29
+EMPTY-GROUP validation executions=0 learnedAlias:INSUFFICIENT_CONFIDENCE=30
 EMPTY-GROUP validation executions=0 multilineAlias:INSUFFICIENT_CONFIDENCE=30
 EMPTY-GROUP validation executions=0 multilineColumn:INSUFFICIENT_CONFIDENCE=30
 EMPTY-GROUP validation executions=0 scriptBlankLine:INSUFFICIENT_CONFIDENCE=30
@@ -330,4 +328,3 @@ GROUP open-test executions=10 scriptSemicolon total=30 empty=0 useful=30 wrong=0
 GROUP open-test executions=10 selfJoinColumn total=30 empty=0 useful=30 wrong=0 useful-chars=258
 GROUP open-test executions=10 table total=30 empty=0 useful=30 wrong=0 useful-chars=1250
 GROUP open-test executions=10 unknownTable total=30 empty=30 useful=0 wrong=0 useful-chars=0
-SQL_GHOST_REPLAY_EXTENDED=1 SQL_GHOST_REPLAY_BUDGET_MS=20 java -cp     7.35s user 0.20s system 215% cpu 3.506 total
