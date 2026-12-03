@@ -60,12 +60,48 @@ final class JoinSuggestions {
       return null;
    }
 
+   /**
+    * Replaces the top-level SELECT projection with {@code *}: the JOIN pair depends only on FROM and JOIN, so
+    * aggregates, comments, literals and quoted names in the projection must not hide it. Returns the text unchanged
+    * when it does not start with SELECT or has no top-level FROM.
+    */
+   static String withoutProjection(String sql) {
+      var select = Pattern.compile("(?is)^\\s*select\\s").matcher(sql);
+      if (!select.lookingAt()) return sql;
+      int depth = 0;
+      for (int i = select.end(); i < sql.length(); i++) {
+         char c = sql.charAt(i);
+         if (c == '\'' || c == '"' || c == '`' || c == '[') {
+            int end = sql.indexOf(c == '[' ? ']' : c, i + 1);
+            while (end >= 0 && c != '[' && end + 1 < sql.length() && sql.charAt(end + 1) == c) end = sql.indexOf(c, end + 2);
+            if (end < 0) return sql;
+            i = end;
+         } else if (c == '-' && sql.startsWith("--", i)) {
+            int end = sql.indexOf('\n', i);
+            if (end < 0) return sql;
+            i = end;
+         } else if (c == '/' && sql.startsWith("/*", i)) {
+            int end = sql.indexOf("*/", i + 2);
+            if (end < 0) return sql;
+            i = end + 1;
+         } else if (c == '(') depth++;
+         else if (c == ')') { if (--depth < 0) return sql; }
+         else if (c == ';') return sql;
+         else if (depth == 0 && (c == 'f' || c == 'F') && sql.regionMatches(true, i, "from", 0, 4)
+               && !Character.isJavaIdentifierPart(sql.charAt(i - 1))
+               && (i + 4 == sql.length() || !Character.isJavaIdentifierPart(sql.charAt(i + 4))))
+            return "SELECT * " + sql.substring(i);
+      }
+      return sql;
+   }
+
    /** Returns pairs between each earlier relation and the newly joined table. */
    static List<Site> detectSites(String sql, int offset) {
+      if (offset < 0 || offset > sql.length()) return List.of();
+      String before = sql.substring(0, offset), projected = withoutProjection(before);
+      if (!projected.equals(before)) return detectSites(projected, projected.length());
       Site simple = detect(sql, offset);
       if (simple != null) return List.of(simple);
-      if (offset < 0 || offset > sql.length()) return List.of();
-      String before = sql.substring(0, offset);
       if (before.contains("--") || before.contains("/*") || before.indexOf(';') >= 0
             || before.indexOf('(') >= 0 || before.indexOf(')') >= 0 || before.indexOf('\'') >= 0
             || before.indexOf('"') >= 0 || before.indexOf('`') >= 0) return List.of();

@@ -71,6 +71,16 @@ public class JoinTest {
       check(JoinSuggestions.rightSide("o.\"customer_id\" = c.\"id\" AND o.\"other\" = c.\"other\"", partial.leftExpression()) == null, "Do not truncate composite key");
       String nested = "select * from (select * from customers) c join orders o on ";
       check(JoinSuggestions.detectSites(nested, nested.length()).isEmpty(), "Nested relation must not be guessed");
+      // Issue #4: only FROM/JOIN decide the pair; the projection must not hide it.
+      for (String projection : List.of("*", "a.id", "COUNT(*)", "/* report */ a.id", "'label'", "\"a\".id",
+            "(SELECT max(x) FROM other) AS m", "a.id -- note\n", "'it''s; FROM x'")) {
+         var found = JoinSuggestions.query("SELECT " + projection + " FROM album a JOIN artist r ON ").sites();
+         check(found.equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Projection " + projection + ": " + found);
+      }
+      for (String unsafe : List.of("SELECT COUNT(*) FROM album a /* x */ JOIN artist r ON ", "SELECT 'x' FROM album a JOIN (SELECT 1) r ON ",
+            "SELECT 'x' FROM (SELECT * FROM album) a JOIN artist r ON ", "SELECT COUNT(* FROM album a JOIN artist r ON ",
+            "SELECT 'open FROM album a JOIN artist r ON "))
+         check(JoinSuggestions.query(unsafe).sites().isEmpty(), "Unsafe JOIN text must abstain: " + unsafe);
       System.out.println("JOIN foreign key scenarios passed");
    }
 }
