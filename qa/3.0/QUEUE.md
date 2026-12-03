@@ -1,12 +1,16 @@
 # Active queue
 
-Owner order 2026-12-03: beta pre-release first, then full acceptance after the owner approves the beta. Feature freeze: only corrections required by existing contracts. Gate status: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
+Owner order 2026-12-04: autonomous engineering loop. Beta 1 is published; no owner install, no waiting for manual acceptance, no new publication without authorization. GitHub Issues are the defect backlog (AGENTS.md); gate status: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
 
-1. Phase 1–3 (active): beta `3.0.0.v202612031830-beta1` built and tested; real GIFs; update site; merge to `main`, tag `v3.0.0-beta.1`, publish the pre-release and the beta channel; keep 2.0 releases and frozen artifacts.
-2. Phase 4: install the exact beta into the owner's DBeaver (backup, headless p2 director, DBeaver closed by the owner); report and **stop until the owner approves the beta**.
-3. Phase 5 (after approval only): Docker; real JDBC on PostgreSQL, MySQL, StarRocks; Linux/GTK/Xvfb editor acceptance and MUT-13/16; finish JMH (gate 12, issue #7 only on a gate violation), memory and soak (gate 13, CT-138); independent review of WIN-003/WIN-004; independent holdout ([HOLDOUT-PROTOCOL.md](HOLDOUT-PROTOCOL.md)); independent audit; fix confirmed findings; stable RC.
-4. Phase 6: `v3.0.0` only after mandatory gates, the independent audit and explicit owner approval of the stable candidate. Stable Bundle-Version `3.0.0.v<UTC build time>` sorts after every beta (RELEASING).
-5. GitHub issues in 3.0 acceptance: #2, #4, #5, #6, #9, #10 open until owner acceptance ([INSTALLED-ACCEPTANCE.md](INSTALLED-ACCEPTANCE.md)). Deferred: #3, #7 (unless gate 12 is violated), #8, #11.
-6. Gate 10 warm coverage and length FAIL with documented ceiling; five independent users BLOCKED (no invented users).
+Priority order: correctness/security/privacy/data loss → failed mandatory gates → user-facing regressions → high-impact issues → performance → integration → debt → enhancements → docs.
+
+1. Gate 12: full JMH matrix after the #25 workload fix; JFR on a violation only.
+2. Defects: #13 (installed check), #17 (reproduce learned-value miss), #14 (non-Latin layout shortcut), #15 (Parameter Info click).
+3. Docker (owner-authorized): real JDBC on PostgreSQL, MySQL, StarRocks (gate 14, `tests/integration`); Linux/GTK/Xvfb editor tier and MUT-13/16 (#21); installed-editor checks for #2, #4, #9, #10, #13 in a disposable Linux DBeaver.
+4. Gate 13: memory probe and soak (2–8 h, idle machine); CT-138 (#24).
+5. Gate 9/10: WIN-003/WIN-004 independent review (#22); length criterion needs owner decision (#23).
+6. Enhancements after defects: #3, #16, #18, #6 baseline, #7, #8, #11.
+7. External: independent holdout ([HOLDOUT-PROTOCOL.md](HOLDOUT-PROTOCOL.md)), independent audit, five users, Actions billing (#19).
+8. Stable: `v3.0.0` only after mandatory gates, the independent audit and explicit owner approval. Stable Bundle-Version `3.0.0.v<UTC build time>` sorts after every beta (RELEASING).
 
 Detailed acceptance criteria: [MASTER-PLAN.md](MASTER-PLAN.md). History and evidence: [PROGRESS.md](PROGRESS.md).
