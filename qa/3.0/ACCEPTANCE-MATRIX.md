@@ -8,13 +8,13 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 |---|---|---|---|---|
 | 1 | Owner UX acceptance | Owner accepts current UI | PASS (macOS arm64, owner only) | Owner messages "Works now" and acceptance of dev20261203c; PROGRESS 2026-12-03 |
 | 2 | Requirements reconciliation | Every 2.0/3.0 contract has an honest status | PARTIAL | This file; 2.0 traceability below is unchanged, not re-run |
-| 3 | Independent prediction runner | Production pipeline, fixture format with MUST/ONE_OF/MAY/MUST_NOT/ABSTAIN | NOT RUN | Existing harnesses (`PredictionProbe`, `PublicAutomationReplay`, acceptance helpers) re-create parts of the editor orchestration |
-| 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | NOT RUN | Scattered component and acceptance cases exist; no categorized golden set |
+| 3 | Independent prediction runner | Production pipeline, fixture format with MUST/ONE_OF/MAY/MUST_NOT/ABSTAIN | PASS (scope in GOLDEN.md) | `GoldenScenarioAcceptanceTest` calls `PredictionPipeline` (extracted unchanged from the editor worker); rules outside it listed as not covered |
+| 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | PASS (dataset) | 355 scenarios in 20 categories, `tests/golden`; owner regressions in `00-owner.golden` |
 | 5 | Property testing | ≥10,000 generated variants, reproducible seeds | PARTIAL | jqwik properties total about 2,800 tries per run (`tests/property`) |
 | 6 | Stateful sequences | ≥100 meaningful typing/learning sequences | NOT RUN | `TypingFlowTest`, lightweight editor (BLOCKED on macOS focus) |
 | 7 | Semantic mutations | 30–50 plausible defects, 100% critical detection | PARTIAL | 32 mutations defined in `qa/mutation.py`; not run for 3.0 candidate |
 | 8 | Independent holdout | ≥1,000 sealed positions controlled by auditor | BLOCKED | Requires an independent auditor; open replay is not holdout |
-| 9 | Quality metrics on control datasets | Mandatory recall 100%, precision 100%, 0 invalid/hallucination/leakage, determinism 100% | NOT RUN | Depends on 3 and 4 |
+| 9 | Quality metrics on control datasets | Mandatory recall 100%, precision 100%, 0 invalid/hallucination/leakage, determinism 100% | FAIL (recall) | Golden: recall 198/214 (16 tracked gaps), incorrect offers 0/237, required abstentions 72/72, hallucinations 0, determinism 355/355 |
 | 10 | Frozen 2.0 vs 3.0 | Same hardware/JVM/workload; +50% useful coverage and length, half the unjustified abstentions | PARTIAL | Open synthetic replay: cold 300→510/690, 2 executions 540→690/690; continuation length not improved on shared cases (HANDOFF) |
 | 11 | Personalization curves | 0,1,2,5,10,50,100 observations, listed signals | NOT RUN | Single-point acceptance tests only |
 | 12 | Performance | Engine P95 ≤30 ms, P99 ≤50 ms; installed Ghost P95 ≤50 ms, popup P95 ≤100 ms; 1k/100k catalogs; 100 KB/1 MB documents | NOT RUN (3.0) | JMH/JFR infrastructure exists (`qa/benchmark.sh`); 2.0 results are historical |
