@@ -256,7 +256,8 @@ final class SqlSyntax {
                && words.get(words.size() - 3).equals("OVER"))) keyword = "BY";
       else if (slot == Slot.EXPRESSION || slot == Slot.CLAUSE) {
          if (last.equals("IS")) {
-            keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT NULL" : "NULL";
+            if (prefix.length() < 2) return null;
+            keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT" : "NULL";
          } else if (previous.equals("IS") && last.equals("NOT")) keyword = "NULL";
          else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks)) keyword = "GROUPING SETS (";
          else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks)

@@ -38,6 +38,13 @@ public class SyntaxDialectTest {
       var expression = new SqlSyntax.Site("reg", SqlSyntax.Slot.EXPRESSION);
       check(SqlSyntax.choices(expression, List.of(), true, "where name reg", "mysql", List.of(), List.of("REGEXP")).stream().anyMatch(c -> c.label().startsWith("regexp")), "DBeaver dialect-specific predicate");
       check(SqlSyntax.choices(expression, List.of(), true, "where name reg", "sqlite", List.of(), List.of()).stream().noneMatch(c -> c.label().startsWith("regexp")), "Predicate dialect isolation");
+      String ambiguous = "SELECT x FROM t WHERE x IS N";
+      var context = PredictionEngine.context("sample", "mysql", "main", ambiguous, ambiguous.length(), "editor");
+      check(SqlSyntax.dialectTemplate(context) == null, "IS N is ambiguous between NOT and NULL");
+      String partial = "SELECT x FROM t WHERE x IS No";
+      context = PredictionEngine.context("sample", "mysql", "main", partial, partial.length(), "editor");
+      var safe = SqlSyntax.dialectTemplate(context);
+      check(safe != null && safe.suffix().equals("T"), "IS No must not force NULL: " + safe);
       System.out.println("Dialect and LIKE template scenarios passed");
    }
 }

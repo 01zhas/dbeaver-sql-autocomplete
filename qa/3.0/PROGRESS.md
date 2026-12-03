@@ -240,3 +240,8 @@ No implementation or acceptance claimed. See MASTER-PLAN.md for scope and accept
 
 ### 2026-12-03 — lightweight editor coverage
 - Extended the SWT/JFace fixture with separate roughly 100 KB and 1 MB documents, preservation of SQL to the right of the caret, native proposal selection through Enter, and a JFace parameter-information popup backed by a mocked signature and production function-context/detail logic. Targeted `./test.sh editor` passed on Linux/Xvfb; this remains a test adapter, not `GhostTextAddIn` or installed DBeaver verification.
+
+### 2026-12-03 — do not force an IS operand
+- The earlier engine-only `IS` change was bypassed by the production dialect-template path: `IS N` chose `NOT NULL`, and `IS No` forced `NULL`. The dialect template now abstains for ambiguous `IS N` and completes only `NOT` for `IS No`, leaving `NULL`, `TRUE`, `FALSE` or another supported operand to the user. `IS NU` and `IS NOT NU` still complete `NULL`.
+- Targeted syntax/prediction regressions and a lightweight editor event flow passed. STANDARD passed: 461 JUnit passed, 1 skipped, 28 Python tests and lightweight editor; MySQL and StarRocks integration skipped. Actual installed DBeaver remains unverified for this change.
+- Next: continue the remaining prediction, personalization and interface queue; validate the real native-popup Tab interaction at final DBeaver integration.

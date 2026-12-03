@@ -175,6 +175,10 @@ public final class LightweightEditorTest {
       if (opening != null) return opening.isEmpty() ? "" : opening.getFirst().suffix();
       var context = PredictionEngine.context("fixture", selectedDialect, "main", active, active.length(), "editor");
       if (context == null) return "";
+      if (analysis.syntax() != null && SqlSyntax.dialectTemplatePrefix(analysis.syntax().prefix())) {
+         var template = SqlSyntax.dialectTemplate(context);
+         if (template != null) return template.suffix();
+      }
       var result = engine.predict(context, state -> engine.distribution(state,
          PredictionEngine.candidates(state, names, List.of(), List.of(), true), Map.of(), System.currentTimeMillis()), Long.MAX_VALUE);
       return result.insertionText();
@@ -217,6 +221,10 @@ public final class LightweightEditorTest {
       if (analysis == null || !analysis.atQualifiedColumnStart()) throw new AssertionError("Multiline alias context");
       text.setText("SELECT * FROM Al"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("bum"));
+      text.setText("SELECT x FROM t WHERE x IS N"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> previewCaret == text.getCaretOffset() && preview.isEmpty());
+      text.setText("SELECT x FROM t WHERE x IS No"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("T"));
       text.setText("SEL other"); text.setSelection(3); schedule();
       waitFor(() -> previewCaret == 3 && preview.isEmpty());
       if (!document.get().equals("SEL other")) throw new AssertionError("Middle-of-line SQL changed");

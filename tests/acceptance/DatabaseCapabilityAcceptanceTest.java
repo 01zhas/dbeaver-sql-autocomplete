@@ -186,7 +186,8 @@ class DatabaseCapabilityAcceptanceTest {
    @CsvSource({
       "postgresql,SELECT x FROM t GROUP B|,Y",
       "sqlite,SELECT x FROM t WHERE x is nu|,ll",
-      "mysql,SELECT x FROM t WHERE x IS No|,T NULL",
+      "mysql,SELECT x FROM t WHERE x IS No|,T",
+      "postgresql,SELECT x FROM t WHERE x IS N|,EMPTY",
       "postgresql,SELECT x FROM t WHERE x IS NOT NU|,LL",
       "sqlite,SELECT caSe| FROM t,' WHEN '",
       "postgresql,SELECT CAS|T(x AS int),EMPTY",
