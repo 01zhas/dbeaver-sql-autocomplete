@@ -62,6 +62,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Composite history = group("History");
       addField(new BooleanFieldEditor(RECORD, "Learn from executed SQL and accepted suggestions", history));
       addField(new BooleanFieldEditor(LEARN_VALUES, "Learn literal values (stored only on this computer; turning off deletes them)", history));
+      Button clearValues = new Button(history, SWT.PUSH); clearValues.setText("Clear learned values…");
+      clearValues.addListener(SWT.Selection, e -> clearValues(clearValues));
       exampleGroup = group("Examples");
       samples = new BooleanFieldEditor(SAMPLES, "Allow loading column examples on request", exampleGroup); addField(samples);
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
@@ -70,6 +72,23 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       welcome.addListener(SWT.Selection, e -> new WelcomeDialog(getShell()).open());
       Button diagnostics = new Button(getFieldEditorParent(), SWT.PUSH); diagnostics.setText("Installation diagnostics…");
       diagnostics.addListener(SWT.Selection, e -> Diagnostics.show(getShell()));
+   }
+   /** Deletes learned literal values after confirmation; reports the result only once the journal is written. */
+   private void clearValues(Button button) {
+      if (!org.eclipse.jface.dialogs.MessageDialog.openConfirm(getShell(), "Clear learned values",
+            "Delete the literal values learned from executed SQL on this computer, for all connections?\n\n"
+            + "Learned statements, aliases and other suggestions are kept. Value learning stays "
+            + (STORE.getBoolean(LEARN_VALUES) ? "on, so new values are learned again." : "off.")))
+         return;
+      button.setEnabled(false);
+      Display display = button.getDisplay();
+      HistoryCapture.FEEDBACK.forgetValues().whenComplete((ignored, error) -> display.asyncExec(() -> {
+         if (!button.isDisposed()) button.setEnabled(true);
+         Shell shell = button.isDisposed() ? display.getActiveShell() : getShell();
+         if (error == null) org.eclipse.jface.dialogs.MessageDialog.openInformation(shell, "Clear learned values", "Learned values were deleted.");
+         else org.eclipse.jface.dialogs.MessageDialog.openError(shell, "Clear learned values",
+            "Learned values were not deleted: " + (error.getCause() == null ? error : error.getCause()).getMessage());
+      }));
    }
    @Override public void propertyChange(PropertyChangeEvent event) {
       super.propertyChange(event);

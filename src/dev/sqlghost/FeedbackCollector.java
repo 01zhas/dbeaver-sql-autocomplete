@@ -141,8 +141,11 @@ final class FeedbackCollector implements AutoCloseable {
       if (!enabled) forgetValues();
    }
 
-   /** Rewrites journal rows without their literal values and rebuilds the affected connections. */
-   java.util.concurrent.Future<?> forgetValues() {
+   /**
+    * Rewrites journal rows without their literal values and rebuilds the affected connections. Completes after the
+    * journal is written; fails when it could not be written or the request was rejected. Value learning is unchanged.
+    */
+   java.util.concurrent.CompletableFuture<Void> forgetValues() {
       var done = new java.util.concurrent.CompletableFuture<Void>();
       if (!enqueue(() -> {
          for (String connection : file.connections()) {
@@ -160,8 +163,9 @@ final class FeedbackCollector implements AutoCloseable {
          }
          dirty = true;
          save();
-         done.complete(null);
-      }, MAX_QUEUED + CONTROL_RESERVE)) done.cancel(false);
+         if (dirty) done.completeExceptionally(new java.io.IOException("The prediction history could not be written"));
+         else done.complete(null);
+      }, MAX_QUEUED + CONTROL_RESERVE)) done.completeExceptionally(new java.io.IOException("The history worker is not accepting requests"));
       return done;
    }
 

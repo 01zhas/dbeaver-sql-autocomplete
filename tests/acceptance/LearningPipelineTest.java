@@ -366,6 +366,55 @@ final class LearningPipelineTest {
       }
    }
 
+   /** Issue #10: a one-shot values-only clear keeps structure, aliases and future value learning. */
+   @Test void clearingLearnedValuesKeepsOtherLearningAndFutureValues(@TempDir Path directory) throws Exception {
+      Path journal = directory.resolve("values.tsv");
+      String valued = "SELECT * FROM Album al WHERE al.Title = 'Jackson'", typed = "SELECT * FROM Album al WHERE al.Title = '";
+      var restored = new HistoryIndex();
+      try (var pipeline = new Pipeline(restored, journal)) {
+         pipeline.execute(valued);
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Jackson'"), values(restored, typed));
+         pipeline.collector.forgetValues().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of(), values(restored, typed), "cleared values are gone at once");
+         assertEquals(1, pipeline.count("connection-a", valued), "structure stays learned");
+         assertTrue(pipeline.collector.learnValues, "value learning stays as configured");
+         pipeline.execute("SELECT * FROM Album al WHERE al.Title = 'Thriller'");
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Thriller'"), values(restored, typed), "new values are learned after clearing");
+      }
+      var reopened = new HistoryIndex();
+      try (var pipeline = new Pipeline(reopened, journal)) {
+         pipeline.await();
+         assertEquals(List.of("Thriller'"), values(reopened, typed), "cleared values stay gone after a restart");
+         assertFalse(Files.readString(journal).contains("Jackson"));
+      }
+   }
+
+   @Test void clearingLearnedValuesReportsAFailedWrite(@TempDir Path directory) throws Exception {
+      Path folder = Files.createDirectories(directory.resolve("history")), journal = folder.resolve("values.tsv");
+      var errors = new java.util.concurrent.CopyOnWriteArrayList<Throwable>();
+      var collector = new FeedbackCollector(new HistoryIndex(), new SchemaGraph());
+      collector.open(journal, errors::add);
+      try {
+         collector.confirmed(null, "connection-a", "sqlite", "catalog", "main", "SELECT * FROM Album WHERE Title = 'Jackson'",
+            HistoryIndex.ObservationType.EXECUTION);
+         collector.flush().get(5, TimeUnit.SECONDS);
+         var writable = Files.getPosixFilePermissions(folder);
+         Files.setPosixFilePermissions(folder, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+         try {
+            var failure = assertThrows(java.util.concurrent.ExecutionException.class,
+               () -> collector.forgetValues().get(5, TimeUnit.SECONDS));
+            assertInstanceOf(java.io.IOException.class, failure.getCause());
+            assertFalse(errors.isEmpty(), "the write error is logged");
+         } finally {
+            Files.setPosixFilePermissions(folder, writable);
+         }
+      } finally {
+         collector.close();
+      }
+   }
+
    @Test void learn012_sensitiveLiteralIsAbsentFromPredictionJournal(@TempDir Path directory) throws Exception {
       Path journal = directory.resolve("prediction.tsv");
       // 3.0 stores values locally by default (owner requirement); with value learning off the 2.x guarantee holds unchanged.
