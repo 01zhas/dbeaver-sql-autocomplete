@@ -77,7 +77,11 @@ public class JoinTest {
          var found = JoinSuggestions.query("SELECT " + projection + " FROM album a JOIN artist r ON ").sites();
          check(found.equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Projection " + projection + ": " + found);
       }
-      for (String unsafe : List.of("SELECT COUNT(*) FROM album a /* x */ JOIN artist r ON ", "SELECT 'x' FROM album a JOIN (SELECT 1) r ON ",
+      // Comments before the statement are part of the editor's statement text and must not hide the pair.
+      for (String leading : List.of("-- report\n", "-- one\n-- two\n\n", "/* report */ ", "/* a\n b */\n-- c\n"))
+         check(JoinSuggestions.query(leading + "SELECT *\nFROM album a\nJOIN artist r ON ").sites()
+            .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Leading comment " + leading);
+      for (String unsafe : List.of("SELECT COUNT(*) FROM album a /* x */ JOIN artist r ON ", "-- x\nSELECT * FROM album a -- y\nJOIN artist r ON ", "SELECT 'x' FROM album a JOIN (SELECT 1) r ON ",
             "SELECT 'x' FROM (SELECT * FROM album) a JOIN artist r ON ", "SELECT COUNT(* FROM album a JOIN artist r ON ",
             "SELECT 'open FROM album a JOIN artist r ON "))
          check(JoinSuggestions.query(unsafe).sites().isEmpty(), "Unsafe JOIN text must abstain: " + unsafe);

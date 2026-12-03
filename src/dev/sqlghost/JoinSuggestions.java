@@ -40,7 +40,11 @@ final class JoinSuggestions {
 
    record Query(List<Site> sites, String leftExpression) {}
 
+   /** Comments before the statement, which the editor includes in the statement text. */
+   private static final Pattern LEADING_COMMENTS = Pattern.compile("(?s)^(?:\\s*(?:--[^\\n]*(?:\\n|$)|/\\*.*?\\*/))+");
+
    static Query query(String sql) {
+      sql = LEADING_COMMENTS.matcher(sql).replaceFirst("");
       var partial = Pattern.compile("(?is)^(.*\\bon\\s+)(" + ID + "\\." + ID + ")\\s*=\\s+$").matcher(sql);
       if (partial.matches()) {
          String base = partial.group(1);
