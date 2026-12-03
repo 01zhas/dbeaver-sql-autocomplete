@@ -221,10 +221,13 @@ public final class LightweightEditorTest {
 
    private void compactPicker() {
       var selected = new java.util.concurrent.atomic.AtomicReference<CompletionChoices.Choice>();
+      var activePopup = new java.util.concurrent.atomic.AtomicReference<SuggestionPicker>();
+      var acceptedBeforeClose = new java.util.concurrent.atomic.AtomicBoolean();
       var first = new CompletionChoices.Choice("Title", "Title", null, false);
       var second = new CompletionChoices.Choice("Name", "Name", null, false);
       var popup = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(first, second), false, null,
-         selected::set, () -> {});
+         choice -> { selected.set(choice); acceptedBeforeClose.set(!activePopup.get().getShell().isDisposed()); }, () -> {});
+      activePopup.set(popup);
       try {
          var focusBefore = display.getFocusControl();
          if (focusBefore != text) throw new AssertionError("Fixture must begin with editor focus");
@@ -240,8 +243,14 @@ public final class LightweightEditorTest {
             throw new AssertionError("Automatic picker must use six rows");
          var originalShell = popup.getShell();
          if (!popup.moveSelection(1)) throw new AssertionError("Select second candidate");
-         popup.suspend();
-         popup.suspend(); // Consecutive edits arrive before the previous refresh completes.
+         org.eclipse.swt.events.ModifyListener pendingRefresh = event -> popup.suspend();
+         text.addModifyListener(pendingRefresh);
+         for (char typed : "Na".toCharArray()) {
+            int offset = text.getCaretOffset(); text.insert(String.valueOf(typed)); text.setSelection(offset + 1);
+         }
+         text.removeModifyListener(pendingRefresh);
+         if (!document.get().equals("Na") || popup.getShell() != originalShell)
+            throw new AssertionError("Rapid typing must preserve the popup and SQL input");
          if (!popup.acceptSelection() || selected.get() != null || popup.getShell().isDisposed())
             throw new AssertionError("A pending refresh must not accept stale suggestions");
          popup.update(List.of(new CompletionChoices.Choice("itle", "Title", null, false),
@@ -264,7 +273,7 @@ public final class LightweightEditorTest {
          if (details.isVisible()) throw new AssertionError("Details must start closed");
          popup.toggleDetails();
          if (!details.isVisible()) throw new AssertionError("F2 details must open");
-         if (!popup.moveSelection(1) || !popup.acceptSelection() || selected.get() != second)
+         if (!popup.moveSelection(1) || !popup.acceptSelection() || selected.get() != second || !acceptedBeforeClose.get())
             throw new AssertionError("Picker navigation or acceptance failed");
       } finally { if (popup.getShell() != null && !popup.getShell().isDisposed()) popup.close(); }
       var manual = new SuggestionPicker(shell, text.toDisplay(20, 20), text.toDisplay(20, 4), List.of(first), true, null, ignored -> {}, () -> {});
@@ -281,6 +290,7 @@ public final class LightweightEditorTest {
       var edge = new SuggestionPicker(shell, bottom, top, List.of(first), false, null, ignored -> {}, () -> {});
       var location = edge.getInitialLocation(new org.eclipse.swt.graphics.Point(100, 100));
       if (location.y != top.y - 100) throw new AssertionError("Picker should open above the cursor near the monitor bottom");
+      text.setText(""); text.setSelection(0);
    }
 
    private void selfTest() throws Exception {
