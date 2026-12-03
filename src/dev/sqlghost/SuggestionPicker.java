@@ -277,6 +277,7 @@ final class SuggestionPicker extends PopupDialog {
       }
    }
    boolean moveSelection(int direction) {
+      if (suspended) return true;
       if (visible == null || visible.isEmpty()) return false;
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); showDetails(); return true;
    }

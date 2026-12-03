@@ -251,6 +251,8 @@ public final class LightweightEditorTest {
          text.removeModifyListener(pendingRefresh);
          if (!document.get().equals("Na") || popup.getShell() != originalShell)
             throw new AssertionError("Rapid typing must preserve the popup and SQL input");
+         if (!popup.moveSelection(1) || list.getSelectionIndex() != 1)
+            throw new AssertionError("Navigation must not change a stale selection while updating");
          if (!popup.acceptSelection() || selected.get() != null || popup.getShell().isDisposed())
             throw new AssertionError("A pending refresh must not accept stale suggestions");
          popup.update(List.of(new CompletionChoices.Choice("itle", "Title", null, false),
