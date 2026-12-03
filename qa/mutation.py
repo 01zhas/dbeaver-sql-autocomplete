@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "src/dev/sqlghost"
 TESTS = ROOT / "tests/dev/sqlghost"
 
+GOLDEN = ("JUnitOracle", "GoldenScenarioAcceptanceTest")
+
 # An absent oracle is a release blocker even when the mutation can be compiled.
 MUTATIONS = {
     "MUT-01": ("Remove scope validation", "PredictionEngine",
@@ -123,6 +125,67 @@ MUTATIONS = {
     "MUT-30": ("Ignore partial-token UTF-16 boundaries", "GhostKeyAcceptance",
                [(" || Character.isLowSurrogate(suffix.charAt(0))", "")],
                [("MutationContractTest", "utf16-token")]),
+    # 3.0 semantic mutations; oracles include the golden, property, stateful and learning JUnit suites.
+    "MUT-31": ("Ignore logical blank-line boundaries", "SqlCompletionContext",
+               [("            if (newline) return i + 1;", "            if (false) return i + 1;")],
+               [("MultilinePredictionContractTest",), GOLDEN]),
+    "MUT-32": ("Resolve a qualifier in the wrong binding", "SqlCompletionContext",
+               [(": (SqlCompletionContext.Binding)var14.get(var20.key());",
+                 ": (SqlCompletionContext.Binding)var14.values().stream().findFirst().orElse(null);")],
+               [GOLDEN, ("ContextTest",)]),
+    "MUT-33": ("Bind a column after a dot that follows no identifier", "SqlCompletionContext",
+               [("} else if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(\".\")) {",
+                 "} else if (var6 < 0 && var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(\".\")) {")],
+               [GOLDEN]),
+    "MUT-34": ("Drop pending editor acceptances", "FeedbackCollector",
+               [("void finish(String editorId) { enqueue(() -> commit(pending.remove(editorId)), MAX_QUEUED + CONTROL_RESERVE); }",
+                 "void finish(String editorId) { enqueue(() -> pending.remove(editorId), MAX_QUEUED + CONTROL_RESERVE); }")],
+               [("JUnitOracle", "LearningPipelineTest")]),
+    "MUT-35": ("Accept ambiguous distributions", "PredictionMath",
+               [("&& ranked[0] - (ranked.length > 1 ? ranked[1] : 0) >= MIN_MARGIN\n         && entropy(ranked) <= MAX_NORMALIZED_ENTROPY;",
+                 ";")],
+               [("PredictionEngineTest",), ("JUnitOracle", "LearningPipelineTest"), GOLDEN]),
+    "MUT-36": ("Learn literal values from credential statements", "LiteralValues",
+               [("return SECRET.matcher(sql).find() || ACCOUNT.matcher(sql).find();", "return false;")],
+               [("LiteralValuesTest",), ("JUnitOracle", "LearningPipelineTest")]),
+    "MUT-37": ("Select function overloads regardless of argument count", "DatabaseCapabilities",
+               [("|| call.argumentIndex() == 0 && args.isEmpty();", "|| true;")],
+               [("ParameterInfoTest",)]),
+    "MUT-38": ("Learn from sample-preview queries", "HistoryCapture",
+               [("if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {", "if (true) {")],
+               [("JUnitOracle", "LearningPipelineTest")]),
+    "MUT-39": ("Unbounded learned values per site", "HistoryIndex",
+               [("MAX_VALUE_SITES = 4096, MAX_VALUES_PER_SITE = 64;", "MAX_VALUE_SITES = 4096, MAX_VALUES_PER_SITE = Integer.MAX_VALUE;")],
+               [("LiteralValuesTest",)]),
+    "MUT-40": ("Prefer the oldest exact history", "HistoryIndex",
+               [("comparingLong(record -> record.counter().latest()).reversed()", "comparingLong(record -> record.counter().latest())")],
+               [GOLDEN, ("JUnitOracle", "LearningPipelineTest")]),
+    "MUT-41": ("Offer rule choices without insertion validation", "PredictionPipeline",
+               [("String insertion = PredictionEngine.validatedInsertion(context, choice.suffix());",
+                 "String insertion = choice.suffix();")],
+               [GOLDEN]),
+    "MUT-42": ("Replay history from every catalog and schema", "PredictionPipeline",
+               [("engine.latestExact(context, replayCandidates, deadline, true, catalog, schema)",
+                 "engine.latestExact(context, replayCandidates, deadline, true, null, null)"),
+                ("exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);",
+                 "exact = engine.predictTemplate(context, replayCandidates, deadline, null, null);")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    "MUT-43": ("Treat unloaded metadata as complete", "PredictionPipeline",
+               [("boolean metadataComplete = sameTarget && request.completeMetadata();", "boolean metadataComplete = sameTarget;")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    "MUT-44": ("Resolve statements without masking line comments", "PredictionPipeline",
+               [("String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, window);",
+                 "String masked = window;")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties")]),
+    "MUT-45": ("Learn values from unterminated strings", "LiteralValues",
+               [("if (!literal(tokens.get(i)) || unterminated(sql, tokens.get(i))) continue;",
+                 "if (!literal(tokens.get(i))) continue;")],
+               [("LiteralValuesTest",)]),
+    "MUT-46": ("Predict inside a line comment at the caret", "PredictionPipeline",
+               [("int lineStart = Math.max(window.lastIndexOf('\\n', cursor - 1), window.lastIndexOf('\\r', cursor - 1)) + 1;\n"
+                 "      if (!masked.regionMatches(lineStart, window, lineStart, cursor - lineStart)) return null;",
+                 "int lineStart = Math.max(window.lastIndexOf('\\n', cursor - 1), window.lastIndexOf('\\r', cursor - 1)) + 1;")],
+               [GOLDEN]),
 }
 
 
@@ -239,9 +302,16 @@ def main():
             swt_rows = swt["mutations"]
         test_classpath = os.pathsep.join((str(compiled_tests), str(clean), classpath))
         test_log = logs / "compile-tests.log"
+        junit = sorted(str(path) for path in (ROOT / "build/qa-dependencies").glob("*.jar"))
+        if not junit:
+            raise SystemExit("Run ./test.sh acceptance once to fetch the pinned JUnit and jqwik dependencies")
+        test_classpath = os.pathsep.join((test_classpath, *junit))
+        junit_sources = [str(path) for folder in ("acceptance", "property", "generators", "oracle")
+                         for path in sorted((ROOT / "tests" / folder).rglob("*.java"))]
         code = run(["javac", "--release", "21", "-cp", test_classpath, "-d", str(compiled_tests),
-                    *map(str, sorted(TESTS.glob("*.java"))),
-                    str(ROOT / "tests/mutation/MutationContractTest.java")], test_log)
+                    *map(str, sorted(TESTS.glob("*.java"))), *junit_sources,
+                    str(ROOT / "tests/mutation/MutationContractTest.java"), str(ROOT / "tests/mutation/JUnitOracle.java")],
+                   test_log, timeout=300)
         if code != 0:
             raise SystemExit(f"Could not compile tests (see {test_log})")
 
@@ -283,12 +353,14 @@ def main():
                         cache_key = (test, *parameters)
                         java = f"dev.sqlghost.{test}"
                         if cache_key not in controls:
-                            controls[cache_key] = run(["java", "-cp", test_classpath, java, *parameters], control)
+                            controls[cache_key] = run(["java", "-cp", test_classpath, java, *parameters], control,
+                                                      timeout=600 if test == "JUnitOracle" else 90)
                         if controls[cache_key] != 0:
                             continue
                         valid_controls += 1
                         observed = logs / f"{mutation_id}-{label}.log"
-                        code = run(["java", "-cp", os.pathsep.join((str(variant), test_classpath)), java, *parameters], observed, timeout=30)
+                        code = run(["java", "-cp", os.pathsep.join((str(variant), test_classpath)), java, *parameters], observed,
+                                   timeout=600 if test == "JUnitOracle" else 30)
                         if code == 1 and re.search(r"^Exception in thread \"main\" java\.lang\.AssertionError:",
                                                    observed.read_text(), re.M):
                             results[mutation_id] = record("PASS", f"{description}: killed by {label}", str(observed.relative_to(output)))

@@ -145,3 +145,13 @@ id: BAS-030 basic
 history: exec*2 INSERT INTO Genre (GenreId, Name) VALUES (1, 'Rock')
 sql: INSERT INTO Gen|
 expect: MUST "re"
+
+id: BAS-031 basic
+history: exec*2 SELECT * FROM Album al
+sql: SEL|\n* FROM Album al
+expect: MUST "ECT"
+expect: MUST_NOT "ECT *"
+
+id: BAS-032 basic
+sql: SEL|\nSELECT * FROM Album
+expect: ABSTAIN

@@ -80,3 +80,24 @@ id: DIA-015 dialect
 dialect: postgresql
 sql: SELECT e.kind FROM events e WHERE e.kind ILIKE 'a%' AND e.ki|
 expect: MUST "nd"
+
+id: DIA-016 dialect
+dialect: mysql
+sql: SELECT * FROM events e # ; note\nWHERE e.ki|
+expect: MUST "nd"
+
+id: DIA-017 dialect
+dialect: mysql
+sql: SELECT * FROM events e WHERE e.id = 1 # e.ki|
+expect: ABSTAIN
+
+id: DIA-018 dialect
+dialect: postgresql
+sql: SELECT * FROM events e WHERE e.id = 1 # e.ki|
+expect: MAY "nd"
+
+id: DIA-019 dialect
+dialect: mysql
+history: exec*2 SELECT * FROM events e WHERE e.kind = 'a'
+sql: SELECT * FROM events e # x|
+expect: ABSTAIN

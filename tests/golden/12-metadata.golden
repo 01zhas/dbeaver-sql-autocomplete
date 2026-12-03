@@ -86,3 +86,19 @@ metadata: warm
 table main.Wide: C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12
 sql: SELECT * FROM Wide w WHERE w.C|
 expect: ABSTAIN
+
+id: MET-016 metadata
+metadata: partial
+sql: SELECT * FROM Album al WHERE al.Tit|
+expect: ABSTAIN
+
+id: MET-017 metadata
+metadata: partial
+sql: SELECT * FROM Albu|
+expect: ABSTAIN
+
+id: MET-018 metadata
+metadata: partial
+history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT * FROM Album al WHERE al.T|
+expect: MAY "itle"

@@ -28,7 +28,7 @@ final class GoldenScenarioAcceptanceTest {
    record Expectation(Kind kind, List<String> texts) {}
    record Event(HistoryIndex.ObservationType type, int times, String connection, String catalog, String schema, String sql) {}
    record Scenario(String id, String category, String file, String connection, String dialect, String catalog, String schema,
-         String document, int caret, boolean warm, Map<String, List<String>> metadata, List<Event> history,
+         String document, int caret, boolean warm, boolean complete, Map<String, List<String>> metadata, List<Event> history,
          List<Expectation> expectations, String known) {}
    record Outcome(Scenario scenario, String insertion, String source, List<String> violations, List<String> hallucinations,
          boolean deterministic) {
@@ -98,7 +98,7 @@ final class GoldenScenarioAcceptanceTest {
       return new Scenario(id[0], id[1], file.getFileName().toString(), block.getOrDefault("conn", defaults.get("conn")),
          block.getOrDefault("dialect", defaults.get("dialect")), catalog, block.getOrDefault("schema", defaults.get("schema")),
          sql.substring(0, caret) + sql.substring(caret + 1), caret, !"cold".equals(block.getOrDefault("metadata", defaults.get("metadata"))),
-         metadata, List.copyOf(history), List.copyOf(expectations), block.get("known"));
+         "warm".equals(block.getOrDefault("metadata", defaults.get("metadata"))), metadata, List.copyOf(history), List.copyOf(expectations), block.get("known"));
    }
 
    /** {@code exec*2 [conn=b schema=archive] SELECT ...}; types exec, accept, manual. */
@@ -180,7 +180,7 @@ final class GoldenScenarioAcceptanceTest {
          Map<String, List<String>> metadata, List<Event> history) {
       int caret = marked.indexOf('|');
       return new Scenario(id, "generated", "generated", connection, dialect, null, schema,
-         marked.substring(0, caret) + marked.substring(caret + 1), caret, warm, metadata, history,
+         marked.substring(0, caret) + marked.substring(caret + 1), caret, warm, warm, metadata, history,
          List.of(new Expectation(Kind.MAY, List.of(""))), null);
    }
 
@@ -254,7 +254,7 @@ final class GoldenScenarioAcceptanceTest {
 
       /** Returns {@code source + '\0' + insertion} for the scenario's document and caret in this state. */
       String predict(Scenario scenario) {
-         var dialect = BasicSQLDialect.INSTANCE;
+         var dialect = dialect(scenario.dialect());
          String document = scenario.document();
          int caret = scenario.caret();
          int lineStart = Math.max(document.lastIndexOf('\n', caret - 1), document.lastIndexOf('\r', caret - 1)) + 1;
@@ -277,12 +277,12 @@ final class GoldenScenarioAcceptanceTest {
          var keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.<String>of()
             : List.copyOf(dialect.getMatchedKeywords(analysis.syntax().prefix()));
          var capabilities = new DatabaseCapabilities.Snapshot(product(scenario.dialect()), version(scenario.dialect()), "",
-            List.of(), List.of(), scenario.warm());
+            List.of(), List.of(), scenario.complete());
          var response = PredictionPipeline.predict(new PredictionPipeline.Request(scenario.connection(), scenario.dialect(),
             scenario.catalog(), scenario.schema(), statement.sql(), statement.cursor(), statement.completeStart(),
             (caret - statement.cursor()) + ":" + scenario.catalog() + "\0" + scenario.schema(), analysis, names,
-            scenario.warm() && target != null, null, keywords, capabilities,
-            current -> new MetadataSuggestions.Result(List.of(), names(scenario, current), null, scenario.warm()),
+            scenario.complete() && target != null, null, keywords, capabilities,
+            current -> new MetadataSuggestions.Result(List.of(), names(scenario, current), null, scenario.complete()),
             graph.snapshotGraph(scenario.connection()), new PredictionEngine(index), null, Long.MAX_VALUE, false,
             System.currentTimeMillis(), 0, 0, 0));
          return response.source() + "\0" + response.result().insertionText();
@@ -298,6 +298,26 @@ final class GoldenScenarioAcceptanceTest {
          }
          if (historyFile != null) historyFile.write(sqlHistory.snapshot());
       }
+   }
+
+   private static final Map<String, org.jkiss.dbeaver.model.sql.SQLDialect> DIALECTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+   /** DBeaver's own dialect for the scenario (keywords, comment syntax), loaded headlessly; generic SQL otherwise. */
+   static org.jkiss.dbeaver.model.sql.SQLDialect dialect(String id) {
+      return DIALECTS.computeIfAbsent(id, key -> {
+         String type = switch (key) {
+            case "postgresql" -> "org.jkiss.dbeaver.ext.postgresql.model.PostgreDialect";
+            case "mysql", "starrocks" -> "org.jkiss.dbeaver.ext.mysql.model.MySQLDialect";
+            case "sqlite" -> "org.jkiss.dbeaver.ext.sqlite.model.SQLiteSQLDialect";
+            default -> null;
+         };
+         try {
+            return type == null ? BasicSQLDialect.INSTANCE
+               : (org.jkiss.dbeaver.model.sql.SQLDialect) Class.forName(type).getConstructor().newInstance();
+         } catch (ReflectiveOperationException | LinkageError error) {
+            return BasicSQLDialect.INSTANCE;
+         }
+      });
    }
 
    private static String product(String dialect) {
@@ -329,7 +349,7 @@ final class GoldenScenarioAcceptanceTest {
    private static List<String> hallucinations(Scenario scenario, String insertion) {
       if (insertion.isEmpty()) return List.of();
       var known = new java.util.HashSet<String>();
-      var dialect = BasicSQLDialect.INSTANCE;
+      var dialect = dialect(scenario.dialect());
       var sources = new ArrayList<String>();
       sources.add(scenario.document());
       scenario.history().forEach(event -> sources.add(event.sql()));

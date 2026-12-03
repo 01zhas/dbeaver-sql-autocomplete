@@ -11,7 +11,7 @@ For each scenario the runner builds a fresh state and runs it twice (determinism
 3. `PredictionPipeline.statement` resolves the active statement, `SqlCompletionContext.analyzeStatement` analyses it.
 4. `PredictionPipeline.opening` and `rule` apply the keyword opening rule; otherwise `PredictionPipeline.predict` runs exact replay, normalized templates, verified functions and the statistical model, the same code the editor's background worker calls.
 
-Metadata is the fixture's tables and columns, warm (complete) or cold (nothing known). Keywords come from DBeaver `BasicSQLDialect`. Deadline is unlimited: latency is measured separately.
+Metadata is the fixture's tables and columns: warm (complete), partial (listed names, loading not complete) or cold (nothing known). Keywords and comment syntax come from DBeaver's own SQLite, PostgreSQL and MySQL dialect classes (MySQL for StarRocks), generic SQL otherwise. Deadline is unlimited: latency is measured separately.
 
 Not covered: learned-alias, WHERE-alias and dialect-template rules, literal values, the completion list, DBeaver semantic analysis (`SemanticAliases`), dialect-specific DBeaver keyword sets and installed-editor timing.
 
@@ -22,7 +22,7 @@ Blank lines separate scenarios; `#` starts a comment. `@key: value` lines set fi
 ```
 id: ALS-003 alias              # unique id and category
 sql: SELECT * FROM Album al WHERE al.|   # | is the caret; \n, \r, \t escapes
-metadata: cold                 # optional, default warm
+metadata: cold                 # warm (default), partial or cold
 table main.Extra: A, B         # optional per-scenario table
 history: exec*2 [schema=archive] SELECT ...   # exec | accept | manual, *N repeats, optional scope
 expect: MUST "Title"           # insertion starts with the text

@@ -394,7 +394,18 @@ final class LearningPipelineTest {
       return HistoryIndex.tokenize(HistoryIndex.sanitizedStatement(sql)).stream().map(HistoryIndex.Lexeme::token).toList();
    }
 
+   @Test void samplePreviewQueriesAreNeverLearned() throws Exception {
+      String connection = "preview-" + UUID.randomUUID();
+      notifyExecution(connection, SQL, null, DBCExecutionPurpose.META);
+      assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
+      assertTrue(HistoryCapture.HISTORY.statementStarts(connection).isEmpty(), "sample preview must not train statement starts");
+   }
+
    private static void notifyExecution(String connection, String sql, Throwable error) throws Exception {
+      notifyExecution(connection, sql, error, DBCExecutionPurpose.USER);
+   }
+
+   private static void notifyExecution(String connection, String sql, Throwable error, DBCExecutionPurpose purpose) throws Exception {
       var capture = new HistoryCapture();
       var field = HistoryCapture.class.getDeclaredField("handler");
       field.setAccessible(true);
@@ -408,7 +419,7 @@ final class LearningPipelineTest {
          default -> null;
       });
       DBCSession session = proxy(DBCSession.class, method -> switch (method) {
-         case "getPurpose" -> DBCExecutionPurpose.USER;
+         case "getPurpose" -> purpose;
          case "getDataSource" -> dataSource;
          case "getExecutionContext" -> null;
          default -> null;
