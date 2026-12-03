@@ -289,3 +289,7 @@ For an open automatic column list, typing or deleting an unquoted identifier pre
 ### 2026-12-03 — rapid picker edits and catalog isolation
 
 Preserved the automatic-picker retry context across rapid edits and metadata callbacks; clear it on completion or context reset. Added the active catalog to editor snapshots, partial acceptance checks and prediction scope, so a result calculated for another catalog is stale. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Prefix and snapshot regressions are headless; the full rapid-typing / delayed-metadata event sequence and catalog switching still need a real installed DBeaver check.
+
+### 2026-12-03 — cancel pending completion
+
+Escape cancels a pending automatic picker refresh. When native completion is active, Escape and Tab pass through to it while the ghost preview is cleared; starting native completion also cancels pending automatic-list retries. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Headless key-policy tests and the lightweight adapter cover these decisions, but native DBeaver session events and the pending-picker event path have not been verified in an installed runtime.

@@ -77,6 +77,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       @Override public void assistSessionStarted(ContentAssistEvent event) {
          nativeAssistActive = true;
          if (automaticPicker) closePicker();
+         if (continuationContext != null) clear();
       }
       @Override public void assistSessionEnded(ContentAssistEvent event) { nativeAssistActive = false; }
       @Override public void selectionChanged(ICompletionProposal proposal, boolean smartToggle) {}
@@ -919,15 +920,16 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
 
       Preview shown = preview;
-      Context context = writable && !popupFocused && modifiers == 0 && shown != null ? currentContext() : null;
+      boolean pendingPicker = picker == null && continuationContext != null && automaticPickerRevision == revision;
+      Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;
       boolean visible = shown != null && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
       var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
-         shown != null && shown.context().equals(context), nativeAssistActive);
+         shown != null && shown.context().equals(context), nativeAssistActive, pendingPicker);
       switch (action) {
          case DISMISS_STALE -> clearPreview();
          case DISMISS -> {
             dismissed = context;
-            if (GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) {
+            if (context != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) {
                HistoryCapture.FEEDBACK.interaction(context.connection(), FeedbackCollector.UxEvent.DISMISSED);
             }
             clear();

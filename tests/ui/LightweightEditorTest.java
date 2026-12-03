@@ -269,6 +269,9 @@ public final class LightweightEditorTest {
       for (char c : "SEL".toCharArray()) { int offset = text.getCaretOffset(); text.insert(String.valueOf(c)); text.setSelection(offset + 1); }
       waitFor(() -> preview.equals("ECT"));
       nativeCompletion = true;
+      if (!key(SWT.ESC) || !document.get().equals("SEL") || !preview.isEmpty())
+         throw new AssertionError("Native completion must receive Escape without inserting ghost text");
+      schedule(); waitFor(() -> preview.equals("ECT"));
       if (!key(SWT.TAB) || !document.get().equals("SEL") || !preview.isEmpty())
          throw new AssertionError("Native completion must receive Tab without inserting ghost text");
       nativeCompletion = false; schedule(); waitFor(() -> preview.equals("ECT"));

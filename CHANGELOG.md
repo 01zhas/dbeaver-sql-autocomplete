@@ -17,7 +17,7 @@
 - Completion lists open above the cursor when there is insufficient room below.
 - Automatic and explicit completion lists use a compact six-row layout. Automatic lists hide the filter; F2 opens details, and Shift+Tab opens examples on request.
 - Avoid opening the plugin's automatic column list while DBeaver's native completion session is active.
-- Pass Tab to an active native completion session and clear the inline preview; installed DBeaver verification remains pending.
+- Pass Tab and Escape to an active native completion session and clear the inline preview; Escape also cancels a pending automatic list; installed DBeaver verification remains pending.
 
 These changes remain under development. Native completion popup coordination, broader prediction and interface work, platform verification, and the 3.0 release gates are incomplete; see [development progress](qa/3.0/PROGRESS.md).
 
