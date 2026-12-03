@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -528,6 +529,16 @@ final class PredictionEngine {
       if (context == null || insertion.isBlank()) return "";
       var proposed = HistoryIndex.tokenize(context.partialToken() + insertion);
       if (proposed.isEmpty() || proposed.stream().anyMatch(word -> isPlaceholder(word.token()) || word.token().equals(";"))) return "";
+      return fitRight(context, insertion, proposed);
+   }
+
+   /** Right-context compatibility alone, for rule templates that deliberately insert literal placeholders. */
+   static boolean fitsRight(SQLContext context, String insertion) {
+      return context != null && !insertion.isBlank()
+         && insertion.equals(fitRight(context, insertion, HistoryIndex.tokenize(context.partialToken() + insertion)));
+   }
+
+   private static String fitRight(SQLContext context, String insertion, List<HistoryIndex.Lexeme> proposed) {
       var right = HistoryIndex.tokenize(context.rightText());
       for (int overlap = Math.min(proposed.size(), right.size()); overlap > 0; overlap--) {
          boolean duplicate = true;
@@ -538,8 +549,66 @@ final class PredictionEngine {
          if (cut <= 0 || right.getFirst().start() > 0 && !context.rightText().substring(0, right.getFirst().start()).isBlank()) return "";
          String trimmed = insertion.substring(0, cut);
          if (!context.rightText().isEmpty() && Character.isWhitespace(context.rightText().charAt(0))) trimmed = trimmed.stripTrailing();
-         return trimmed.isBlank() ? "" : trimmed;
+         return trimmed.isBlank() ? "" : clauseCompatible(context, trimmed, right);
+      }
+      return clauseCompatible(context, insertion, right);
+   }
+
+   // Clause order of one query scope; JOIN repeats and ON belongs to the JOIN before it.
+   private static final Map<String, Integer> CLAUSE_RANK = Map.of("FROM", 1, "JOIN", 2, "ON", 3, "WHERE", 4,
+      "GROUP", 5, "HAVING", 6, "ORDER", 7, "LIMIT", 8, "OFFSET", 9);
+   private static final Set<String> JOIN_MODIFIERS = Set.of("LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "NATURAL");
+
+   /** Cuts the insertion before a clause that repeats or cannot precede a clause already right of the caret in this scope. */
+   private static String clauseCompatible(SQLContext context, String insertion, List<HistoryIndex.Lexeme> right) {
+      int rightMin = Integer.MAX_VALUE;
+      boolean rightFrom = false, rightOnFirst = false, joinSeen = false;
+      for (int i = 0, depth = 0; i < right.size(); i++) {
+         String token = right.get(i).token();
+         if (token.equals("(")) depth++;
+         else if (token.equals(")") && depth-- == 0) break;
+         else if (depth == 0 && (token.equals(";") || token.equals("UNION") || token.equals("INTERSECT") || token.equals("EXCEPT"))) break;
+         else if (depth == 0) {
+            String clause = clause(right, i, i > 0 ? right.get(i-1).token() : "");
+            if (clause == null) continue;
+            if (clause.equals("ON") && !joinSeen) rightOnFirst = true;
+            if (clause.equals("JOIN")) joinSeen = true;
+            rightFrom |= clause.equals("FROM");
+            rightMin = Math.min(rightMin, CLAUSE_RANK.get(clause));
+         }
+      }
+      if (rightMin == Integer.MAX_VALUE) return insertion;
+      var proposed = HistoryIndex.tokenize(context.partialToken() + insertion);
+      String before = context.tokens().isEmpty() ? "" : context.tokens().getLast();
+      for (int i = 0, depth = 0; i < proposed.size(); i++) {
+         String token = proposed.get(i).token();
+         if (token.equals("(")) depth++;
+         else if (token.equals(")") && depth-- == 0) break;
+         else if (depth == 0) {
+            String clause = clause(proposed, i, i > 0 ? proposed.get(i-1).token() : before);
+            if (clause == null) continue;
+            int rank = CLAUSE_RANK.get(clause);
+            boolean conflict = switch (clause) {
+               case "JOIN" -> rightFrom || rightOnFirst;
+               case "ON" -> rightFrom || rightOnFirst;
+               default -> rightMin <= rank;
+            };
+            if (!conflict) continue;
+            int start = i;
+            if (clause.equals("JOIN")) while (start > 0 && JOIN_MODIFIERS.contains(proposed.get(start-1).token())) start--;
+            int cut = proposed.get(start).start() - context.partialToken().length();
+            String kept = cut <= 0 ? "" : insertion.substring(0, cut).stripTrailing();
+            return kept.isBlank() ? "" : kept;
+         }
       }
       return insertion;
+   }
+
+   private static String clause(List<HistoryIndex.Lexeme> tokens, int i, String previous) {
+      String token = tokens.get(i).token();
+      if (token.equals("FROM") && previous.equals("DISTINCT")) return null;
+      if (token.equals("GROUP") || token.equals("ORDER"))
+         return i + 1 < tokens.size() && tokens.get(i+1).token().equals("BY") ? token : null;
+      return CLAUSE_RANK.containsKey(token) ? token : null;
    }
 }

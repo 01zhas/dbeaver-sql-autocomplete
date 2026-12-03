@@ -6,4 +6,15 @@ Apply Resource-Efficient Development: FAST after individual changes, STANDARD af
 
 Use RTK explicitly for supported high-output commands where installed; verify hooks rather than assuming Codex hooks apply to Claude Code. Preserve errors and exit status; retain full logs outside model context. Reuse dependencies and current verified artifacts, never a stale production JAR. See [RTK.md](RTK.md), [.agents/skills/SOURCES.md](.agents/skills/SOURCES.md), and the skills named in AGENTS.md. Do not reinstall tooling without need.
 
+## Skills and tooling (Claude Code)
+
+Keep Ponytail (full), Caveman (full; chat only, never in code, commits or docs), Karpathy Guidelines and RTK active for every session. The vendored skills are registered for Claude Code as symlinks in `.claude/skills/` pointing to `.agents/skills/`; do not copy or re-download them. If the skills do not load automatically, read the original `SKILL.md` files and follow them. Priority: owner's requirements, correctness, security, release gates, then resource savings and skill rules.
+
+No RTK hook is installed for Claude Code (`rtk` reports "No hook installed"); prefix high-output commands explicitly, e.g. `rtk test ./test.sh fast X`. RTK 1.3.0 for macOS arm64 is installed at `~/.local/bin/rtk` from the official release, verified with the GitHub release digest. The owner's macOS machine uses the Homebrew `openjdk@21` keg, the installed `/Applications/DBeaver.app` plugins as read-only build input, SQLite JDBC 3.49.1.0 at `~/.cache/sqlghost/` (checksum from HANDOFF) and `QA_PYTHON=/usr/bin/python3` (the Python.framework `python3` produces no output there):
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21 PATH="/opt/homebrew/opt/openjdk@21/bin:$HOME/.local/bin:$PATH"
+export DBEAVER_PLUGIN_DIR=/Applications/DBeaver.app/Contents/Eclipse/plugins SQLITE_JAR=$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar QA_PYTHON=/usr/bin/python3
+```
+
 Use existing DBeaver, Eclipse, JFace, SWT and project APIs; avoid new frameworks, redundant wrappers, LLMs and external inference. Preserve semantic validation, privacy, responsiveness, user data, frozen baselines and release evidence. Do not force-close DBeaver with potentially unsaved work. Commit and push checkpoints to `dev/3.0.0`; do not merge, publish a release, change the license or perform destructive operations without the owner's explicit approval.

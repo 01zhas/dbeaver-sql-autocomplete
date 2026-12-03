@@ -425,15 +425,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             if (!aliases.isEmpty()) {
                String alias = aliases.getFirst();
                String suffix = alias.substring(automaticAliasSite.prefix().length());
-               present(var1, var3, List.of(new CompletionChoices.Choice(suffix, alias + "  ·  Alias", null, false)), false, false);
-               return;
+               var valid = validatedRule(statement, List.of(new CompletionChoices.Choice(suffix, alias + "  ·  Alias", null, false)));
+               if (!valid.isEmpty()) {
+                  present(var1, var3, valid, false, false);
+                  return;
+               }
             }
          }
          if (!var2 && statement != null && site != null && SqlSyntax.dialectTemplatePrefix(site.prefix()) && System.nanoTime() < deadline) {
             var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
                statement.sql(), statement.cursor(), "");
             var template = SqlSyntax.dialectTemplate(context);
-            if (template != null) {
+            if (template != null && PredictionEngine.fitsRight(context, template.suffix())) {
                present(var1, var3, List.of(template), false, false);
                return;
             }
@@ -657,7 +660,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          var learned = exact;
          if (learned == PredictionEngine.Result.EMPTY && !offerColumnPicker) {
             String function = capabilities.best(context, deadline);
-            if (!function.isEmpty()) { learned = new PredictionEngine.Result(function, 1, List.of()); source = PredictionDiagnostics.Source.FUNCTION; }
+            if (!function.isEmpty() && PredictionEngine.validInsertion(context, function)) { learned = new PredictionEngine.Result(function, 1, List.of()); source = PredictionDiagnostics.Source.FUNCTION; }
          }
          var result = learned != PredictionEngine.Result.EMPTY ? learned
             : offerColumnPicker ? PredictionEngine.Result.EMPTY
