@@ -230,7 +230,7 @@ final class SqlSyntax {
       "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
 
    private static final List<String> TEMPLATE_TOKENS = List.of(
-      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN");
+      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM");
 
    static boolean dialectTemplatePrefix(String prefix) {
       return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()
@@ -255,7 +255,11 @@ final class SqlSyntax {
             || last.equals("PARTITION") && words.size() >= 3 && previous.equals("(")
                && words.get(words.size() - 3).equals("OVER"))) keyword = "BY";
       else if (slot == Slot.EXPRESSION || slot == Slot.CLAUSE) {
-         if (last.equals("IS")) {
+         if (postgres && prefix.length() >= 2 && "DISTINCT".regionMatches(true, 0, prefix, 0, prefix.length())
+               && (last.equals("IS") || last.equals("NOT") && previous.equals("IS"))) keyword = "DISTINCT FROM ";
+         else if (postgres && last.equals("DISTINCT") && (previous.equals("IS")
+               || previous.equals("NOT") && words.size() >= 3 && words.get(words.size() - 3).equals("IS"))) keyword = "FROM ";
+         else if (last.equals("IS")) {
             if (prefix.length() < 2) return null;
             keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT" : "NULL";
          } else if (previous.equals("IS") && last.equals("NOT")) keyword = "NULL";

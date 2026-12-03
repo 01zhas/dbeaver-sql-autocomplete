@@ -344,6 +344,9 @@ public final class LightweightEditorTest {
       String contextError = assistant.showContextInformation();
       if (contextError != null) throw new AssertionError("JFace parameter information: " + contextError);
       dialect = "postgresql"; text.setText("SEL"); text.setSelection(3); schedule(); waitFor(() -> preview.equals("ECT"));
+      text.setText("select x from t where x is not di"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("stinct from "));
+      key(SWT.TAB); waitFor(() -> document.get().endsWith("is not distinct from "));
       history.remember("fixture", "SELECT * FROM Album a");
       index.observe("fixture", dialect, "event-1", "SELECT * FROM Album a", System.currentTimeMillis(), HistoryIndex.ObservationType.EXECUTION);
       if (index.stats().observations() != 1) throw new AssertionError("History event not recorded");

@@ -45,6 +45,23 @@ public class SyntaxDialectTest {
       context = PredictionEngine.context("sample", "mysql", "main", partial, partial.length(), "editor");
       var safe = SqlSyntax.dialectTemplate(context);
       check(safe != null && safe.suffix().equals("T"), "IS No must not force NULL: " + safe);
+      for (var example : java.util.Map.of(
+            "SELECT x FROM t WHERE x IS DI", "STINCT FROM ",
+            "select x from t where x is not di", "stinct from ",
+            "SELECT x FROM t WHERE x IS DISTINCT F", "ROM ").entrySet()) {
+         var sql = example.getKey();
+         var pg = PredictionEngine.context("sample", "postgresql", "public", sql, sql.length(), "editor");
+         var proposal = SqlSyntax.dialectTemplate(pg);
+         check(proposal != null && proposal.suffix().equals(example.getValue()), "PostgreSQL DISTINCT FROM: " + sql + " " + proposal);
+         check(SqlSyntax.dialectTemplatePrefix(pg.partialToken()), "Template must be reached by editor path");
+         var mysql = PredictionEngine.context("sample", "mysql", "main", sql, sql.length(), "editor");
+         var other = SqlSyntax.dialectTemplate(mysql);
+         check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
+      }
+      String right = "SELECT x FROM t WHERE x IS DI FROM y";
+      var beforeRight = PredictionEngine.context("sample", "postgresql", "public", right, right.indexOf("DI FROM") + 2, "editor");
+      var trimmed = SqlSyntax.dialectTemplate(beforeRight);
+      check(trimmed != null && trimmed.suffix().equals("STINCT"), "Existing FROM must not be duplicated: " + trimmed);
       System.out.println("Dialect and LIKE template scenarios passed");
    }
 }

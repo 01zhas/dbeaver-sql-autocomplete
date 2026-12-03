@@ -273,3 +273,7 @@ When the popup would extend below the current monitor, place it above the editor
 ### 2026-12-03 — learned alias casing
 
 Learned unquoted aliases now match a typed prefix case-insensitively and retain the typed prefix; all-upper and all-lower prefixes use the same case for the continuation. Collision checks and metadata verification remain in force. Targeted regressions cover upper, lower, mixed case and occupied aliases. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. Installed DBeaver and real database behavior remain unverified.
+
+### 2026-12-03 — PostgreSQL DISTINCT FROM completion
+
+The existing dialect-template provider can complete `IS DISTINCT FROM` and `IS NOT DISTINCT FROM` across multiple tokens, preserving case and avoiding duplication of an existing `FROM` to the right. It does not offer this new template for MySQL. Targeted tests and the lightweight editor's actual typing/Tab scenario passed; STANDARD: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. A five-case headless comparison of the template provider alone yielded 0/3 expected PostgreSQL completions before and 3/3 after, with both MySQL abstention cases preserved. This is not a full prediction-pipeline comparison: the earlier statistical provider could offer the shorter `DISTINCT`. PostgreSQL JDBC and installed DBeaver remain unverified.
