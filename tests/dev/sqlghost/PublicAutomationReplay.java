@@ -265,7 +265,7 @@ public final class PublicAutomationReplay {
       if ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")))
          System.out.println("Engine budget ms=" + java.util.Objects.toString(System.getenv("SQL_GHOST_REPLAY_BUDGET_MS"), "unlimited")
             + "; empty reasons cover expected-continuation cases only");
-      if (trace && stable) for (Family family : corpus) {
+      if (trace) for (Family family : corpus) {
          var positions = family.positions();
          for (int i = 0; i < positions.size(); i++) {
             var position = positions.get(i);

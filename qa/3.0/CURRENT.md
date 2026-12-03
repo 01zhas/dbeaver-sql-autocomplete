@@ -1,7 +1,7 @@
 # Current checkpoint
 
 - Branch: `dev/3.0.0`; identify the current commit with `git rev-parse HEAD` and verify `git ls-remote origin refs/heads/dev/3.0.0`.
-- **Feature freeze** (owner, 2026-12-03): no new features; gate status in [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Golden 368 scenarios, recall 201/218 (17 tracked gaps), precision 100%; 9,800 property variants; 160 stateful sequences; mutations 44/47 killed, 1 equivalent, 2 BLOCKED; personalization curves PASS (alias-slot defect fixed).
+- **Feature freeze** (owner, 2026-12-03): corrections to existing contracts only; gate status and GitHub issue triage in [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Golden 380, recall 219/221 (WIN-003/004 for semantic review), precision 100%; property, stateful, personalization PASS; frozen 2.0 comparison FAIL on warm coverage and length (rerun pending). Issues #2, #4 fixed headless; #5 15/17 gaps fixed.
 - **Not release-ready.** Done this session (see PROGRESS 2026-12-03): right-context P0 validator fix (`RightContextTest`) and catalog/schema history isolation completing WIP `01ae8e7` (`ScopeIsolationTest`).
 - STANDARD on the scope package: legacy suites, 28 Python, JUnit 463 passed / 1 skipped / 0 failed. Lightweight editor BLOCKED on macOS (focus; see PROGRESS); rerun `./test.sh editor` on Linux/Xvfb or a foreground macOS session.
 - Right-context P0: the owner's exact single-keyword ` WHERE` was not reproduced headlessly; the general clause-duplication defect was reproduced and fixed. Open: confirm in installed DBeaver with mouse/keyboard caret moves and async refresh.

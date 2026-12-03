@@ -462,3 +462,20 @@ DBeaver was closed. `3.0.0.dev20261203d` (adds value-acceptance/open-string fix 
 | 10 | 540 → 690 (+28%) | 150 → 0 | 8,074 → 8,434 (+4.5%) | 14.95 → 12.22 | 0.855 → 0.879 | 0 / 0 |
 
 - Against the targets (not moved): cold coverage and unjustified abstentions PASS; warm coverage +28% FAIL (frozen already 540/690, so +50% is unreachable on this corpus; reported, not reinterpreted); continuation length FAIL (no +50%; shared cases unchanged, mean per offer falls because the new offers are short). One deadline per run in both. Synthetic open corpus, not a holdout or real-user workload. Evidence: `evidence/open-replay-3.0-frozen-2.0.txt` (SHA-256 `225e5cc6…d181`) and `evidence/open-replay-3.0-candidate.txt` (`db8ef322…621c`).
+
+## 2026-12-03 — GitHub issues and mandatory recall gaps
+
+Owner instruction: issues #2, #4, #5, #6, #9, #10 are 3.0 acceptance candidates; #3, #7, #8, #11 are deferred (investigate #7 only during the performance package). The feature freeze excludes new features, not corrections required by existing contracts. Issues stay open until release integration and acceptance.
+
+- #2 (`e3f1718`): Shift+Tab was consumed for non-column selections and the hint advertised F5, which the editor route does not handle. `SuggestionPicker.sampleable` is the single check; the editor consumes Shift+Tab only when examples apply; hint and tooltip advertise Shift+Tab only. `PickerRowTest`, `KeyboardAcceptanceTest`. Installed check open.
+- #4 (`6f2ff92`): the FK JOIN recognizer rejected aggregates, comments, literals and quoted names anywhere before the caret. `JoinSuggestions.withoutProjection` replaces only the top-level projection; FROM/JOIN/ON matching unchanged. `JoinTest` (9 projections, 5 abstentions, SQLite JDBC). CTE shadowing, duplicate-role FKs and installed check open.
+- #5 recall gaps (17 → 2), grouped by root cause; no expectation weakened, no threshold changed:
+  - Qualifier replay only after WHERE/ON/HAVING/AND/OR/comparison (CLS-004, CLS-014, HIS-003): any expression position now, under the existing scope binding and column-target check (`d704a50`).
+  - Unqualified column with nothing typed never bound (BAS-018, BAS-019, CAS-014): replay probes as if two characters were typed; needs one bound relation and verified metadata (`d704a50`).
+  - Empty-prefix expression grammar lacks clause/window keywords (CLS-005, CLS-007, WIN-005, CAS-106): fixed structural keyword set (never unquoted column names) plus type names after `AS` in `CAST(` (`d8b960d`). DBeaver's reserved-word list was rejected: it contains TYPE, KEY, DATA, DATE.
+  - Quoted history keys compared with upper-cased metadata names (UNI-012): exact unquoted match, user's quoted spelling kept (`d8b960d`).
+  - Caret right after a closed string literal treated as inside it (CAS-103, HIS-030): closed literals (doubled quotes, backslash escapes) end before the caret; a word after a closing quote gets a space; this also fixed a missing space in DIA-013 (`d8b960d`).
+  - Aliases of all UNION/INTERSECT/EXCEPT branches shared one scope (ALS-022): each branch is a sibling scope. Precision defect too: an alias reused in another branch could bind the wrong relation (ALS-040..043) (`7ef9f4e`).
+  - Runner defects found on the way: several MAY lines were not alternatives (CAS-015); the caret marker was the first `|`, so `||` fixtures were evaluated mid-line (CAS-112).
+- Remaining 2, for independent semantic review (expectations unchanged): WIN-003 expects `PARTITION BY t.AlbumId` where the statement has no FROM yet, so `t` is bound to no relation and the column cannot be verified (now offers `PARTITION BY`); WIN-004 expects `Date` after `i.Invoice` with no history although the fixture's Invoice has both `InvoiceId` and `InvoiceDate` (abstention is the safe result).
+- Golden 380 scenarios: recall 219/221, false abstention 1, incorrect offers 0/258, required abstentions 82/82, hallucinations 0, deterministic 380/380. FAST 28 classes; JUnit acceptance/property/stateful/learning/personalization 478 passed, 0 failed.

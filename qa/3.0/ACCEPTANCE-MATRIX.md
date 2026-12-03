@@ -9,12 +9,12 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 | 1 | Owner UX acceptance | Owner accepts current UI | PASS (macOS arm64, owner only) | Owner messages "Works now" and acceptance of dev20261203c; PROGRESS 2026-12-03 |
 | 2 | Requirements reconciliation | Every 2.0/3.0 contract has an honest status | PARTIAL | This file; 2.0 traceability below is unchanged, not re-run |
 | 3 | Independent prediction runner | Production pipeline, fixture format with MUST/ONE_OF/MAY/MUST_NOT/ABSTAIN | PASS (scope in GOLDEN.md) | `GoldenScenarioAcceptanceTest` calls `PredictionPipeline` (extracted unchanged from the editor worker); rules outside it listed as not covered |
-| 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | PASS (dataset) | 368 scenarios in 20 categories, `tests/golden`; owner regressions in `00-owner.golden` |
+| 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | PASS (dataset) | 380 scenarios in 20 categories, `tests/golden`; owner regressions in `00-owner.golden` |
 | 5 | Property testing | ≥10,000 generated variants, reproducible seeds | PASS | `PipelineProperties` adds 9,800 fixed-seed variants through `PredictionPipeline` (independent positions, line breaks, comments, invented identifiers/literals, scope isolation, right context, stale revisions, token acceptance); about 12,500 per run with existing properties |
 | 6 | Stateful sequences | ≥100 meaningful typing/learning sequences | PASS (headless) / PARTIAL (editor) | `StatefulEditingAcceptanceTest`: 160 seeded sequences, 3,320 actions, 125 accepted offers, 72 restarts against one persistent production state; real-editor focus, popup lifecycle and asynchronous cancellation need the lightweight editor (BLOCKED on macOS) or installed DBeaver |
 | 7 | Semantic mutations | 30–50 plausible defects, 100% critical detection | PASS (headless) / BLOCKED (2 editor) | 47 mutations in `qa/mutation.py` run against the 3.0 candidate: 44 killed (MUT-19 patch refreshed, MUT-47 added), MUT-27 equivalent (replay scope also enforced by the `HistoryIndex` scope key; MUT-47 covers the n-gram layer without a second guard), MUT-13/16 BLOCKED (real editor lifecycle oracle) |
 | 8 | Independent holdout | ≥1,000 sealed positions controlled by auditor | BLOCKED | Requires an independent auditor; open replay is not holdout |
-| 9 | Quality metrics on control datasets | Mandatory recall 100%, precision 100%, 0 invalid/hallucination/leakage, determinism 100% | FAIL (recall) | Golden: 368 scenarios, recall 201/218 (17 tracked gaps), incorrect offers 0/243, required abstentions 77/77, hallucinations 0, determinism 368/368 |
+| 9 | Quality metrics on control datasets | Mandatory recall 100%, precision 100%, 0 invalid/hallucination/leakage, determinism 100% | FAIL (recall 219/221) | Golden: 380 scenarios, recall 219/221, incorrect offers 0/258, required abstentions 82/82, hallucinations 0, determinism 380/380. Remaining WIN-003/WIN-004 need independent semantic review (PROGRESS) |
 | 10 | Frozen 2.0 vs 3.0 | Same hardware/JVM/workload; +50% useful coverage and length, half the unjustified abstentions | FAIL (warm coverage, length) / PASS (cold coverage, abstentions) | Frozen JAR SHA-256 `24bad034…6d8c` verified; same M3 Pro/JDK 21.0.13, extended open replay, 20 ms. Open-test cold: correct 300→510 (+70%), unjustified abstentions 390→180 (−54%); warm (≥1 execution): 540→690 (+28%, ceiling of this corpus), abstentions 150→0; divergent 0/0. Length: useful characters cold +18.6%, warm +4.5%; mean per offer lower (new offers are short), shared cases unchanged. Evidence `qa/3.0/evidence/open-replay-3.0-*.txt` |
 | 11 | Personalization curves | 0,1,2,5,10,50,100 observations, listed signals | PASS (headless, synthetic) | `PersonalizationCurveAcceptanceTest`, 10 signals; no wrong offer at any point, no cross-connection leakage, no Ghost Text literal copies, exact index does not grow with repeats, identical after restart. Found and fixed: statistical continuation skipped a learned alias (`bum WHERE`); HIS-031..034. Acceptances alone stay flat by design (only executed/typed statements replay). Synthetic repetition, not real-user quality |
 | 12 | Performance | Engine P95 ≤30 ms, P99 ≤50 ms; installed Ghost P95 ≤50 ms, popup P95 ≤100 ms; 1k/100k catalogs; 100 KB/1 MB documents | NOT RUN (3.0) | JMH/JFR infrastructure exists (`qa/benchmark.sh`); 2.0 results are historical |
@@ -25,6 +25,18 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 | 17 | Release Candidate | Frozen commit, unique P2, checksums, gates on exact artifact | NOT RUN | Requires gates 3–15 |
 | 18 | Independent audit | Separate agent in fresh context | BLOCKED | Implementation agent cannot audit itself |
 | 19 | Publication package | README, CHANGELOG, notes, PR | NOT RUN | Owner approval required for merge/release |
+
+## GitHub issues (owner triage 2026-12-03)
+
+| Issue | Scope | Status | Evidence |
+|---|---|---|---|
+| #2 Shift+Tab / F5 hint | 3.0 defect | Fixed headless (`e3f1718`); installed check open | `PickerRowTest`, `KeyboardAcceptanceTest` |
+| #4 FK JOIN with aggregate/comment/quoted projection | 3.0 defect | Fixed headless (`6f2ff92`); CTE shadowing, duplicate-role FKs, installed check open | `JoinTest` |
+| #5 Historical continuation through GROUP/ORDER BY | 3.0 recall gate | 15 of 17 gaps fixed (`d704a50`, `d8b960d`, `7ef9f4e`); 2 for semantic review | Golden, gate 9 |
+| #6 Scoped personalization | 3.0 benchmark | Reconcile with gate 11 | `PersonalizationCurveAcceptanceTest` |
+| #9 Keyboard precedence | Installed acceptance | Manual scenarios for owner | gate 15 |
+| #10 Clear learned values | Agreed 3.0 item | Open | In-scope table |
+| #3, #7, #8, #11 | Deferred to next version | #7 measured in performance package only | — |
 
 ## In-scope functionality still open
 
