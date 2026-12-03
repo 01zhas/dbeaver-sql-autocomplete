@@ -411,6 +411,52 @@ final class SqlCompletionContext {
       return List.copyOf(names);
    }
 
+   /** A relation in a JOIN pair: its schema (may be null), table and the qualifier used in the statement. */
+   record JoinRelation(String schema, String table, String qualifier) {}
+
+   /**
+    * Relations for a foreign key predicate at {@code JOIN … ON |} (#29), from the scope at the caret: the joined
+    * relation last, preceded by the relations it may reference (after the last comma of the FROM list). Works inside
+    * CTE statements and subqueries; empty when the joined relation is a CTE or derived table, when a name is quoted
+    * or catalog-qualified, or when the caret is not right after ON. CTEs and derived tables are never paired.
+    */
+   static List<JoinRelation> joinRelations(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      Scope scope = scoped.atCursor();
+      Token on = null;
+      int from = -1, comma = -1;
+      boolean select = false;
+      for (Token token : scoped.tokens()) {
+         if (token.end() > cursor) break;
+         if (token.scope() != scope) continue;
+         on = token;
+         if (token.is("SELECT")) select = true;
+         else if (token.is("FROM") && select) { from = token.end(); comma = -1; }
+         else if (token.is(",") && from >= 0) comma = token.end();
+      }
+      if (on == null || !on.is("ON") || from < 0 || !sql.substring(on.end(), cursor).isBlank()) return List.of();
+      var ctes = new java.util.HashSet<String>(visibleCtes(sql, cursor));
+      var candidates = new ArrayList<Binding>();
+      for (Binding binding : relations(scoped.tokens(), scope).values())
+         if (binding.relationEnd() > Math.max(from, comma) && binding.relationEnd() < on.end()) candidates.add(binding);
+      if (candidates.size() < 2) return List.of();
+      var result = new ArrayList<JoinRelation>();
+      for (int i = 0; i < candidates.size(); i++) {
+         var binding = candidates.get(i);
+         var relation = binding.relation();
+         boolean last = i == candidates.size() - 1;
+         boolean physical = binding.columns() == null && relation.catalog() == null && !relation.table().quoted()
+            && (relation.schema() == null ? !ctes.contains(relation.table().key()) : !relation.schema().quoted())
+            && binding.qualifier().matches("[A-Za-z_][A-Za-z0-9_$]*");
+         if (!physical) {
+            if (last) return List.of();
+            continue;
+         }
+         result.add(new JoinRelation(relation.schema() == null ? null : relation.schema().text(), relation.table().text(), binding.qualifier()));
+      }
+      return result.size() < 2 ? List.of() : List.copyOf(result);
+   }
+
    static List<String> sourceSignature(String sql, int cursor) {
       var scoped = scopedTokens(sql, cursor);
       var sources = new java.util.TreeSet<String>();
@@ -607,7 +653,7 @@ final class SqlCompletionContext {
                      SqlCompletionContext.Name var14 = var13.name();
                      var2.put(
                         var14.key(),
-                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end())
+                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end(), var13.end())
                      );
                   }
                } else {
@@ -636,7 +682,7 @@ final class SqlCompletionContext {
                      );
                      SqlCompletionContext.Token var11 = aliasAt(var0, var7, var1);
                      String qualifier = var11 == null ? var0.get(var7 - 1).text() : var11.text();
-                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end()));
+                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end(), var0.get(var7 - 1).end()));
                   }
                }
             }
@@ -866,7 +912,7 @@ final class SqlCompletionContext {
       }
    }
 
-   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd) {
+   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd) {
    }
 
    record Name(String text, boolean quoted) {

@@ -117,6 +117,19 @@ final class JoinSuggestions {
       if (!projected.equals(before)) return detectSites(projected, projected.length());
       Site simple = detect(sql, offset);
       if (simple != null) return List.of(simple);
+      var chain = chainSites(before);
+      if (!chain.isEmpty() || before.contains("--") || before.contains("/*") || before.indexOf(';') >= 0) return chain;
+      // CTE statements, subqueries and comma lists: the scope analysis knows which relations are real tables (#29).
+      var relations = SqlCompletionContext.joinRelations(before, before.length());
+      if (relations.isEmpty()) return List.of();
+      var joined = relations.getLast();
+      List<Site> result = new ArrayList<>();
+      for (var previous : relations.subList(0, relations.size() - 1))
+         result.add(new Site(previous.schema(), previous.table(), previous.qualifier(), joined.schema(), joined.table(), joined.qualifier()));
+      return List.copyOf(result);
+   }
+
+   private static List<Site> chainSites(String before) {
       if (before.contains("--") || before.contains("/*") || before.indexOf(';') >= 0
             || before.indexOf('(') >= 0 || before.indexOf(')') >= 0 || before.indexOf('\'') >= 0
             || before.indexOf('"') >= 0 || before.indexOf('`') >= 0) return List.of();

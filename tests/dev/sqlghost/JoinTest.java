@@ -77,6 +77,9 @@ public class JoinTest {
       check(sites.size() == 1 && sites.getFirst().rightAlias().equals("m"), "automatic JOIN site: " + sites);
       check(!PredictionPipeline.rule(sql, sql.length(), List.of(new CompletionChoices.Choice(predicate, predicate, null, false))).isEmpty(),
          "inline predicate passes the insertion validator");
+      var cteSites = JoinSuggestions.query("WITH recent AS (SELECT 1) SELECT * FROM sg_one o JOIN sg_many m ON ").sites();
+      check(cteSites.size() == 1 && JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, cteSites.getFirst()).equals(single),
+         "foreign key in a CTE statement: " + cteSites);
       statement.execute("DROP TABLE sg_many");
       statement.execute("DROP TABLE sg_one");
       statement.execute("DROP TABLE sg_flight");
@@ -118,10 +121,28 @@ public class JoinTest {
             "SELECT 'x' FROM (SELECT * FROM album) a JOIN artist r ON ", "SELECT COUNT(* FROM album a JOIN artist r ON ",
             "SELECT 'open FROM album a JOIN artist r ON "))
          check(JoinSuggestions.query(unsafe).sites().isEmpty(), "Unsafe JOIN text must abstain: " + unsafe);
-      // A CTE may shadow a physical table: its keys must not be used (#29 tracks support for CTE statements).
+      // Issue #29: CTE statements, subqueries and comma lists pair real tables from the scope at the caret.
+      var albumArtist = List.of(new JoinSuggestions.Site("album", "a", "artist", "r"));
+      for (String scoped : List.of("WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON ",
+            "SELECT * FROM (SELECT * FROM album a JOIN artist r ON ", "SELECT * FROM genre g, album a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM x JOIN album a ON 1 = 1 JOIN artist r ON ",
+            "SELECT * FROM t WHERE id IN (SELECT a.id FROM album a\nLEFT JOIN artist r ON "))
+         check(JoinSuggestions.query(scoped).sites().equals(albumArtist), "Scoped JOIN " + scoped + ": " + JoinSuggestions.query(scoped).sites());
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN genre g ON a.GenreId = g.GenreId JOIN artist r ON ").sites()
+         .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"), new JoinSuggestions.Site("genre", "g", "artist", "r"))), "Chain in a CTE statement");
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM main.album a JOIN artist r ON ").sites()
+         .equals(List.of(new JoinSuggestions.Site("main", "album", "a", null, "artist", "r"))), "Schema-qualified relation");
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN x ON ").sites().isEmpty(), "joined CTE abstains");
+      var partialCte = JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON a.id = ");
+      check(partialCte.sites().equals(albumArtist) && "a.id".equals(partialCte.leftExpression()), "partial ON in a CTE statement: " + partialCte);
+      // A CTE may shadow a physical table: its keys must not be used; derived tables are never paired.
       for (String scoped : List.of("WITH artist AS (SELECT 1 AS id) SELECT * FROM album a JOIN artist r ON ",
-            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON ", "SELECT * FROM (SELECT * FROM album a JOIN artist r ON "))
-         check(JoinSuggestions.query(scoped).sites().isEmpty(), "Scope not analyzed, must abstain: " + scoped);
+            "WITH album AS (SELECT 1 AS id) SELECT * FROM album a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN (SELECT 1) r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM \"Album\" a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON a.id = r.id AND ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ONLY "))
+         check(JoinSuggestions.query(scoped).sites().isEmpty(), "Scoped JOIN must abstain: " + scoped + " " + JoinSuggestions.query(scoped).sites());
       // Line breaks anywhere in FROM/JOIN keep the pair.
       check(JoinSuggestions.query("SELECT\n  *\nFROM\n  album a\n  JOIN\n  artist r\n  ON\n  ").sites()
          .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Multiline JOIN");
