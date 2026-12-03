@@ -24,6 +24,13 @@ final class EditorPredictionEligibility {
       return true;
    }
 
+   /** The compact column list opens after a typed {@code qualifier.} or keeps filtering while the user continues the name. */
+   static boolean automaticColumnPicker(boolean explicit, boolean nativeAssistActive, boolean typedThisRevision,
+         SqlCompletionContext.Analysis analysis, String linePrefix, boolean continuingPicker) {
+      return !explicit && !nativeAssistActive && typedThisRevision && analysis != null
+         && (linePrefix.endsWith(".") && analysis.atQualifiedColumnStart() || continuingPicker);
+   }
+
    static boolean endsWithWhere(String text, int end) {
       while (end > 0 && SqlCompletionContext.isBoundaryWhitespace(text.charAt(end - 1))) end--;
       int start = end - 5;

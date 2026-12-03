@@ -356,12 +356,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          boolean continuingPicker = var20 != null && var20.target() != null && !var20.target().tableSearch()
             && continuesPicker(continuationContext, var1);
-         boolean offerColumnPicker = !var2 && !nativeAssistActive && this.automaticPickerRevision == var1.revision()
-            && var20 != null && (var1.prefix().endsWith(".") && var20.atQualifiedColumnStart() || continuingPicker);
+         boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
+            this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
 
          if (var2 || !continuingPicker) {
             this.automaticPickerRevision = -1L;
             this.continuationContext = null;
+         }
+         // The column list must not depend on learned history: replay would otherwise win and hide it.
+         if (offerColumnPicker && var1.endsLine() && statement != null) {
+            openAutomaticColumnPicker(var1, var3, statement);
+            return;
          }
          var predicateAliases = CompletionChoices.predicateAliases(var20);
          if (semantic != null && var20 != null && !predicateAliases.isEmpty()) {
