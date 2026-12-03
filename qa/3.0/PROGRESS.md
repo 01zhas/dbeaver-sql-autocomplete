@@ -297,3 +297,7 @@ Escape cancels a pending automatic picker refresh. When native completion is act
 ### 2026-12-03 — simple SELECT LIMIT
 
 For a simple SELECT in PostgreSQL, MySQL, SQLite or StarRocks, a four-character `LIMI` prefix can complete `LIMIT` without training; expressions, existing LIMIT, shorter ambiguous prefixes, unsupported dialects and DELETE remain excluded by targeted tests. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. On 18 synthetic headless production-engine cases (10 expected completions, 8 abstentions), frozen 2.0 produced 0/10 useful, previous 3.0 8/10, and candidate 10/10; incorrect suggestions were 0/0, 0/8 and 0/10 offers. Useful inserted characters: 0, 20, 22. This does not establish real-world coverage, dialect integration or installed-editor performance.
+
+### 2026-12-03 — LIMIT after completed literal conditions
+
+The existing safe LIMIT completion also recognizes a completed literal condition in a simple SELECT; unfinished conditions such as `WHERE x = 1 AND LIMI` still abstain. No historical literal is inserted. FAST and STANDARD passed: 463 JUnit passed, 1 skipped, 28 Python tests and lightweight editor. On 21 synthetic no-history production-engine cases (12 expected completions and 9 abstentions), frozen 2.0 produced 0/12 useful, previous 3.0 10/12, and this candidate 12/12; incorrect suggestions were 0/0, 0/10 and 0/12 offered. Useful inserted characters: 0, 22, 24. The fixture is not a general quality benchmark; real database and installed-editor validation remain pending.

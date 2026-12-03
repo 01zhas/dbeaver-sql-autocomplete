@@ -3,7 +3,7 @@
 ## 3.0.0 — development, not released
 
 - Protect cropped PostgreSQL dollar-quoted strings with a background partitioner using DBeaver's SQL rules, including unfinished tags and document edits.
-- Complete `LIMIT` from an unambiguous prefix after a simple SELECT in supported dialects.
+- Complete `LIMIT` from an unambiguous prefix after a simple SELECT or a completed literal condition in supported dialects.
 - Complete `WHERE`, `GROUP BY` and `ORDER BY` from unambiguous prefixes in simple, eligible statements without requiring query history.
 - Prevent MySQL `IS DISTINCT` suggestions while retaining `SELECT DISTINCT`.
 - Complete PostgreSQL `IS DISTINCT FROM` and `IS NOT DISTINCT FROM` without query history.

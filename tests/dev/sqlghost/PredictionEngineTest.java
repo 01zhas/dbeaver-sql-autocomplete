@@ -108,6 +108,12 @@ public class PredictionEngineTest {
             PredictionEngine.candidates(current, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
          check(result.insertionText().equals(dialect.equals("oracle") ? "" : "T"), "LIMIT dialect isolation: " + dialect + " " + result);
       }
+      for (String sql : List.of("SELECT x FROM t WHERE x = 1 LIMI", "select x from t where x = 'value' limi")) {
+         var state = context(sql);
+         var result = fresh.predict(state, current -> fresh.distribution(current,
+            PredictionEngine.candidates(current, List.of(), List.of(), List.of(), false, true), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().equals(sql.endsWith("limi") ? "t" : "T"), "LIMIT after a complete condition: " + sql + " " + result);
+      }
       for (var example : Map.of("SELECT x FROM t WHERE x IS NO", "T",
             "SELECT x FROM t WHERE x IS NU", "LL", "select x from t where x is no", "t").entrySet()) {
          var predicate = context(example.getKey());
@@ -152,7 +158,8 @@ public class PredictionEngineTest {
       for (String unsafe : List.of("SELECT x FROM t LIMIT 1 ORDE", "SELECT x FROM t OFFSET 1 ORDE",
             "SELECT x FROM t FETCH FIRST 1 ROWS ONLY WHER", "SELECT x FROM t ORDER BY x GROU",
             "SELECT x FROM t JOIN u ON t.x = u.x WHER", "SELECT x WHER", "SELECT x FROM t LIM",
-            "DELETE FROM t LIMI", "SELECT x FROM t LIMIT 1 LIMI", "SELECT x FROM t WHERE x = LIMI")) {
+            "DELETE FROM t LIMI", "SELECT x FROM t LIMIT 1 LIMI", "SELECT x FROM t WHERE x = LIMI",
+            "SELECT x FROM t WHERE x = 1 AND LIMI")) {
          var state = context(unsafe);
          var options = PredictionEngine.candidates(state, List.of(), List.of(), List.of());
          check(fresh.predict(state, current -> fresh.distribution(current, options, Map.of(), NOW), Long.MAX_VALUE)

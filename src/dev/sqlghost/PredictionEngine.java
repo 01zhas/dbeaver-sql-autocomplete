@@ -124,9 +124,11 @@ final class PredictionEngine {
    }
 
    private static boolean safeSimpleClause(SQLContext context, String token) {
-      if (context.parser().syntax().slot() != SqlSyntax.Slot.CLAUSE || context.partialToken().length() < 3
-            || !context.rightText().isBlank()) return false;
       var words = context.tokens();
+      boolean afterCondition = token.equalsIgnoreCase("LIMIT") && context.parser().syntax().slot() == SqlSyntax.Slot.EXPRESSION
+         && words.contains("WHERE") && !words.isEmpty() && List.of("NUMBER", "STRING", "TRUE", "FALSE", "NULL").contains(words.getLast());
+      if (context.parser().syntax().slot() != SqlSyntax.Slot.CLAUSE && !afterCondition
+            || context.partialToken().length() < 3 || !context.rightText().isBlank()) return false;
       if (!words.contains("FROM") || !java.util.Collections.disjoint(words,
             List.of("(", ")", "JOIN", "OFFSET", "FETCH", "INTERSECT", "EXCEPT", "RETURNING", "FOR", "WINDOW", "QUALIFY"))) return false;
       return switch (token.toUpperCase(Locale.ROOT)) {

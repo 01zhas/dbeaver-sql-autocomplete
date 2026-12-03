@@ -299,6 +299,9 @@ public final class LightweightEditorTest {
       text.setText("select x from t limi"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("t"));
       key(SWT.TAB); waitFor(() -> document.get().endsWith(" limit"));
+      text.setText("select x from t where x = 1 limi"); text.setSelection(text.getCharCount()); schedule();
+      waitFor(() -> preview.equals("t"));
+      key(SWT.TAB); waitFor(() -> document.get().endsWith("1 limit"));
       metadataReady = false;
       text.setText("SELECT * FROM Album a WHERE a.flag IS TR"); text.setSelection(text.getCharCount()); schedule();
       waitFor(() -> preview.equals("UE"));
