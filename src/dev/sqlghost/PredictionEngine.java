@@ -92,7 +92,7 @@ final class PredictionEngine {
             if (prefix.isEmpty() && !context.leftText().isEmpty() &&
                   Character.isJavaIdentifierPart(context.leftText().charAt(context.leftText().length()-1))) suffix = " " + suffix;
             result.add(new Candidate(token, suffix, TokenType.KEYWORD, HistoryIndex.key(token), "",
-               deterministic || safeSimpleClause(context, token), false));
+               deterministic || safeSimpleClause(context, token) || safeIsCompletion(context, token), false));
          }
       }
       for (var alternative : CompletionChoices.predicateAliases(analysis)) {
@@ -101,6 +101,15 @@ final class PredictionEngine {
          if (name != null) result.add(new Candidate(name, alternative.suffix(), TokenType.ALIAS, name, "", false, false));
       }
       return List.copyOf(result);
+   }
+
+   private static boolean safeIsCompletion(SQLContext context, String token) {
+      if (context.partialToken().length() < 2 || !context.rightText().isBlank()) return false;
+      var words = context.tokens();
+      if (words.isEmpty()) return false;
+      String last = words.getLast();
+      boolean is = last.equals("IS") || last.equals("NOT") && words.size() > 1 && words.get(words.size() - 2).equals("IS");
+      return is && grammarAllows(context, token);
    }
 
    private static boolean safeSimpleClause(SQLContext context, String token) {

@@ -146,11 +146,17 @@ public final class LightweightEditorTest {
             suffix = predict(sql, sql.length(), selectedDialect, names);
          }
          catch (Throwable error) { error.printStackTrace(); return; }
-         display.asyncExec(() -> {
-            if (!text.isDisposed() && current == revision && text.getCaretOffset() == caret) {
-               preview = suffix; previewCaret = caret; text.redraw();
+         if (!display.isDisposed()) {
+            try {
+               display.asyncExec(() -> {
+                  if (!text.isDisposed() && current == revision && text.getCaretOffset() == caret) {
+                     preview = suffix; previewCaret = caret; text.redraw();
+                  }
+               });
+            } catch (org.eclipse.swt.SWTException closed) {
+               if (!display.isDisposed()) throw closed;
             }
-         });
+         }
       });
    }
 

@@ -100,6 +100,22 @@ public class PredictionEngineTest {
             PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
          check(result.insertionText().equals(example.getValue()), "Unambiguous clause continuation: " + example + " got " + result);
       }
+      for (var example : Map.of("SELECT x FROM t WHERE x IS NO", "T",
+            "SELECT x FROM t WHERE x IS NU", "LL", "select x from t where x is no", "t").entrySet()) {
+         var predicate = context(example.getKey());
+         var result = fresh.predict(predicate, state -> fresh.distribution(state,
+            PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE);
+         check(result.insertionText().equals(example.getValue()), "Unambiguous IS completion: " + example + " got " + result);
+      }
+      var ambiguousIs = context("SELECT x FROM t WHERE x IS N");
+      check(fresh.predict(ambiguousIs, state -> fresh.distribution(state,
+         PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE)
+         .insertionText().isEmpty(), "Ambiguous IS N must not choose NULL or NOT");
+      String withRight = "SELECT x FROM t WHERE x IS NOT NULL";
+      var beforeRight = PredictionEngine.context("sample", "sqlite", "main", withRight, withRight.indexOf("NOT") + 2, "editor");
+      check(fresh.predict(beforeRight, state -> fresh.distribution(state,
+         PredictionEngine.candidates(state, List.of(), List.of(), List.of()), Map.of(), NOW), Long.MAX_VALUE)
+         .insertionText().isEmpty(), "Do not duplicate an IS continuation already to the right");
       var duplicateWhere = context("SELECT x FROM t WHERE x = 1 WHER");
       var duplicateChoices = PredictionEngine.candidates(duplicateWhere, List.of(), List.of(), List.of());
       check(fresh.predict(duplicateWhere, state -> fresh.distribution(state, duplicateChoices, Map.of(), NOW), Long.MAX_VALUE)
