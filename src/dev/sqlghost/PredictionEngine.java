@@ -21,7 +21,8 @@ final class PredictionEngine {
          String leftText, String rightText, List<String> tokens, List<String> normalizedTokens,
          String partialToken, HistoryIndex.Site site, java.util.Set<TokenType> expectedTokenTypes,
          List<String> visibleSources, List<String> visibleAliases, List<String> visibleColumns, List<String> visibleCTEs,
-         String scopeId, ParserConfidence parserConfidence, SqlCompletionContext.Analysis parser) {}
+         String scopeId, ParserConfidence parserConfidence, SqlCompletionContext.Analysis parser,
+         String historyCatalog, String historySchema) {}
    record Candidate(String token, String insertionText, TokenType tokenType, String objectId, String sourceId,
          boolean deterministic, boolean metadataVerified, boolean uniqueVerified) {
       Candidate(String token, String insertionText, TokenType tokenType, String objectId, String sourceId,
@@ -37,6 +38,15 @@ final class PredictionEngine {
    }
 
    static SQLContext context(String connection, String dialect, String schema, String sql, int cursor, String scopeId) {
+      return context(connection, dialect, schema, sql, cursor, scopeId, null, null);
+   }
+
+   static SQLContext scopedContext(String connection, String dialect, String catalog, String schema, String sql, int cursor, String scopeId) {
+      return context(connection, dialect, schema, sql, cursor, scopeId, catalog, schema);
+   }
+
+   private static SQLContext context(String connection, String dialect, String schema, String sql, int cursor, String scopeId,
+         String historyCatalog, String historySchema) {
       var parser = SqlCompletionContext.analyzeStatement(sql, cursor, false);
       if (parser == null) return null;
       String left = sql.substring(0, cursor);
@@ -54,7 +64,7 @@ final class PredictionEngine {
       return new SQLContext(connection, dialect, schema, sql, cursor, left, sql.substring(cursor),
          words.stream().map(HistoryIndex.Lexeme::token).toList(), normalized, partial, site, java.util.Set.copyOf(expected),
          site.sources(), parser.visibleAliases(), columns, SqlCompletionContext.visibleCtes(sql, cursor), scopeId,
-         expected.isEmpty() ? ParserConfidence.INCOMPLETE : ParserConfidence.SCOPED_TOKEN_ANALYSIS, parser);
+         expected.isEmpty() ? ParserConfidence.INCOMPLETE : ParserConfidence.SCOPED_TOKEN_ANALYSIS, parser, historyCatalog, historySchema);
    }
 
    static List<Candidate> candidates(SQLContext context, List<String> verifiedNames,
@@ -179,7 +189,7 @@ final class PredictionEngine {
       var candidates = new ArrayList<>(valid.values());
       var allKeys = candidates.stream().map(c -> HistoryIndex.key(c.token())).toList();
       var normalizedKeys = candidates.stream().map(candidate -> normalizedCandidate(context, candidate)).toList();
-      var evidence = history.lookup(context.connectionId(), context.dialect(), context.site(), context.tokens(),
+      var evidence = history.lookup(context.connectionId(), context.dialect(), context.historyCatalog(), context.historySchema(), context.site(), context.tokens(),
          context.normalizedTokens(), allKeys, normalizedKeys, now);
       int count = candidates.size();
       double[] prior = new double[count], lexical = new double[count], graphScores = new double[count];
@@ -399,7 +409,8 @@ final class PredictionEngine {
       int cut = name.offsetByCodePoints(name.length(), -1);
       if (cut == 0 && name.charAt(0) == '"') return false;
       String left = context.leftText().substring(0, end - name.length() + cut);
-      var probe = context(context.connectionId(), context.dialect(), context.activeSchema(), left, left.length(), context.scopeId());
+      var probe = context(context.connectionId(), context.dialect(), context.activeSchema(), left, left.length(), context.scopeId(),
+         context.historyCatalog(), context.historySchema());
       return probe != null && offered.apply(probe, HistoryIndex.key(name)).stream().anyMatch(candidate ->
          candidate.tokenType() == kind && candidate.metadataVerified()
             && HistoryIndex.key(candidate.token()).equals(HistoryIndex.key(name)) && semanticValid(probe, candidate));
@@ -437,7 +448,7 @@ final class PredictionEngine {
    private static SQLContext simulated(SQLContext context, String insertion, String boundary) {
       return context(context.connectionId(), context.dialect(), context.activeSchema(),
          context.leftText() + insertion + boundary + context.rightText(),
-         context.cursorOffset() + insertion.length() + boundary.length(), context.scopeId());
+         context.cursorOffset() + insertion.length() + boundary.length(), context.scopeId(), context.historyCatalog(), context.historySchema());
    }
 
    private static boolean expired(long deadline) {
@@ -469,7 +480,7 @@ final class PredictionEngine {
          String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' ? " " : "";
          var next = context(context.connectionId(), context.dialect(), context.activeSchema(),
             context.leftText() + proposed + boundary + context.rightText(),
-            context.cursorOffset() + proposed.length() + boundary.length(), context.scopeId());
+            context.cursorOffset() + proposed.length() + boundary.length(), context.scopeId(), context.historyCatalog(), context.historySchema());
          generated.add(top);
          insertion = proposed;
          probability = nextProbability;
@@ -485,6 +496,8 @@ final class PredictionEngine {
    Result stabilize(Result next, Previous previous, SQLContext current, Function<SQLContext,List<Ranked>> rank, long deadline) {
       if (previous == null || current == null
             || !java.util.Objects.equals(previous.context().connectionId(), current.connectionId())
+            || !java.util.Objects.equals(previous.context().historyCatalog(), current.historyCatalog())
+            || !java.util.Objects.equals(previous.context().historySchema(), current.historySchema())
             || !previous.context().scopeId().equals(current.scopeId())
             || !previous.context().site().sources().equals(current.site().sources())
             || !previous.context().rightText().equals(current.rightText())) return next;

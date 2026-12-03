@@ -29,7 +29,8 @@ final class HistoryIndex {
 
    record Site(String clause, String expected, List<String> sources) {}
    record Lexeme(String token, int start, int end) {}
-   record NGram(String dialect, Site site, List<Integer> prefix) {}
+   record NGram(String dialect, String catalog, String schema, Site site, List<Integer> prefix) {}
+   private record ScopePrefix(String catalog, String schema, String prefix) {}
    record Observation(String connectionId, String dialect, String id, List<String> normalizedTokens, long timestamp,
          String statementFingerprint, ObservationType observationType) {}
    enum ObservationType {
@@ -59,14 +60,15 @@ final class HistoryIndex {
       final PatriciaTrie<HistoryRecord> statements = new PatriciaTrie<>();
       final java.util.concurrent.locks.StampedLock publication = new java.util.concurrent.locks.StampedLock();
       final Map<String, List<HistoryRecord>> recent = new java.util.concurrent.ConcurrentHashMap<>();
-      final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
+      final Map<ScopePrefix, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
             boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
             Map<Integer, SqlCompletionContext.AliasUse> aliases, boolean rebuilding) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
-            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
+            increment(prefixes, new ScopePrefix(catalog, schema, prefix.toString()), ids.get(i), increment, timestamp,
+               newObservation, sessionObservation, rebuilding);
             prefix.append(escaped(tokens.get(i))).append(DELIMITER);
          }
          if (!replayable) return;
@@ -252,7 +254,7 @@ final class HistoryIndex {
                var targetKey = SqlCompletionContext.normalizeAliases(throughTarget, lexemes.subList(i, i+1)).getFirst();
                int targetId = intern(index, List.of(targetKey)).getFirst();
                for (int order = 0; order <= scopedPrefix.size(); order++) {
-                  var key = new NGram(dialect, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
+                  var key = new NGram(dialect, catalog, schema, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
                   increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
                }
             }
@@ -307,6 +309,11 @@ final class HistoryIndex {
 
    Evidence lookup(String connection, String dialect, Site site, List<String> exact, List<String> template,
          List<String> candidates, List<String> normalizedCandidates, long now) {
+      return lookup(connection, dialect, null, null, site, exact, template, candidates, normalizedCandidates, now);
+   }
+
+   Evidence lookup(String connection, String dialect, String catalog, String schema, Site site, List<String> exact, List<String> template,
+         List<String> candidates, List<String> normalizedCandidates, long now) {
       var index = connection == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size());
       long revision = index.revision;
@@ -316,12 +323,12 @@ final class HistoryIndex {
       List<Counts> levels = new ArrayList<>();
       for (int order = 0; order <= Math.min(MAX_CONTEXT_LENGTH, template.size()); order++) {
          var prefix = templateIds.subList(templateIds.size()-order, templateIds.size());
-         var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, site, prefix));
+         var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, catalog, schema, site, prefix));
          levels.add(read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now));
       }
       var result = new Evidence(List.copyOf(levels),
-         prefixCounts(index.templates.get(dialect), template, normalizedTargets, now),
-         prefixCounts(index.exact.get(dialect), exact, targets, now));
+         prefixCounts(index.templates.get(dialect), catalog, schema, template, normalizedTargets, now),
+         prefixCounts(index.exact.get(dialect), catalog, schema, exact, targets, now));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
    }
 
@@ -334,8 +341,8 @@ final class HistoryIndex {
       return tokens.stream().map(token -> index.interned.getOrDefault(token, -1)).toList();
    }
 
-   private static Counts prefixCounts(StatementIndex index, List<String> prefix, List<Integer> targets, long now) {
-      var row = index == null ? null : index.prefixes.get(canonical(prefix));
+   private static Counts prefixCounts(StatementIndex index, String catalog, String schema, List<String> prefix, List<Integer> targets, long now) {
+      var row = index == null ? null : index.prefixes.get(new ScopePrefix(catalog, schema, canonical(prefix)));
       return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), targets, now);
    }
 

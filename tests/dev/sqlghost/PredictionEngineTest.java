@@ -51,6 +51,25 @@ public class PredictionEngineTest {
       var isolated = index.lookup("other", "sqlite", ctx.site(), ctx.tokens(), ctx.normalizedTokens(), keys, keys, NOW);
       check(isolated.exact().raw()[0] == 0, "Connection isolation");
 
+      var scopedIndex = new HistoryIndex();
+      for (int i = 0; i < 5; i++) scopedIndex.observe(new PredictionHistoryFile.Entry("sample", "sqlite", "scoped-" + i,
+         QUERY, NOW, HistoryIndex.ObservationType.EXECUTION, "catalog-a", "schema-a"), true);
+      var alternatives = List.of(new PredictionEngine.Candidate("NULL", "NULL", PredictionEngine.TokenType.KEYWORD, "NULL", "", false, false),
+         new PredictionEngine.Candidate("NOT", "NOT", PredictionEngine.TokenType.KEYWORD, "NOT", "", false, false));
+      var scopedEngine = new PredictionEngine(scopedIndex);
+      var ownContext = PredictionEngine.scopedContext("sample", "sqlite", "catalog-a", "schema-a", PREFIX, PREFIX.length(), "editor");
+      check(ConfidenceGate.confident(scopedEngine.distribution(ownContext, alternatives, Map.of(), NOW), .65),
+         "Matching schema and catalog should retain the learned preference");
+      for (var scope : List.of(List.of("catalog-a", "schema-b"), List.of("catalog-b", "schema-a"))) {
+         var foreign = PredictionEngine.scopedContext("sample", "sqlite", scope.get(0), scope.get(1), PREFIX, PREFIX.length(), "editor");
+         check(!ConfidenceGate.confident(scopedEngine.distribution(foreign, alternatives, Map.of(), NOW), .65),
+            "History from another schema or catalog must not train this context: " + scope);
+      }
+      var legacy = new HistoryIndex();
+      for (int i = 0; i < 5; i++) legacy.restore("sample", "sqlite", "legacy-" + i, QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
+      check(!ConfidenceGate.confident(new PredictionEngine(legacy).distribution(ownContext, alternatives, Map.of(), NOW), .65),
+         "Legacy observations with unknown scope must not leak into a known schema");
+
       for (int i = 0; i < 80; i++) index.observe("sample", "sqlite", "execution" + i, QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
       var candidate = new PredictionEngine.Candidate("NULL", "NULL", PredictionEngine.TokenType.KEYWORD, "NULL", "", false, false);
       var rival = new PredictionEngine.Candidate("NOT", "NOT", PredictionEngine.TokenType.KEYWORD, "NOT", "", false, false);

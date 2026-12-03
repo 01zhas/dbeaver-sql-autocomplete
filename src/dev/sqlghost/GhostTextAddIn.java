@@ -603,7 +603,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var ui = display;
       prediction = predictor.submit(() -> {
          String scope = statementId + SqlCompletionContext.scopePath(statement.sql(), statement.cursor());
-         var context = PredictionEngine.context(editorContext.connection(), dialect, schema, statement.sql(), statement.cursor(), scope);
+         var context = PredictionEngine.scopedContext(editorContext.connection(), dialect, catalog, schema, statement.sql(), statement.cursor(), scope);
          long now = System.currentTimeMillis();
          var identifiers = new IdentifierIndex(names);
          java.util.function.BiFunction<PredictionEngine.SQLContext, Boolean, List<PredictionEngine.Ranked>> rank = (state, requireComplete) -> {
