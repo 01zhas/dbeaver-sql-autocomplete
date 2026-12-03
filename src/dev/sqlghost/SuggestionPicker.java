@@ -56,7 +56,7 @@ final class SuggestionPicker extends PopupDialog {
    }
 
    /** Kind of a candidate, shown as its icon. */
-   enum Kind { TABLE, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
+   enum Kind { TABLE, VIEW, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
       ARGUMENT, JOIN, OTHER }
 
    /** Display model of one row; {@code matchStart..matchEnd} is the part of {@code name} the user already typed. */
@@ -77,9 +77,12 @@ final class SuggestionPicker extends PopupDialog {
          case "Compatible argument" -> Kind.ARGUMENT;
          default -> choice.function() != null ? Kind.FUNCTION
             : meta.startsWith("Foreign key") || meta.startsWith("Similar columns") ? Kind.JOIN
-            : choice.column() != null ? Kind.COLUMN : Kind.OTHER;
+            : choice.column() != null ? (choice.column().table() ? Kind.TABLE : Kind.COLUMN) : Kind.OTHER;
       };
-      if (choice.column() != null && data != null) {
+      if (choice.column() != null && data != null && choice.column().table()) {
+         if (data.typeName().toUpperCase(Locale.ROOT).contains("VIEW")) kind = Kind.VIEW;
+         if (!data.typeName().isBlank()) meta = data.typeName().toLowerCase(Locale.ROOT);
+      } else if (choice.column() != null && data != null) {
          if (data.text().contains("\nPrimary key")) kind = Kind.PRIMARY_KEY;
          else if (data.text().contains("\nForeign key → ")) kind = Kind.FOREIGN_KEY;
          if (!data.typeName().isBlank()) meta = data.typeName();
@@ -297,6 +300,7 @@ final class SuggestionPicker extends PopupDialog {
          try {
             org.jkiss.dbeaver.model.DBPImage image = switch (k) {
                case TABLE -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE;
+               case VIEW -> org.jkiss.dbeaver.model.DBIcon.TREE_VIEW;
                case COLUMN -> org.jkiss.dbeaver.model.DBIcon.TREE_COLUMN;
                case PRIMARY_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_UNIQUE_KEY;
                case FOREIGN_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_FOREIGN_KEY;
@@ -445,7 +449,7 @@ final class SuggestionPicker extends PopupDialog {
    private void updateStatus() {
       if (status == null || status.isDisposed()) return;
       CompletionChoices.Choice choice = selected();
-      boolean column = choice != null && choice.column() != null && GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES);
+      boolean column = choice != null && choice.column() != null && !choice.column().table() && GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES);
       status.setText(suspended ? "Updating suggestions…" : loading ? "Loading metadata…" : visible == null || visible.isEmpty() ? "No matching suggestions"
          : side.getVisible() ? (column ? "Shift+Tab or F5 examples  ·  F2 hide details" : "F2 hide details")
          : "Enter insert  ·  F2 details" + (column ? "  ·  Shift+Tab examples" : ""));
@@ -481,7 +485,7 @@ final class SuggestionPicker extends PopupDialog {
       exampleRows.removeAll();
       updateStatus();
       CompletionChoices.Choice choice = selected();
-      showColumnPart(choice != null && choice.column() != null);
+      showColumnPart(choice != null && choice.column() != null && !choice.column().table());
       if (choice != null && choice.function() != null) {
          detailsHeading.setText("Function"); setDetails(choice.function().details()); return;
       }
@@ -491,7 +495,7 @@ final class SuggestionPicker extends PopupDialog {
          setDetails(row == null ? "Select a suggestion" : "Name: " + row.name() + (row.meta().isEmpty() ? "" : "\nKind: " + row.meta()));
          return;
       }
-      detailsHeading.setText("Column");
+      detailsHeading.setText(choice.column().table() ? "Table" : "Column");
       setDetails("Loading column details…");
       var display = details.getDisplay();
       String scope = scope();
@@ -503,7 +507,7 @@ final class SuggestionPicker extends PopupDialog {
    }
    private static String kindTitle(Kind kind) {
       return switch (kind) {
-         case TABLE -> "Table"; case ALIAS -> "Alias"; case KEYWORD -> "SQL"; case HISTORY -> "From history";
+         case TABLE, VIEW -> "Table"; case ALIAS -> "Alias"; case KEYWORD -> "SQL"; case HISTORY -> "From history";
          case TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST -> "Learned value"; case JOIN -> "Join condition";
          default -> "Details";
       };
@@ -540,7 +544,7 @@ final class SuggestionPicker extends PopupDialog {
    }
    void loadSamples() {
       CompletionChoices.Choice choice = selected();
-      if (choice == null || choice.column() == null) return;
+      if (choice == null || choice.column() == null || choice.column().table()) return;
       if (!side.getVisible()) toggleDetails();
       if (info == null || !samples.isEnabled()) return;
       if (samples.getText().startsWith("Refresh")) HistoryCapture.INSPECTOR.clearExamples(context, choice.column());

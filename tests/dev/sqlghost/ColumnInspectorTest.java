@@ -33,6 +33,23 @@ public class ColumnInspectorTest {
          String samples = ColumnInspector.sample(db.getMetaData(), ref, info.type());
          check(samples.contains("UPPER") && samples.contains("lower") && samples.contains("MiXeD"), "Examples preserve case: " + samples);
          check(samples.split("\\n", -1).length <= 5, "At most five rows: " + samples);
+         s.execute("CREATE TABLE sg_parent_demo (id INTEGER PRIMARY KEY, name TEXT)");
+         s.execute("CREATE TABLE sg_child_demo (id INTEGER, parent_id INTEGER REFERENCES sg_parent_demo(id), note TEXT, PRIMARY KEY (id))");
+         s.execute("CREATE VIEW sg_view_demo AS SELECT id FROM sg_parent_demo");
+         var table = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(
+            new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("SG_CHILD_DEMO", false)), null));
+         check(table.text().lines().anyMatch(line -> line.startsWith("Table: ") && line.endsWith("sg_child_demo"))
+            && table.text().contains("Columns: 3") && table.text().contains("Primary key columns: id")
+            && table.text().contains("References: sg_parent_demo") && table.typeName().equalsIgnoreCase("TABLE"), "Table details: " + table.text());
+         var view = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(
+            new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_view_demo", false)), null));
+         check(view.typeName().equalsIgnoreCase("VIEW") && view.text().contains("Columns: 1"), "View details: " + view.text());
+         var missing = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(
+            new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_missing_demo", false)), null));
+         check(missing.text().startsWith("No metadata available"), "Unknown relations are not invented: " + missing.text());
+         s.execute("DROP VIEW sg_view_demo");
+         s.execute("DROP TABLE sg_child_demo");
+         s.execute("DROP TABLE sg_parent_demo");
          s.execute("DROP TABLE sg_column_demo");
       }
    }

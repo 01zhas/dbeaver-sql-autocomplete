@@ -523,6 +523,21 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                annotated.add(choice);
             }
             var18 = annotated;
+         } else if (var6 != null && var6.tableSearch()) {
+            // Table candidates carry their relation so F2 can show verified table metadata.
+            List<CompletionChoices.Choice> annotated = new java.util.ArrayList<>();
+            for (Object item : var18) {
+               CompletionChoices.Choice choice = (CompletionChoices.Choice) item;
+               if (choice.identifier() && choice.column() == null) {
+                  String name = var10 + choice.suffix();
+                  boolean quoted = name.startsWith("\"") && name.endsWith("\"") && name.length() > 1;
+                  if (quoted) name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
+                  if (!name.isEmpty() && name.indexOf('.') < 0) choice = new CompletionChoices.Choice(choice.suffix(), choice.label(), choice.learned(), true,
+                     new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, quoted)), null));
+               }
+               annotated.add(choice);
+            }
+            var18 = annotated;
          }
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
@@ -550,7 +565,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   for (Object item : var18) {
                      if (System.nanoTime() >= deadline) break;
                      var choice = (CompletionChoices.Choice) item;
-                     if (choice.column() == null || choice.learned() != null
+                     if (choice.column() == null || choice.column().table() || choice.learned() != null
                            || !PredictionEngine.validInsertion(context, choice.suffix())) continue;
                      var info = HistoryCapture.INSPECTOR.cachedInfo(execution, choice.column());
                      if (info == null) {

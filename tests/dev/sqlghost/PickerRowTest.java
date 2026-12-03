@@ -26,6 +26,12 @@ public class PickerRowTest {
       expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
 
       expect(SuggestionPicker.row(choice("bum", "Album  ·  Table"), null, null), "Album", "Table", SuggestionPicker.Kind.TABLE, 0, 2);
+      var tableRef = new ColumnInspector.Ref(relation, null);
+      var table = new CompletionChoices.Choice("bum", "Album  ·  Table", null, true, tableRef);
+      var tableInfo = new ColumnInspector.Info("Table: main.Album\nType: TABLE\nPrimary key columns: AlbumId", Types.OTHER, "TABLE");
+      expect(SuggestionPicker.row(table, tableInfo, null), "Album", "table", SuggestionPicker.Kind.TABLE, 0, 2);
+      var viewInfo = new ColumnInspector.Info("Table: main.Recent\nType: VIEW", Types.OTHER, "VIEW");
+      expect(SuggestionPicker.row(table, viewInfo, null), "Album", "view", SuggestionPicker.Kind.VIEW, 0, 2);
       expect(SuggestionPicker.row(choice("l.", "al.  ·  Alias"), null, null), "al.", "Alias", SuggestionPicker.Kind.ALIAS, 0, 1);
       expect(SuggestionPicker.row(choice("ERE", "WHERE  ·  SQL"), null, null), "WHERE", "SQL", SuggestionPicker.Kind.KEYWORD, 0, 2);
       expect(SuggestionPicker.row(choice("kson", "'Jackson'  ·  Value"), null, null), "'Jackson'", "Value", SuggestionPicker.Kind.TEXT, 0, 4);

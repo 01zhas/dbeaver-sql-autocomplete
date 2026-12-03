@@ -12,5 +12,6 @@
 - Owner P0 automatic column list after `qualifier.` restored before history replay (`f517dcf`, `AutomaticColumnPickerTest`). Owner P1 literal value completion added (`LiteralValues`, `LiteralValuesTest`); STANDARD JUnit 465/1 skipped/0, editor BLOCKED. Contract change: values are stored locally by default (PROGRESS).
 - Completion list redesigned (icons, typed-part bold, type on the right, adaptive 280–600 px × ≤8 rows; `PickerRowTest`); installed look unverified.
 - Standalone Parameter Info popup above function calls (`ParameterInfoPopup`, `ParameterInfoTest`); overloads by clicking ‹ ›.
+- F2 shows verified table/view metadata for table candidates (`ColumnInspector.readTable`).
 - Installed builds for owner testing only (backups and rollback: PROGRESS). No independent audit, RC, merge or 3.0 release.
 - Next: owner's installed check of dropdown and values (QUEUE 1), then QUEUE item 2 (short SQL-script regression) after installed confirmation of the right-context P0 when DBeaver access is available.

@@ -10,7 +10,10 @@ import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 
 /** On-demand JDBC column inspection. Values are kept only in memory. */
 final class ColumnInspector implements AutoCloseable {
-   record Ref(SqlCompletionContext.Relation relation, String column) {}
+   /** A column, or the relation itself when {@code column} is null. */
+   record Ref(SqlCompletionContext.Relation relation, String column) {
+      boolean table() { return column == null; }
+   }
    record Info(String text, int type, String typeName) {
       Info(String text, int type) { this(text, type, ""); }
    }
@@ -131,6 +134,7 @@ final class ColumnInspector implements AutoCloseable {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
    }
    static Info read(DatabaseMetaData md, Ref ref) throws SQLException {
+      if (ref.table()) return readTable(md, ref.relation());
       var rel = ref.relation();
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
@@ -179,6 +183,59 @@ final class ColumnInspector implements AutoCloseable {
       }
       return new Info("No metadata available for " + column, Types.OTHER);
    }
+   /** Verified relation metadata: qualified name, type, description, column count, primary key and referenced tables. */
+   static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel) throws SQLException {
+      String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
+      String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
+      if (!md.supportsSchemasInTableDefinitions() && md.supportsCatalogsInTableDefinitions() && rel.schema() != null && rel.catalog() == null) {
+         catalog = schema;
+         schema = null;
+      }
+      String table = identifier(md, rel.table());
+      String escape = md.getSearchStringEscape();
+      String tablePattern = JdbcNames.literalPattern(table, escape);
+      if (tablePattern == null) return new Info("Table details unavailable", Types.OTHER);
+      String schemaPattern = schema == null ? null : JdbcNames.literalPattern(schema, escape);
+      try (ResultSet rows = md.getTables(catalog, schemaPattern, tablePattern, null)) {
+         while (rows.next()) {
+            String found = rows.getString("TABLE_NAME");
+            if (found == null || (rel.table().quoted() ? !table.equals(found) : !table.equalsIgnoreCase(found))) continue;
+            String foundSchema = rows.getString("TABLE_SCHEM"), foundCatalog = rows.getString("TABLE_CAT");
+            if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
+            if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
+            String type = rows.getString("TABLE_TYPE"), remarks = rows.getString("REMARKS");
+            StringBuilder qualified = new StringBuilder();
+            String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
+            String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
+            if (displayCatalog != null && !displayCatalog.isBlank()) qualified.append(displayCatalog).append('.');
+            if (displaySchema != null && !displaySchema.isBlank()) qualified.append(displaySchema).append('.');
+            qualified.append(found);
+            StringBuilder text = new StringBuilder("Table: ").append(qualified);
+            if (type != null && !type.isBlank()) text.append("\nType: ").append(type);
+            if (remarks != null && !remarks.isBlank()) text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
+            String lookupCatalog = foundCatalog == null ? catalog : foundCatalog, lookupSchema = foundSchema == null ? schema : foundSchema;
+            try (ResultSet columns = md.getColumns(lookupCatalog, lookupSchema == null ? null : JdbcNames.literalPattern(lookupSchema, escape),
+                  JdbcNames.literalPattern(found, escape), null)) {
+               int count = 0;
+               while (columns.next() && count < 10_000) if (found.equals(columns.getString("TABLE_NAME"))) count++;
+               if (count > 0) text.append("\nColumns: ").append(count);
+            } catch (SQLException ignored) { /* Optional metadata. */ }
+            try (ResultSet keys = md.getPrimaryKeys(lookupCatalog, lookupSchema, found)) {
+               var parts = new TreeMap<Integer, String>();
+               while (keys.next()) parts.put(keys.getInt("KEY_SEQ"), keys.getString("COLUMN_NAME"));
+               if (!parts.isEmpty()) text.append("\nPrimary key columns: ").append(String.join(", ", parts.values()));
+            } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
+            try (ResultSet keys = md.getImportedKeys(lookupCatalog, lookupSchema, found)) {
+               var references = new LinkedHashSet<String>();
+               while (keys.next() && references.size() < 8) references.add(keys.getString("PKTABLE_NAME"));
+               if (!references.isEmpty()) text.append("\nReferences: ").append(String.join(", ", references));
+            } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
+            return new Info(text.toString(), Types.OTHER, type == null ? "" : type);
+         }
+      }
+      return new Info("No metadata available for " + table, Types.OTHER);
+   }
+
    private static void appendForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
       try {
          if ("SQLite".equalsIgnoreCase(md.getDatabaseProductName())) {
