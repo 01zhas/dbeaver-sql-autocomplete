@@ -41,6 +41,16 @@ public class TypingFlowTest {
             || !CompletionChoices.continuesQualifiedPrefix("SELECT a.Ti", "SELECT a.T")
             || !CompletionChoices.continuesQualifiedPrefix("SELECT a.T", "SELECT a."))
          throw new AssertionError("Typing or deleting a column prefix should keep its completion list");
+      // #33: names typed without a qualifier keep their list while the same name is edited.
+      if (!CompletionChoices.continuesQualifiedPrefix("SELECT * FROM A", "SELECT * FROM Al")
+            || !CompletionChoices.continuesQualifiedPrefix("SELECT * FROM Alb", "SELECT * FROM Al")
+            || !CompletionChoices.continuesQualifiedPrefix("SELECT * FROM A", "SELECT * FROM "))
+         throw new AssertionError("Typing or deleting a table prefix should keep its completion list");
+      for (String changed : List.of("SELECT * FROM Al ", "SELECT * FROM Al,", "SELECT * FROM", "SELECT * FROM x.A"))
+         if (CompletionChoices.continuesQualifiedPrefix("SELECT * FROM A", changed))
+            throw new AssertionError("A changed SQL context must close the table list: " + changed);
+      if (CompletionChoices.continuesQualifiedPrefix("SELECT * FROM ", "SELECT * FROM A"))
+         throw new AssertionError("Without a typed name or qualifier there is no list to continue");
       for (String changed : List.of("SELECT b.T", "SELECT a.T ", "SELECT a.T;", "SELECT a.\"T", "SELECT a"))
          if (CompletionChoices.continuesQualifiedPrefix("SELECT a.T", changed))
             throw new AssertionError("A changed SQL context must close the completion list: " + changed);

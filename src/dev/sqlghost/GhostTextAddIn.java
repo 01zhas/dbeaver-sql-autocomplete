@@ -395,8 +395,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         boolean continuingPicker = var20 != null && var20.target() != null && !var20.target().tableSearch()
-            && continuesPicker(continuationContext, var1);
+         boolean continuingPicker = var20 != null && var20.target() != null
+            && (!var20.target().tableSearch() || automaticPicker) && continuesPicker(continuationContext, var1);
          boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
             this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
 
@@ -488,7 +488,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          }
          if (!var2 && var1.endsLine() && statement != null && var20 != null) {
-            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerColumnPicker);
+            boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
+               this.automaticPickerRevision == var1.revision(),
+               SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
+               statement.sql().substring(0, statement.cursor()));
+            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerNameList);
             return;
          }
          if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
