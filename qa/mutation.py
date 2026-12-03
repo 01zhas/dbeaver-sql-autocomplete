@@ -87,7 +87,8 @@ MUTATIONS = {
                [('String.join(" AND ", conditions)', "conditions.getFirst()")],
                [("JoinTest",)]),
     "MUT-19": ("Disable learned alias provider", "AliasSuggestions",
-               [("return suggest(scoped, aliases).stream().filter(learned::contains).toList();", "return List.of();")],
+               [("return suggest(scoped, aliases).stream()\n         .filter(candidate -> aliases.stream().anyMatch(alias -> alias.equalsIgnoreCase(candidate))).toList();",
+                 "return List.of();")],
                [("MutationContractTest", "learned-alias")]),
     "MUT-20": ("Require history for verified database function", "DatabaseCapabilities",
                [("var matches = matching(context, deadline, true);",
@@ -186,6 +187,11 @@ MUTATIONS = {
                  "      if (!masked.regionMatches(lineStart, window, lineStart, cursor - lineStart)) return null;",
                  "int lineStart = Math.max(window.lastIndexOf('\\n', cursor - 1), window.lastIndexOf('\\r', cursor - 1)) + 1;")],
                [GOLDEN]),
+    # MUT-27 is equivalent: HistoryIndex already keys exact and template replay by (dialect, catalog, schema).
+    "MUT-47": ("Ignore default scope in statistical n-grams", "HistoryIndex",
+               [("new NGram(dialect, catalog, schema, site, List.copyOf(", "new NGram(dialect, null, null, site, List.copyOf("),
+                ("index.ngrams.get(new NGram(dialect, catalog, schema, site, prefix))", "index.ngrams.get(new NGram(dialect, null, null, site, prefix))")],
+               [GOLDEN, ("JUnitOracle", "PipelineProperties"), ("JUnitOracle", "StatefulEditingAcceptanceTest")]),
 }
 
 
