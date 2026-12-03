@@ -38,6 +38,8 @@ public final class PublicAutomationReplay {
                new Position("SELECT * FROM " + table.substring(0, 4), table.substring(4) + " " + alias + predicate(), "table"),
                new Position(from() + " " + alias + "\nWHERE ", alias + "." + field + " =", "multilineAlias"),
                new Position(from() + " " + alias + "\nWHERE " + alias + ".", field + " =", "multilineColumn"),
+               new Position(from() + " renamed WHERE renamed." + field.substring(0, 2),
+                  field.substring(2) + " =", "renamedAlias"),
                new Position(from() + " " + alias + " WHER", "E " + alias + "." + field + " =", "clause"),
                new Position(from() + " " + alias + " GROU", "P BY", "clause"),
                new Position(from() + " " + alias + " ORDE", "R BY", "clause"),
@@ -149,7 +151,15 @@ public final class PublicAutomationReplay {
                   ? ("1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED")) ? family.columns() : List.of(family.field())) : List.of();
             return engine.distribution(state, PredictionEngine.candidates(state, names, List.of(), List.of(), metadataReady), Map.of(), NOW);
          };
-         var exact = engine.latestExact(context, rank, Long.MAX_VALUE);
+         if (!"1".equals(System.getenv("SQL_GHOST_REPLAY_EXTENDED"))) {
+            var exact = engine.latestExact(context, rank, Long.MAX_VALUE);
+            return (exact == PredictionEngine.Result.EMPTY ? engine.predict(context, rank, Long.MAX_VALUE) : exact).insertionText();
+         }
+         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> offered =
+            (state, expected) -> rank.apply(state).stream().map(PredictionEngine.Ranked::candidate).toList();
+         var exact = engine.latestExact(context, offered, Long.MAX_VALUE, true, null, null);
+         if (exact == PredictionEngine.Result.EMPTY)
+            exact = engine.predictTemplate(context, offered, Long.MAX_VALUE, null, null);
          return (exact == PredictionEngine.Result.EMPTY ? engine.predict(context, rank, Long.MAX_VALUE) : exact).insertionText();
       }
    }
