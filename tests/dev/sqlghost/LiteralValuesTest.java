@@ -116,6 +116,12 @@ public class LiteralValuesTest {
       expect(safe, "SELECT * FROM Album WHERE Title = '|'");
       check(LiteralValues.sensitive("CREATE USER x IDENTIFIED BY 'p'"), "credential statement must be sensitive");
 
+      // Unterminated strings (text typed up to the caret) are never values; an open string can be closed for acceptance.
+      check(LiteralValues.extract("SELECT * FROM Album WHERE Title = 'Jac").isEmpty(), "unterminated string learned");
+      check(LiteralValues.extract("SELECT * FROM Artist WHERE Name = 'O''").isEmpty(), "open escaped string learned");
+      check(LiteralValues.closeOpenString("SELECT 1 WHERE a = 'O''Brien").equals("SELECT 1 WHERE a = 'O''Brien'"), "close open string");
+      check(LiteralValues.closeOpenString("SELECT 1 WHERE a = 'x'").equals("SELECT 1 WHERE a = 'x'"), "closed string unchanged");
+
       // Persistence: values survive a journal round trip; only marked rows restore values.
       var journal = java.nio.file.Files.createTempFile("sqlghost-values", ".tsv");
       try {

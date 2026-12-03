@@ -244,6 +244,29 @@ final class LearningPipelineTest {
       }
    }
 
+   @Test void acceptedValuesRankHigherAndAreLearnedComplete() throws Exception {
+      String typed = "SELECT * FROM Album WHERE Title = '";
+      try (var pipeline = new Pipeline()) {
+         pipeline.execute("SELECT * FROM Album WHERE Title = 'Thriller'");
+         pipeline.execute("SELECT * FROM Album WHERE Title = 'Jackson'");
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Jackson'", "Thriller'"), values(pipeline.history, typed), "recency breaks equal frequency");
+         // Accepting before an auto-closed quote reports the prefix ending inside the string.
+         pipeline.collector.confirmed("editor", "connection-a", "sqlite", "catalog", "main", typed + "Thri",
+            HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE);
+         pipeline.collector.confirmed("editor", "connection-a", "sqlite", "catalog", "main", typed + "Thriller",
+            HistoryIndex.ObservationType.ACCEPTANCE);
+         pipeline.collector.finish("editor");
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Thriller'", "Jackson'"), values(pipeline.history, typed), "acceptance raises the value, partial text is not a value");
+         pipeline.collector.confirmed("other", "connection-a", "sqlite", "catalog", "main", typed + "Bad",
+            HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE);
+         pipeline.collector.finish("other");
+         pipeline.collector.flush().get(5, TimeUnit.SECONDS);
+         assertEquals(List.of("Thriller'", "Jackson'"), values(pipeline.history, typed), "an open string from partial acceptance is not a value");
+      }
+   }
+
    private static List<String> values(HistoryIndex history, String sql) {
       return LiteralValues.suggestions(history, "connection-a", "sqlite", "catalog", "main", sql, sql.length(),
          System.currentTimeMillis()).stream().map(LiteralValues.Suggestion::insertion).toList();

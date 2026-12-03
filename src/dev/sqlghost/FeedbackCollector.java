@@ -168,9 +168,11 @@ final class FeedbackCollector implements AutoCloseable {
    private void commit(Pending event) {
       if (event == null) return;
       boolean values = learnValues && event.sql().length() <= 2 * SqlCompletionContext.WINDOW && !LiteralValues.sensitive(event.sql());
+      // An accepted value before an auto-closed quote ends the prefix inside the string; learn the completed value.
+      String sql = values && event.type() == HistoryIndex.ObservationType.ACCEPTANCE ? LiteralValues.closeOpenString(event.sql()) : event.sql();
       var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(),
          (values ? PredictionHistoryFile.LITERAL_ID : "") + java.util.UUID.randomUUID(),
-         values ? event.sql() : HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
+         values ? sql : HistoryIndex.sanitizedStatement(event.sql()), event.time(), event.type(), event.catalog(), event.schema());
       sessionIds.add(entry.id());
       for (var evicted : file.remember(entry)) {
          sessionIds.remove(evicted.id());

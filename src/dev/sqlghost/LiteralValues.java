@@ -35,7 +35,7 @@ final class LiteralValues {
       var tokens = HistoryIndex.tokenize(sql);
       var result = new ArrayList<Observed>();
       for (int i = 0; i < tokens.size(); i++) {
-         if (!literal(tokens.get(i))) continue;
+         if (!literal(tokens.get(i)) || unterminated(sql, tokens.get(i))) continue;
          int start = valueStart(tokens, i);
          var operand = operand(sql, tokens, start);
          if (operand == null) continue;
@@ -50,6 +50,20 @@ final class LiteralValues {
          }
       }
       return List.copyOf(result);
+   }
+
+   /** A string literal still missing its closing quote (odd number of quotes). */
+   private static boolean unterminated(String sql, HistoryIndex.Lexeme token) {
+      if (!token.token().equals("STRING")) return false;
+      return sql.substring(token.start(), token.end()).chars().filter(c -> c == '\'').count() % 2 == 1;
+   }
+
+   /** Closes a string literal left open at the very end of {@code sql}. */
+   static String closeOpenString(String sql) {
+      var tokens = HistoryIndex.tokenize(sql);
+      if (tokens.isEmpty()) return sql;
+      var last = tokens.getLast();
+      return last.end() == sql.length() && unterminated(sql, last) ? sql + "'" : sql;
    }
 
    private static void add(List<Observed> result, Site site, String value) {
