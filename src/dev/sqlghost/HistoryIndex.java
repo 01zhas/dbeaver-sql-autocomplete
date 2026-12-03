@@ -157,7 +157,8 @@ final class HistoryIndex {
          .toList();
    }
    record Counts(double[] weighted, long[] raw, long[] latest) {}
-   record Evidence(List<Counts> ngrams, Counts template, Counts exact) {}
+   /** {@code aliasSlot}: the longest observed context was followed only by an alias declaration, never by a candidate. */
+   record Evidence(List<Counts> ngrams, Counts template, Counts exact, boolean aliasSlot) {}
 
    record Stats(int observations, int tokens, int ngramRows, int exactStatements, int templateStatements) {}
 
@@ -368,20 +369,32 @@ final class HistoryIndex {
       List<Integer> templateIds = ids(index, template);
       List<Integer> targets = ids(index, candidates), normalizedTargets = ids(index, normalizedCandidates);
       List<Counts> levels = new ArrayList<>();
+      Int2ObjectOpenHashMap<Count> deepest = null;
       for (int order = 0; order <= Math.min(MAX_CONTEXT_LENGTH, template.size()); order++) {
          var prefix = templateIds.subList(templateIds.size()-order, templateIds.size());
          var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, catalog, schema, site, prefix));
+         if (row != null && order > 0) deepest = row;
          levels.add(read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now));
       }
       var result = new Evidence(List.copyOf(levels),
          prefixCounts(index.templates.get(new StatementKey(dialect, catalog, schema)), template, normalizedTargets, now),
-         prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now));
+         prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now),
+         aliasSlot(index, deepest, normalizedTargets));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
    }
 
    private static Evidence emptyEvidence(int size) {
       Counts empty = new Counts(new double[size], new long[size], new long[size]);
-      return new Evidence(List.of(), empty, empty);
+      return new Evidence(List.of(), empty, empty, false);
+   }
+
+   private static boolean aliasSlot(ConnectionIndex index, Int2ObjectOpenHashMap<Count> row, List<Integer> targets) {
+      if (row == null || targets.stream().anyMatch(id -> row.getOrDefault((int) id, EMPTY).raw() > 0)) return false;
+      for (int slot = 1; slot <= 8; slot++) {
+         Integer id = index.interned.get("ALIAS_" + slot);
+         if (id != null && row.getOrDefault((int) id, EMPTY).raw() > 0) return true;
+      }
+      return false;
    }
 
    private static List<Integer> ids(ConnectionIndex index, List<String> tokens) {

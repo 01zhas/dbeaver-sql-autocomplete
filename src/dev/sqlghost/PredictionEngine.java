@@ -192,6 +192,8 @@ final class PredictionEngine {
       var normalizedKeys = candidates.stream().map(candidate -> normalizedCandidate(context, candidate)).toList();
       var evidence = history.lookup(context.connectionId(), context.dialect(), context.historyCatalog(), context.historySchema(), context.site(), context.tokens(),
          context.normalizedTokens(), allKeys, normalizedKeys, now);
+      // The user declares an alias here; aliases are not statistical candidates, so stop instead of skipping it.
+      if (evidence.aliasSlot()) return List.of();
       int count = candidates.size();
       double[] prior = new double[count], lexical = new double[count], graphScores = new double[count];
       var localGraph = SchemaGraph.asGraph(ownershipGraph(candidates));

@@ -178,3 +178,26 @@ history: exec*2 SELECT * FROM Album al WHERE al.Title = 'x' AND al.ArtistId = 1
 sql: SELECT * FROM Album al WHERE al.Title = 'y'|
 expect: MUST " AND al.ArtistId"
 known: GAP-LITERAL-REPLAY
+
+# The statistical model must not skip a learned alias declaration (personalization curves, 2026-12-03).
+id: HIS-031 history
+history: exec*20 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT 1 FROM Al|
+expect: MUST "bum"
+expect: MUST_NOT "bum WHERE"
+
+id: HIS-032 history
+history: accept*50 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT * FROM Al|
+expect: MUST "bum"
+expect: MUST_NOT "bum WHERE"
+
+id: HIS-033 history
+history: exec*20 SELECT * FROM Album al WHERE al.Title = 'x'
+sql: SELECT 1 FROM Album |
+expect: MUST_NOT "WHERE"
+
+id: HIS-034 history
+history: exec*5 SELECT * FROM Album WHERE Title = 'x'
+sql: SELECT 1 FROM Album |
+expect: MAY "WHERE"
