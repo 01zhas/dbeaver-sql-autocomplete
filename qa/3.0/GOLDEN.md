@@ -21,7 +21,7 @@ Blank lines separate scenarios; `#` starts a comment. `@key: value` lines set fi
 
 ```
 id: ALS-003 alias              # unique id and category
-sql: SELECT * FROM Album al WHERE al.|   # | is the caret; \n, \r, \t escapes
+sql: SELECT * FROM Album al WHERE al.|   # | is the caret (a || operator is not); \n, \r, \t escapes
 metadata: cold                 # warm (default), partial or cold
 table main.Extra: A, B         # optional per-scenario table
 history: exec*2 [schema=archive] SELECT ...   # exec | accept | manual, *N repeats, optional scope

@@ -88,7 +88,7 @@ final class GoldenScenarioAcceptanceTest {
          Map<String, List<String>> catalogs, List<Event> history, List<Expectation> expectations) {
       String[] id = block.get("id").split("\\s+", 2);
       String sql = unescape(block.get("sql"));
-      int caret = sql.indexOf('|');
+      int caret = caret(sql);
       if (caret < 0 || id.length < 2 || expectations.isEmpty()) throw new IllegalArgumentException(file + ": incomplete " + block);
       var metadata = new LinkedHashMap<>(catalogs);
       for (var entry : block.entrySet()) if (entry.getKey().startsWith("table ")) {
@@ -180,10 +180,23 @@ final class GoldenScenarioAcceptanceTest {
       return new Outcome(scenario, insertion, source, violations, hallucinations(scenario, insertion), first.equals(second));
    }
 
+   /** The caret marker: the one {@code |} that is not part of {@code ||}; -1 when there is none or several. */
+   static int caret(String marked) {
+      int found = -1;
+      for (int i = 0; i < marked.length(); i++) {
+         if (marked.charAt(i) != '|') continue;
+         boolean paired = i > 0 && marked.charAt(i - 1) == '|' || i + 1 < marked.length() && marked.charAt(i + 1) == '|';
+         if (paired) continue;
+         if (found >= 0) return -1;
+         found = i;
+      }
+      return found;
+   }
+
    /** A scenario for generated tests; {@code marked} contains {@code |} at the caret. */
    static Scenario scenario(String id, String dialect, String connection, String schema, String marked, boolean warm,
          Map<String, List<String>> metadata, List<Event> history) {
-      int caret = marked.indexOf('|');
+      int caret = caret(marked);
       return new Scenario(id, "generated", "generated", connection, dialect, null, schema,
          marked.substring(0, caret) + marked.substring(caret + 1), caret, warm, warm, metadata, history,
          List.of(new Expectation(Kind.MAY, List.of(""))), null);

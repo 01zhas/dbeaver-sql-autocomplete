@@ -21,6 +21,7 @@ final class SqlCompletionContext {
       "SELECT", "WHERE", "ON", "GROUP", "ORDER", "HAVING", "SET", "RETURNING", "QUALIFY", "LIMIT", "OFFSET", "FETCH", "VALUES", "UNION", "INTERSECT", "EXCEPT"
    );
    private static final Set<String> NON_ALIAS = Set.of("AS", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "NATURAL", "USING", "LATERAL", "ONLY");
+   private static final Set<String> SET_OPERATIONS = Set.of("UNION", "INTERSECT", "EXCEPT", "MINUS");
    private static final Set<String> NON_EXPRESSION = Set.of("LIMIT", "OFFSET", "FETCH", "VALUES", "UNION", "INTERSECT", "EXCEPT");
    private static final Set<String> EXPRESSION_OPERATORS = Set.of(
       "AND", "OR", "IS", "LIKE", "ILIKE", "IN", "BETWEEN", "NOT", "COLLATE", "ESCAPE", "AT", "TIME", "ZONE"
@@ -221,7 +222,7 @@ final class SqlCompletionContext {
                      var4 = var4.parent();
                   }
 
-                  if (!var10.equals(";") || var4 != var3) {
+                  if (!var10.equals(";") || var4.parent() != null) {
                      SqlCompletionContext.Token var23 = new SqlCompletionContext.Token(var10, var9.end(), var4, var11, var12);
                      var8.add(var23);
                      if (var9.end() <= var1) {
@@ -237,6 +238,12 @@ final class SqlCompletionContext {
                         if (var9.end() <= var1) {
                            var5 = var4;
                         }
+                     } else if (var11 && SET_OPERATIONS.contains(var23.keyword())) {
+                        // Each set-operation branch binds its own relations and aliases.
+                        var4 = new SqlCompletionContext.Scope(var4.parent());
+                        if (var9.end() <= var1) {
+                           var5 = var4;
+                        }
                      }
                   } else {
                      if (var9.start() < var1) {
@@ -244,6 +251,7 @@ final class SqlCompletionContext {
                         var6 = -1;
                         var7 = "";
                         var5 = var3;
+                        var4 = var3;
                         continue;
                      }
                      break;
@@ -361,6 +369,7 @@ final class SqlCompletionContext {
             tokens.add(new Token(text, lexer.end(), current, lexer.group("word") != null, lexer.group("quoted") != null));
          }
          if (text.equals("(")) current = new Scope(current);
+         else if (lexer.group("word") != null && SET_OPERATIONS.contains(text.toUpperCase(Locale.ROOT))) current = new Scope(current.parent());
          if (lexer.end() <= cursor) atCursor = current;
       }
       return new ScopedTokens(tokens, atCursor);

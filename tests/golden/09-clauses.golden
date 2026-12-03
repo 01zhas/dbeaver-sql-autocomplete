@@ -148,7 +148,6 @@ expect: MUST "tity"
 id: CAS-112 expression
 sql: SELECT c.FirstName || ' ' || c.Last|\nFROM Customer c
 expect: MUST "Name"
-known: GAP-EXPRESSION-COLUMN
 
 id: CAS-113 expression
 sql: SELECT * FROM Track t WHERE t.Milliseconds BETWEEN 1 AND t.Milli|

@@ -101,7 +101,6 @@ expect: MUST "me"
 id: ALS-022 alias
 sql: SELECT a.Tit|\nFROM Album a\nUNION ALL\nSELECT a.Name FROM Artist a
 expect: MUST "le"
-known: GAP-SETOP-FORWARD-ALIAS
 
 id: ALS-023 alias
 sql: SELECT a.Title FROM Album a\nUNION ALL\nSELECT a.Na|\nFROM Artist a
@@ -134,3 +133,20 @@ expect: MUST "eId"
 id: ALS-030 alias
 sql: SELECT * FROM Album al NATURAL JOIN Artist ar WHERE ar.Na|
 expect: MUST "me"
+
+# Each set-operation branch binds its own aliases; the same alias in another branch is a different relation.
+id: ALS-040 alias
+sql: SELECT a.Ti|\nFROM Artist a\nUNION ALL\nSELECT a.Title FROM Album a
+expect: ABSTAIN
+
+id: ALS-041 alias
+sql: SELECT a.Na|\nFROM Artist a\nUNION ALL\nSELECT a.Title FROM Album a
+expect: MUST "me"
+
+id: ALS-042 alias
+sql: SELECT a.Title FROM Album a\nUNION ALL\nSELECT a.Na|\nFROM Artist a
+expect: MUST "me"
+
+id: ALS-043 alias
+sql: SELECT a.Title FROM Album a\nEXCEPT\nSELECT a.Ti|\nFROM Artist a
+expect: ABSTAIN
