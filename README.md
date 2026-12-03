@@ -1,9 +1,22 @@
-# SQL Ghost Text for DBeaver
+<p align="center"><img src="docs/media/sql-ghost-mark.svg" width="64" height="64" alt=""></p>
 
-Inline SQL completion for DBeaver. The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
+<h1 align="center">SQL Ghost Text for DBeaver</h1>
 
-[![Pre-release 3.0.0 Beta 1](https://img.shields.io/badge/pre--release-3.0.0%20Beta%201-5B45C2?style=flat-square)](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1)
-![DBeaver CE 26.2](https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square)
+<p align="center">Local SQL completion from your database metadata and query history.</p>
+
+<p align="center">
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1"><img alt="Pre-release 3.0.0 Beta 1" src="https://img.shields.io/badge/pre--release-3.0.0%20Beta%201-5B45C2?style=flat-square"></a>
+  <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <strong><a href="#install">Install the beta</a></strong> ·
+  <a href="#see-it-work">Watch the demos</a> ·
+  <a href="#keyboard">Keyboard shortcuts</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
+
+The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
 > **3.0.0 Beta 1 is a pre-release** for evaluation on a backed-up DBeaver installation. Stable 3.0.0 acceptance is still open; see [Quality](#quality).
@@ -18,11 +31,13 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later betas install from **Help → Installation Information → Installed Software → Update…**; an existing 2.0 installation is updated in place.
 
-Offline or for rollback, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
-<p align="center"><img src="docs/media/history-replay.gif" alt="DBeaver SQL editor: while typing SELECT c.FirstName, c.LastName the rest of a statement run before appears in grey; it is accepted and the learned value 'Canada' is offered after the equals sign" width="850"></p>
+**History replay** · Complete a previously run statement, then choose a learned value.
+
+<p align="center"><a href="docs/media/history-replay.gif"><img src="docs/media/history-replay.gif" alt="DBeaver SQL editor: while typing SELECT c.FirstName, c.LastName the rest of a statement run before appears in grey; it is accepted and the learned value 'Canada' is offered after the equals sign" width="850"></a></p>
 
 ## What's new in 3.0
 
@@ -41,42 +56,43 @@ Full list: [CHANGELOG](CHANGELOG.md) · [release notes](RELEASE-NOTES.md).
 
 **Tab** accepts the whole suggestion; **→** accepts the next SQL token (keyword, identifier, operator). Nothing changes until you accept, and suggested SQL is never executed.
 
-<p align="center"><img src="docs/media/token-acceptance.gif" alt="Typing SEL shows ECT in grey; Right Arrow accepts SELECT, then *, FROM, Customer, c and WHERE one token at a time" width="620"></p>
+<p align="center"><a href="docs/media/token-acceptance.gif"><img src="docs/media/token-acceptance.gif" alt="Typing SEL shows ECT in grey; Right Arrow accepts SELECT, then *, FROM, Customer, c and WHERE one token at a time" width="620"></a></p>
 
 ### Columns, details and example rows
 
 After `alias.` a compact list opens by itself with column types. **F2** shows the column's metadata; **Shift+Tab** loads up to five example values from the database, only when you ask.
 
-<p align="center"><img src="docs/media/dropdown-details.gif" alt="Typing a. after WHERE opens a list with Title, AlbumId and ArtistId; F2 and Shift+Tab show the Title column's type and five example titles" width="770"></p>
+<p align="center"><a href="docs/media/dropdown-details.gif"><img src="docs/media/dropdown-details.gif" alt="Typing a. after WHERE opens a list with Title, AlbumId and ArtistId; F2 and Shift+Tab show the Title column's type and five example titles" width="770"></a></p>
 
 ### Learned values
 
 After `column =` the values you used for that column in executed queries are offered: one as Ghost Text, several in the list.
 
-<p align="center"><img src="docs/media/learned-values.gif" alt="After c.Country = a list offers 'Canada' and 'Brazil'; Enter inserts 'Canada'" width="830"></p>
+<p align="center"><a href="docs/media/learned-values.gif"><img src="docs/media/learned-values.gif" alt="After c.Country = a list offers 'Canada' and 'Brazil'; Enter inserts 'Canada'" width="830"></a></p>
 
 ### Foreign key JOINs
 
 After `JOIN … ON`, open the suggestion list (**⌘⌥G** on macOS, **Ctrl+Alt+G** elsewhere): predicates from the database's foreign keys come first. JOIN predicates are offered in the list, not as automatic Ghost Text.
 
-<p align="center"><img src="docs/media/fk-join.gif" alt="After JOIN Artist r ON the suggestion list shows a.ArtistId = r.ArtistId labeled Foreign key first; Enter inserts it" width="780"></p>
+<p align="center"><a href="docs/media/fk-join.gif"><img src="docs/media/fk-join.gif" alt="After JOIN Artist r ON the suggestion list shows a.ArtistId = r.ArtistId labeled Foreign key first; Enter inserts it" width="780"></a></p>
 
 ### Parameter Info
 
 The signature of the function you are typing appears above the call, with the return type and the number of overloads (click ‹ › to switch).
 
-<p align="center"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows a popup with the substr signature and an overload counter 1/2 above the line" width="720"></p>
+<p align="center"><a href="docs/media/parameter-info.gif"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows a popup with the substr signature and an overload counter 1/2 above the line" width="720"></a></p>
 
 Also: context-aware completion by clause and scope (CTEs, subqueries, set operations), alias learning per connection and schema, and history kept per connection, catalog and schema.
 
 ## Keyboard
 
-| Key | Where | Action |
+| Shortcut | Context | Action |
 |---|---|---|
 | `Tab` | Ghost Text | Accept the whole suggestion |
 | `→` | Ghost Text | Accept the next SQL token |
 | `Esc` | Ghost Text or list | Dismiss |
-| `↑` `↓` · `Enter` / `Tab` | List | Move · insert |
+| `↑` / `↓` | List | Move selection |
+| `Enter` / `Tab` | List | Insert selection |
 | `F2` | List | Show or hide details |
 | `Shift+Tab` | List, column selected | Load example values (otherwise DBeaver's own Shift+Tab) |
 | `⌘⌥G` · `Ctrl+Alt+G` | Editor | Open the suggestion list (macOS · Windows/Linux) |
@@ -85,7 +101,7 @@ Change the shortcut under **Preferences → General → Keys → Show SQL Ghost 
 
 ## Compatibility
 
-| | |
+| Component | Beta compatibility |
 |---|---|
 | DBeaver | Community Edition 26.2 (tested on 26.2.5) |
 | Java | 21, bundled with DBeaver |
@@ -111,4 +127,6 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 ## Documentation
 
-[Install, update and rollback](INSTALL.md) · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Releasing](RELEASING.md) · [Contributing](CONTRIBUTING.md) · [Design](DESIGN.md) · [License](LICENSE.md) · Previous release: [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
+- **Install and update** · [Installation, verification and rollback](INSTALL.md)
+- **Releases** · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Previous release (2.0.0 beta.1)](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
+- **Project** · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [License](LICENSE.md)
