@@ -70,6 +70,10 @@ final class PersonalizationCurveAcceptanceTest {
             List.of(new Probe("SELECT *\nFROM Album al|", " WHERE al.Title")), false),
          new Signal("literal values", n -> repeat(n, i -> exec("SELECT * FROM Customer c WHERE c.Country = 'Norway'")),
             List.of(new Probe("SELECT * FROM Customer c WHERE c.Country = '|", "Norway'")), true),
+         // #6: one alias for different relations must keep each relation's own continuation.
+         new Signal("alias reuse", n -> repeat(2 * n, i -> exec(i % 2 == 0 ? "SELECT * FROM Album x WHERE x.Title = 'a'"
+               : "SELECT * FROM Artist x WHERE x.Name = 'b'")),
+            List.of(new Probe("SELECT * FROM Album x WHERE x.|", "Title"), new Probe("SELECT * FROM Artist x WHERE x.|", "Name")), false),
          new Signal("conflicting", n -> repeat(2 * n, i -> exec(i % 2 == 0 ? album : other)),
             // CT-044: the most recent exact history (the ORDER BY form, ingested last) wins.
             List.of(new Probe("SELECT * FROM Album al|", " ORDER BY")), false),
@@ -81,12 +85,17 @@ final class PersonalizationCurveAcceptanceTest {
    }
 
    private static String predict(GoldenScenarioAcceptanceTest.State state, String connection, Probe probe, boolean values) {
-      var scenario = GoldenScenarioAcceptanceTest.scenario("curve", "sqlite", connection, "main", probe.marked(), true, METADATA, List.of());
+      return predict(state, connection, "sqlite", "main", probe, values);
+   }
+
+   private static String predict(GoldenScenarioAcceptanceTest.State state, String connection, String dialect, String schema, Probe probe,
+         boolean values) {
+      var scenario = GoldenScenarioAcceptanceTest.scenario("curve", dialect, connection, schema, probe.marked(), true, METADATA, List.of());
       if (!values) {
          String result = state.predict(scenario);
          return result.substring(result.indexOf('\0') + 1);
       }
-      var suggestions = LiteralValues.suggestions(state.index, connection, "sqlite", null, "main", scenario.document(),
+      var suggestions = LiteralValues.suggestions(state.index, connection, dialect, null, schema, scenario.document(),
          scenario.caret(), System.currentTimeMillis());
       return suggestions.isEmpty() ? "" : suggestions.getFirst().insertion();
    }
@@ -128,6 +137,11 @@ final class PersonalizationCurveAcceptanceTest {
                      else if (!insertion.isEmpty()) wrong++;
                      assertEquals(predict(state, "b", probe, signal.values()), predict(EMPTY, "b", probe, signal.values()),
                         signal.name() + " n=" + n + " leaked into another connection");
+                     // #6: the same connection with another schema or dialect behaves as with no history.
+                     assertEquals(predict(EMPTY, "a", "sqlite", "archive", probe, signal.values()),
+                        predict(state, "a", "sqlite", "archive", probe, signal.values()), signal.name() + " n=" + n + " leaked into another schema");
+                     assertEquals(predict(EMPTY, "a", "postgresql", "main", probe, signal.values()),
+                        predict(state, "a", "postgresql", "main", probe, signal.values()), signal.name() + " n=" + n + " leaked into another dialect");
                      if (!signal.values()) assertFalse(insertion.contains("'x'") || insertion.contains("'n'") || insertion.contains("Norway"),
                         "Ghost Text copied a historical literal: " + insertion);
                   }

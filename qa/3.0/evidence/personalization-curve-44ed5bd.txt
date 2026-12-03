@@ -1,0 +1,13 @@
+Personalization learning curves (correct/probes, wrong offers, useful characters)
+signal                       n=0             n=1             n=2             n=5            n=10            n=50           n=100
+executions             2/3 w0 c7      3/3 w0 c46      3/3 w0 c46      3/3 w0 c46      3/3 w0 c46      3/3 w0 c46      3/3 w0 c46
+acceptances            2/3 w0 c7       2/3 w0 c7       2/3 w0 c7       2/3 w0 c7       2/3 w0 c7       2/3 w0 c7       2/3 w0 c7
+alias usage            0/2 w0 c0      2/2 w0 c41      2/2 w0 c41      2/2 w0 c41      2/2 w0 c41      2/2 w0 c41      2/2 w0 c41
+templates              0/1 w0 c0       0/1 w0 c0      1/1 w0 c14      1/1 w0 c14      1/1 w0 c14      1/1 w0 c14      1/1 w0 c14
+join patterns          0/2 w0 c0      2/2 w0 c58      2/2 w0 c58      2/2 w0 c58      2/2 w0 c58      2/2 w0 c58      2/2 w0 c58
+functions              1/1 w0 c3       1/1 w0 c5       1/1 w0 c5       1/1 w0 c5       1/1 w0 c5       1/1 w0 c5       1/1 w0 c5
+formatting             0/1 w0 c0      1/1 w0 c17      1/1 w0 c17      1/1 w0 c17      1/1 w0 c17      1/1 w0 c17      1/1 w0 c17
+literal values         0/1 w0 c0       1/1 w0 c7       1/1 w0 c7       1/1 w0 c7       1/1 w0 c7       1/1 w0 c7       1/1 w0 c7
+alias reuse            0/2 w0 c0      2/2 w0 c13      2/2 w0 c13      2/2 w0 c13      2/2 w0 c13      2/2 w0 c13      2/2 w0 c13
+conflicting            0/1 w0 c0      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18
+changing habit         0/1 w0 c0      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18      1/1 w0 c18
