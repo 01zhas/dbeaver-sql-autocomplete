@@ -129,6 +129,46 @@ final class LearningPipelineTest {
       }
    }
 
+   @Test void acceptedPatternsLearnGraduallyAndStayInTheirConnection() {
+      String prefix = "SELECT * FROM Album a WHERE a.Title IS ";
+      String accepted = prefix + "NULL";
+      long now = 10_000_000L;
+      var choices = List.of(
+         new PredictionEngine.Candidate("NULL", "NULL", PredictionEngine.TokenType.KEYWORD, "NULL", "", false, false),
+         new PredictionEngine.Candidate("NOT", "NOT", PredictionEngine.TokenType.KEYWORD, "NOT", "", false, false));
+      for (int observations : new int[]{0, 1, 2, 5, 10, 50, 100}) {
+         var history = new HistoryIndex();
+         for (int i = 0; i < observations; i++)
+            history.observe("connection-a", "sqlite", "accepted-" + i, accepted, now, HistoryIndex.ObservationType.ACCEPTANCE);
+         var engine = new PredictionEngine(history);
+         var context = PredictionEngine.context("connection-a", "sqlite", "main", prefix, prefix.length(), "editor");
+         var ranked = engine.distribution(context, choices, java.util.Map.of(), now);
+         if (observations <= 2) assertFalse(ConfidenceGate.confident(ranked, .65), "Weak signals must not force a suggestion");
+         if (observations >= 5) {
+            assertEquals("NULL", ranked.getFirst().candidate().token());
+            assertTrue(ConfidenceGate.confident(ranked, .65), "Repeated acceptance should affect ranking");
+         }
+         var other = PredictionEngine.context("connection-b", "sqlite", "main", prefix, prefix.length(), "editor");
+         assertFalse(ConfidenceGate.confident(engine.distribution(other, choices, java.util.Map.of(), now), .65),
+            "Acceptance from a different connection must not train this context");
+      }
+      var changing = new HistoryIndex();
+      for (int i = 0; i < 10; i++)
+         changing.observe("connection-a", "sqlite", "old-" + i, accepted, now, HistoryIndex.ObservationType.ACCEPTANCE);
+      for (int i = 0; i < 50; i++)
+         changing.observe("connection-a", "sqlite", "new-" + i, prefix + "NOT NULL", now + 1_000,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+      var context = PredictionEngine.context("connection-a", "sqlite", "main", prefix, prefix.length(), "editor");
+      var ranked = new PredictionEngine(changing).distribution(context, choices, java.util.Map.of(), now + 1_000);
+      assertEquals("NOT", ranked.getFirst().candidate().token(), "A changed habit must be able to replace an older preference");
+      for (int i = 50; i < 100; i++)
+         changing.observe("connection-a", "sqlite", "new-" + i, prefix + "NOT NULL", now + 1_000,
+            HistoryIndex.ObservationType.ACCEPTANCE);
+      ranked = new PredictionEngine(changing).distribution(context, choices, java.util.Map.of(), now + 1_000);
+      assertEquals("NOT", ranked.getFirst().candidate().token());
+      assertTrue(ConfidenceGate.confident(ranked, .65));
+   }
+
    @Test void learn005_failedExecutionCallbackDoesNotTrain() throws Exception {
       String connection = "failed-" + UUID.randomUUID();
       notifyExecution(connection, SQL, new java.sql.SQLException("expected test failure"));

@@ -2,7 +2,7 @@
 
 - Branch: `dev/3.0.0`. Obtain the current commit with `git rev-parse HEAD`; verify the remote ref before resuming.
 - 3.0.0 is not ready for independent audit or release.
-- Active work: investigate prediction frequency and scoped personalization; validate native popup/Tab coordination during final installed DBeaver integration.
+- Active work: investigate the 50-to-10 conflicting-acceptance abstention and scoped personalization; validate native popup/Tab coordination during final installed DBeaver integration.
 - FAST: `QA_JAR=build/sql-ghost-text-experimental.jar ./test.sh fast TypingFlowTest` after rebuilding changed production sources.
 - STANDARD: `./test.sh standard` requires a working X11 `DISPLAY`; it includes the lightweight editor.
 - Library-only setup: set `DBEAVER_PLUGIN_DIR` to the retained DBeaver/Eclipse JAR directory. SQLite JDBC is required for STANDARD.
