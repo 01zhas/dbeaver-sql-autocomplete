@@ -5,7 +5,7 @@
 - STANDARD on the scope package: legacy suites, 28 Python, JUnit 463 passed / 1 skipped / 0 failed. Lightweight editor BLOCKED on macOS (focus; see PROGRESS); rerun `./test.sh editor` on Linux/Xvfb or a foreground macOS session.
 - Right-context P0: the owner's exact single-keyword ` WHERE` was not reproduced headlessly; the general clause-duplication defect was reproduced and fixed. Open: confirm in installed DBeaver with mouse/keyboard caret moves and async refresh.
 - Pre-2.0 journal rows (null scope) stay stored but are not used for scoped prediction.
-- Owner's short script scenario not reproduced headlessly on current code (guard test added); awaiting owner's installed retest.
+- Owner's short script scenario confirmed working on installed `dev20261203c` (guard test added).
 - Compact automatic picker updates in place; rapid typing tested only via SWT/JFace adapter. Native popup/Tab/focus, installed UI and standalone Parameter Info remain open.
 - Open synthetic replay and its constraints are in HANDOFF and PROGRESS; not representative telemetry or a sealed holdout. The 50-vs-10 confidence abstention remains open.
 - macOS toolchain and RTK setup: CLAUDE.md. `./build.sh` rebuilds; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X` runs FAST.
