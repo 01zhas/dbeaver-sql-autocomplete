@@ -1,5 +1,24 @@
 # Release Notes
 
+## 3.1.0-beta.2
+
+Consolidated acceptance candidate of the 3.1.0 prediction milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.0.v202612041144-beta2`; updates 3.0.x, 3.1.0 Beta 1 and earlier betas in place from the beta channel. History, learned values and preferences are kept.
+
+### What's new since 3.1.0 Beta 1
+
+- **Quoted column prefixes with several tables** (#33): with two or more tables in scope, a partial double-quoted name (`SELECT "Art`) lists the matching quoted columns when you request the list. Names match case-sensitively, a shared name is inserted qualified (`ar."ArtistId"`), and an auto-closed quote is replaced.
+- **Experimental value replay** (#50), off by default: with `-Dsqlghost.experimental.valueReplay=true` in `dbeaver.ini` and value learning on, a remembered statement continues past a comparison value when exactly one value was learned for it at or after that statement's latest run. Without the line, Ghost Text stops before every value as before. See [INSTALL.md](INSTALL.md).
+- **Fix:** values of a statement executed while value learning was off are no longer learned when learning is switched on before the statement is stored.
+- Everything in [3.1.0 Beta 1](#310-beta1) (#54, #34) and stable 3.0.1.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; golden report and public-v1 identical to 3.0.1; frozen analytical-v1 unchanged. New: literal-replay verification matrix (#50), personalization ranking benchmark (#6, ranking unchanged), automatic trace set 40/40 with 0/21 unsolicited lists (#33). Gate 10 length criterion still not met (G 0.088 by default, #23). **Not verified:** installed DBeaver GUI checks (owner checklist MC-01..MC-04), server dialects (Docker unavailable), Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300). Exact history replays the latest of competing continuations (#64, awaiting an owner decision on CT-044).
+
 ## 3.1.0-beta.1
 
 Pre-release of the 3.1.0 prediction milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.0.v202612041042-beta1`; updates 3.0.x and earlier betas in place from the beta channel. History, learned values and preferences are kept.
