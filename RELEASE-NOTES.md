@@ -2,7 +2,7 @@
 
 ## 3.1.0
 
-Stable release of the 3.1.0 prediction milestone, published under the owner's explicit release authorization. Plug-in version `@VER@`. Updates 3.0.x, 3.1.0 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The consolidated owner GUI checklist ([MANUAL-ACCEPTANCE-3.1.0](qa/3.0/MANUAL-ACCEPTANCE-3.1.0.md)) runs on this release; 3.1.0 Beta 2 was prepared but not published.
+Stable release of the 3.1.0 prediction milestone, published under the owner's explicit release authorization. Plug-in version `3.1.0.v202612041202`. Updates 3.0.x, 3.1.0 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The consolidated owner GUI checklist ([MANUAL-ACCEPTANCE-3.1.0](qa/3.0/MANUAL-ACCEPTANCE-3.1.0.md)) runs on this release; 3.1.0 Beta 2 was prepared but not published.
 
 ### What's new since 3.0.1
 

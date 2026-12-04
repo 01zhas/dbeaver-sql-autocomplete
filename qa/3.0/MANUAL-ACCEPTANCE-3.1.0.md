@@ -8,8 +8,8 @@ You run every check here yourself, in one session. The agent never runs these ch
 
 | Item | Value |
 |---|---|
-| Version | `@VER@` (stable `v3.1.0`) |
-| ZIP SHA-256 | `@SHA@` (the setup script downloads and checks it) |
+| Version | `3.1.0.v202612041202` (stable `v3.1.0`) |
+| ZIP SHA-256 | `dd36c8f7e16b9cd0db05f615e78e435128451cfdb07ad605851bbe5167fe8214` (the setup script downloads and checks it) |
 | Upgrade baseline | published stable `3.0.1.v202612041024`, SHA-256 `d244bebc…7201` (the upgrade copy) |
 
 ## Setup (Terminal)
@@ -69,7 +69,7 @@ Quit the acceptance copy, then `open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app
 
 1. Connect to **Acceptance Music**, execute `SELECT g.Name FROM Genre g ORDER BY g.Name;`, then type `SELECT g.Name FROM Genre g ` and check that `ORDER BY g.Name` is offered. Press Esc.
 2. **Help → Install New Software → Add… → Archive…**, choose `~/SQLGhostAcceptance/candidate/sql-ghost-text-3.1.0-p2.zip`, install **SQL Ghost Text for DBeaver**, trust the unsigned content and restart.
-3. **Help → Installation Information** lists `@VER@`. Step 1's typing still offers `ORDER BY g.Name`.
+3. **Help → Installation Information** lists `3.1.0.v202612041202`. Step 1's typing still offers `ORDER BY g.Name`.
 
 **Result:**
 

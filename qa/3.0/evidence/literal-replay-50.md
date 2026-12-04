@@ -1,4 +1,6 @@
-# #50 — experimental value replay: evidence (development, not released)
+# #50 — value replay: evidence
+
+> **3.1.0 update:** on the owner's authorization the JVM flag was removed; value replay is on by default in 3.1.0 behind the Preferences switch `replayLearnedValues` ("Continue remembered statements past a value…") and value learning. The matrix below runs in that default configuration, and with the switch off it confirms the original abstention. Release evidence: [release-3.1.0.md](release-3.1.0.md).
 
 Production code: `PredictionEngine.replay` continues at a `STRING`/`NUMBER` placeholder of exact history only with the single learned value for that comparison, learned at or after the remembered statement's latest run (`singleValue`). Gated by `-Dsqlghost.experimental.valueReplay=true` **and** value learning; off by default, so the original literal-abstention contract is unchanged unless the flag is set. Templates never replay values. Real literals pass `validatedInsertion` only in a replay that inserted a resolved value; placeholder words never do.
 
