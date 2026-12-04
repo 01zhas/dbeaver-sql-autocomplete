@@ -12,6 +12,10 @@ requires the relevant verification and an approved release.
 - [3.0.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0)
   is the latest stable release. See the [release notes](RELEASE-NOTES.md) for
   evidence and known limitations.
+- [3.1.0 Beta 1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0-beta.1)
+  adds table-fragment search and extends output-alias completion.
+- [3.0.1 Beta 1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1-beta.1)
+  delivers reliability fixes on the beta channel.
 - [3.0.0 betas 1–6](https://github.com/01zhas/dbeaver-sql-autocomplete/releases)
   were published before 3.0.0 stable.
 - [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
@@ -136,6 +140,7 @@ gates. The version numbers describe planning horizons and carry no dates.
 - [#27](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/27) · Compare
   installed DBeaver SQL Assist and SQL Ghost Text using equivalent triggers and
   input-to-useful-paint endpoints.
+- [#61](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/61) · Investigate the editor test's first-preview timeout under CPU load.
 
 Use targeted checks for changes and STANDARD for functional packages. Before
 a release, track the applicable [acceptance gates](qa/3.0/ACCEPTANCE-MATRIX.md),
