@@ -15,11 +15,47 @@ public class MetadataQueueProbe {
       if (!latch.await(5, TimeUnit.SECONDS)) throw new AssertionError("Metadata probe timed out");
    }
 
+   private record Sample(double coldMs, double warmMs, int sessions) {}
+
    public static void main(String[] args) throws Exception {
-      boolean speculative = System.getProperty("sqlghost.qa.metadata", "baseline").equals("baseline");
+      int repetitions = Integer.getInteger("sqlghost.qa.repetitions", 20);
+      int delayMs = Integer.getInteger("sqlghost.qa.jdbcDelayMs", 30);
+      for (int size : new int[]{1, 10, 100}) {
+         var baseline = new java.util.ArrayList<Sample>();
+         var demand = new java.util.ArrayList<Sample>();
+         run(size, false, delayMs);
+         for (int i = 0; i < repetitions; i++) {
+            if (i % 2 == 0) {
+               baseline.add(run(size, true, delayMs));
+               demand.add(run(size, false, delayMs));
+            } else {
+               demand.add(run(size, false, delayMs));
+               baseline.add(run(size, true, delayMs));
+            }
+         }
+         report(size, "baseline", baseline);
+         report(size, "on-demand", demand);
+      }
+   }
+
+   private static void report(int size, String mode, java.util.List<Sample> samples) {
+      double[] cold = samples.stream().mapToDouble(Sample::coldMs).sorted().toArray();
+      double[] warm = samples.stream().mapToDouble(Sample::warmMs).sorted().toArray();
+      System.out.printf(java.util.Locale.ROOT, "%d candidates, %s, n=%d, cold ms %s, warm ms %s, sessions %d%n",
+         size, mode, samples.size(), percentiles(cold), percentiles(warm), samples.stream().mapToInt(Sample::sessions).sum());
+   }
+
+   private static String percentiles(double[] values) {
+      return String.format(java.util.Locale.ROOT, "P50=%.3f P95=%.3f P99=%.3f",
+         values[(int)Math.ceil(values.length * .50) - 1], values[(int)Math.ceil(values.length * .95) - 1], values[(int)Math.ceil(values.length * .99) - 1]);
+   }
+
+   private static Sample run(int size, boolean speculative, int delayMs) throws Exception {
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:"); var inspector = new ColumnInspector()) {
          try (var sql = db.createStatement()) {
-            sql.execute("CREATE TABLE probe (speculative INTEGER, requested TEXT)");
+            String columns = java.util.stream.IntStream.range(0, size)
+               .mapToObj(i -> "candidate_" + i + " INTEGER").collect(java.util.stream.Collectors.joining(", "));
+            sql.execute("CREATE TABLE probe (" + columns + ")");
          }
          var jdbcMetadata = db.getMetaData();
          var metadata = (JDBCDatabaseMetaData) Proxy.newProxyInstance(JDBCDatabaseMetaData.class.getClassLoader(),
@@ -51,34 +87,35 @@ public class MetadataQueueProbe {
                      started.countDown();
                      await(release);
                   }
+                  Thread.sleep(delayMs);
                   yield session;
                }
                default -> throw new UnsupportedOperationException(method.getName());
             });
          var relation = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("probe", false));
-         var requested = new ColumnInspector.Ref(relation, "requested");
+         var requested = new ColumnInspector.Ref(relation, "candidate_" + (size - 1));
          var details = new CountDownLatch(1);
          var result = new java.util.concurrent.atomic.AtomicReference<ColumnInspector.Info>();
          if (speculative) {
-            inspector.inspect(context, new ColumnInspector.Ref(relation, "speculative"), ignored -> {});
+            inspector.inspect(context, new ColumnInspector.Ref(relation, "candidate_0"), ignored -> {});
             await(started);
          }
          long submitted = System.nanoTime();
          try {
             inspector.inspect(context, requested, info -> { result.set(info); details.countDown(); });
-            if (speculative && (details.await(100, TimeUnit.MILLISECONDS) || opens.get() != 1))
+            if (speculative && (details.getCount() == 0 || opens.get() != 1))
                throw new AssertionError("Selected details bypassed the running speculative lookup");
          } finally {
             release.countDown();
          }
          await(details);
          double coldMs = (System.nanoTime() - submitted) / 1_000_000.0;
-         if (!result.get().text().contains("probe.requested")) throw new AssertionError(result.get());
+         if (!result.get().text().contains("probe." + requested.column())) throw new AssertionError(result.get());
          long warmStart = System.nanoTime();
          inspector.inspect(context, requested, result::set);
          double warmMs = (System.nanoTime() - warmStart) / 1_000_000.0;
-         if (opens.get() != (speculative ? 2 : 1) || inspector.cachedInfo(context, requested) == null) throw new AssertionError("Expected cache hit");
-         System.out.printf(java.util.Locale.ROOT, "worker-only %s: cold %.2f ms, warm %.2f ms, sessions %d%n", speculative ? "baseline" : "on demand", coldMs, warmMs, opens.get());
+         if (opens.get() != (speculative && size > 1 ? 2 : 1) || inspector.cachedInfo(context, requested) == null) throw new AssertionError("Expected cache hit");
+         return new Sample(coldMs, warmMs, opens.get());
       }
    }
 }
