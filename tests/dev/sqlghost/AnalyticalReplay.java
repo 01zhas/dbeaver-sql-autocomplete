@@ -18,6 +18,9 @@ import java.util.regex.Pattern;
  * does not apply verbatim, and forbidden positions. Public and synthetic, not a sealed holdout. Runs the same
  * production engine path as {@link PublicAutomationReplay} with whichever plug-in JAR is first on the class path.
  * Usage: {@code AnalyticalReplay <label>}; {@code SQL_GHOST_REPLAY_TRACE=1} adds per-position traces.
+ * <p>Prediction quality and rendering are reported apart: the main line scores the displayed offer (one line, #42),
+ * the {@code PREDICTED} line chains the engine's predictions across line breaks as if each correct line were accepted
+ * and Enter typed with the expected indentation. Only engine characters are credited, never the supplied layout.
  */
 public final class AnalyticalReplay {
    private static final int FAMILY_COUNT = 200, TRAIN_END = 140, VALIDATION_END = 170;
@@ -183,6 +186,7 @@ public final class AnalyticalReplay {
 
    static final class Metrics {
       int eligible, forbidden, forbiddenOffers, offers, correct, hallucinations, correctChars, expectedChars, tokens, layoutOnly;
+      int predictedChars, nextLines, nextLinesWrong;
       final Map<String, int[]> groups = new TreeMap<>();
 
       void add(Family family, Position position, String offer, Set<String> allowed) {
@@ -222,7 +226,38 @@ public final class AnalyticalReplay {
             label, name, values[0], values[1], values[2], values[3]));
       }
 
+      void predicted(Chain chain) { predictedChars += chain.chars(); nextLines += chain.lines(); nextLinesWrong += chain.wrong(); }
+
+      void printPredicted(String label) {
+         System.out.printf(Locale.ROOT, "PREDICTED %s predictedChars=%d predictedSavings=%.4f displayedSavings=%.4f nextLines=%d nextLinesWrong=%d "
+               + "nextLinePrecision=%.4f%n", label, predictedChars, rate(predictedChars, expectedChars), rate(correctChars, expectedChars),
+            nextLines, nextLinesWrong, rate(nextLines, nextLines + nextLinesWrong));
+      }
+
       static double rate(int n, int d) { return d == 0 ? 0 : (double) n / d; }
+   }
+
+   /** Engine characters predicted along the expected text, further lines found, and wrong further-line offers. */
+   record Chain(int chars, int lines, int wrong) {}
+
+   private static final Pattern LINE_BREAK = Pattern.compile("^[ \\t]*\\n\\s*");
+
+   /** Continues a correct (or empty) displayed offer across line breaks; stops at the first wrong or missing line. */
+   static Chain chain(Engine engine, Family family, Position position, String offer) {
+      String expected = position.expected(), accepted = "";
+      int chars = 0, lines = 0;
+      for (int step = 0; ; step++) {
+         if (!offer.isEmpty()) {
+            if (!expected.startsWith(accepted + offer)) return new Chain(chars, lines, step == 0 ? 0 : 1);
+            accepted += offer; chars += offer.length();
+            if (step > 0) lines++;
+         }
+         var layout = LINE_BREAK.matcher(expected.substring(accepted.length()));
+         if (!layout.find() || accepted.length() + layout.end() == expected.length()) return new Chain(chars, lines, 0);
+         accepted += layout.group();
+         offer = engine.predict(family, new Position(position.sql() + accepted, expected.substring(accepted.length()), position.context()));
+         if (offer.isEmpty()) return new Chain(chars, lines, 0);
+      }
    }
 
    private static String encoded(String value) {
@@ -255,10 +290,13 @@ public final class AnalyticalReplay {
                for (int i = 0; i < positions.size(); i++) {
                   String offer = engine.predict(family, positions.get(i));
                   metrics.add(family, positions.get(i), offer, allowed);
+                  if (!positions.get(i).expected().isEmpty()) metrics.predicted(chain(engine, family, positions.get(i), offer));
                   if (trace) System.out.printf("TRACE\t%s\t%d:%d\t%d\t%s%n", args[0], family.id(), i, count, encoded(offer));
                }
             }
-            metrics.print((start == TRAIN_END ? "validation" : "open-test") + " executions=" + count);
+            String label = (start == TRAIN_END ? "validation" : "open-test") + " executions=" + count;
+            metrics.print(label);
+            metrics.printPredicted(label);
          }
       }
    }

@@ -21,6 +21,17 @@ public class SyntaxDialectTest {
          "SELECT should continue with * FROM");
       check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST), List.of(), false, "SELECT ", "sqlite").getFirst().suffix().equals("* FROM "),
          "SELECT plus space should continue with * FROM");
+      // #43: a WITH statement's main SELECT consumes CTEs; the opening template must defer to history and semantics.
+      for (String sql : List.of("WITH ranked AS (SELECT 1 AS rn)\nSELECT ", "with a as (select 1), b as (select 2) select ")) {
+         var main = SqlCompletionContext.analyze(sql, sql.length(), true);
+         check(main != null && SqlSyntax.openingChoices(main.syntax(), sql, false, List.of(), java.util.Map.of()) == null,
+            "WITH main query must not offer the * FROM template: " + sql);
+      }
+      for (String sql : List.of("SELECT ", "SELECT id FROM t WHERE id IN (SELECT ")) {
+         var plain = SqlCompletionContext.analyze(sql, sql.length(), true);
+         var choices = plain == null ? null : SqlSyntax.openingChoices(plain.syntax(), sql, false, List.of(), java.util.Map.of());
+         check(choices != null && !choices.isEmpty() && choices.getFirst().suffix().equals("* FROM "), "Template kept for " + sql + ": " + choices);
+      }
       template("select * from users where name li", "select * from users where name like '%AbC%'");
       template("SELECT * FROM users WHERE name LI", "SELECT * FROM users WHERE name LIKE '%AbC%'");
       String comment = "select * from users -- where name li";
