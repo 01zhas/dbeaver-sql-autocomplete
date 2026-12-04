@@ -6,6 +6,7 @@
 #   isolated.sh pg                        start the synthetic PostgreSQL container and load the acceptance fixture
 #   isolated.sh up <name> <zip|none> [from-zip]  start DBeaver instance sqlghost-iso-<name> (fresh) with the ZIP
 #                                         installed; with from-zip, that is installed first and upgraded in place
+#   isolated.sh up <name> portable:<archive.tar.gz>  start the portable archive (#91) as it is, plug-in preinstalled
 #   isolated.sh reinstall <name> <zip>    roll the running instance's plug-in back/forward to <zip> and restart DBeaver
 #   isolated.sh restart <name>            stop and start DBeaver in the instance (same install and workspace)
 #   isolated.sh probe <name> <args...>    run tests/ui/*Probe.java inside the instance (JDI on loopback, X11 in Xvfb)
@@ -49,7 +50,8 @@ up() {
   [[ -d "$MAVEN_CACHE" ]] && mounts+=(-v "$MAVEN_CACHE:/in/maven:ro")
   [[ -n "$from" ]] && mounts+=(-v "$(abspath "$from"):/in/from.zip:ro")
   local target=none
-  if [[ "$zip" != none ]]; then mounts+=(-v "$(abspath "$zip"):/in/plugin.zip:ro"); target=/in/plugin.zip; fi
+  if [[ "$zip" == portable:* ]]; then mounts+=(-v "$(abspath "${zip#portable:}"):/in/portable.tar.gz:ro")
+  elif [[ "$zip" != none ]]; then mounts+=(-v "$(abspath "$zip"):/in/plugin.zip:ro"); target=/in/plugin.zip; fi
   network
   docker run -d --name "$container" --label "$LABEL" --network "$NET" --shm-size=512m ${DOCKER_CPUS:+--cpus "$DOCKER_CPUS"} \
     -e DBEAVER_XMX -e SQLGHOST_PROVIDER "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "$PG" >/dev/null

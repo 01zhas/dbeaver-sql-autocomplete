@@ -5,9 +5,13 @@
 # DBeaver with a loopback-only JDWP listener and the prepared SQL editor open.
 #   inside.sh <zip|none> <postgres-host>   with /in/from.zip mounted: install that first, then upgrade in place to <zip>
 #   inside.sh --reinstall <zip>             (docker exec) stop DBeaver, uninstall the plug-in, install <zip>, restart
+# With /in/portable.tar.gz mounted (#91), the portable archive is used as it is: its preinstalled plug-in, its data
+# folder and its launcher.
 set -euo pipefail
 FEATURE=dev.sqlghost.dbeaver.feature.feature.group
 APP=/home/qa/dbeaver DATA=/home/qa/.local/share/DBeaverData
+PORTABLE=/home/qa/sql-ghost-text-portable
+[[ -f /in/portable.tar.gz || -d "$PORTABLE" ]] && APP=$PORTABLE/dbeaver DATA=$PORTABLE/data/DBeaverData
 WS=$DATA/workspace6 OUT=/out
 mkdir -p "$OUT"
 log() { printf '==> %s\n' "$*" | tee -a "$OUT/inside.log"; }
@@ -25,7 +29,9 @@ install() { # zip
 }
 start_dbeaver() {
   log "starting DBeaver"
-  DISPLAY=:99 NO_AT_BRIDGE=1 setsid "$APP/dbeaver" -nosplash -f "$WS/General/Scripts/acceptance.sql" >>"$OUT/dbeaver.log" 2>&1 &
+  local launcher=$APP/dbeaver
+  [[ -x "$PORTABLE/sql-ghost-text.sh" ]] && launcher=$PORTABLE/sql-ghost-text.sh
+  DISPLAY=:99 NO_AT_BRIDGE=1 setsid "$launcher" -nosplash -f "$WS/General/Scripts/acceptance.sql" >>"$OUT/dbeaver.log" 2>&1 &
   echo $! >/tmp/dbeaver.pid
 }
 
@@ -66,8 +72,16 @@ if [[ "${1:-}" == --reinstall ]]; then
 fi
 
 ZIP=$1 PG_HOST=$2
-tar xzf /in/dbeaver.tar.gz -C /home/qa
-if [[ -f /in/from.zip ]]; then
+if [[ -f /in/portable.tar.gz ]]; then
+  tar xzf /in/portable.tar.gz -C /home/qa
+  log "portable archive, preinstalled: $(installed | tr '\n' ' ')"
+  [[ "$(installed | wc -l)" -eq 1 ]] || { log "expected exactly one dev.sqlghost.dbeaver"; exit 1; }
+else
+  tar xzf /in/dbeaver.tar.gz -C /home/qa
+fi
+if [[ -f /in/portable.tar.gz ]]; then
+  :
+elif [[ -f /in/from.zip ]]; then
   install /in/from.zip
   # In-place upgrade: the director has no update verb, so replace the feature in ONE provisioning plan (one profile
   # transaction, as the update Install New Software resolves to), never a separate uninstall first.

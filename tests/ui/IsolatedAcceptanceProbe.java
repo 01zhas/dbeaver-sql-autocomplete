@@ -24,7 +24,10 @@ import java.util.function.Supplier;
  */
 public final class IsolatedAcceptanceProbe {
    private static final long WAIT = TimeUnit.SECONDS.toNanos(10);
-   private static final Path SCRIPT = Path.of("/home/qa/.local/share/DBeaverData/workspace6/General/Scripts/acceptance.sql");
+   /** The prepared script; in a portable archive (#91) the workspace lives in the archive's data folder. */
+   private static final Path SCRIPT = (Files.isDirectory(Path.of("/home/qa/sql-ghost-text-portable"))
+      ? Path.of("/home/qa/sql-ghost-text-portable/data/DBeaverData") : Path.of("/home/qa/.local/share/DBeaverData"))
+      .resolve("workspace6/General/Scripts/acceptance.sql");
    private static VirtualMachine vm;
    private static final List<String> failures = new ArrayList<>();
    private static final List<String> passed = new ArrayList<>();
@@ -430,6 +433,10 @@ public final class IsolatedAcceptanceProbe {
       type(sql);
       xdo("key", "ctrl+Return");
       Thread.sleep(2500);
+      // DBeaver confirms DROP statements ("Execute drop queries", Cancel is the default): move to OK and press it.
+      // Without this the Escape in clear() cancels the DROP silently.
+      if (new ProcessBuilder("bash", "-c", "w=$(xdotool search --name '^Execute drop queries' | head -1); [ -n \"$w\" ] && "
+            + "xdotool windowactivate --sync \"$w\" key shift+Tab space").inheritIO().start().waitFor() == 0) Thread.sleep(2000);
       clear();
    }
 
