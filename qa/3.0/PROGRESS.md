@@ -558,3 +558,12 @@ Owner brief: autonomous loop over GitHub issues, with no install into the owner'
 - `gh-pages` `e679d85`: beta composite lists beta 1, 2, 3; hosted JAR SHA matches; beta 1/2 still 200; stable 404.
 - Public channel update Beta 2 → Beta 3 on the disposable DBeaver copy: director 0, one `dev.sqlghost.dbeaver` row, version order preserved, JAR SHA matches, other bundles unchanged.
 - #35, #36, #37 commented and labelled awaiting verification (installed interactive check not possible: screen locked, Docker unresponsive). CI not run (#19 deferred).
+
+## 2026-12-04 — 3.0.0 Beta 4 published (autonomous loop)
+
+- Owner order: Autonomous Execution Policy added to AGENTS.md and CLAUDE.md (`9da95f6`).
+- Work after Beta 3: #33 ambiguous columns per source with qualified insertion (`ef5ff10`) and empty-slot activation (`d7ef4a6`); #32 index evidence in F2 (`ba55db4`), `indexed` list mark (`122a20d`), join-side index evidence (`cc7eba7`); #30 any-time-today day range (`97cb4be`) and case-folded compared columns (`609cec7`). FAST 27/27 after each.
+- Candidate `c98cd15` (`3.0.0.v202612040515-beta4`): STANDARD on the exact ZIP: JUnit 481/0; golden 380/380 deterministic, 82/82 abstentions, 0 hallucinations; editor tier blocked (#21).
+- PR #40 merged as `8a71bef` (tree equal); tag `v3.0.0-beta.4`; assets re-downloaded and verified. ZIP `8a9b30d7b2d2fecbed9c3096288fba58460b5a1a461e0f774fbdd77fa7228b45`, JAR `4ec9a7ade06d50e02244b0725be7d8ca7542654a2ab6465cc008e7c8c35f4ddd`.
+- `gh-pages` `3caab11`: hosted JAR SHA matches; betas 1–3 still 200; stable 404. Public Beta 3 → Beta 4 update on the disposable copy: one row, JAR matches, other bundles unchanged.
+- #34 golden scenarios not added: the golden harness checks inline Ghost Text only and the set is a frozen baseline; list behaviour stays covered by `OutputAliasTest`.
