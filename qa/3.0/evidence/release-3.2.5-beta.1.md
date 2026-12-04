@@ -40,6 +40,8 @@ Portable archives (`qa/isolated/portable-check.sh`), both on aarch64 and x86_64 
 - graceful exit and restart, with no welcome after the restart;
 - nothing written outside the folder or to a personal profile.
 
+On the aarch64 portable archive as shipped (`isolated.sh up <n> portable:<archive>`): VA-01..05 PASS and provider ghost 6/6 PASS.
+
 ## Not verified
 
 - macOS and Windows installed UI (owner checklist; #94 for portables).
