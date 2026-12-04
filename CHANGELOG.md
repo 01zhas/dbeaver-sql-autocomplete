@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.1-beta.1 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.1.v202612041014-beta1`. See [release notes](RELEASE-NOTES.md#301-beta1).
+
+- After `WHERE alias.`, a column remembered only from queries over one set of tables is no longer offered as Ghost Text when queries joining the same table chose another column as often (#43).
+- Block selection, several carets and the other cases in which learned values are intentionally not offered are defined, tested and documented (#17).
+- Moving quickly through the suggestion list with details open no longer queues a metadata lookup for every row passed; the selected row's details arrive after at most one running lookup (#7).
+
 ## 3.0.0 — 2026-12-04 (stable)
 
 Plug-in version `3.0.0.v202612040808`. See [release notes](RELEASE-NOTES.md#300). Accepted by the owner on the acceptance candidate `3.0.0.v202612041500-accept1`; the release has the same production code.
