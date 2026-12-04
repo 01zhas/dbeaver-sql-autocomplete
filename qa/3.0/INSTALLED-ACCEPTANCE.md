@@ -1,5 +1,7 @@
 # Installed acceptance scenarios (owner, 3.0 RC)
 
+> **Superseded for the owner session by [MANUAL-ACCEPTANCE.md](MANUAL-ACCEPTANCE.md)**, which runs every row below as one workflow: I-1..I-5 → MA-01..MA-04; K-1..K-12 → MA-05..MA-07b; F-1/F-2 → MA-19; F-3/F-4 → MA-30; F-5 → MA-31; F-6 → MA-32; F-7 → MA-33; F-9 → MA-34; F-10 → MA-09/MA-21. F-8 uses the owner's private script and stays optional. I-6 (Windows/Linux) stays open.
+
 Manual checks in installed DBeaver against the exact RC artifact. The agent does not run them in the owner's DBeaver. Use a synthetic database (for example a fresh SQLite file with the Chinook-like tables `Album`, `Artist`, `Track`, `Customer`, `Invoice`). Record per row: platform, DBeaver version, RC version, PASS/FAIL and a note. Record a FAIL with the exact SQL, caret and keys pressed.
 
 ## Installation matrix (gate 15)
