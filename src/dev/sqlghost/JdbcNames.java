@@ -27,6 +27,9 @@ final class JdbcNames {
       if (bucket.startsWith(SCHEMAS)) {
          String fragment = bucket.substring(SCHEMAS.length());
          if (metadata.getDatabaseProductName().equalsIgnoreCase("PostgreSQL")) {
+            if (catalog != null && !sameScope(metadata, catalog, metadata.getConnection().getCatalog())) {
+               return new CompletionCache.Loaded(List.of(), false);
+            }
             return postgresSchemas(metadata, fragment);
          }
          return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);

@@ -21,6 +21,9 @@ public class PostgresSchemaDiscoveryTest {
             var match = JdbcNames.load(metadata, connection.getCatalog(), "public", target, JdbcNames.SCHEMAS + target.prefix());
             if (!match.complete() || !match.names().equals(List.of("\"Zzz_Audit_Reporting\"")))
                throw new AssertionError("expected the quoted literal-fragment match: " + match);
+            var otherCatalog = JdbcNames.load(metadata, "sg_different_database", "public", target,
+               JdbcNames.SCHEMAS + target.prefix());
+            if (!otherCatalog.names().isEmpty()) throw new AssertionError("cross-catalog candidates: " + otherCatalog);
             var system = JdbcNames.load(metadata, connection.getCatalog(), "public", target, JdbcNames.SCHEMAS + "pg_temp");
             if (!system.names().isEmpty()) throw new AssertionError("temporary schemas must remain hidden: " + system);
          } finally {
