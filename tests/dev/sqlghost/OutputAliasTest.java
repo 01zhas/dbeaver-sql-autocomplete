@@ -28,9 +28,15 @@ public class OutputAliasTest {
       // Not a name position or not ORDER BY.
       for (String negative : List.of(select + "ORDER BY i.|", select + "ORDER BY revenue |", select.replace("GROUP BY i.BillingCountry ", "") + "WHERE |",
             select.replace("GROUP BY i.BillingCountry ", "GROUP BY |"), "SELECT Total AS t FROM Invoice HAVING |",
-            "SELECT Title AS t FROM Album UNION SELECT Name AS t FROM Artist ORDER BY |", select + "ORDER BY revenue LIMIT |",
+select + "ORDER BY revenue LIMIT |",
             "SELECT Title AS t FROM Album -- ORDER BY |", "SELECT Title AS t FROM Album WHERE Title = 'ORDER BY |"))
          expect(negative, List.of());
+      // #34: ORDER BY after a set operation sorts the whole result and uses the first arm's names; GROUP BY stays in its arm.
+      expect("SELECT Title AS t FROM Album UNION SELECT Name AS n FROM Artist ORDER BY |", List.of("t"));
+      expect("SELECT 1 AS a UNION ALL SELECT 2 AS b ORDER BY |", List.of("a"));
+      expect("SELECT Title AS t, AlbumId AS id FROM Album EXCEPT SELECT Name, ArtistId FROM Artist ORDER BY id, |", List.of("t", "id"));
+      expect("SELECT x.k FROM (SELECT Title AS t FROM Album UNION SELECT Name AS n FROM Artist ORDER BY |", List.of("t"));
+      expectIn("postgresql", "SELECT Title AS t FROM Album UNION SELECT Name AS n FROM Artist GROUP BY |", List.of("n"));
       // GROUP BY: only where the dialect resolves output aliases, and never an aggregate or window alias.
       String grouped = "SELECT i.BillingCountry AS country, SUM(i.Total) AS revenue, upper(i.BillingCity) AS city, "
          + "row_number() OVER (ORDER BY i.Total) AS rn FROM Invoice i GROUP BY ";
@@ -44,6 +50,16 @@ public class OutputAliasTest {
       var choices = CompletionChoices.outputAliases(List.of("country", "revenue"), "re");
       if (choices.size() != 1 || !choices.getFirst().suffix().equals("venue") || !choices.getFirst().label().equals("revenue  ·  Output alias"))
          throw new AssertionError("Choices: " + choices);
+      // The offered first-arm name executes. SQLite also accepts later arms' names; PostgreSQL names the result by the
+      // first arm only, so that is the portable choice.
+      try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite::memory:"); var statement = db.createStatement()) {
+         statement.execute("CREATE TABLE Album (AlbumId INTEGER, Title TEXT)");
+         statement.execute("CREATE TABLE Artist (ArtistId INTEGER, Name TEXT)");
+         String union = "SELECT Title AS t FROM Album UNION SELECT Name AS n FROM Artist ORDER BY ";
+         statement.executeQuery(union + SqlCompletionContext.outputAliases(union, union.length()).getFirst()).close();
+      } catch (java.sql.SQLException e) {
+         throw new AssertionError(e);
+      }
       System.out.println("Output alias scenarios passed");
    }
 }

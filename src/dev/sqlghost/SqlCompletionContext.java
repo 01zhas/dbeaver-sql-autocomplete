@@ -1010,7 +1010,12 @@ final class SqlCompletionContext {
       for (int i = at; i >= 0 && lexemes.get(i).depth() >= depth; i--) {
          var lexeme = lexemes.get(i);
          if (lexeme.depth() != depth) continue;
-         if (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT")) return List.of();
+         if (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT")) {
+            // ORDER BY after a set operation sorts the whole result, named by the first arm (#34); GROUP BY stays in its arm.
+            if (order >= 0 && select >= 0 && lexemes.get(order).is("GROUP")) break;
+            if (order < 0 || !lexemes.get(order).is("ORDER")) return List.of();
+            continue;
+         }
          if (order < 0 && CLAUSE.contains(lexeme.text().toUpperCase(Locale.ROOT)) && lexeme.name()) {
             if (!(lexeme.is("ORDER") || lexeme.is("GROUP") && groupByAliases(dialect)) || i + 1 > at || !lexemes.get(i + 1).is("BY"))
                return List.of();
@@ -1024,7 +1029,8 @@ final class SqlCompletionContext {
       int itemStart = select + 1;
       for (int i = select + 1; i <= order; i++) {
          var lexeme = lexemes.get(i);
-         boolean end = i == order || lexeme.depth() == depth && (lexeme.text().equals(",") || lexeme.is("FROM"));
+         boolean setOperation = lexeme.depth() == depth && (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT"));
+         boolean end = i == order || setOperation || lexeme.depth() == depth && (lexeme.text().equals(",") || lexeme.is("FROM"));
          if (!end) continue;
          boolean aggregate = false;
          if (lexemes.get(order).is("GROUP")) for (int k = itemStart; k < i; k++) {
@@ -1034,7 +1040,7 @@ final class SqlCompletionContext {
          }
          if (!aggregate && i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
                && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
-         if (lexeme.is("FROM")) break;
+         if (lexeme.is("FROM") || setOperation) break;
          itemStart = i + 1;
       }
       return List.copyOf(aliases);
