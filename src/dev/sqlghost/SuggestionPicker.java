@@ -53,7 +53,7 @@ final class SuggestionPicker extends PopupDialog {
    }
 
    /** Kind of a candidate, shown as its icon. */
-   enum Kind { TABLE, VIEW, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
+   enum Kind { SCHEMA, TABLE, VIEW, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
       ARGUMENT, JOIN, OTHER }
 
    /** Display model of one row; {@code matchStart..matchEnd} is the part of {@code name} the user already typed. */
@@ -65,6 +65,7 @@ final class SuggestionPicker extends PopupDialog {
       String name = separator < 0 ? label : label.substring(0, separator), meta = separator < 0 ? "" : label.substring(separator + 5);
       Kind kind = switch (meta) {
          case "Table" -> Kind.TABLE;
+         case "Schema" -> Kind.SCHEMA;
          case "Column" -> Kind.COLUMN;
          case "Alias" -> Kind.ALIAS;
          case "Function" -> Kind.FUNCTION;
@@ -297,6 +298,7 @@ final class SuggestionPicker extends PopupDialog {
       {
          try {
             org.jkiss.dbeaver.model.DBPImage image = switch (k) {
+               case SCHEMA -> org.jkiss.dbeaver.model.DBIcon.TREE_SCHEMA;
                case TABLE -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE;
                case VIEW -> org.jkiss.dbeaver.model.DBIcon.TREE_VIEW;
                case COLUMN -> org.jkiss.dbeaver.model.DBIcon.TREE_COLUMN;
@@ -542,7 +544,7 @@ final class SuggestionPicker extends PopupDialog {
    }
    private static String kindTitle(Kind kind) {
       return switch (kind) {
-         case TABLE, VIEW -> "Table"; case ALIAS -> "Alias"; case KEYWORD -> "SQL"; case HISTORY -> "From history";
+         case SCHEMA -> "Schema"; case TABLE, VIEW -> "Table"; case ALIAS -> "Alias"; case KEYWORD -> "SQL"; case HISTORY -> "From history";
          case TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST -> "Learned value"; case JOIN -> "Join condition";
          default -> "Details";
       };

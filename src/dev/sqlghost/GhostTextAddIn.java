@@ -413,15 +413,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                || var20.target() == null && automaticPicker && statement != null
                   && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
             && continuesPicker(continuationContext, var1);
+         // 3.1.1 (#69): captured before the reset below; every automatic rule must see the typed revision, not only the dot rule.
+         boolean typedThisRevision = this.automaticPickerRevision == var1.revision();
          boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
-            this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
+            typedThisRevision, var20, var1.prefix(), continuingPicker);
 
          if (var2 || !continuingPicker) {
             this.automaticPickerRevision = -1L;
             this.continuationContext = null;
          }
+         // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
+         String nextChar = var1.offset() < widget.getCharCount() ? widget.getText(var1.offset(), var1.offset()) : "";
+         boolean identifierBoundary = var1.endsLine() || !EditorPredictionEligibility.continuesName(nextChar);
          // The column list must not depend on learned history: replay would otherwise win and hide it.
-         if (offerColumnPicker && var1.endsLine() && statement != null) {
+         if (offerColumnPicker && identifierBoundary && statement != null) {
             openAutomaticColumnPicker(var1, var3, statement);
             return;
          }
@@ -447,6 +452,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          // #54: in the list only, tables and views found by a fragment of their name.
          MetadataSuggestions.Result fragmentResult = var2 && var6 != null && var6.tableSearch()
             ? HistoryCapture.METADATA.fragments(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
+         // 3.1.1 (#68): schemas in an unqualified relation slot.
+         MetadataSuggestions.Result schemaResult = var2 && var6 != null && var6.tableSearch() && var6.schema() == null
+            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
          AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
             ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
          List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
@@ -482,7 +490,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
          boolean aliasLoading = aliasMetadata != null && aliasMetadata.loadIfNeeded() != null;
          boolean fragmentLoading = fragmentResult != null && fragmentResult.loadIfNeeded() != null;
-         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading || fragmentLoading;
+         boolean schemaLoading = schemaResult != null && schemaResult.loadIfNeeded() != null;
+         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading || fragmentLoading || schemaLoading;
          if (var9) {
             this.loadMetadata = () -> {
                if (var1.equals(this.currentContext())) {
@@ -491,6 +500,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   if (aliasLoading) aliasMetadata.loadIfNeeded().run();
                   for (var result : sourceMetadata) if (result.loadIfNeeded() != null) result.loadIfNeeded().run();
                   if (fragmentLoading) fragmentResult.loadIfNeeded().run();
+                  if (schemaLoading) schemaResult.loadIfNeeded().run();
                }
             };
             this.display.timerExec(150, this.metadataTimer);
@@ -518,23 +528,31 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                return;
             }
          }
-         if (!var2 && var1.endsLine() && statement != null && var20 != null) {
+         if (!var2 && identifierBoundary && statement != null && var20 != null) {
             boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
-               this.automaticPickerRevision == var1.revision(),
+               typedThisRevision,
                SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, typedThisRevision,
                   SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, typedThisRevision,
                   SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                   SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()),
                   SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
             String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
             var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
                : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
-            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic,
-               offerNameList, foreignKeyGhost);
-            return;
+            // 3.1.1 (#69): an eligible identifier list opens before history replay is consulted; replay must not hide it.
+            // The list chooses identifiers; Ghost Text continues the SQL elsewhere (and again after acceptance).
+            if (offerNameList) {
+               openAutomaticColumnPicker(var1, var3, statement);
+               return;
+            }
+            if (var1.endsLine()) {
+               predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic,
+                  false, foreignKeyGhost);
+               return;
+            }
          }
          if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
          if (offerColumnPicker) {
@@ -590,6 +608,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (fragmentResult != null && !fragmentResult.names().isEmpty())
             var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
+         if (schemaResult != null && !schemaResult.names().isEmpty())
+            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.schemas(schemaResult.names(), var10, var16), var16);
+         if (var8 != null && var6 != null && !var8.names().isEmpty()) {
+            // 3.1.1 (#35, #69): column fragments of the resolved relation, and the exact identifier first.
+            if (!var6.tableSearch() && var6.relation() != null)
+               var18 = CompletionChoices.withSyntax(var18, CompletionChoices.columnFragments(var8.names(), var10, var6.relation(),
+                  var20.columnAlias(), var16), var16);
+            var18 = CompletionChoices.exactFirst(var18, var8.names(), var10, var6.tableSearch() ? "Table" : "Column",
+               name -> var6.tableSearch()
+                  ? new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, false)), null)
+                  : var6.relation() == null ? null : new ColumnInspector.Ref(var6.relation(), name), var16);
+         }
          if (columnSources != null)
             var18 = CompletionChoices.withSyntax(CompletionChoices.sourceColumns(columnSources,
                sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16), var18, var16);
@@ -835,6 +865,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
       if (pickerOpen) {
          clearPreview();
+         // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
+         if (automaticPicker && !loading && candidates.stream().noneMatch(CompletionChoices.Choice::identifier)) {
+            closePicker();
+            return;
+         }
          showPicker(context, candidates, loading);
          return;
       }
