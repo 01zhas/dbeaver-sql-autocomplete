@@ -19,7 +19,8 @@
   - #83 part 1 (ebfd467): identity, opt-in, epochs, reset.
   - #84 part 1 (8f21ced): bundled SQLite 3.49.1 (JAR 38 MB), store, admission; installed self-test passes on Linux aarch64.
   - #85 parts 1–3 (4ef54a9, c8f70ad, dfd84e6): budget; `MetadataIndex` service (worker thread, budgeted identity, proof-based admission); wired into live table lookups and accepted completions; installed probe `index` 5/5.
-  - Next: #83 Preferences opt-in/clear UI, #86 picker saved hints + live revalidation, #85 DDL/TTL/StarRocks, #87 four-arm benchmark.
+  - #83 Preferences opt-in + delete-all (6a3a88f; installed probe `prefs-index` 4/4).
+  - Next: #86 picker saved hints + live revalidation, #85 DDL/TTL/StarRocks, #87 four-arm benchmark.
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
 - Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> ./test.sh standard`; `./test.sh editor`.
