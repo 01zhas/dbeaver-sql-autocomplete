@@ -77,6 +77,28 @@ final class CompletionChoices {
          .map(alias -> new Choice(alias.substring(prefix.length()), alias + "  ·  Output alias", null, false)).toList();
    }
 
+   /**
+    * Rank of a candidate for the picker's filter text (#35), lower is better, -1 for no match: 0 exact name, 1 name
+    * prefix, 2 every query word starts an identifier fragment ({@code cust id} → {@code customer_id}, camelCase too),
+    * 3 every word inside the name, 4 every word starts a word of the label or cached details (descriptions, remarks).
+    * Uses only text already in memory.
+    */
+   static int searchRank(String query, String name, String details) {
+      String q = query.strip().toLowerCase(java.util.Locale.ROOT), n = name.toLowerCase(java.util.Locale.ROOT);
+      if (q.isEmpty()) return 0;
+      if (n.equals(q)) return 0;
+      if (n.startsWith(q)) return 1;
+      String[] words = q.split("[\\s_.]+");
+      var fragments = java.util.Arrays.stream(name.split("[_\\s.$]+|(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{L})(?=\\p{N})|(?<=\\p{N})(?=\\p{L})"))
+         .map(fragment -> fragment.toLowerCase(java.util.Locale.ROOT)).filter(fragment -> !fragment.isEmpty()).toList();
+      if (java.util.Arrays.stream(words).allMatch(word -> fragments.stream().anyMatch(fragment -> fragment.startsWith(word)))) return 2;
+      if (java.util.Arrays.stream(words).allMatch(n::contains)) return 3;
+      var text = java.util.Arrays.stream((details == null ? "" : details).toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
+         .filter(word -> !word.isEmpty()).toList();
+      if (java.util.Arrays.stream(words).allMatch(word -> text.stream().anyMatch(candidate -> candidate.startsWith(word)))) return 4;
+      return -1;
+   }
+
    /** #36: all ungrouped SELECT expressions as one choice (when several), then each one; inserted at an empty name position. */
    static List<Choice> groupingExpressions(List<String> expressions) {
       var result = new java.util.ArrayList<Choice>();
