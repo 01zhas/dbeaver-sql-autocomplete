@@ -24,3 +24,6 @@ Owner GUI checklist [MANUAL-ACCEPTANCE-3.1.1](../MANUAL-ACCEPTANCE-3.1.1.md) (DC
 
 ## Publication
 
+- PR #71 (`hotfix/3.1.1` → `main`) merged with the Actions check failing at start-up (#19); annotated tag `v3.1.1-beta.1`; GitHub pre-release with the exact ZIP and `SHA256SUMS.txt` (downloaded: `shasum -c` OK). 3.1.0 stays Latest.
+- `gh-pages` `7874661`: `update/releases/3.1.1-beta.1/` added to the beta channel only; `update/stable/` = 3.0.0, 3.0.1, 3.1.0. Hosted JAR = ZIP JAR (`fab9e55c…`).
+- Public channels in the disposable copy: stable lists 3.0.0/3.0.1/3.1.0 (no beta); stable → 3.1.0, beta channel → 3.1.1-beta1, stable rollback → 3.1.0; rc=0, one bundle each.
