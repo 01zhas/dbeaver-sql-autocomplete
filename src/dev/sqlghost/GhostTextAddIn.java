@@ -413,8 +413,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                || var20.target() == null && automaticPicker && statement != null
                   && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
             && continuesPicker(continuationContext, var1);
+         // 3.1.1 (#69): captured before the reset below; every automatic rule must see the typed revision, not only the dot rule.
+         boolean typedThisRevision = this.automaticPickerRevision == var1.revision();
          boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
-            this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
+            typedThisRevision, var20, var1.prefix(), continuingPicker);
 
          if (var2 || !continuingPicker) {
             this.automaticPickerRevision = -1L;
@@ -528,12 +530,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (!var2 && identifierBoundary && statement != null && var20 != null) {
             boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
-               this.automaticPickerRevision == var1.revision(),
+               typedThisRevision,
                SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, typedThisRevision,
                   SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, typedThisRevision,
                   SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                   SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()),
                   SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
