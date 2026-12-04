@@ -69,7 +69,8 @@ Allowed environments are Linux Xvfb or other headless displays, containers, and 
 Restrictions:
 - Never control the owner's personal desktop, mouse or keyboard, and never interact with the owner's personal DBeaver.
 - Never access production databases, credentials, connections or SQL history.
-- Do not change host system settings, and do not restart Docker Desktop, without authorization.
+- Do not change host system settings without authorization.
+- Docker Desktop, the Docker CLI and Docker Compose are authorized for isolated testing (owner order 2026-12-04). The agent may create and manage dedicated test containers, networks, volumes, Linux/Xvfb environments and PostgreSQL, MySQL and StarRocks instances. Docker Desktop may be restarted when that does not interrupt unrelated running workloads. Never delete unrelated Docker resources; label the project's own with `dev.sqlghost.test=1`.
 - Keep every simulated interaction inside the isolated environment.
 - Do not provision paid cloud resources without approval.
 

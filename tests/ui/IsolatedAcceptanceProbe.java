@@ -1,0 +1,312 @@
+import com.sun.jdi.ArrayReference;
+import com.sun.jdi.Bootstrap;
+import com.sun.jdi.ObjectReference;
+import com.sun.jdi.StringReference;
+import com.sun.jdi.Value;
+import com.sun.jdi.VirtualMachine;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/**
+ * Automated 3.2.0 acceptance (qa/3.0/MANUAL-ACCEPTANCE-3.2.0.md, VA-01..05) inside a disposable, isolated DBeaver
+ * started by qa/isolated/isolated.sh. Keys are real X11 events on the container's Xvfb display (xdotool). The add-in's
+ * list rows, Ghost Text and saved document are read through JDI on a loopback-only JDWP port. Never run against a
+ * user's DBeaver: it clears the editor and executes DDL on the synthetic database.
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 [VA-01 VA-02 ...]
+ */
+public final class IsolatedAcceptanceProbe {
+   private static final long WAIT = TimeUnit.SECONDS.toNanos(10);
+   private static final Path SCRIPT = Path.of("/home/qa/.local/share/DBeaverData/workspace6/General/Scripts/acceptance.sql");
+   private static VirtualMachine vm;
+   private static final List<String> failures = new ArrayList<>();
+   private static final List<String> passed = new ArrayList<>();
+
+   public static void main(String[] args) throws Exception {
+      var socket = Bootstrap.virtualMachineManager().attachingConnectors().stream()
+         .filter(connector -> connector.name().equals("com.sun.jdi.SocketAttach")).findFirst().orElseThrow();
+      var settings = socket.defaultArguments();
+      settings.get("hostname").setValue("127.0.0.1");
+      settings.get("port").setValue(args[0]);
+      vm = socket.attach(settings);
+      try {
+         bind();
+         var checks = args.length > 1 ? List.of(args).subList(1, args.length) : List.of("VA-01", "VA-02", "VA-03", "VA-04", "VA-05");
+         for (String check : checks) {
+            int before = failures.size();
+            try {
+               switch (check) {
+                  case "VA-01" -> virtualKeys();
+                  case "VA-02" -> temporaryTables();
+                  case "VA-03" -> dateRange();
+                  case "VA-04" -> qualifiedColumns();
+                  case "VA-05" -> largeCatalog();
+                  default -> throw new IllegalArgumentException(check);
+               }
+            } catch (Exception | AssertionError e) {
+               failures.add(check + ": " + e);
+            }
+            (failures.size() == before ? passed : new ArrayList<String>()).add(check);
+            System.out.println((failures.size() == before ? "PASS " : "FAIL ") + check);
+            shot(check);
+         }
+      } finally {
+         vm.dispose();
+      }
+      failures.forEach(failure -> System.out.println("  " + failure));
+      System.out.println("RESULT passed=" + passed + " failed=" + failures.size());
+      if (!failures.isEmpty()) System.exit(1);
+   }
+
+   // ----- checks -----
+
+   /** VA-01 (#8, #32): a seeded DBeaver virtual key and a declared key with its index note. */
+   private static void virtualKeys() throws Exception {
+      var labels = list("SELECT * FROM archive.orders o JOIN archive.customer c ON ", true, "Virtual foreign key");
+      expect(labels, "Virtual foreign key", "VA-01 virtual key");
+      expect(labels, "customer_id", "VA-01 condition");
+      var declared = list("SELECT * FROM sales.orders o JOIN sales.customer c ON ", true, "Foreign key");
+      expect(declared, "Foreign key", "VA-01 declared key");
+      if (declared.stream().anyMatch(label -> label.contains("Virtual foreign key")))
+         throw new AssertionError("declared key labelled virtual: " + declared);
+   }
+
+   /** VA-02 (#38): a temporary table in the creating session only; gone after DROP. */
+   private static void temporaryTables() throws Exception {
+      execute("CREATE TEMP TABLE recent_orders (order_id integer, total numeric)");
+      expect(list("SELECT * FROM rec", true, "recent_orders"), "recent_orders", "VA-02 relation in the creating session");
+      clear();
+      type("SELECT  FROM recent_orders r");
+      xdo("key", "Home");
+      for (int i = 0; i < 7; i++) xdo("key", "Right");
+      type("r.");
+      var columns = labels(true, "total");
+      expect(columns, "order_id", "VA-02 columns");
+      expect(columns, "total", "VA-02 columns");
+      xdo("key", "Escape");
+      // A new script editor gets its own connection context (DBeaver default): the table must not be offered there.
+      xdo("key", "ctrl+bracketright");
+      Thread.sleep(3000);
+      var other = list("SELECT * FROM rec", false);
+      if (other.stream().anyMatch(label -> label.contains("recent_orders")))
+         throw new AssertionError("temporary table offered in another session: " + other);
+      xdo("key", "Escape");
+      xdo("key", "ctrl+Page_Up");
+      Thread.sleep(1500);
+      execute("DROP TABLE recent_orders");
+      var after = list("SELECT * FROM rec", false);
+      if (after.stream().anyMatch(label -> label.contains("recent_orders")))
+         throw new AssertionError("temporary table still offered after DROP: " + after);
+   }
+
+   /** VA-03 (#30): the day range before a finished expression, never before a continuing one. */
+   private static void dateRange() throws Exception {
+      var labels = list("SELECT * FROM analytics.fact_order_events f WHERE f.event_ts >= ", true, " AND f.event_ts <");
+      expect(labels, "CURRENT_DATE AND f.event_ts < CURRENT_DATE + 1", "VA-03 range");
+      xdo("key", "Escape");
+      clear();
+      String suffix = " + INTERVAL '1 day'";
+      type("SELECT * FROM analytics.fact_order_events f WHERE f.event_ts >= " + suffix);
+      for (int i = 0; i < suffix.length(); i++) xdo("key", "Left");
+      xdo("key", "ctrl+alt+g");
+      var before = labels(false);
+      if (before.stream().anyMatch(label -> label.contains(" AND f.event_ts <")))
+         throw new AssertionError("range offered before a continuing expression: " + before);
+      xdo("key", "Escape");
+   }
+
+   /** VA-04 (#55): columns after schema.table., Tab acceptance and Undo, alias negative. */
+   private static void qualifiedColumns() throws Exception {
+      var labels = list("SELECT * FROM reporting.customer WHERE reporting.customer.", true, "full_name");
+      expect(labels, "full_name", "VA-04 columns");
+      if (labels.stream().anyMatch(label -> label.startsWith("email"))) throw new AssertionError("other schema's column: " + labels);
+      // Close the explicit picker: Tab acceptance is about the inline ghost text after typing in the editor.
+      xdo("key", "Escape");
+      Thread.sleep(300);
+      type("full_");
+      Thread.sleep(1500);
+      xdo("key", "Tab");
+      Thread.sleep(800);
+      String accepted = saved();
+      if (!accepted.equalsIgnoreCase("SELECT * FROM reporting.customer WHERE reporting.customer.full_name"))
+         throw new AssertionError("Tab inserted: " + accepted);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT * FROM reporting.customer WHERE reporting.customer.full_"))
+         throw new AssertionError("one Undo left: " + undone);
+      xdo("key", "Escape");
+      var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
+      if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** VA-05 (#68): a schema after 120 others, then its relation. */
+   private static void largeCatalog() throws Exception {
+      var labels = list("SELECT * FROM large_cat", true, "zz_large_catalog_target");
+      expect(labels, "zz_large_catalog_target", "VA-05 schema beyond the first page");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      var relations = labels(true, "found_me");
+      expect(relations, "found_me", "VA-05 relations of the chosen schema");
+      xdo("key", "Escape");
+      String text = saved();
+      if (!text.toUpperCase().startsWith("SELECT * FROM ZZ_LARGE_CATALOG_TARGET.")) throw new AssertionError("Enter inserted: " + text);
+   }
+
+   // ----- editor driving -----
+
+   private static void bind() throws Exception {
+      // The workbench may still be settling after start-up: retry until Ctrl+9 opens the data source chooser.
+      boolean chooser = false;
+      for (int attempt = 0; attempt < 10 && !chooser; attempt++) {
+         clear();
+         xdo("key", "ctrl+9");
+         chooser = await(() -> title().contains("Data Source") ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(3)) != null;
+      }
+      if (!chooser) throw new AssertionError("Ctrl+9 did not open the data source chooser: " + title());
+      type("Isolated");
+      Thread.sleep(500);
+      xdo("key", "Down", "Return");
+      if (await(() -> title().contains("<Isolated PostgreSQL>") ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(30)) == null)
+         throw new AssertionError("editor not bound to Isolated PostgreSQL: " + title());
+      execute("SELECT 1");
+      System.out.println("bound: " + title());
+   }
+
+   private static String title() {
+      try {
+         var process = new ProcessBuilder("xdotool", "getactivewindow", "getwindowname").redirectErrorStream(true).start();
+         return new String(process.getInputStream().readAllBytes()).strip();
+      } catch (java.io.IOException e) {
+         return "";
+      }
+   }
+
+   private static void execute(String sql) throws Exception {
+      clear();
+      type(sql);
+      xdo("key", "ctrl+Return");
+      Thread.sleep(2500);
+      clear();
+   }
+
+   private static void clear() throws Exception {
+      xdo("key", "Escape", "ctrl+a", "BackSpace");
+      Thread.sleep(300);
+   }
+
+   private static void type(String text) throws Exception {
+      xdo("type", "--delay", "35", text);
+   }
+
+   /** Types {@code sql} into a cleared editor and returns the list rows; {@code request} opens the list if needed. */
+   private static List<String> list(String sql, boolean request) throws Exception {
+      return list(sql, request, null);
+   }
+
+   /** As {@link #list(String, boolean)}, but waits for a row containing {@code expected} (metadata rows arrive later). */
+   private static List<String> list(String sql, boolean request, String expected) throws Exception {
+      clear();
+      type(sql);
+      return labels(request, expected);
+   }
+
+   private static List<String> labels(boolean request) throws Exception {
+      return labels(request, null);
+   }
+
+   private static List<String> labels(boolean request, String expected) throws Exception {
+      List<String>[] last = new List[] {List.of()};
+      Supplier<List<String>> ready = () -> visibleLabels().map(rows -> {
+         last[0] = rows;
+         return expected == null || rows.stream().anyMatch(row -> row.contains(expected)) ? rows : null;
+      }).orElse(null);
+      var shown = await(ready, TimeUnit.SECONDS.toNanos(4));
+      if (shown == null && request) {
+         if (last[0].isEmpty()) xdo("key", "ctrl+alt+g");
+         shown = await(ready, WAIT);
+      }
+      return shown == null ? last[0] : shown;
+   }
+
+   private static java.util.Optional<List<String>> visibleLabels() {
+      for (var addIn : addIns()) {
+         var picker = (ObjectReference) get(addIn, "picker");
+         if (picker == null) continue;
+         var visible = (ObjectReference) get(picker, "visible");
+         if (visible == null) continue;
+         var labels = values(visible).stream().map(ObjectReference.class::cast)
+            .map(choice -> ((StringReference) get(choice, "label")).value()).toList();
+         if (!labels.isEmpty()) return java.util.Optional.of(labels);
+      }
+      return java.util.Optional.empty();
+   }
+
+   private static List<ObjectReference> addIns() {
+      return vm.classesByName("dev.sqlghost.GhostTextAddIn").stream().flatMap(type -> type.instances(0).stream())
+         .filter(addIn -> get(addIn, "editor") != null && get(addIn, "widget") != null).toList();
+   }
+
+   /** ArrayList, List.of/toList (ListN, List12) and Arrays.asList. */
+   private static List<Value> values(ObjectReference list) {
+      var type = list.referenceType();
+      if (type.fieldByName("elementData") != null) {
+         int size = ((com.sun.jdi.IntegerValue) get(list, "size")).value();
+         return ((ArrayReference) get(list, "elementData")).getValues(0, size);
+      }
+      if (type.fieldByName("elements") != null) return ((ArrayReference) get(list, "elements")).getValues();
+      if (type.fieldByName("e0") != null) {
+         var result = new ArrayList<Value>();
+         result.add(get(list, "e0"));
+         Value e1 = get(list, "e1");
+         if (e1 != null && !(e1 instanceof ObjectReference o && o.referenceType().name().equals("java.lang.Object"))) result.add(e1);
+         return result;
+      }
+      if (type.fieldByName("a") != null) return ((ArrayReference) get(list, "a")).getValues();
+      throw new IllegalStateException("unsupported list " + type.name());
+   }
+
+   private static String saved() throws Exception {
+      xdo("key", "ctrl+s");
+      Thread.sleep(700);
+      return Files.readString(SCRIPT).strip();
+   }
+
+   private static void expect(List<String> labels, String expected, String what) {
+      if (labels.stream().noneMatch(label -> label.contains(expected)))
+         throw new AssertionError(what + ": expected a row containing '" + expected + "', got " + labels);
+      System.out.println("  " + what + ": " + labels.stream().filter(label -> label.contains(expected)).findFirst().orElseThrow());
+   }
+
+   private static void shot(String name) {
+      try {
+         new ProcessBuilder("scrot", "-o", "/out/" + name + ".png").start().waitFor();
+      } catch (Exception ignored) {
+         // screenshots are evidence only
+      }
+   }
+
+   private static Value get(ObjectReference instance, String field) {
+      var f = instance.referenceType().fieldByName(field);
+      return f == null ? null : instance.getValue(f);
+   }
+
+   private static <T> T await(Supplier<T> condition, long nanos) throws InterruptedException {
+      long end = System.nanoTime() + nanos;
+      do {
+         T value = condition.get();
+         if (value != null) return value;
+         Thread.sleep(50);
+      } while (System.nanoTime() < end);
+      return null;
+   }
+
+   private static void xdo(String... args) throws Exception {
+      var command = new ArrayList<>(List.of("xdotool"));
+      command.addAll(List.of(args));
+      if (new ProcessBuilder(command).inheritIO().start().waitFor() != 0) throw new IllegalStateException("xdotool " + command);
+   }
+}

@@ -2,7 +2,7 @@
 
 You run every check here yourself, in one session, on the candidate below. The agent never runs these checks, never controls the screen and never marks a check passed. For each **Result**, enter PASS, FAIL or BLOCKED with a short note. For a FAIL, record the exact SQL, the keys you pressed and what appeared. Issues #8, #30, #32, #38, #55 and #68 stay open until your results are in. A stable 3.2.0 needs your separate approval.
 
-**Status:** Implementation complete → Automated tests passed → **Pending owner GUI acceptance**.
+**Status:** Implementation complete → Automated tests passed → **Automated acceptance passed (isolated)**, Linux GTK, VA-01..06 ([evidence](evidence/isolated-acceptance-3.2.0-beta.1.md)) → **Pending owner GUI acceptance** (macOS).
 
 ## Candidate
 
