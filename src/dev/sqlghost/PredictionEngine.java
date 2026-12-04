@@ -378,6 +378,7 @@ final class PredictionEngine {
             if (candidate == null && identifiersVerified) candidate = unqualifiedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
             if (candidate == null && identifiersVerified) candidate = quotedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
             if (candidate == null) candidate = structuralKeyword(state, expected, spelling == null ? null : spelling.get(i));
+            if (candidate == null && identifiersVerified) candidate = outputAlias(state, spelling == null ? null : spelling.get(i));
             if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
                if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
                consumed++;
@@ -594,6 +595,16 @@ final class PredictionEngine {
       int depth = 0;
       for (String token : tokens) depth += token.equals("(") ? 1 : token.equals(")") ? -1 : 0;
       return depth > 0 && (last.equals("(") || last.equals("*") || !EXPRESSION_PENDING.contains(last));
+   }
+
+   /** A SELECT output alias of the statement being typed, where its ORDER BY (or GROUP BY, by dialect) accepts one (#50). */
+   private static Candidate outputAlias(SQLContext state, String spelling) {
+      if (spelling == null) return null;
+      String typed = state.partialToken();
+      for (String alias : SqlCompletionContext.outputAliases(state.statement(), state.cursorOffset(), state.dialect()))
+         if (alias.equalsIgnoreCase(spelling) && alias.regionMatches(true, 0, typed, 0, typed.length()) && alias.length() > typed.length())
+            return replayToken(alias, alias.substring(typed.length()), TokenType.COLUMN);
+      return null;
    }
 
    private static Candidate replayToken(String token, String suffix, TokenType kind) {

@@ -326,6 +326,16 @@ public class PredictionEngineTest {
       var autoClosed = PredictionEngine.context("sample", "sqlite", "main", inner + ")", inner.length(), "1");
       var rightOffer = listedEngine.latestExact(autoClosed, catalogued, Long.MAX_VALUE, true, null, null).insertionText();
       check(!rightOffer.startsWith(")"), "No second bracket before an auto-closed one: " + rightOffer);
+      // #50: exact replay continues ORDER BY with an output alias the typed statement declares, and nothing else.
+      var aliased = new HistoryIndex();
+      aliased.observe("sample", "sqlite", "aliased", "SELECT t.AlbumId, count(*) AS tracks FROM Track t GROUP BY t.AlbumId ORDER BY tracks DESC",
+         NOW, HistoryIndex.ObservationType.EXECUTION);
+      String sortPrefix = "SELECT t.AlbumId, count(*) AS tracks FROM Track t GROUP BY t.AlbumId ORDER BY ";
+      var sortOffer = new PredictionEngine(aliased).latestExact(context(sortPrefix), catalogued, Long.MAX_VALUE, true, null, null).insertionText();
+      check(sortOffer.equals("tracks DESC"), "Output alias of the typed statement: " + sortOffer);
+      var renamed = new PredictionEngine(aliased).latestExact(context(sortPrefix.replace("AS tracks", "AS n")), catalogued, Long.MAX_VALUE, true,
+         null, null).insertionText();
+      check(renamed.isEmpty(), "A history word that is not an output alias here: " + renamed);
       // #43: a sort modifier needs a sort expression before it.
       var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
       for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",
