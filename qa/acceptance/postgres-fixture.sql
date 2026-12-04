@@ -1,11 +1,15 @@
--- Synthetic multi-schema PostgreSQL database for the manual acceptance session (qa/3.0/MANUAL-ACCEPTANCE-3.1.1.md).
+-- Synthetic multi-schema PostgreSQL database for the manual acceptance session (qa/3.0/MANUAL-ACCEPTANCE-3.2.0.md).
 -- All rows are invented. Loaded by qa/acceptance/setup-acceptance.sh into a disposable local server; reload with
 -- "setup-acceptance.sh reset-fixtures". Covers: seven schemas, tables and views, the same table name in several schemas,
 -- long and fragment-friendly names, primary, foreign and composite keys, composite indexes, temporal columns and
--- quoted (mixed-case, reserved, spaced) identifiers.
+-- quoted (mixed-case, reserved, spaced) identifiers. 3.2.0: 120 empty bulk_NNN schemas plus zz_large_catalog_target,
+-- so one schema lies beyond the first 96 names (#68), and archive.orders has no declared key to archive.customer (#8).
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
-DROP SCHEMA IF EXISTS sales, finance, reporting, staging, analytics, archive CASCADE;
+DROP SCHEMA IF EXISTS sales, finance, reporting, staging, analytics, archive, zz_large_catalog_target CASCADE;
+DO $$ DECLARE s text; BEGIN
+  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname ~ '^bulk_[0-9]{3}$' LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP;
+END $$;
 DROP TABLE IF EXISTS public.app_user, public.settings, public."Order", public."CamelCaseTable" CASCADE;
 CREATE SCHEMA sales;
 CREATE SCHEMA finance;
@@ -81,6 +85,13 @@ CREATE VIEW analytics.daily_active_customers AS
 CREATE TABLE archive.orders (LIKE sales.orders INCLUDING ALL);
 CREATE TABLE archive.invoice (LIKE finance.invoice INCLUDING ALL);
 CREATE TABLE archive.customer (LIKE sales.customer INCLUDING ALL);
+
+-- large catalog (#68): the target sorts after every bulk schema
+DO $$ BEGIN
+  FOR i IN 1..120 LOOP EXECUTE format('CREATE SCHEMA bulk_%s', lpad(i::text, 3, '0')); END LOOP;
+END $$;
+CREATE SCHEMA zz_large_catalog_target;
+CREATE TABLE zz_large_catalog_target.found_me (id integer PRIMARY KEY, note text);
 
 -- Synthetic rows
 INSERT INTO public.app_user SELECT g, 'user' || g, 'User ' || g, date '2024-01-01' + g, now() - g * interval '1 day'
