@@ -14,6 +14,8 @@ final class JdbcNames {
    private static final String[] TABLE_TYPES = new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "FOREIGN TABLE"};
    /** #54: a bucket starting with this marker looks up tables and views whose name contains the rest. */
    static final String CONTAINS = "\u0001";
+   /** 3.1.1 (#68): this bucket loads the schemas (or catalogs, where the driver has no schemas) of the connection. */
+   static final String SCHEMAS = "\u0002";
    private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
 
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
@@ -22,6 +24,7 @@ final class JdbcNames {
 
    static CompletionCache.Loaded load(DatabaseMetaData metadata, String catalog, String schema, SqlCompletionContext.Target target, String bucket) throws SQLException {
       boolean[] complete = {false};
+      if (bucket.equals(SCHEMAS)) return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
       var names = read(metadata, catalog, schema, target, bucket, complete);
       return new CompletionCache.Loaded(names, complete[0]);
    }
@@ -149,6 +152,28 @@ final class JdbcNames {
 
       complete[0] = visited < 96;
       return var3;
+   }
+
+   /**
+    * 3.1.1 (#68): at most 96 schema names in insertable spelling (quoted where an unquoted name would change), from the
+    * driver's metadata only: SQLite attached databases, otherwise schemas, or catalogs where the driver has no schemas.
+    */
+   static List<String> schemas(DatabaseMetaData metadata, String catalog, boolean[] complete) throws SQLException {
+      var names = new ArrayList<String>();
+      int visited = 0;
+      boolean sqlite = metadata.getDatabaseProductName().equalsIgnoreCase("SQLite");
+      boolean catalogs = !sqlite && !metadata.supportsSchemasInTableDefinitions() && metadata.supportsCatalogsInTableDefinitions();
+      try (var statement = sqlite ? metadata.getConnection().prepareStatement("SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq") : null;
+           ResultSet rows = sqlite ? statement.executeQuery() : catalogs ? metadata.getCatalogs() : metadata.getSchemas(catalog, null)) {
+         while (names.size() < 96 && visited < 192 && rows.next()) {
+            visited++;
+            String name = rows.getString(sqlite ? "name" : catalogs ? "TABLE_CAT" : "TABLE_SCHEM");
+            if (name == null || name.length() > 128) continue;
+            names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
+         }
+         complete[0] = names.size() < 96 && visited < 192 && !rows.next();
+      }
+      return names;
    }
 
    private static boolean canInsert(DatabaseMetaData var0, String var1, boolean quoted) throws SQLException {
