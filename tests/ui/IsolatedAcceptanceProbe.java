@@ -41,7 +41,7 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved"))) {
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
@@ -49,6 +49,7 @@ public final class IsolatedAcceptanceProbe {
             else if (args[1].equals("prefs-index")) preferencesIndex();
             else if (args[1].equals("prefs-open")) preferencesOpen();
             else if (args[1].equals("saved")) savedNames();
+            else if (args[1].equals("optin")) prototypeArm();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -572,6 +573,20 @@ public final class IsolatedAcceptanceProbe {
       String text = saved();
       step("missing saved name not inserted", text.equalsIgnoreCase("SELECT * FROM sales.idx_saved"), text);
       optIn(datasource, false);
+   }
+
+   /** #87: prepares the prototype arm: opted in, identified, and one accepted table admitted (index not empty). */
+   private static void prototypeArm() throws Exception {
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      optIn(match.group(1), true);
+      var rows = list("SELECT * FROM sales.ord", true, "orders");
+      pick(rows, "orders  ·  Table");
+      Thread.sleep(1500);
+      Path index = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.plugins/dev.sqlghost.dbeaver/metadata-index");
+      step("prototype arm opted in with a saved name", shardText(index).contains("orders"), index);
+      clear();
    }
 
    private static void pick(List<String> rows, String containing) throws Exception {

@@ -37,6 +37,19 @@ class InstalledCompletionReportTest(unittest.TestCase):
         self.assertEqual(result["candidate_minus_stable"]["paired_ms"]["p95"], -30)
         self.assertEqual(result["candidate_minus_stable"]["paired_percent"]["p95"], -100 / 3)
 
+    def test_four_way_adds_the_prototype_arm_and_its_index_overhead(self):
+        (result,) = report.summarize([
+            row("native", 100), row("stable", 80), row("candidate", 50), row("prototype", 55),
+            row("native", 90, repeat=2), row("stable", 70, repeat=2), row("candidate", 60, repeat=2), row("prototype", 58, repeat=2),
+        ])
+        self.assertEqual(result["prototype"]["attempts"], 2)
+        self.assertEqual(result["prototype_minus_candidate"]["both_useful"], 2)
+        self.assertEqual(result["prototype_minus_candidate"]["paired_ms"]["p95"], 5)
+        self.assertEqual(result["candidate_minus_native"]["paired_ms"]["p95"], -30)
+        with self.assertRaisesRegex(ValueError, "missing paired attempt"):
+            tuple(report.summarize([row("native", 1), row("stable", 1), row("candidate", 1), row("prototype", 1),
+                                    row("native", 1, repeat=2), row("stable", 1, repeat=2), row("candidate", 1, repeat=2)]))
+
     def test_rejects_incomplete_three_way_and_accepts_legacy_pairs(self):
         with self.assertRaisesRegex(ValueError, "missing paired attempt"):
             tuple(report.summarize([row("native", 80), row("candidate", 60)]))
