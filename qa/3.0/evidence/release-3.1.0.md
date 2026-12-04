@@ -30,3 +30,11 @@ Owner GUI checklist results, installed F2 timings (#7), CT-138 memory checkpoint
 
 ## Publication
 
+- Annotated tag `v3.1.0` on `709728a` (in `main` via PR #66; `main` = `f07d431`); GitHub release `v3.1.0`, not a pre-release, marked Latest, with the exact ZIP and `SHA256SUMS.txt` from `build/release/3.1.0/` (no rebuild). Downloaded assets: `shasum -c` OK.
+- PR #66 merged with the GitHub Actions check failing at start-up (billing, #19, deferred); verification is the local evidence above.
+- `gh-pages` `b134918`: `update/releases/3.1.0/` added; `update/stable/` = 3.0.0, 3.0.1, 3.1.0; `update/beta/` = every release. No existing release directory changed. Hosted JAR SHA-256 = ZIP JAR (`6301f038…772b`).
+
+## Post-publication channel verification (public URLs, disposable DBeaver copy)
+
+- `update/stable/` offers 3.0.0, 3.0.1, 3.1.0 (no pre-releases); `update/beta/` offers 3.1.0.v202612041202 above 3.1.0.v202612041042-beta1 and 3.0.1.
+- 3.1.0 → 3.0.1 rollback from the stable channel; 3.0.1 → stable channel latest = 3.1.0; beta channel latest = 3.1.0. Each rc=0 with exactly one `dev.sqlghost.dbeaver` bundle.
