@@ -18,9 +18,22 @@ public class OutputAliasTest {
 
    public static void main(String[] args) {
       String select = "SELECT i.BillingCountry AS country, SUM(i.Total) AS revenue, COUNT(*) n FROM Invoice i GROUP BY i.BillingCountry ";
-      expect(select + "ORDER BY |", List.of("country", "revenue"));
-      expect(select + "ORDER BY r|", List.of("country", "revenue"));
-      expect(select + "ORDER BY revenue DESC, |", List.of("country", "revenue"));
+      // "COUNT(*) n" names its column without AS (#34, implicit alias).
+      expect(select + "ORDER BY |", List.of("country", "revenue", "n"));
+      expect(select + "ORDER BY r|", List.of("country", "revenue", "n"));
+      expect(select + "ORDER BY revenue DESC, |", List.of("country", "revenue", "n"));
+      expect("SELECT CASE WHEN Total > 5 THEN 'big' ELSE 'small' END bucket, Total FROM Invoice ORDER BY |", List.of("bucket"));
+      expect("SELECT max(Total) OVER (PARTITION BY CustomerId) FROM Invoice ORDER BY |", List.of());
+      expect("SELECT a.Title t FROM Album a ORDER BY |", List.of());
+      // #34: HAVING names output aliases, aggregates included, only where the dialect resolves them.
+      String having = "SELECT BillingCountry AS country, SUM(Total) AS revenue FROM Invoice GROUP BY BillingCountry HAVING ";
+      for (String dialect : List.of("MySQL", "mariadb", "sqlite")) {
+         expectIn(dialect, having + "|", List.of("country", "revenue"));
+         expectIn(dialect, having + "revenue > 10 AND |", List.of("country", "revenue"));
+      }
+      for (String dialect : java.util.Arrays.asList("postgresql", "oracle", "sqlserver", "StarRocks", null)) expectIn(dialect, having + "|", List.of());
+      expectIn("sqlite", "SELECT Total AS t FROM Invoice WHERE Total > 1 AND |", List.of());
+      expectIn("sqlite", having + "revenue |", List.of());
       expect("SELECT a.Title AS \"Album title\" FROM Album a\nORDER BY |", List.of("\"Album title\""));
       // Nested SELECT: only the scope holding the caret.
       expect("SELECT x.t AS outer_name FROM (SELECT Title AS inner_name FROM Album ORDER BY |", List.of("inner_name"));
@@ -57,6 +70,13 @@ select + "ORDER BY revenue LIMIT |",
          statement.execute("CREATE TABLE Artist (ArtistId INTEGER, Name TEXT)");
          String union = "SELECT Title AS t FROM Album UNION SELECT Name AS n FROM Artist ORDER BY ";
          statement.executeQuery(union + SqlCompletionContext.outputAliases(union, union.length()).getFirst()).close();
+         // HAVING and implicit aliases as offered for SQLite execute there.
+         statement.execute("CREATE TABLE Invoice (BillingCountry TEXT, Total REAL)");
+         String sqliteHaving = "SELECT BillingCountry AS country, SUM(Total) AS revenue FROM Invoice GROUP BY BillingCountry HAVING ";
+         for (String alias : SqlCompletionContext.outputAliases(sqliteHaving, sqliteHaving.length(), "sqlite"))
+            statement.executeQuery(sqliteHaving + alias + " IS NOT NULL").close();
+         String implicit = "SELECT COUNT(*) n FROM Invoice ORDER BY ";
+         statement.executeQuery(implicit + SqlCompletionContext.outputAliases(implicit, implicit.length()).getFirst()).close();
       } catch (java.sql.SQLException e) {
          throw new AssertionError(e);
       }
