@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 — 2026-12-04 (stable)
+
+Plug-in version `3.0.1.v202612041024`. See [release notes](RELEASE-NOTES.md#301). Accepted by the owner on 3.0.1 Beta 1; the release has the same production code.
+
+- Everything from 3.0.1 Beta 1 (#43, #17, #7).
+
 ## 3.0.1-beta.1 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.1.v202612041014-beta1`. See [release notes](RELEASE-NOTES.md#301-beta1).

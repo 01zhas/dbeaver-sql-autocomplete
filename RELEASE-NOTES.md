@@ -1,5 +1,21 @@
 # Release Notes
 
+## 3.0.1
+
+Stable release of the 3.0.1 reliability milestone. Plug-in version `3.0.1.v202612041024`. Updates 3.0.0, 3.0.1 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The owner accepted 3.0.1 Beta 1 as a whole; this release has the same production code.
+
+### What's new
+
+The fixes of [3.0.1 Beta 1](#301-beta1): competing column history after `WHERE alias.` (#43), defined and documented value abstentions (#17), and no queued metadata lookups for rows passed with details open (#7).
+
+### Verification and open items
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; P2 updates from 3.0.0 and 3.0.1 Beta 1 in a disposable copy. Not verified: the individual owner checklist results, installed F2 timings (#7), closed-editor memory checkpoints (#24), installed latency (#27), real JDBC beyond SQLite, Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
+
 ## 3.0.1-beta.1
 
 Pre-release of the 3.0.1 reliability milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.1.v202612041014-beta1`; updates 3.0.0 and the 3.0.0 betas in place through **Installed Software → Update…** on the beta channel. History, learned values and preferences are kept.
