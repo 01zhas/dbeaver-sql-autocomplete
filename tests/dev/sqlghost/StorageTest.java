@@ -1,5 +1,7 @@
 package dev.sqlghost;
 
+import java.util.List;
+
 import java.nio.file.Files;
 import java.sql.DriverManager;
 
@@ -29,6 +31,32 @@ public class StorageTest {
          var names = JdbcNames.read(connection.getMetaData(), null, null, target, "cus");
          if (!names.contains("customer_id") || !names.contains("customer_name"))
             throw new AssertionError("SQLite columns: " + names);
+      }
+      // #54: a table found by a fragment of its name, beyond a full prefix page, with a literal underscore.
+      try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:"); var sql = connection.createStatement()) {
+         for (int i = 0; i < 120; i++) sql.execute("create table aaa_filler_" + i + " (id integer)");
+         for (String table : List.of("fact_supplier_invoice_daily_snapshot", "fact_supplierXinvoice_daily_snapshot",
+               "billing_monthly_settlement_archive", "invoice", "invoice_events"))
+            sql.execute("create table " + table + " (id integer)");
+         sql.execute("create view supplier_invoice_view as select 1 as id");
+         var target = SqlCompletionContext.detect("select * from supplier_invoice", 30);
+         if (target == null || !target.tableSearch()) throw new AssertionError("No table target");
+         var found = JdbcNames.read(connection.getMetaData(), null, null, target, JdbcNames.CONTAINS + "supplier_invoice");
+         if (!found.containsAll(List.of("fact_supplier_invoice_daily_snapshot", "supplier_invoice_view"))
+               || found.contains("fact_supplierXinvoice_daily_snapshot")) throw new AssertionError("Fragment lookup: " + found);
+         var ending = JdbcNames.read(connection.getMetaData(), null, null, SqlCompletionContext.detect("select * from settlement_archive", 32),
+            JdbcNames.CONTAINS + "settlement_archive");
+         if (!ending.equals(List.of("billing_monthly_settlement_archive"))) throw new AssertionError("Fragment at the end: " + ending);
+         var prefix = JdbcNames.read(connection.getMetaData(), null, null, SqlCompletionContext.detect("select * from invoice", 21), "invoice");
+         if (prefix.contains("fact_supplier_invoice_daily_snapshot")) throw new AssertionError("Prefix lookup changed: " + prefix);
+         // A written schema scopes the search: reporting's table, not main's, and the target keeps the qualifier.
+         sql.execute("attach database ':memory:' as reporting");
+         sql.execute("create table reporting.ledger_supplier_invoice (id integer)");
+         var qualified = SqlCompletionContext.detect("select * from reporting.supplier_invoice", 40);
+         if (qualified == null || qualified.schema() == null || !qualified.prefix().equals("supplier_invoice"))
+            throw new AssertionError("Qualified table target: " + qualified);
+         var scoped = JdbcNames.read(connection.getMetaData(), null, null, qualified, JdbcNames.CONTAINS + "supplier_invoice");
+         if (!scoped.equals(List.of("ledger_supplier_invoice"))) throw new AssertionError("Schema-scoped fragment lookup: " + scoped);
       }
       System.out.println("History and SQLite metadata scenarios passed");
    }

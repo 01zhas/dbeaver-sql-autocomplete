@@ -76,3 +76,7 @@ downstream text moved and was restored without a document edit. Word wrap and
 host-managed line styles retain the single-line fallback. The prototype now
 retains bounded horizontal indentation and masks literals in persisted history.
 Full editor verification, viewport edge cases and measurement are still pending.
+
+## 2026-12-04 — Owner acceptance of 3.0.1 Beta 1
+
+The owner accepted the published pre-release `3.0.1.v202612041014-beta1` (`v3.0.1-beta.1`, ZIP SHA-256 `219a7c7c…6f2b`) as a whole and asked to prepare the stable 3.0.1 release if no critical correctness, security, installation or data-loss blocker exists. The individual MB-01..MB-05 results in [MANUAL-ACCEPTANCE-3.0.1.md](MANUAL-ACCEPTANCE-3.0.1.md) were not returned and are not recorded as passed; in particular the CT-138 memory checkpoints (MB-04, #24) remain unmeasured. #43 and #17 are closed against their acceptance criteria; #7 stays open for installed F2 timings, editor/datasource switching and the delayed Shift+Tab path on a real driver; #24 stays open. Publishing the stable 3.0.1 needs the owner's explicit approval of that publication.

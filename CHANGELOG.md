@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.1.0-beta.1 — 2026-12-04 (pre-release)
+
+Plug-in version `3.1.0.v202612041042-beta1`. See [release notes](RELEASE-NOTES.md#310-beta1).
+
+- After FROM or JOIN, the suggestion list also finds tables and views by a fragment of their name (three or more characters), after the prefix matches; choosing one replaces only the typed fragment (#54).
+- Output aliases are offered in HAVING on MySQL/MariaDB and SQLite, and aliases written without AS after a call or CASE expression count as output aliases (#34).
+- Contains the 3.0.1 fixes.
+
+## 3.0.1 — prepared stable release, awaiting the owner's publication approval
+
+Plug-in version `3.0.1.v202612041024`. See [release notes](RELEASE-NOTES.md#301). Accepted by the owner on 3.0.1 Beta 1; the release has the same production code.
+
+- Everything from 3.0.1 Beta 1 (#43, #17, #7).
+
 ## 3.0.1-beta.1 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.1.v202612041014-beta1`. See [release notes](RELEASE-NOTES.md#301-beta1).

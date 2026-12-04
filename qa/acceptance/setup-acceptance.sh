@@ -13,11 +13,11 @@ set -euo pipefail
 ACC=${SQLGHOST_ACCEPTANCE_DIR:-$HOME/SQLGhostAcceptance}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SOURCE_APP=${SQLGHOST_SOURCE_APP:-/Applications/DBeaver.app}
-# Candidate: the published 3.0.1-beta.1 (downloaded); upgrade copy: the published stable 3.0.0.
+# Candidate: the published 3.1.0-beta.1 (downloaded); upgrade copy: the published stable 3.0.0.
 RELEASES=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download
-CANDIDATE_URL=$RELEASES/v3.0.1-beta.1/sql-ghost-text-3.0.1-beta.1-p2.zip
-CANDIDATE_SHA=219a7c7c6d76e2c64b7fb96fe8570d253c502ba3e31ac4bb0327642587b96f2b
-CANDIDATE_VERSION=3.0.1.v202612041014-beta1
+CANDIDATE_URL=$RELEASES/v3.1.0-beta.1/sql-ghost-text-3.1.0-beta.1-p2.zip
+CANDIDATE_SHA=c24fe7b9d84c7a9831055197b443a568d57c707837d7691986472195e6a57b81
+CANDIDATE_VERSION=3.1.0.v202612041042-beta1
 BASE_URL=$RELEASES/v3.0.0/sql-ghost-text-3.0.0-p2.zip
 BASE_SHA=5951ec0e67b67341f0d0fb75ffc847fa22b4da91b0ec6577f2a30b5d886a6e60
 BASE_VERSION=3.0.0.v202612040808

@@ -99,6 +99,23 @@ final class CompletionChoices {
       return -1;
    }
 
+   /**
+    * #54: tables and views found by a fragment of their name, after the prefix matches: delimiter-boundary matches,
+    * then other contiguous matches, shorter names first. Each replaces the typed fragment, in the list only.
+    */
+   static List<Choice> relationFragments(List<String> names, String fragment, SqlCompletionContext.Name schema, int limit) {
+      String typed = fragment.toLowerCase(java.util.Locale.ROOT);
+      return names.stream().distinct()
+         .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
+            .thenComparing(Comparator.naturalOrder()))
+         .limit(limit)
+         .map(name -> new Choice(name, name + "  ·  Table", null, true,
+            new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, schema, new SqlCompletionContext.Name(name, false)), null),
+            0, null, null, fragment.length()))
+         .toList();
+   }
+
    /** #36: all ungrouped SELECT expressions as one choice (when several), then each one; inserted at an empty name position. */
    static List<Choice> groupingExpressions(List<String> expressions) {
       var result = new java.util.ArrayList<Choice>();
