@@ -1,6 +1,6 @@
 # Manual GUI acceptance — 3.1.0 (owner)
 
-You run every check here yourself, in one session. The agent never runs these checks, never controls the screen and never marks a check passed. Fill in each **Result** line with PASS, FAIL or BLOCKED and a short note; for a FAIL record the exact SQL, the keys you pressed and what appeared. Checks are added here as 3.1.0 work lands; run the session when the milestone's final beta is announced.
+You run every check here yourself, in one session. The agent never runs these checks, never controls the screen and never marks a check passed. Fill in each **Result** line with PASS, FAIL or BLOCKED and a short note; for a FAIL record the exact SQL, the keys you pressed and what appeared. This is the consolidated 3.1.0 session: run it on stable 3.1.0 (published under the owner's release authorization; your results still count as its acceptance).
 
 **Status of every item:** Implementation complete → Automated tests passed → **Pending owner GUI acceptance**. Earlier sessions: [3.0.1](MANUAL-ACCEPTANCE-3.0.1.md), [3.0.0](MANUAL-ACCEPTANCE.md).
 
@@ -8,8 +8,9 @@ You run every check here yourself, in one session. The agent never runs these ch
 
 | Item | Value |
 |---|---|
-| Version | `3.1.0.v202612041042-beta1` (pre-release `v3.1.0-beta.1`) |
-| ZIP SHA-256 | `c24fe7b9d84c7a9831055197b443a568d57c707837d7691986472195e6a57b81` (the setup script downloads and checks it) |
+| Version | `@VER@` (stable `v3.1.0`) |
+| ZIP SHA-256 | `@SHA@` (the setup script downloads and checks it) |
+| Upgrade baseline | published stable `3.0.1.v202612041024`, SHA-256 `d244bebc…7201` (the upgrade copy) |
 
 ## Setup (Terminal)
 
@@ -45,20 +46,13 @@ Connect to **Acceptance Music** and open a SQL editor on it.
 
 **Result:**
 
-### MC-03 · Experimental history replay past a single learned value · #50
+### MC-03 · History replay past a single learned value (default on) · #50
 
 Value learning must be on (the default: **Preferences → SQL Ghost Text → Learn literal values**).
 
-1. Default (flag off). Execute twice: `SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email;` On a new line type `SELECT * FROM Customer c WHERE ` Expected: the Ghost Text stops at `c.Country =` (no value).
-2. Quit the acceptance copy and turn the experiment on:
-
-   ```bash
-   printf '%s\n' '-Dsqlghost.experimental.valueReplay=true' >> ~/SQLGhostAcceptance/DBeaver-Acceptance.app/Contents/Eclipse/dbeaver.ini
-   ```
-
-   Start it again (`open -n ~/SQLGhostAcceptance/DBeaver-Acceptance.app`) and type step 1's line. Expected: `c.Country = 'Canada' ORDER BY c.Email` (Tab accepts; nothing is executed).
+1. Execute twice: `SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email;` On a new line type `SELECT * FROM Customer c WHERE ` Expected: `c.Country = 'Canada' ORDER BY c.Email` (Tab accepts; nothing is executed).
+2. **Preferences → SQL Ghost Text**, clear **Continue remembered statements past a value when only one value was learned for it**, apply, and type the line again. Expected: the Ghost Text stops at `c.Country =` (no value). Select the option again.
 3. Execute `SELECT * FROM Customer c WHERE c.Country = 'Brazil' ORDER BY c.Email;` and type the line again. Expected: it stops at `c.Country =` (two values; pick one from the value list).
-4. Judge whether this should become default behavior; the experiment stays off until you decide.
 
 **Result:**
 
@@ -66,6 +60,16 @@ Value learning must be on (the default: **Preferences → SQL Ghost Text → Lea
 
 1. Type `SELECT "Art FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId` and put the caret right after `"Art` (if the editor auto-closed the quote, leave it). Press ⌘⌥G.
 2. Expected: the list shows `al."ArtistId"` and `ar."ArtistId"`. Choose `ar."ArtistId"`: the line becomes `SELECT ar."ArtistId" FROM …` with one closing quote, and one Undo restores `SELECT "Art`.
+
+**Result:**
+
+### MC-05 · Upgrade from stable 3.0.1 keeps history (at the end)
+
+Quit the acceptance copy, then `open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app --args -clean` (it has stable 3.0.1).
+
+1. Connect to **Acceptance Music**, execute `SELECT g.Name FROM Genre g ORDER BY g.Name;`, then type `SELECT g.Name FROM Genre g ` and check that `ORDER BY g.Name` is offered. Press Esc.
+2. **Help → Install New Software → Add… → Archive…**, choose `~/SQLGhostAcceptance/candidate/sql-ghost-text-3.1.0-p2.zip`, install **SQL Ghost Text for DBeaver**, trust the unsigned content and restart.
+3. **Help → Installation Information** lists `@VER@`. Step 1's typing still offers `ORDER BY g.Name`.
 
 **Result:**
 

@@ -119,14 +119,19 @@ final class PersonalizationRankingAcceptanceTest {
    void productionRankingAgainstFrequencyRecencyBaseline() throws Exception {
       var report = new StringBuilder("Personalization ranking (#6): production vs prefix/frequency/recency baseline\n");
       report.append(String.format(Locale.ROOT, "%d events x %d seeds per scenario; buckets by earlier events; cells: Top-1 correct/probes, "
-         + "wrong offers, keystroke savings%n", EVENTS, SEEDS));
+         + "wrong offers, keystroke savings; compressed = real time (ms apart), timed = 45 min apart, 10 per day%n", EVENTS, SEEDS));
+      for (boolean timed : List.of(false, true))
       for (var scenario : scenarios()) {
          var tallies = Map.of("production", new Tally(), "baseline", new Tally());
          for (int seed = 0; seed < SEEDS; seed++) {
             var random = new Random(6_000 + seed);
             var baseline = new Baseline();
             try (var state = new GoldenScenarioAcceptanceTest.State(null)) {
+               // Timed (#64): about ten executions per working day, 45 minutes apart, then a night; compressed: real time.
+               long[] simulated = {System.currentTimeMillis() - 30L * 86_400_000L};
+               if (timed) state.feedback.clock = () -> simulated[0];
                for (int event = 0; event < EVENTS; event++) {
+                  if (timed) simulated[0] += event % 10 == 9 ? 16L * 3_600_000L : 45L * 60_000L;
                   var intent = scenario.habitAt().apply(event).apply(random);
                   state.settle();
                   String offered = production(state, "a", intent, "");
@@ -148,7 +153,7 @@ final class PersonalizationRankingAcceptanceTest {
             }
          }
          for (String system : List.of("production", "baseline")) {
-            report.append(String.format(Locale.ROOT, "%-22s %-10s", scenario.name(), system));
+            report.append(String.format(Locale.ROOT, "%-10s %-22s %-10s", timed ? "timed" : "compressed", scenario.name(), system));
             long probes = 0, correct = 0, wrong = 0, length = 0, saved = 0;
             for (int b = 0; b < BUCKETS.length; b++) {
                var cell = tallies.get(system).cells[b];

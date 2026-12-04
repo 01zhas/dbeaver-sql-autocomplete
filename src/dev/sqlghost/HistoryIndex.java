@@ -62,6 +62,12 @@ final class HistoryIndex {
          Map<Integer, String> lineBreaks) {
       long observations() { return counter.raw(); }
       long latest() { return counter.latest(); }
+      /** Decayed weight (session, short-term, long-term mixed as in ranking), for competing continuations (#64). */
+      double weight(long now) {
+         double sum = 0;
+         for (int level = 0; level < HISTORY_WEIGHTS.length; level++) sum += HISTORY_WEIGHTS[level] * counter.read(level, now);
+         return sum;
+      }
    }
    private static final String DELIMITER = "\u001f";
    private static final class StatementIndex {

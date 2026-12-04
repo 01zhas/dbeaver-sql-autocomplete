@@ -1,12 +1,14 @@
 # Changelog
 
-## 3.1.0-beta.2 — 2026-12-04 (pre-release)
+## 3.1.0 — 2026-12-04 (stable)
 
-Plug-in version `3.1.0.v202612041144-beta2`. See [release notes](RELEASE-NOTES.md#310-beta2).
+Plug-in version `3.1.0.v202612041202`. See [release notes](RELEASE-NOTES.md#310). Published under the owner's explicit 3.1.0 release authorization; 3.1.0 Beta 2 was prepared but not published.
 
-- Experimental, off by default (`-Dsqlghost.experimental.valueReplay=true`): a remembered query continues as Ghost Text past a comparison value when value learning is on and exactly one value was learned for that comparison at or after the query's latest run. Without the flag, Ghost Text stops before every value as before (#50).
+- A remembered query continues as Ghost Text past a comparison value when value learning is on and exactly one value was learned for that comparison at or after the query's latest run. On by default; **Preferences → SQL Ghost Text → History** turns it off, and it is off whenever value learning is off (#50).
+- Exact and template history replay follow the latest statement only while its continuation is not contested: they stop before the first token where the latest continuation holds less than 65% of the time-decayed weight of the matching history (CT-044 revised, #64).
 - Values of a statement executed while value learning was off are no longer learned when learning is switched on before the statement is stored.
 - With two or more tables in scope, a partial double-quoted column name (`SELECT "Art`) lists the matching quoted columns when the list is requested; names match case-sensitively, a shared name is inserted qualified (`ar."ArtistId"`), and an auto-closed quote is replaced (#33).
+- Everything from 3.1.0 Beta 1 (#54, #34) and stable 3.0.1.
 
 ## 3.1.0-beta.1 — 2026-12-04 (pre-release)
 

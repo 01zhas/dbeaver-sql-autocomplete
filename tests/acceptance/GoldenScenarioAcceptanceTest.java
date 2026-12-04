@@ -302,12 +302,12 @@ final class GoldenScenarioAcceptanceTest {
             scenario.complete() && target != null, null, keywords, capabilities,
             current -> new MetadataSuggestions.Result(List.of(), names(scenario, current), null, scenario.complete()),
             graph.snapshotGraph(scenario.connection()), engine(), null, Long.MAX_VALUE, false,
-            System.currentTimeMillis(), 0, 0, 0));
+            feedback.clock.getAsLong(), 0, 0, 0));
          return response.source() + "\0" + response.result().insertionText();
       }
 
-      /** As in production: the experimental value replay (#50) needs its flag and value learning on. */
-      boolean valueReplay = PredictionEngine.VALUE_REPLAY;
+      /** As in production: value replay (#50) is on by default (preference) and needs value learning on. */
+      boolean valueReplay = true;
 
       private PredictionEngine engine() {
          var engine = new PredictionEngine(index);

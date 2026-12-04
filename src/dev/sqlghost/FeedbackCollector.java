@@ -37,6 +37,8 @@ final class FeedbackCollector implements AutoCloseable {
    private PredictionHistoryFile file = new PredictionHistoryFile(null);
    /** Literal-value learning; on by default, switched from the preference page. */
    volatile boolean learnValues = true;
+   /** Observation time; replaceable only by tests that simulate days of use (#64). */
+   volatile java.util.function.LongSupplier clock = System::currentTimeMillis;
    private volatile java.util.function.Consumer<Exception> log;
    private long rejected;
    private boolean reportedOverload;
@@ -71,7 +73,7 @@ final class FeedbackCollector implements AutoCloseable {
    boolean confirmed(String editorId, String connection, String dialect, String catalog, String schema, String sql,
          HistoryIndex.ObservationType type) {
       if (connection == null || sql == null || sql.length() > 2 * SqlCompletionContext.WINDOW) return false;
-      long timestamp = System.currentTimeMillis();
+      long timestamp = clock.getAsLong();
       // Value learning as it was when the statement ran: switching it on later must not learn this statement's values.
       boolean values = learnValues;
       return enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp, values), MAX_QUEUED);
@@ -110,7 +112,7 @@ final class FeedbackCollector implements AutoCloseable {
          String statement = masked.substring(bounds.start(), separator);
          if (AstConfirmation.completeQuery(statement, dialect, preferences))
             collect(editorId, connection, dialect.getDialectId(), catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
-               System.currentTimeMillis(), values);
+               clock.getAsLong(), values);
       }, MAX_QUEUED);
    }
 

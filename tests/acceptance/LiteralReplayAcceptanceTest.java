@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * #50, experimental: exact history continues through a literal only with the single learned value for that comparison,
+ * #50 (on by default, preference "replayLearnedValues"): exact history continues through a literal only with the single learned value for that comparison,
  * learned at or after the remembered statement's latest run. Everything goes through production ingestion
- * (FeedbackCollector, journal, restart) and {@link PredictionPipeline}. Without the experimental flag, or with value
+ * (FeedbackCollector, journal, restart) and {@link PredictionPipeline}. With the preference off, or with value
  * learning off, the original literal abstention holds.
  */
 final class LiteralReplayAcceptanceTest {
@@ -61,7 +61,7 @@ final class LiteralReplayAcceptanceTest {
          exec(state, CANADA);
          assertTrue(predict(state, TYPED).contains("c.Country = 'Canada' ORDER BY c.Email"), predict(state, TYPED));
          state.valueReplay = false;
-         abstains(predict(state, TYPED), "default (flag off) must keep the literal abstention");
+         abstains(predict(state, TYPED), "preference off must keep the literal abstention");
          state.valueReplay = true;
          state.feedback.learnValues = false;
          abstains(predict(state, TYPED), "value learning off must abstain");
