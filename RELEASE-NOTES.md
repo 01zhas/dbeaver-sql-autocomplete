@@ -1,5 +1,31 @@
 # Release Notes
 
+## 3.0.0-beta.5
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040602-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
+
+### What's new
+
+- **Multiline history**: when an earlier statement was written over several lines, the replayed suggestion now ends at its line break. Ghost Text shows one line, so the rest was previously offered flattened onto the current line, which no longer matched your layout. Continue on the next line to get the next part. History stores only the positions of line breaks, never comments or indentation (#42).
+- **ORDER BY after a set operation**: `ORDER BY` after `UNION`, `INTERSECT` or `EXCEPT` offers the first arm's output aliases, which is what the engines accept (#34).
+- **Offline install**: [INSTALL.md](INSTALL.md) explains that the release ZIP registers the beta channel for later updates, and how to keep the installation strictly offline (#20).
+- Everything from beta 4.
+
+### Verification
+
+- STANDARD on the exact release commit and ZIP (commit on the GitHub release): JUnit acceptance, property and learning suites, 380 golden scenarios with 0 incorrect offers, and the FAST regression set with new tests for the line-break replay. The lightweight SWT editor test is blocked on macOS (focus, #21).
+- Synthetic replay: the frozen public-v1-extended corpus is identical to beta 4 (open-test precision 1.000). The new analytical-v1 corpus of longer multiline SQL (#23) gives warm precision 0.933 vs 0.750 for 2.0 and 0 positions lost to 2.0, but gate 10 is still not met (precision below 0.99; see #43).
+- GUI Archive installation of beta 4 in a disposable DBeaver 26.2.5 copy (#20), and a headless P2 update from beta 4 to this release through the public beta channel.
+- **Not verified for this beta:** real JDBC on PostgreSQL, MySQL and StarRocks (SQLite only), Windows and Linux. No GitHub Actions CI on this account (#19); all results are local.
+
+### Known limitations
+
+As in [beta 4](#300-beta4), plus: at the outer `SELECT` after a CTE the suggestion may be `* FROM` instead of your column list (#43).
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the release page. Betas 1–4 stay available for rollback.
+
 ## 3.0.0-beta.4
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040515-beta4`; updates betas 1–3 in place through **Installed Software → Update…**.
