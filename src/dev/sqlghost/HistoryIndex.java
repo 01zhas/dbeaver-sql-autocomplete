@@ -158,8 +158,11 @@ final class HistoryIndex {
          .toList();
    }
    record Counts(double[] weighted, long[] raw, long[] latest) {}
-   /** {@code aliasSlot}: the longest observed context was followed only by an alias declaration, never by a candidate. */
-   record Evidence(List<Counts> ngrams, Counts template, Counts exact, boolean aliasSlot) {}
+   /**
+    * {@code aliasSlot}: the longest observed context was followed only by an alias declaration, never by a candidate.
+    * {@code unsupported}: it was followed only by words that are not candidates (an alias, an output alias, a literal).
+    */
+   record Evidence(List<Counts> ngrams, Counts template, Counts exact, boolean aliasSlot, boolean unsupported) {}
 
    record Stats(int observations, int tokens, int ngramRows, int exactStatements, int templateStatements) {}
 
@@ -418,13 +421,13 @@ final class HistoryIndex {
       var result = new Evidence(List.copyOf(levels),
          prefixCounts(index.templates.get(new StatementKey(dialect, catalog, schema)), template, normalizedTargets, now),
          prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now),
-         aliasSlot(index, deepest, normalizedTargets));
+         aliasSlot(index, deepest, normalizedTargets), unsupported(deepest, normalizedTargets));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
    }
 
    private static Evidence emptyEvidence(int size) {
       Counts empty = new Counts(new double[size], new long[size], new long[size]);
-      return new Evidence(List.of(), empty, empty, false);
+      return new Evidence(List.of(), empty, empty, false, false);
    }
 
    private static boolean aliasSlot(ConnectionIndex index, Int2ObjectOpenHashMap<Count> row, List<Integer> targets) {
@@ -433,6 +436,16 @@ final class HistoryIndex {
          Integer id = index.interned.get("ALIAS_" + slot);
          if (id != null && row.getOrDefault((int) id, EMPTY).raw() > 0) return true;
       }
+      return false;
+   }
+
+   /**
+    * #43: the longest observed context was followed only by words that are not candidates here (an output alias, a
+    * literal); shorter contexts would then rank a word the user never wrote at this point.
+    */
+   private static boolean unsupported(Int2ObjectOpenHashMap<Count> row, List<Integer> targets) {
+      if (row == null || targets.stream().anyMatch(id -> row.getOrDefault((int) id, EMPTY).raw() > 0)) return false;
+      for (var entry : row.int2ObjectEntrySet()) if (entry.getValue().raw() > 0) return true;
       return false;
    }
 

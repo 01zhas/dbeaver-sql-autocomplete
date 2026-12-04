@@ -363,7 +363,7 @@ final class SqlCompletionContext {
          String var4 = ((SqlCompletionContext.Token)var0.get(var1)).keyword();
 
          if (var4.equals("SELECT") && var3.isEmpty() && var1 == var0.size() - 1)
-            return new SqlSyntax.Site(var3, SqlSyntax.Slot.SELECT_LIST);
+            return new SqlSyntax.Site(var3, SqlSyntax.Slot.SELECT_LIST, var1 > 0 && var0.get(var1 - 1).is(")"));
          if (var1 > 0 && var0.get(var1).is("*") && var0.get(var1 - 1).is("SELECT")
                && "FROM".regionMatches(true, 0, var3, 0, var3.length())
                && var1 + (var3.isEmpty() ? 1 : 2) == var0.size())
