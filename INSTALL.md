@@ -41,11 +41,12 @@ Version order: each beta has a higher version than the previous one, and each st
 
    In PowerShell: `Get-FileHash .\sql-ghost-text-3.1.1-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
 
-2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
+2. Disconnect the computer from the network. With a compatible DBeaver already installed, choose **Help → Install New Software… → Add… → Archive…** and select the ZIP, including directly from a USB drive.
+3. Clear **Contact all update sites during install to find required software**. Select **SQL Ghost Text for DBeaver**, finish the installation and restart.
 
-The ZIP refers to the stable channel. Loading it registers `https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/` as an enabled update site, so **Installed Software → Update…** works afterwards without adding the URL. The site is registered as a system site, so it is not shown under **Available Software Sites**.
+The self-contained ZIP carries the feature, plug-in and its runtime libraries. DBeaver's installer may still consult enabled repositories when **Contact all update sites** is checked. Older ZIPs through 3.1.1 also register their online channel. Keep the network disconnected throughout installation when zero network access is required.
 
-If the computer is online and **Contact all update sites during install to find required software** is ticked (the default), P2 may download the plug-in from that channel instead of the ZIP. **Trust Authorities** then lists `https://01zhas.github.io`. The content is the same release and the checksum still applies. For a strictly offline install, untick that box.
+For a local upgrade, select the newer ZIP using the same procedure. For future online updates, add the desired channel from the table above when connected, then use **Installed Software → Update…**.
 
 The plug-in is unsigned (owner decision, no paid code signing). Verify the ZIP with `SHA256SUMS.txt` before installing, and trust only the **Unsigned** row for `dev.sqlghost.dbeaver`.
 
