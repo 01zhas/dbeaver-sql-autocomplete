@@ -205,7 +205,14 @@ public class DiscoveryEditorTest {
          var table = (org.eclipse.swt.widgets.Table) rows.get(picker);
          if (table == null || table.isDisposed() || table.getItemCount() != visible.size())
             return List.of();
-         return visible.stream().map(choice -> SuggestionPicker.row(choice, null, null)).map(row -> row.name() + ":" + row.kind()).toList();
+         var info = SuggestionPicker.class.getDeclaredMethod("cachedInfo", CompletionChoices.Choice.class);
+         info.setAccessible(true);
+         var result = new ArrayList<String>();
+         for (var choice : visible) {
+            var row = SuggestionPicker.row(choice, (ColumnInspector.Info) info.invoke(picker, choice), null);
+            result.add(row.name() + ":" + row.kind());
+         }
+         return result;
       } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
    }
 
@@ -378,6 +385,80 @@ public class DiscoveryEditorTest {
       delayMs = 0;
    }
 
+   /** Multi-schema PostgreSQL (qa/acceptance/postgres-fixture.sql), selected with -Ddiscovery.postgres=<jdbc url>. */
+   private static void postgres() throws Exception {
+      // Cold metadata: the first list of a session must still open once the slow load finishes, without another key.
+      HistoryCapture.METADATA.clear("discovery-fixture");
+      delayMs = 1500;
+      reset("", 0);
+      type("SELECT * FROM ");
+      check(awaitShown("app_user", 6000) >= 0, "PG: cold FROM | opens when the metadata arrives");
+      delayMs = 0;
+      reset("", 0);
+      type("SELECT * FROM ");
+      check(awaitShown("app_user", 3000) >= 0, "PG: FROM | lists the default schema's tables");
+      // Schemas load separately; once loaded they join the open list (no extra key).
+      pump(() -> shown().contains("archive:SCHEMA"), 3000);
+      for (String schema : List.of("sales", "finance", "reporting", "staging", "analytics", "archive"))
+         check(shown().contains(schema + ":SCHEMA"), "PG: FROM | lists schema " + schema + ": " + shown());
+      type("rep");
+      check(awaitShown("reporting", 1000) >= 0, "PG: FROM rep| keeps reporting");
+      key(SWT.CR, '\r');
+      pump(() -> widget.getText().endsWith("reporting."), 500);
+      check(widget.getText().equals("SELECT * FROM reporting."), "PG: Enter inserts reporting.");
+      check(awaitShown("fact_supplier_invoice_daily_snapshot", 3000) >= 0, "PG: reporting.| lists its relations");
+      pump(() -> shown().contains("v_invoice_aging:VIEW"), 2000);
+      check(shown().contains("v_invoice_aging:VIEW") && shown().contains("sales_daily_summary:TABLE"), "PG: views are listed and marked: " + shown());
+      check(!shows("orders"), "PG: no relation of another schema after reporting.");
+      type("sales");
+      check(awaitShown("sales_daily_summary", 1000) >= 0 && shows("sales_by_region_monthly"), "PG: reporting.sales| narrows by prefix");
+      check(!shows("fact_supplier_invoice_daily_snapshot"), "PG: reporting.sales| drops non-matching relations");
+
+      reset("", 0);
+      type("SELECT * FROM reporting.invoice");
+      check(awaitShown("fact_supplier_invoice_daily_snapshot", 3000) >= 0, "PG: reporting.invoice| finds a long name by fragment");
+
+      reset("", 0);
+      type("SELECT * FROM finance.invoice WHERE date");
+      check(awaitShown("invoice_date", 3000) >= 0 && shows("due_date") && shows("payment_date"), "PG: WHERE date| finds temporal columns");
+
+      reset("", 0);
+      type("SELECT * FROM sales.orders o WHERE o.date");
+      check(awaitShown("order_date", 3000) >= 0 && shows("created_date") && shows("shipped_date"), "PG: o.date| finds temporal columns");
+      check(!shows("invoice_date"), "PG: o.date| has no column of another relation");
+
+      reset("", 0);
+      type("SELECT * FROM reporting.customer c WHERE c.");
+      check(awaitShown("full_name", 3000) >= 0, "PG: same-named table resolves in its own schema");
+      check(!shows("email"), "PG: reporting.customer does not show sales.customer columns");
+      reset("", 0);
+      type("SELECT * FROM archive.customer c WHERE c.");
+      check(awaitShown("email", 3000) >= 0 && !shows("full_name"), "PG: archive.customer has its own columns");
+
+      reset("", 0);
+      type("SELECT * FROM sales.orders o JOIN sales.cust");
+      check(awaitShown("customer", 3000) >= 0, "PG: JOIN sales.cust| lists customer");
+      reset("SELECT  FROM sales.orders o", 7);
+      type("ord");
+      check(awaitShown("order_id", 3000) >= 0 && shows("order_date"), "PG: SELECT ord| FROM sales.orders o lists columns");
+      key(SWT.CR, '\r');
+      pump(() -> !widget.getText().startsWith("SELECT ord FROM"), 500);
+      check(widget.getText().matches("SELECT order_(id|date) FROM sales\\.orders o"), "PG: right context preserved: " + widget.getText());
+      reset("", 0);
+      type("SELECT * FROM finance.invoice WHERE amount");
+      check(awaitShown("amount", 3000) >= 0 && shown().getFirst().startsWith("amount:"), "PG: exact column first: " + shown());
+      reset("", 0);
+      type("SELECT * FROM sales.ord");
+      check(awaitShown("orders", 3000) >= 0 && shows("order_line"), "PG: FROM sales.ord| lists orders and order_line");
+
+      reset("", 0);
+      type("SELECT * FROM staging.\"R");
+      check(awaitShown("\"Raw Events\"", 3000) >= 0, "PG: after a quote, a relation that needs quoting is listed: " + shown());
+      key(SWT.CR, '\r');
+      pump(() -> widget.getText().contains("Raw Events"), 500);
+      check(widget.getText().startsWith("SELECT * FROM staging.\"Raw Events"), "PG: Enter completes the quoted name: " + widget.getText());
+   }
+
    public static void main(String[] args) throws Exception {
       display = new Display();
       shell = new Shell(display);
@@ -397,8 +478,9 @@ public class DiscoveryEditorTest {
          System.exit(3);
       }
       Thread.setDefaultUncaughtExceptionHandler((thread, error) -> { error.printStackTrace(); synchronized (errors) { errors.add(error); } });
-      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) {
-         try (var sql = db.createStatement()) {
+      String postgresUrl = System.getProperty("discovery.postgres");
+      try (var db = DriverManager.getConnection(postgresUrl != null ? postgresUrl : "jdbc:sqlite::memory:")) {
+         if (postgresUrl == null) try (var sql = db.createStatement()) {
             sql.execute("CREATE TABLE orders(order_id INTEGER PRIMARY KEY, customer_id INTEGER, created_date TEXT, payment_date TEXT, status INTEGER)");
             sql.execute("CREATE TABLE invoice(invoice_id INTEGER PRIMARY KEY, total REAL)");
             sql.execute("CREATE TABLE fact_supplier_invoice_daily_snapshot(id INTEGER)");
@@ -418,14 +500,15 @@ public class DiscoveryEditorTest {
             (proxy, method, params) -> switch (method.getName()) {
                case "getMetaData" -> metadata;
                case "getCatalog" -> null;
-               case "getSchema" -> "main";
+               case "getSchema" -> postgresUrl != null ? "public" : "main";
                case "close" -> null;
                default -> throw new UnsupportedOperationException(method.getName());
             });
          var unsafe = unsafe();
          execution = (DBCExecutionContext) unsafe.allocateInstance(FakeContext.class);
          try {
-            dialect = (SQLDialect) Class.forName("org.jkiss.dbeaver.ext.sqlite.model.SQLiteSQLDialect").getConstructor().newInstance();
+            dialect = (SQLDialect) Class.forName(postgresUrl != null ? "org.jkiss.dbeaver.ext.postgresql.model.PostgreDialect"
+               : "org.jkiss.dbeaver.ext.sqlite.model.SQLiteSQLDialect").getConstructor().newInstance();
          } catch (Throwable unavailable) {
             dialect = new org.jkiss.dbeaver.model.impl.sql.BasicSQLDialect() {};
          }
@@ -482,12 +565,15 @@ public class DiscoveryEditorTest {
          addIn.init((SQLEditor) unsafe.allocateInstance(FakeEditor.class));
          pump(() -> false, 200);
 
-         relations();
-         columns();
-         interaction();
-         historyDoesNotSuppress();
-         latency();
-         delayedMetadata();
+         if (postgresUrl != null) postgres();
+         else {
+            relations();
+            columns();
+            interaction();
+            historyDoesNotSuppress();
+            latency();
+            delayedMetadata();
+         }
       }
       synchronized (errors) {
          if (!errors.isEmpty()) {

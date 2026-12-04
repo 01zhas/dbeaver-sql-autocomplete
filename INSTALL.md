@@ -59,6 +59,7 @@ History, aliases and preferences stay in the workspace and are read by 3.0. Inst
 
 - **Uninstall:** **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Uninstall**, restart.
 - **Return to an earlier version:** P2 does not downgrade through updates. Uninstall, restart, then install the earlier version's ZIP (for example [3.0.0 beta.6](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.6) or [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)) with **Add → Archive**. Learned history stays in the workspace.
+- **Do not start DBeaver with `-clean` after installing.** DBeaver stores plug-ins installed through **Install New Software** inside its OSGi cache (`configuration/org.eclipse.osgi`). `-clean` deletes that cache, so the plug-in silently stops loading even though it is still listed as installed ([#72](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/72)). If that already happened, uninstall SQL Ghost Text, restart, and install it again.
 - **If DBeaver does not start:** restore the backed-up `configuration` and `p2` folders, or the whole application folder.
 
 Uninstalling leaves learned history in the workspace. To remove it first, use **Clear learned values…** in **Preferences → SQL Ghost Text** and **Clear SQL Ghost Text History for Current Connection** for each connection.
