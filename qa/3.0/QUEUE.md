@@ -13,6 +13,6 @@ Priority order: correctness/security/privacy/data loss → failed mandatory gate
 5. Gate 9/10: WIN-003/WIN-004 independent review (#22); length criterion needs owner decision (#23).
 6. Enhancements after defects: #33 remainder (ambiguous columns need a prefix-replacing insertion, empty slot, measurements), #30 remainder (day range, SQLite storage), #6 baseline/Top-1, #7, #8 (virtual keys; API verified, needs a running DBeaver), #28 (experimental branch only). Done in development: #3, #11, #16, #18, #29, #34 GROUP BY.
 7. External: independent holdout ([HOLDOUT-PROTOCOL.md](HOLDOUT-PROTOCOL.md)), independent audit, five users, Actions billing (#19).
-8. Stable: `v3.0.0` only after mandatory gates, the independent audit and explicit owner approval. Stable Bundle-Version `3.0.0.v<UTC build time>` sorts after every beta (RELEASING).
+8. Stable: **3.0.0 released 2026-12-04** on explicit owner approval (DECISIONS.md); open gates and remainders are in milestone `post-3.0.0`. A later stable needs a new owner approval.
 
 Detailed acceptance criteria: [MASTER-PLAN.md](MASTER-PLAN.md). History and evidence: [PROGRESS.md](PROGRESS.md).
