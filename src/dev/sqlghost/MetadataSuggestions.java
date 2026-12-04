@@ -87,7 +87,33 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
-      return find(scope(var1, var2), var2, var3, var4, var5);
+      return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope(var1, var2), var2, var3, var4, var5));
+   }
+
+   /**
+    * #38: temporary relations of the requesting session. Their names join relation lists (unqualified or in the
+    * temporary schema). Their known columns replace a catalog lookup, since the temporary relation shadows a permanent
+    * one of the same name.
+    */
+   static Result withTemporary(TempRelations temp, Object context, SqlCompletionContext.Target target, String exact, Result catalog) {
+      if (context == null || target.localColumns() != null || target.prefix().startsWith("\"")) return catalog;
+      if (target.tableSearch()) {
+         if (target.schema() != null && !temporarySchema(target.schema().text())) return catalog;
+         List<String> names = temp.names(context, target.prefix());
+         if (names.isEmpty()) return catalog;
+         List<String> merged = new java.util.ArrayList<>(names);
+         for (String name : catalog.names()) if (merged.stream().noneMatch(name::equalsIgnoreCase)) merged.add(name);
+         return new Result(JdbcNames.suffixes(merged, target.prefix(), exact), merged, catalog.loadIfNeeded(), catalog.complete());
+      }
+      var relation = target.relation();
+      if (relation.catalog() != null || relation.schema() != null && !temporarySchema(relation.schema().text())) return catalog;
+      List<String> columns = temp.columns(context, relation.table().text());
+      if (columns == null) return catalog;
+      return new Result(JdbcNames.suffixes(columns, target.prefix(), exact), columns, null, true);
+   }
+
+   private static boolean temporarySchema(String schema) {
+      return schema.equalsIgnoreCase("pg_temp") || schema.equalsIgnoreCase("temp");
    }
 
    /**
