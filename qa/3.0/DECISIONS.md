@@ -12,3 +12,21 @@
 ## 2026-12-03 — Release versions and distribution
 
 Supersedes the `3.0.0.beta1` qualifier: versions are `3.0.0.vYYYYMMDDHHMM-betaN` for betas and `3.0.0.vYYYYMMDDHHMM` for stable (UTC build time), so betas increase, stable sorts above betas, and `v` sorts above the `dev` development builds. Primary distribution is a P2 update site on GitHub Pages with immutable per-release directories and beta/stable composite channels; the ZIP stays for offline install and rollback. Real recordings from a disposable DBeaver replace the labeled illustrations.
+
+## 2026-12-04 — Gate 10 length criterion (owner decision, issue #23)
+
+The owner replaced the gate 10 criterion "+50% warm suggestion length over 2.0". On the frozen public-v1 corpus 2.0 already offers about 95% of the expected text on the positions it covers, so the ceiling is +9.9% and +50% is infeasible. The frozen corpus (public-v1 and public-v1-extended) stays unchanged for historical comparison and keeps being reported. Nothing is lowered to match a measured result: the criteria below were fixed **before** the new corpus was built or evaluated.
+
+**New evaluation corpus `analytical-v1`** (separate, synthetic, public, not a sealed holdout): longer analytical SQL — multi-table joins, CTEs, window functions, CASE, GROUP BY/HAVING, ORDER BY/LIMIT, multiline formatting — with typing positions at clause and identifier boundaries whose expected continuation is the rest of the observed statement (the ceiling), plus positions where history does not apply verbatim (changed filters, another alias, a sibling table) and forbidden positions (comments, strings, unknown relations, unbound qualifiers). Same harness rules as public-v1: 140/30/30 family split, open-test split reported, 20 ms engine budget, executions 0, 1, 2, 3, 5, 10, frozen 2.0 JAR (`24bad034…6d8c`) and the candidate on the same machine and JVM.
+
+**Metrics** (per execution count, cold = 0, warm = 1 and 2): useful coverage (correct / eligible), precision (correct / offers), offers at forbidden positions, hallucinated identifiers (identifier tokens in an offer that are neither in the family's metadata, its history nor SQL keywords), suggestion length on correct offers (characters), useful accepted tokens, keystroke savings S = correct characters / expected characters (S = 1 is the corpus ceiling), remaining distance to the ceiling 1 − S, and shared / newly covered / lost positions against 2.0.
+
+**Acceptance for gate 10 (all must hold on analytical-v1, open-test, cold and warm):**
+1. Precision ≥ 0.99 and not below 2.0's.
+2. 0 hallucinated identifiers; golden runner keeps 0 hallucinating scenarios and 0 incorrect offers.
+3. No regression: 0 lost positions, and on shared positions the candidate's correct characters ≥ 2.0's.
+4. Safe abstention: 0 offers at forbidden positions.
+5. Useful coverage not below 2.0 (cold and warm).
+6. Ceiling-aware length: warm gap closure G = (S₃ − S₂) / (1 − S₂) ≥ 0.25 — the candidate removes at least a quarter of 2.0's remaining distance to the ceiling. Mean correct length and useful tokens are reported alongside.
+
+Rationale: criteria 1–5 preserve semantic precision, zero hallucination, no regression, safe abstention and useful coverage (owner's list). Criterion 6 replaces an absolute +50% with progress measured against what is attainable on the corpus, so it can neither be met by a saturated corpus nor made trivially reachable; 25% of the remaining gap is a material improvement that history replay alone (which reproduces 2.0) cannot reach. If the candidate fails, gate 10 stays FAIL and the shortfall is reported, not re-thresholded.
