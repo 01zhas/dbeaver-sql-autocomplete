@@ -26,6 +26,8 @@ public final class HistoryCapture implements BundleActivator {
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
    static final TempRelations TEMP = new TempRelations();
+   /** #85 (ADR-001): the persistent metadata index; null outside OSGi. Off for every datasource until opted in. */
+   static volatile MetadataIndex METADATA_INDEX;
    private static volatile HistoryCapture active;
    private final java.util.Set<GhostTextAddIn> editors =
       java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -67,15 +69,20 @@ public final class HistoryCapture implements BundleActivator {
          }
          case "handleTransactionCommit" -> {
             TEMP.committed(args[0]);
+            catalogSettled(args[0]);
             yield null;
          }
          case "handleTransactionRollback" -> {
             TEMP.rolledBack(args[0]);
+            catalogSettled(args[0]);
             yield null;
          }
          case "handleTransactionAutocommit" -> {
             // Switching autocommit on commits the open transaction (JDBC setAutoCommit).
-            if (Boolean.TRUE.equals(args[1])) TEMP.committed(args[0]);
+            if (Boolean.TRUE.equals(args[1])) {
+               TEMP.committed(args[0]);
+               catalogSettled(args[0]);
+            }
             yield null;
          }
          default -> null;
@@ -88,6 +95,10 @@ public final class HistoryCapture implements BundleActivator {
 
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
+         // Cheap: no thread, file or request until a datasource is opted in and used.
+         METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
+            MetadataBudget.production(), System::currentTimeMillis);
+         METADATA_INDEX.livePagesChanged = METADATA::clear;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
          ENGINE.replayValues = () -> FEEDBACK.learnValues && GhostPreferences.STORE.getBoolean(GhostPreferences.REPLAY_VALUES);
@@ -131,6 +142,9 @@ public final class HistoryCapture implements BundleActivator {
             Thread.currentThread().interrupt();
          }
          METADATA.close();
+         MetadataIndex index = METADATA_INDEX;
+         METADATA_INDEX = null;
+         if (index != null) index.close();
          DatabaseCapabilities.close();
          SEMANTICS.close();
          INSPECTOR.close();
@@ -184,13 +198,36 @@ public final class HistoryCapture implements BundleActivator {
       return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
    }
 
+   /** Datasources with DDL or session changes since their last commit or rollback. */
+   private static final java.util.Set<String> UNSETTLED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   /**
+    * #85: a successful DDL, GRANT/REVOKE or session change (SET ROLE, search_path, USE) makes the connection's cached
+    * names and the metadata index identity stale: the next lookup is live and re-identifies. Applied again at commit or
+    * rollback, once the change is visible to (or gone from) other sessions.
+    */
+   private static void catalogChanged(String connection) {
+      DatabaseCapabilities.invalidate(connection);
+      METADATA.clear(connection);
+      MetadataIndex index = METADATA_INDEX;
+      if (index != null && index.enabled(connection)) index.invalidate(connection);
+      UNSETTLED.add(connection);
+   }
+
+   private static void catalogSettled(Object context) {
+      if (!(context instanceof org.jkiss.dbeaver.model.exec.DBCExecutionContext execution) || execution.getDataSource() == null) return;
+      String connection = execution.getDataSource().getContainer().getId();
+      if (UNSETTLED.remove(connection)) catalogChanged(connection);
+      UNSETTLED.remove(connection);
+   }
+
    private static void remember(DBCStatement var0) {
       DBCSession var1 = var0.getSession();
       DBCExecutionPurpose var2 = var1.getPurpose();
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
-         if (DatabaseCapabilities.changesCatalog(sql)) DatabaseCapabilities.invalidate(var3.getId());
+         if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          var dialect = var1.getDataSource().getSQLDialect();
          HISTORY.remember(var3.getId(), sql, dialect == null ? null : dialect.getDialectId(),

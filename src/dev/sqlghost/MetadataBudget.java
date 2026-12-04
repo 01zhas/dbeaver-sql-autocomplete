@@ -54,6 +54,15 @@ final class MetadataBudget {
       this.jitter = jitter;
    }
 
+   /** Monotonic milliseconds; each backoff gets up to 20 % random extra, never beyond {@value #MAX_BACKOFF} ms. */
+   static MetadataBudget production() {
+      return new MetadataBudget(() -> System.nanoTime() / 1_000_000L, MetadataBudget::jitter);
+   }
+
+   static long jitter(long backoff) {
+      return Math.min(MAX_BACKOFF, backoff + java.util.concurrent.ThreadLocalRandom.current().nextLong(backoff / 5 + 1));
+   }
+
    /** A permit, or null with {@link #lastDenial()} telling why. {@code active}: an editor of the datasource is in use. */
    synchronized Permit acquire(String datasource, boolean automatic, boolean active) {
       long now = clock.getAsLong();

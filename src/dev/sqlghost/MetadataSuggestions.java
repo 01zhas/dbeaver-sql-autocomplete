@@ -2,6 +2,7 @@ package dev.sqlghost;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.jkiss.dbeaver.model.exec.DBCCachedContextDefaults;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults;
@@ -252,6 +253,7 @@ final class MetadataSuggestions implements AutoCloseable {
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
+                     indexLoaded(var1, var6, var8, var9, schema, var11.names());
                   }
                   break label74;
                }
@@ -284,6 +286,135 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
+   /**
+    * #85: names a live table lookup returned become admission proof for the persistent index, in the identity of the
+    * same metadata session (confirmed once per epoch, through the request budget). Off unless the datasource is opted
+    * in; runs on the metadata worker; never fails the lookup.
+    */
+   private static void indexLoaded(DBCExecutionContext context, JDBCSession session, JDBCDatabaseMetaData metadata,
+         String catalog, String schema, List<String> names) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index == null || context.getDataSource() == null) return;
+      try {
+         String datasource = context.getDataSource().getContainer().getId();
+         if (!index.enabled(datasource)) return;
+         String product = metadata.getDatabaseProductName();
+         String dialect = product != null && product.toLowerCase(Locale.ROOT).contains("postgresql") ? MetadataScope.POSTGRESQL : null;
+         // Identify even when nothing matched: saved names are read only for an identified scope.
+         if (index.identify(datasource, dialect, session.getOriginal(), true) == null || names.isEmpty()) return;
+         index.loaded(datasource, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
+      } catch (Exception | LinkageError ignored) {
+         // The index is optional: completion continues from live metadata.
+      }
+   }
+
+   private record SavedKey(String datasource, String catalog, String schema, String query) {}
+
+   /** Saved-name results per scope and typed text, filled off the UI thread; small and in memory only. */
+   private final Map<SavedKey, List<String>> savedNames = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
+      @Override
+      protected boolean removeEldestEntry(Map.Entry<SavedKey, List<String>> eldest) {
+         return size() > 64;
+      }
+   });
+
+   /**
+    * #86: names the persistent index saved for this table slot, or an empty list while they load (then {@code ready}
+    * runs). Never touches SQLite on the calling thread. Empty when the datasource is not opted in or not identified.
+    */
+   List<String> saved(String datasource, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index == null || datasource == null || target == null || !target.tableSearch() || !index.enabled(datasource)) return List.of();
+      String query = target.prefix().replace("\"", "");
+      if (query.length() > 32) return List.of();
+      String catalog = HistoryCapture.activeCatalog(context);
+      String schema = target.schema() != null ? target.schema().key() : HistoryCapture.activeSchema(context);
+      var key = new SavedKey(datasource, catalog, schema, query.toLowerCase(Locale.ROOT));
+      List<String> names = savedNames.get(key);
+      if (names != null) return names;
+      savedNames.put(key, List.of());
+      index.saved(datasource, catalog, schema, null, MetadataStore.Kind.TABLE, key.query()).whenComplete((result, error) -> {
+         if (result == null || result.names().isEmpty()) {
+            savedNames.remove(key); // nothing saved yet: ask again next time, no refresh loop
+            return;
+         }
+         savedNames.put(key, result.names());
+         ready.run();
+      });
+      return List.of();
+   }
+
+   enum Confirmation { EXISTS, MISSING, UNKNOWN }
+
+   private static final java.util.concurrent.ExecutorService CONFIRM = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0,
+      java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(4), runnable -> {
+         Thread thread = new Thread(runnable, "SQL Ghost saved-name check");
+         thread.setDaemon(true);
+         return thread;
+      }, new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+
+   /** PostgreSQL: the relation exists in that schema and the current user holds any privilege on it. One row at most. */
+   private static final String CONFIRM_POSTGRESQL = "SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+      + " WHERE n.nspname = ? AND c.relname = ? AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+      + " AND pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, REFERENCES, TRIGGER')";
+
+   /**
+    * #86: checks a saved name live before it is inserted, through the request budget (a manual retry allowance) with
+    * the 2 s statement bound. UNKNOWN (denied, timed out, failed, not PostgreSQL) never asserts absence.
+    */
+   static java.util.concurrent.CompletableFuture<Confirmation> confirm(String datasource, DBCExecutionContext context, String schema, String name) {
+      var result = new java.util.concurrent.CompletableFuture<Confirmation>();
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index == null || context == null || !context.isConnected() || schema == null || name == null) {
+         result.complete(Confirmation.UNKNOWN);
+         return result;
+      }
+      try {
+         CONFIRM.execute(() -> check(index, datasource, context, schema, name, result));
+      } catch (java.util.concurrent.RejectedExecutionException busy) {
+         result.complete(Confirmation.UNKNOWN);
+      }
+      return result;
+   }
+
+   /** The bounded live check on a PostgreSQL connection. */
+   static Confirmation confirmPostgres(java.sql.Connection connection, String schema, String name) throws java.sql.SQLException {
+      try (var statement = connection.prepareStatement(CONFIRM_POSTGRESQL)) {
+         MetadataBudget.bound(statement);
+         statement.setString(1, schema);
+         statement.setString(2, name);
+         try (var rows = statement.executeQuery()) {
+            return rows.next() ? Confirmation.EXISTS : Confirmation.MISSING;
+         }
+      }
+   }
+
+   private static void check(MetadataIndex index, String datasource, DBCExecutionContext context, String schema, String name,
+         java.util.concurrent.CompletableFuture<Confirmation> result) {
+      {
+         var permit = index.budget().acquire(datasource, false, true);
+         if (permit == null) {
+            result.complete(Confirmation.UNKNOWN);
+            return;
+         }
+         boolean success = false;
+         try (DBCSession session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost saved-name check")) {
+            if (!(session instanceof JDBCSession jdbc) || !jdbc.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql")) {
+               result.complete(Confirmation.UNKNOWN);
+               return;
+            }
+            Confirmation state = confirmPostgres(jdbc.getOriginal(), schema, name);
+            success = true;
+            result.complete(state);
+         } catch (Exception | LinkageError failed) {
+            result.complete(Confirmation.UNKNOWN);
+         } finally {
+            index.budget().finish(permit, success);
+            result.complete(Confirmation.UNKNOWN);
+         }
+      }
+   }
+
    @Override
    public void close() {
       this.cache.close();
@@ -305,7 +436,13 @@ final class MetadataSuggestions implements AutoCloseable {
    private record Request(MetadataSuggestions.Lookup lookup, DBCExecutionContext context, SqlCompletionContext.Target target) {
    }
 
+   /** Saved-name results of one datasource are stale (an admission, opt-in change or reset). */
+   void clearSaved(String datasource) {
+      savedNames.keySet().removeIf(key -> key.datasource().equals(datasource));
+   }
+
    void clear(String connection) {
+      clearSaved(connection);
       cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }

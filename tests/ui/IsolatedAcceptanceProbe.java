@@ -40,10 +40,16 @@ public final class IsolatedAcceptanceProbe {
       settings.get("hostname").setValue("127.0.0.1");
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
-      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite"))) {
+      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
+            else if (args[1].equals("index")) index();
+            else if (args[1].equals("prefs-index")) preferencesIndex();
+            else if (args[1].equals("prefs-open")) preferencesOpen();
+            else if (args[1].equals("saved")) savedNames();
+            else if (args[1].equals("optin")) prototypeArm();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -399,6 +405,218 @@ public final class IsolatedAcceptanceProbe {
       boolean ok = result.startsWith("ok SQLite ");
       System.out.println((ok ? "PASS" : "FAIL") + " bundled SQLite: " + result);
       if (ok) passed.add("bundled SQLite"); else failures.add("bundled SQLite: " + result);
+   }
+
+   /**
+    * #85 (ADR-001), installed: with the connection opted in, an accepted table completion enters the persistent index;
+    * a table only shown in the list does not; opting out deletes the shard. Off by default (checked first).
+    */
+   private static void index() throws Exception {
+      Path workspace = SCRIPT.getParent().getParent().getParent();
+      Path directory = workspace.resolve(".metadata/.plugins/dev.sqlghost.dbeaver/metadata-index");
+      String sources = Files.readString(workspace.resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource in data-sources.json");
+      String datasource = match.group(1);
+
+      list("SELECT * FROM sales.ord", true, "orders");
+      xdo("key", "Escape");
+      step("off by default: no shard", shardText(directory).isEmpty(), directory);
+
+      optIn(datasource, true);
+      var rows = list("SELECT * FROM sales.ord", true, "orders");
+      int row = -1;
+      for (int i = 0; i < rows.size() && row < 0; i++) if (rows.get(i).matches("(?s)orders\\b(?!_).*")) row = i;
+      if (row < 0) throw new AssertionError("no orders row: " + rows);
+      for (int i = 0; i < row; i++) xdo("key", "Down");
+      xdo("key", "Return");
+      Thread.sleep(500);
+      String text = saved();
+      step("accepted orders", text.equalsIgnoreCase("SELECT * FROM sales.orders"), text);
+      list("SELECT * FROM sales.cust", true, "customer");
+      xdo("key", "Escape");
+      Thread.sleep(1500);
+      String stored = shardText(directory);
+      step("accepted table stored", stored.contains("orders"), directory);
+      step("shown-only table not stored", !stored.contains("customer"), "customer");
+
+      optIn(datasource, false);
+      Thread.sleep(1000);
+      String left;
+      try (var files = Files.list(directory)) {
+         left = files.map(path -> path.getFileName().toString()).toList().toString();
+      }
+      step("opt-out deleted the shard", left.equals("[]"), left);
+   }
+
+   /**
+    * #83 (ADR-001), installed: the real preference page lists the PostgreSQL connection unchecked; checking it and OK
+    * opts in; unchecking and Cancel keeps it; Restore Defaults and OK opts out. Driven over JDI on the UI thread.
+    */
+   private static void preferencesIndex() throws Exception {
+      var ui = uiThread();
+      try {
+         step("listed unchecked, off", checkedInDialog(ui, null, "ok").equals("Isolated PostgreSQL=false") && !enabled(ui), "");
+         checkedInDialog(ui, true, "ok");
+         step("check + OK opts in", enabled(ui), "");
+         String shown = checkedInDialog(ui, false, "cancel");
+         step("reopened shows checked; uncheck + Cancel keeps it", shown.equals("Isolated PostgreSQL=true") && enabled(ui), shown);
+         checkedInDialog(ui, null, "defaults");
+         step("Restore Defaults + OK opts out", !enabled(ui), "");
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /** Leaves the SQL Ghost Text preference page open (for a screenshot); Escape closes it. */
+   private static void preferencesOpen() throws Exception {
+      var ui = uiThread();
+      try {
+         var util = (com.sun.jdi.ClassType) loadClass(ui, "org.eclipse.ui.dialogs.PreferencesUtil");
+         var create = util.methodsByName("createPreferenceDialogOn").stream().filter(m -> m.argumentTypeNames().size() == 4).findFirst().orElseThrow();
+         var dialog = (ObjectReference) util.invokeMethod(ui, create, java.util.Arrays.asList(null, vm.mirrorOf("dev.sqlghost.preferences"), null, null), 0);
+         call(ui, dialog, "setBlockOnOpen", vm.mirrorOf(false));
+         call(ui, dialog, "open");
+         step("preference page open", true, "");
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /**
+    * Opens the SQL Ghost Text preference page, records the checks as shown, optionally sets the first connection's
+    * check, then ok/cancel/defaults.
+    */
+   private static String checkedInDialog(com.sun.jdi.ThreadReference ui, Boolean check, String close) throws Exception {
+      var util = (com.sun.jdi.ClassType) loadClass(ui, "org.eclipse.ui.dialogs.PreferencesUtil");
+      var create = util.methodsByName("createPreferenceDialogOn").stream().filter(m -> m.argumentTypeNames().size() == 4).findFirst().orElseThrow();
+      var dialog = (ObjectReference) util.invokeMethod(ui, create, java.util.Arrays.asList(null, vm.mirrorOf("dev.sqlghost.preferences"), null, null), 0);
+      call(ui, dialog, "setBlockOnOpen", vm.mirrorOf(false));
+      call(ui, dialog, "open");
+      var pages = vm.classesByName("dev.sqlghost.GhostPreferences").get(0).instances(0);
+      ObjectReference page = null;
+      for (var candidate : pages) {
+         var table = (ObjectReference) get(candidate, "indexed");
+         if (table != null && !((com.sun.jdi.BooleanValue) call(ui, table, "isDisposed")).value()) page = candidate;
+      }
+      if (page == null) throw new AssertionError("preference page not created");
+      var table = (ObjectReference) get(page, "indexed");
+      int count = ((com.sun.jdi.IntegerValue) call(ui, table, "getItemCount")).value();
+      var shown = new StringBuilder();
+      for (int i = 0; i < count; i++) {
+         var item = (ObjectReference) call(ui, table, "getItem", vm.mirrorOf(i));
+         shown.append(i == 0 ? "" : ",").append(((StringReference) call(ui, item, "getText")).value()).append('=')
+            .append(((com.sun.jdi.BooleanValue) call(ui, item, "getChecked")).value());
+         if (i == 0 && check != null) call(ui, item, "setChecked", vm.mirrorOf(check.booleanValue()));
+      }
+      if (close.equals("defaults")) call(ui, page, "performDefaults");
+      call(ui, dialog, close.equals("cancel") ? "cancelPressed" : "okPressed");
+      Thread.sleep(300);
+      return shown.toString();
+   }
+
+   private static boolean enabled(com.sun.jdi.ThreadReference ui) throws Exception {
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var index = (ObjectReference) capture.getValue(capture.fieldByName("METADATA_INDEX"));
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      return ((com.sun.jdi.BooleanValue) call(ui, index, "enabled", vm.mirrorOf(match.group(1)))).value();
+   }
+
+   private static Value call(com.sun.jdi.ThreadReference ui, ObjectReference target, String name, Value... arguments) throws Exception {
+      var method = target.referenceType().methodsByName(name).stream().filter(m -> m.argumentTypeNames().size() == arguments.length)
+         .findFirst().orElseThrow(() -> new AssertionError("no method " + name));
+      return target.invokeMethod(ui, method, List.of(arguments), 0);
+   }
+
+   /** A class through the add-in's bundle class loader (its imports resolve JFace/Eclipse UI types). */
+   private static com.sun.jdi.ReferenceType loadClass(com.sun.jdi.ThreadReference ui, String name) throws Exception {
+      var loaded = vm.classesByName(name);
+      if (!loaded.isEmpty()) return loaded.get(0);
+      var addIn = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.GhostTextAddIn").get(0);
+      var classType = (com.sun.jdi.ClassType) vm.classesByName("java.lang.Class").get(0);
+      var forName = classType.methodsByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;").get(0);
+      return ((com.sun.jdi.ClassObjectReference) classType.invokeMethod(ui, forName,
+         List.of(vm.mirrorOf(name), vm.mirrorOf(true), addIn.classLoader()), 0)).reflectedType();
+   }
+
+   /**
+    * #86 (ADR-001), installed: an accepted table is saved; after it is dropped (the successful DROP drops the live
+    * pages, #85) the explicit list shows it as "Saved name (check)"; accepting it checks it live, finds
+    * it missing and inserts nothing.
+    */
+   private static void savedNames() throws Exception {
+      Path workspace = SCRIPT.getParent().getParent().getParent();
+      String sources = Files.readString(workspace.resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      String datasource = match.group(1);
+      optIn(datasource, true);
+      execute("DROP TABLE IF EXISTS sales.idx_saved_probe");
+      execute("CREATE TABLE sales.idx_saved_probe (id int)");
+      var rows = list("SELECT * FROM sales.idx_saved", true, "idx_saved_probe");
+      step("live row before drop", rows.stream().anyMatch(row -> row.contains("idx_saved_probe") && !row.contains("Saved name")), rows);
+      pick(rows, "idx_saved_probe");
+      step("accepted", saved().equalsIgnoreCase("SELECT * FROM sales.idx_saved_probe"), "");
+      Thread.sleep(1000);
+      execute("DROP TABLE sales.idx_saved_probe");
+      // #85: the successful DROP itself drops the cached live names; no other refresh is needed.
+      rows = list("SELECT * FROM sales.idx_saved", true, "Saved name");
+      step("dropped table no longer offered live", rows.stream().noneMatch(row -> row.contains("idx_saved_probe  ·  Table")), rows);
+      step("saved row shown after drop", rows.stream().anyMatch(row -> row.contains("idx_saved_probe") && row.contains("Saved name (check)")), rows);
+      pick(rows, "Saved name (check)");
+      Thread.sleep(2500);
+      shot("saved-missing");
+      String text = saved();
+      step("missing saved name not inserted", text.equalsIgnoreCase("SELECT * FROM sales.idx_saved"), text);
+      optIn(datasource, false);
+   }
+
+   /** #87: prepares the prototype arm: opted in, identified, and one accepted table admitted (index not empty). */
+   private static void prototypeArm() throws Exception {
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      optIn(match.group(1), true);
+      var rows = list("SELECT * FROM sales.ord", true, "orders");
+      pick(rows, "orders  ·  Table");
+      Thread.sleep(1500);
+      Path index = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.plugins/dev.sqlghost.dbeaver/metadata-index");
+      step("prototype arm opted in with a saved name", shardText(index).contains("orders"), index);
+      clear();
+   }
+
+   private static void pick(List<String> rows, String containing) throws Exception {
+      int row = -1;
+      for (int i = 0; i < rows.size() && row < 0; i++) if (rows.get(i).contains(containing)) row = i;
+      if (row < 0) throw new AssertionError("no row containing " + containing + ": " + rows);
+      for (int i = 0; i < row; i++) xdo("key", "Down");
+      xdo("key", "Return");
+      Thread.sleep(500);
+   }
+
+   private static void optIn(String datasource, boolean enabled) throws Exception {
+      var ui = uiThread();
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var index = (ObjectReference) capture.getValue(capture.fieldByName("METADATA_INDEX"));
+      if (index == null) throw new AssertionError("no metadata index in the running bundle");
+      var method = index.referenceType().methodsByName("optIn").get(0);
+      index.invokeMethod(ui, method, List.of(vm.mirrorOf(datasource), vm.mirrorOf(enabled)), 0);
+      ui.resume();
+      vm.resume();
+   }
+
+   /** The shard bytes (database and WAL) as Latin-1 text, to look for stored names. */
+   private static String shardText(Path directory) throws Exception {
+      if (!Files.isDirectory(directory)) return "";
+      var text = new StringBuilder();
+      try (var files = Files.list(directory)) {
+         for (Path file : files.toList()) text.append(new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1));
+      }
+      return text.toString();
    }
 
    /** Suspends the SWT UI thread at the add-in's next method entry (provoked by typing) for an invocation. */

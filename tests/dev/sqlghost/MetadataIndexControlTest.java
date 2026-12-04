@@ -154,6 +154,22 @@ public class MetadataIndexControlTest {
                var path = MetadataScope.verify("ds", MetadataScope.POSTGRESQL, user);
                check(path != null && own != null && !path.shard(salt).equals(own.shard(salt)), "search_path change kept the shard");
                check(admins != null && own != null && !admins.shard(salt).equals(own.shard(salt)), "another user and database kept the shard");
+
+               // #86: the live check before a saved name is inserted: exact schema and name, and any current privilege.
+               var exists = MetadataSuggestions.Confirmation.EXISTS;
+               as.execute("RESET ROLE; SET search_path TO public");
+               as.execute("CREATE TABLE public.saved_probe (id int)");
+               check(MetadataSuggestions.confirmPostgres(user, "public", "saved_probe") == exists, "owner: saved name exists");
+               check(MetadataSuggestions.confirmPostgres(user, "sales", "saved_probe") != exists, "another schema");
+               check(MetadataSuggestions.confirmPostgres(user, "public", "SAVED_PROBE") != exists, "case-exact name");
+               as.execute("SET ROLE " + reader);
+               check(MetadataSuggestions.confirmPostgres(user, "public", "saved_probe") != exists, "a role without privilege");
+               as.execute("RESET ROLE; GRANT SELECT ON public.saved_probe TO " + reader + "; SET ROLE " + reader);
+               check(MetadataSuggestions.confirmPostgres(user, "public", "saved_probe") == exists, "after GRANT");
+               as.execute("RESET ROLE; REVOKE ALL ON public.saved_probe FROM " + reader + "; SET ROLE " + reader);
+               check(MetadataSuggestions.confirmPostgres(user, "public", "saved_probe") != exists, "after REVOKE");
+               as.execute("RESET ROLE; DROP TABLE public.saved_probe");
+               check(MetadataSuggestions.confirmPostgres(user, "public", "saved_probe") != exists, "after DROP");
                user.close();
                check(MetadataScope.verify("ds", MetadataScope.POSTGRESQL, user) == null, "a closed session must have no identity");
             }

@@ -669,6 +669,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (fragmentResult != null && !fragmentResult.names().isEmpty())
             var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
+         // #86 (ADR-001): saved table names of an opted-in connection, in an explicitly requested list only, after live rows.
+         if (var2 && !automaticPicker && var6 != null && var6.tableSearch()) {
+            List<String> saved = HistoryCapture.METADATA.saved(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady);
+            if (!saved.isEmpty()) {
+               var live = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
+               if (fragmentResult != null) live.addAll(fragmentResult.names());
+               var18 = CompletionChoices.withSyntax(var18, CompletionChoices.savedNames(saved, live, var10, var6.schema(), 8), var16);
+            }
+         }
          if (schemaResult != null && !schemaResult.names().isEmpty())
             var18 = CompletionChoices.withSyntax(var18, CompletionChoices.schemas(schemaResult.names(), var10, var16), var16);
          if (var8 != null && var6 != null && !var8.names().isEmpty()) {
@@ -1166,6 +1175,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void keyPressed(VerifyEvent event) {
       if (!event.doit || widget == null || widget.isDisposed()) return;
+      if (pendingSaved != null) { // #86: typing, Escape or any other key cancels a pending saved-name check
+         pendingSaved = null;
+         status("");
+      }
       if (event.character == ';' || ";".equals(event.text)) trackManualCompletion();
       if (!providerActive) return;
 
@@ -1331,6 +1344,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {
+      if (CompletionChoices.saved(choice)) {
+         if (partial || choice.column() == null || choice.column().relation() == null) return false;
+         confirmSaved(context, choice);
+         return true;
+      }
       String suffix = choice.suffix();
       int replace = choice.replace();
       // A replacing choice (#33) is accepted whole, over the identifier typed right before the caret; a quoted one also
@@ -1384,6 +1402,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             partial ? HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE : HistoryIndex.ObservationType.ACCEPTANCE);
       }
       if (completed && context.connection() != null) {
+         indexAccepted(context.connection(), choice);
          if (choice.learned() != null) HistoryCapture.HISTORY.accept(context.connection(), choice.learned());
          else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(context.connection(), context.prefix() + inserted);
          else if (confirmed != null && choice.cursorBack() == 0 && confirmed.cursor() >= inserted.length()) {
@@ -1428,6 +1447,69 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          } else {
             this.widget.redraw();
          }
+      }
+   }
+
+   /** #86: the saved-name check in flight; any key, a context change or a newer check cancels it. */
+   private Object pendingSaved;
+
+   /**
+    * #86 (ADR-001): a saved name is checked live (exists, and the current user holds a privilege on it) before
+    * anything is inserted. Only when it exists and the editor context is unchanged is it inserted, as a live table.
+    */
+   private void confirmSaved(Context context, CompletionChoices.Choice choice) {
+      var relation = choice.column().relation();
+      var execution = editor.getExecutionContext();
+      String catalog = HistoryCapture.activeCatalog(execution);
+      String schema = relation.schema() != null ? relation.schema().key() : HistoryCapture.activeSchema(execution);
+      String name = relation.table().key();
+      Object token = new Object();
+      pendingSaved = token;
+      status("Checking saved name " + name + "… (SQL Ghost Text)");
+      MetadataSuggestions.confirm(context.connection(), execution, schema, name).whenComplete((state, error) -> display.asyncExec(() -> {
+         if (pendingSaved != token || !enabled || widget == null || widget.isDisposed()) return;
+         pendingSaved = null;
+         if (state != MetadataSuggestions.Confirmation.EXISTS) {
+            status(state == MetadataSuggestions.Confirmation.MISSING
+               ? "Not inserted: " + name + " no longer exists or is not accessible (SQL Ghost Text saved name)"
+               : "Not inserted: " + name + " could not be checked (SQL Ghost Text saved name)");
+            return;
+         }
+         status("");
+         if (!context.equals(currentContext(true))) return;
+         MetadataIndex index = HistoryCapture.METADATA_INDEX;
+         if (index != null) index.loaded(context.connection(), List.of(new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)));
+         insert(context, new CompletionChoices.Choice(choice.suffix(), name + "  ·  Table", null, true, choice.column(), 0, null, null,
+            choice.replace()), false);
+      }));
+   }
+
+   private void status(String message) {
+      try {
+         editor.getEditorSite().getActionBars().getStatusLineManager().setMessage(message.isEmpty() ? null : message);
+      } catch (RuntimeException unavailable) {
+         // No status line (embedded editor): the outcome is still safe, only not announced.
+      }
+   }
+
+   /**
+    * #85 (ADR-001): an accepted relation completion is a verified use for the persistent index. The index admits it only
+    * if a live lookup in the same verified identity returned it; off unless the datasource is opted in. No I/O here.
+    */
+   private void indexAccepted(String datasource, CompletionChoices.Choice choice) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      var ref = choice.column();
+      if (index == null || ref == null || !ref.table() || ref.relation() == null || ref.relation().table() == null
+            || !index.enabled(datasource)) return;
+      var relation = ref.relation();
+      var context = editor.getExecutionContext();
+      String catalog = relation.catalog() != null ? relation.catalog().key() : HistoryCapture.activeCatalog(context);
+      String schema = relation.schema() != null ? relation.schema().key() : HistoryCapture.activeSchema(context);
+      try {
+         index.used(datasource, new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, relation.table().key()),
+            MetadataAdmission.Event.ACCEPTED, revision).thenRun(() -> HistoryCapture.METADATA.clearSaved(datasource));
+      } catch (RuntimeException ignored) {
+         // Optional: completion has already been inserted.
       }
    }
 

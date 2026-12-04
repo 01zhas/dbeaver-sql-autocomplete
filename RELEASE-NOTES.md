@@ -1,5 +1,33 @@
 # Release Notes
 
+## 3.2.5-beta.2
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.5.v202612042304-beta2`. Contains everything from [3.2.5 Beta 1](#325-beta1) and updates it, 3.2.0 Beta 1 or 3.1.1 in place.
+
+### What's new
+
+- **Fresher names after DDL** (#85). A successful CREATE, ALTER, DROP, GRANT, REVOKE, SET ROLE or search_path change refreshes the connection's cached names, again at commit or rollback. A dropped table no longer stays in the list.
+- **Experimental: persistent metadata index** (#83, #85, #86). Off by default; PostgreSQL only.
+  - Turn it on per connection in **Preferences → SQL Ghost Text → Experimental: persistent metadata index**.
+  - Table names you accept from the list are then saved locally, per verified server, database, user, role and search path. Names only.
+  - When you open the list yourself (Ctrl+Space or Ctrl+Alt+G), saved names the live list does not show appear as **Saved name (check)**. Choosing one checks the table and your privilege live first. If it is gone or not accessible, nothing is inserted and the status line says so. Any key cancels the check.
+  - Database load is bounded: at most 12 requests per minute per connection, one at a time, 2 s each, with backoff after failures. Nothing runs at startup or for connections you did not check.
+  - **Delete all saved names…** removes them; unchecking a connection deletes its names.
+
+### Verification
+
+- STANDARD on the exact ZIP (macOS arm64, with PostgreSQL), plus isolated installed checks in DBeaver 26.2.4 on Linux GTK:
+  - VA-01..05; provider 6/6;
+  - index 5/5, saved names 5/5, preferences 4/4;
+  - portable archives on aarch64 and x86_64.
+- Four-arm latency (#87 slice 1): with the index on, the explicit list's warm P95 is 76.8 ms vs 76.3 ms off (paired P95 +6.8 ms). Evidence: `qa/3.0/evidence/release-3.2.5-beta.2.md`.
+
+### Known limitations
+
+- The index saves table names only (no columns) and supports PostgreSQL only. Saved names appear only in a list you open yourself.
+- DDL run outside DBeaver is noticed only when a saved name is chosen (its live check).
+- #92, #93, #72 as in Beta 1. Not verified: macOS/Windows installed UI (owner checklist), Windows/macOS portables (#94).
+
 ## 3.2.5-beta.1
 
 Pre-release of the 3.2.5 update, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.5.v202612042204-beta1`. It contains everything from [3.2.0 Beta 1](#320-beta1) and updates 3.1.1 or 3.2.0 Beta 1 in place. History, learned values and preferences are kept.

@@ -15,6 +15,8 @@ import org.eclipse.ui.dialogs.PreferencesUtil;
 import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.ui.IWorkbenchPreferencePage;
 import org.eclipse.ui.preferences.ScopedPreferenceStore;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class GhostPreferences extends FieldEditorPreferencePage implements IWorkbenchPreferencePage {
    static final String MODE = "completionMode";
@@ -51,6 +53,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    private Composite exampleGroup;
    private Button ghostProvider, nativeProvider;
    private Label providerState;
+   private Table indexed;
 
    /** A full-width group with two columns, so label + field editors line up; other rows span both columns. */
    private Group group(String title) {
@@ -114,6 +117,25 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
 
+      Group experimental = group("Experimental: persistent metadata index");
+      note(experimental, "Off by default. For a checked connection, table names you accept in the list are saved on this computer "
+         + "(names only, never data or credentials), separately for each verified server, database, user, role and search path. "
+         + "PostgreSQL only. Saved names are hints: they are always checked against the database before use.");
+      indexed = row(new Table(experimental, SWT.CHECK | SWT.BORDER | SWT.V_SCROLL));
+      ((GridData) indexed.getLayoutData()).heightHint = 48;
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      for (var source : postgresConnections()) {
+         TableItem item = new TableItem(indexed, SWT.NONE);
+         item.setText(source.getName());
+         item.setData(source.getId());
+         item.setChecked(index != null && index.enabled(source.getId()));
+      }
+      if (indexed.getItemCount() == 0) note(experimental, "No PostgreSQL connections.");
+      Button forget = new Button(experimental, SWT.PUSH); forget.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1));
+      forget.setText("Delete all saved names…");
+      forget.addListener(SWT.Selection, e -> forgetIndex(forget));
+      if (index == null) { indexed.setEnabled(false); forget.setEnabled(false); }
+
       Group project = group("Project");
       WelcomeDialog.projectLinks(project);
       Composite buttons = row(new Composite(project, SWT.NONE));
@@ -146,6 +168,33 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
             "Learned values were not deleted: " + (error.getCause() == null ? error : error.getCause()).getMessage());
       }));
    }
+   private static List<org.jkiss.dbeaver.model.DBPDataSourceContainer> postgresConnections() {
+      var found = new ArrayList<org.jkiss.dbeaver.model.DBPDataSourceContainer>();
+      try {
+         for (var project : org.jkiss.dbeaver.runtime.DBWorkbench.getPlatform().getWorkspace().getProjects()) {
+            var registry = project.getDataSourceRegistry();
+            if (registry == null) continue;
+            for (var source : registry.getDataSources())
+               if (source.getDriver() != null && "postgresql".equalsIgnoreCase(source.getDriver().getProviderId())) found.add(source);
+         }
+      } catch (RuntimeException | LinkageError unavailable) {
+         // No workspace (outside DBeaver): nothing to list.
+      }
+      return found;
+   }
+
+   /** Global reset of the metadata index after confirmation; opt-in choices are kept. */
+   private void forgetIndex(Button button) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index == null || !org.eclipse.jface.dialogs.MessageDialog.openConfirm(getShell(), "Delete saved names",
+            "Delete all table names saved by the persistent metadata index on this computer, for all connections?")) return;
+      button.setEnabled(false);
+      Display display = button.getDisplay();
+      index.resetAll().whenComplete((ignored, error) -> display.asyncExec(() -> {
+         if (!button.isDisposed()) button.setEnabled(true);
+      }));
+   }
+
    @Override public void propertyChange(PropertyChangeEvent event) {
       super.propertyChange(event);
       if (event.getSource() == samples && rows != null && timeout != null) {
@@ -157,12 +206,19 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       HistoryCapture.FEEDBACK.setLearnValues(STORE.getBoolean(LEARN_VALUES));
       String provider = ghostProvider.getSelection() ? CompletionProvider.GHOST : nativeProvider.getSelection() ? CompletionProvider.NATIVE : "";
       if (!provider.isEmpty() && !provider.equals(CompletionProvider.chosen())) CompletionProvider.choose(provider);
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index != null && indexed != null)
+         for (TableItem item : indexed.getItems()) {
+            String id = (String) item.getData();
+            if (item.getChecked() != index.enabled(id)) index.optIn(id, item.getChecked());
+         }
       return saved;
    }
 
    @Override protected void performDefaults() {
       super.performDefaults();
       showProvider(CompletionProvider.GHOST);
+      if (indexed != null) for (TableItem item : indexed.getItems()) item.setChecked(false);
    }
    @Override protected void initialize() {
       super.initialize();

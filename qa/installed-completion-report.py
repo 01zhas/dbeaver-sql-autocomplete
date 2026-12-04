@@ -7,6 +7,7 @@ from collections import defaultdict
 
 KEY = ("trigger", "endpoint", "metadata", "catalog", "document", "shape", "case", "repeat")
 BASELINES = ("native", "stable", "candidate")
+PROTOTYPE = (*BASELINES, "prototype")  # #87: the candidate with the persistent metadata index opted in
 LEGACY = ("native", "ghost")
 OUTCOMES = {"useful", "irrelevant", "empty", "timeout", "cancelled", "stale"}
 
@@ -16,7 +17,7 @@ def summarize(rows):
     groups = defaultdict(list)
     for row in rows:
         provider = row["provider"]
-        if provider not in (*BASELINES, "ghost") or row["outcome"] not in OUTCOMES:
+        if provider not in (*PROTOTYPE, "ghost") or row["outcome"] not in OUTCOMES:
             raise ValueError("unknown provider or outcome")
         key = tuple(row.get(field, "") if field == "shape" else row[field] for field in KEY)
         if provider in pairs[key]:
@@ -24,7 +25,8 @@ def summarize(rows):
         pairs[key][provider] = row
     if not pairs:
         raise ValueError("no attempts")
-    providers = BASELINES if any("stable" in pair or "candidate" in pair for pair in pairs.values()) else LEGACY
+    providers = PROTOTYPE if any("prototype" in pair for pair in pairs.values()) \
+        else BASELINES if any("stable" in pair or "candidate" in pair for pair in pairs.values()) else LEGACY
     for key, pair in pairs.items():
         if pair.keys() != set(providers):
             raise ValueError(f"missing paired attempt: {key}")
@@ -43,7 +45,7 @@ def summarize(rows):
                 "outcomes": {status: sum(r["outcome"] == status for r in rows) for status in sorted(OUTCOMES)},
                 "useful_ms": percentiles(timings),
             }
-            if providers == BASELINES:
+            if providers != LEGACY:
                 results[provider]["top5"] = optional_sum(rows, "top5")
                 results[provider]["incorrect_suggestions"] = optional_sum(rows, "incorrect_suggestions")
                 results[provider]["task_ms"] = optional_percentiles(rows, "task_ms")
@@ -51,18 +53,21 @@ def summarize(rows):
                               "allocated_bytes", "jdbc_requests", "jdbc_bytes", "cache_hit_ratio", "ui_blocked_ms"):
                     results[provider][field] = optional_percentiles(rows, field)
         group = {field: value for field, value in zip(KEY, key) if field != "shape" or value} | results
-        if providers == BASELINES:
-            for baseline in ("native", "stable"):
-                paired, relative = deltas(attempts, "candidate", baseline)
-                prefix = f"candidate_minus_{baseline}"
+        if providers != LEGACY:
+            comparisons = [("candidate", "native"), ("candidate", "stable")]
+            if providers == PROTOTYPE:
+                comparisons.append(("prototype", "candidate"))
+            for target, baseline in comparisons:
+                paired, relative = deltas(attempts, target, baseline)
+                prefix = f"{target}_minus_{baseline}"
                 group[prefix] = {
                     "both_useful": len(paired),
                     "paired_ms": percentiles(paired),
                     "paired_percent": percentiles(relative),
                     "useful_coverage_delta_pp": 100 * (
-                        results["candidate"]["outcomes"]["useful"] - results[baseline]["outcomes"]["useful"]
+                        results[target]["outcomes"]["useful"] - results[baseline]["outcomes"]["useful"]
                     ) / len(attempts),
-                    "keystrokes_saved_delta": results["candidate"]["keystrokes_saved"] - results[baseline]["keystrokes_saved"],
+                    "keystrokes_saved_delta": results[target]["keystrokes_saved"] - results[baseline]["keystrokes_saved"],
                 }
         else:
             paired, _ = deltas(attempts, "ghost", "native")
