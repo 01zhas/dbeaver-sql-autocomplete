@@ -294,6 +294,38 @@ public class PredictionEngineTest {
          var rightOffer = forwardEngine.latestExact(editedContext, live, Long.MAX_VALUE, true, null, null).insertionText();
          check(!rightOffer.contains("AlbumId"), "Typed right context decides bindings: " + rightOffer);
       }
+      // #50: list separators and closing brackets replay from history, attached to the expression they end, and never
+      // duplicate a bracket the editor already closed to the right.
+      var listed = new HistoryIndex();
+      listed.observe("sample", "sqlite", "listed", "SELECT t.Name, t.Milliseconds FROM Track t WHERE t.AlbumId IN (SELECT a.AlbumId FROM Album a) ORDER BY t.Name",
+         NOW, HistoryIndex.ObservationType.EXECUTION);
+      var listedEngine = new PredictionEngine(listed);
+      var columns = Map.of("TRACK", List.of("Name", "Milliseconds", "AlbumId"), "ALBUM", List.of("AlbumId", "Title"));
+      java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> catalogued = (state, token) -> {
+         var target = state.parser().target();
+         if (target != null && target.tableSearch()) return columns.keySet().stream().map(key -> key.charAt(0) + key.substring(1).toLowerCase())
+            .filter(name -> name.toLowerCase().startsWith(target.prefix().toLowerCase()))
+            .map(name -> new PredictionEngine.Candidate(name, name.substring(target.prefix().length()), PredictionEngine.TokenType.TABLE,
+               "main." + name.toLowerCase(), "", false, true)).toList();
+         if (target != null && target.relation() != null)
+            return columns.getOrDefault(HistoryIndex.key(target.relation().table().key()), List.of()).stream()
+               .filter(column -> column.toLowerCase().startsWith(target.prefix().toLowerCase()))
+               .map(column -> new PredictionEngine.Candidate(column, column.substring(target.prefix().length()),
+                  PredictionEngine.TokenType.COLUMN, column, "", false, true)).toList();
+         return List.of("FROM", "WHERE", "IN", "SELECT", "ORDER", "BY").contains(token) ? List.of(
+            new PredictionEngine.Candidate(token, token, PredictionEngine.TokenType.KEYWORD, token, "", false, false)) : List.of();
+      };
+      String listPrefix = "SELECT t.Name";
+      var listOffer = listedEngine.latestExact(context(listPrefix + " "), catalogued, Long.MAX_VALUE, true, null, null).insertionText();
+      check(!listOffer.startsWith(" ,") && !listOffer.startsWith(","), "A comma is not offered after a space it would follow: " + listOffer);
+      var attachedComma = listedEngine.latestExact(context(listPrefix), catalogued, Long.MAX_VALUE, true, null, null).insertionText();
+      check(attachedComma.startsWith(", t.Milliseconds"), "Comma attached to the typed column: " + attachedComma);
+      String inner = "SELECT t.Name, t.Milliseconds FROM Track t WHERE t.AlbumId IN (SELECT a.AlbumId FROM Album a";
+      var closing = listedEngine.latestExact(context(inner), catalogued, Long.MAX_VALUE, true, null, null).insertionText();
+      check(closing.equals(") ORDER BY t.Name"), "Closing bracket then the rest of the history: " + closing);
+      var autoClosed = PredictionEngine.context("sample", "sqlite", "main", inner + ")", inner.length(), "1");
+      var rightOffer = listedEngine.latestExact(autoClosed, catalogued, Long.MAX_VALUE, true, null, null).insertionText();
+      check(!rightOffer.startsWith(")"), "No second bracket before an auto-closed one: " + rightOffer);
       // #43: a sort modifier needs a sort expression before it.
       var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
       for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",

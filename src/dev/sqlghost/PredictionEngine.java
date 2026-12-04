@@ -383,6 +383,8 @@ final class PredictionEngine {
                consumed++;
             }
          }
+         if (candidate == null && (expected.equals(",") || expected.equals(")")) && punctuationAllowed(state, expected))
+            candidate = replayToken(expected, expected, TokenType.OPERATOR);
          if (candidate == null && remembered != null && !expired(deadline)) {
             var look = remembered.apply(i);
             if (look != null && i + 1 < words.size() && words.get(i+1).equals(".")) {
@@ -398,7 +400,10 @@ final class PredictionEngine {
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
          // Inline ghost text is one line: stop where the user broke the line rather than offer it flattened (#42).
          if (lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty())) break;
-         String nextSuffix = suffix + ((virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
+         boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")"));
+         if (attached && suffix.isEmpty() && !context.leftText().isEmpty()
+               && Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) break;
+         String nextSuffix = suffix + (!attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
@@ -574,6 +579,21 @@ final class PredictionEngine {
       String left = context.leftText();
       return context.partialToken().isEmpty() && !left.isEmpty() && "'\"`]".indexOf(left.charAt(left.length() - 1)) >= 0
          && !part.isEmpty() && Character.isJavaIdentifierPart(part.charAt(0));
+   }
+
+   /**
+    * A list separator or closing bracket replayed from history only where the expression before it is complete, and a
+    * bracket only when one is open (#50). The words around it are verified as usual.
+    */
+   private static boolean punctuationAllowed(SQLContext state, String punctuation) {
+      var tokens = state.tokens();
+      if (tokens.isEmpty() || !state.partialToken().isEmpty()) return false;
+      String last = tokens.getLast();
+      if (last.equals(".")) return false;
+      if (punctuation.equals(",")) return !EXPRESSION_PENDING.contains(last);
+      int depth = 0;
+      for (String token : tokens) depth += token.equals("(") ? 1 : token.equals(")") ? -1 : 0;
+      return depth > 0 && (last.equals("(") || last.equals("*") || !EXPRESSION_PENDING.contains(last));
    }
 
    private static Candidate replayToken(String token, String suffix, TokenType kind) {
