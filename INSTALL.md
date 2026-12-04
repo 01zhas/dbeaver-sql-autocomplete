@@ -39,7 +39,11 @@ Version order: each beta has a higher version than the previous one, and stable 
 
 2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
 
-To receive updates after an offline install, add the channel URL once with **Install New Software**.
+The ZIP refers to the beta channel. Loading it registers `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/` as an enabled update site, so **Installed Software → Update…** works afterwards without adding the URL. The site is registered as a system site, so it is not shown under **Available Software Sites**.
+
+If the computer is online and **Contact all update sites during install to find required software** is ticked (the default), P2 may download the plug-in from that channel instead of the ZIP. **Trust Authorities** then lists `https://01zhas.github.io`. The content is the same release and the checksum still applies. For a strictly offline install, untick that box.
+
+The plug-in is unsigned (owner decision, no paid code signing). Verify the ZIP with `SHA256SUMS.txt` before installing, and trust only the **Unsigned** row for `dev.sqlghost.dbeaver`.
 
 ## Upgrade from 2.0
 
