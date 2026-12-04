@@ -41,11 +41,13 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index"))) {
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
             else if (args[1].equals("index")) index();
+            else if (args[1].equals("prefs-index")) preferencesIndex();
+            else if (args[1].equals("prefs-open")) preferencesOpen();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -443,6 +445,100 @@ public final class IsolatedAcceptanceProbe {
          left = files.map(path -> path.getFileName().toString()).toList().toString();
       }
       step("opt-out deleted the shard", left.equals("[]"), left);
+   }
+
+   /**
+    * #83 (ADR-001), installed: the real preference page lists the PostgreSQL connection unchecked; checking it and OK
+    * opts in; unchecking and Cancel keeps it; Restore Defaults and OK opts out. Driven over JDI on the UI thread.
+    */
+   private static void preferencesIndex() throws Exception {
+      var ui = uiThread();
+      try {
+         step("listed unchecked, off", checkedInDialog(ui, null, "ok").equals("Isolated PostgreSQL=false") && !enabled(ui), "");
+         checkedInDialog(ui, true, "ok");
+         step("check + OK opts in", enabled(ui), "");
+         String shown = checkedInDialog(ui, false, "cancel");
+         step("reopened shows checked; uncheck + Cancel keeps it", shown.equals("Isolated PostgreSQL=true") && enabled(ui), shown);
+         checkedInDialog(ui, null, "defaults");
+         step("Restore Defaults + OK opts out", !enabled(ui), "");
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /** Leaves the SQL Ghost Text preference page open (for a screenshot); Escape closes it. */
+   private static void preferencesOpen() throws Exception {
+      var ui = uiThread();
+      try {
+         var util = (com.sun.jdi.ClassType) loadClass(ui, "org.eclipse.ui.dialogs.PreferencesUtil");
+         var create = util.methodsByName("createPreferenceDialogOn").stream().filter(m -> m.argumentTypeNames().size() == 4).findFirst().orElseThrow();
+         var dialog = (ObjectReference) util.invokeMethod(ui, create, java.util.Arrays.asList(null, vm.mirrorOf("dev.sqlghost.preferences"), null, null), 0);
+         call(ui, dialog, "setBlockOnOpen", vm.mirrorOf(false));
+         call(ui, dialog, "open");
+         step("preference page open", true, "");
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /**
+    * Opens the SQL Ghost Text preference page, records the checks as shown, optionally sets the first connection's
+    * check, then ok/cancel/defaults.
+    */
+   private static String checkedInDialog(com.sun.jdi.ThreadReference ui, Boolean check, String close) throws Exception {
+      var util = (com.sun.jdi.ClassType) loadClass(ui, "org.eclipse.ui.dialogs.PreferencesUtil");
+      var create = util.methodsByName("createPreferenceDialogOn").stream().filter(m -> m.argumentTypeNames().size() == 4).findFirst().orElseThrow();
+      var dialog = (ObjectReference) util.invokeMethod(ui, create, java.util.Arrays.asList(null, vm.mirrorOf("dev.sqlghost.preferences"), null, null), 0);
+      call(ui, dialog, "setBlockOnOpen", vm.mirrorOf(false));
+      call(ui, dialog, "open");
+      var pages = vm.classesByName("dev.sqlghost.GhostPreferences").get(0).instances(0);
+      ObjectReference page = null;
+      for (var candidate : pages) {
+         var table = (ObjectReference) get(candidate, "indexed");
+         if (table != null && !((com.sun.jdi.BooleanValue) call(ui, table, "isDisposed")).value()) page = candidate;
+      }
+      if (page == null) throw new AssertionError("preference page not created");
+      var table = (ObjectReference) get(page, "indexed");
+      int count = ((com.sun.jdi.IntegerValue) call(ui, table, "getItemCount")).value();
+      var shown = new StringBuilder();
+      for (int i = 0; i < count; i++) {
+         var item = (ObjectReference) call(ui, table, "getItem", vm.mirrorOf(i));
+         shown.append(i == 0 ? "" : ",").append(((StringReference) call(ui, item, "getText")).value()).append('=')
+            .append(((com.sun.jdi.BooleanValue) call(ui, item, "getChecked")).value());
+         if (i == 0 && check != null) call(ui, item, "setChecked", vm.mirrorOf(check.booleanValue()));
+      }
+      if (close.equals("defaults")) call(ui, page, "performDefaults");
+      call(ui, dialog, close.equals("cancel") ? "cancelPressed" : "okPressed");
+      Thread.sleep(300);
+      return shown.toString();
+   }
+
+   private static boolean enabled(com.sun.jdi.ThreadReference ui) throws Exception {
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var index = (ObjectReference) capture.getValue(capture.fieldByName("METADATA_INDEX"));
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      return ((com.sun.jdi.BooleanValue) call(ui, index, "enabled", vm.mirrorOf(match.group(1)))).value();
+   }
+
+   private static Value call(com.sun.jdi.ThreadReference ui, ObjectReference target, String name, Value... arguments) throws Exception {
+      var method = target.referenceType().methodsByName(name).stream().filter(m -> m.argumentTypeNames().size() == arguments.length)
+         .findFirst().orElseThrow(() -> new AssertionError("no method " + name));
+      return target.invokeMethod(ui, method, List.of(arguments), 0);
+   }
+
+   /** A class through the add-in's bundle class loader (its imports resolve JFace/Eclipse UI types). */
+   private static com.sun.jdi.ReferenceType loadClass(com.sun.jdi.ThreadReference ui, String name) throws Exception {
+      var loaded = vm.classesByName(name);
+      if (!loaded.isEmpty()) return loaded.get(0);
+      var addIn = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.GhostTextAddIn").get(0);
+      var classType = (com.sun.jdi.ClassType) vm.classesByName("java.lang.Class").get(0);
+      var forName = classType.methodsByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;").get(0);
+      return ((com.sun.jdi.ClassObjectReference) classType.invokeMethod(ui, forName,
+         List.of(vm.mirrorOf(name), vm.mirrorOf(true), addIn.classLoader()), 0)).reflectedType();
    }
 
    private static void optIn(String datasource, boolean enabled) throws Exception {
