@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates>
+    <template id="dev.sqlghost.experiment.case" autoinsert="false" context="sql"
+              description="SQL Ghost Text experiment: searched CASE" enabled="true"
+              name="sgcase">CASE WHEN ${condition} THEN ${result} ELSE ${fallback} END${cursor}</template>
+    <template id="dev.sqlghost.experiment.row-number" autoinsert="false" context="sql"
+              description="SQL Ghost Text experiment: partitioned row number" enabled="true"
+              name="sgrow">ROW_NUMBER() OVER (PARTITION BY ${partition_expression} ORDER BY ${sort_expression})${cursor}</template>
+</templates>
