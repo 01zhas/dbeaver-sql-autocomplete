@@ -161,8 +161,50 @@ public class LiteralValuesTest {
       double perCall = (System.nanoTime() - started) / 1_000 / 1e6;
       check(perCall < 5, "value lookup too slow: " + perCall + " ms");
 
+      literalReplay();
+
       if (!failures.isEmpty()) throw new AssertionError(failures.size() + " literal value failures:\n" + String.join("\n", failures));
       System.out.printf("Literal value completion passed (%.3f ms per lookup)%n", perCall);
+   }
+
+   /** #50: exact history continues through a literal only with the single learned value for that comparison. */
+   private static String replayed(HistoryIndex index, boolean values, String sql) {
+      var engine = new PredictionEngine(index);
+      engine.replayValues = () -> values;
+      var context = PredictionEngine.scopedContext("db", "sqlite", "", "main", sql, sql.length(), "replay");
+      java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> offered = (state, expected) ->
+         PredictionEngine.candidates(state, List.of("Country", "Email", "SupportRepId"), List.of(), List.of(), true);
+      return engine.latestExact(context, offered, Long.MAX_VALUE, true, "", "main").insertionText();
+   }
+
+   private static void literalReplay() {
+      long now = System.currentTimeMillis();
+      String typed = "SELECT * FROM Customer c WHERE ";
+      var one = new HistoryIndex();
+      for (int i = 0; i < 2; i++) learn(one, "SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email", now);
+      String through = replayed(one, true, typed);
+      check(through.contains("'Canada' ORDER BY c.Email"), "single learned value must continue the replay: " + through);
+      String off = replayed(one, false, typed);
+      check(!off.contains("'") && off.endsWith("="), "value learning off must stop at the literal: " + off);
+      check(!replayed(one, true, typed + "c.Country = 'C").contains("ORDER"), "a typed partial literal never replays past it");
+
+      var two = new HistoryIndex();
+      learn(two, "SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email", now);
+      learn(two, "SELECT * FROM Customer c WHERE c.Country = 'Brazil' ORDER BY c.Email", now);
+      String contested = replayed(two, true, typed);
+      check(!contested.contains("'") && contested.endsWith("="), "two learned values must stop at the literal: " + contested);
+
+      var number = new HistoryIndex();
+      learn(number, "SELECT * FROM Customer c WHERE c.SupportRepId = 3 ORDER BY c.Email", now);
+      String numeric = replayed(number, true, typed);
+      check(numeric.contains("= 3 ORDER BY c.Email"), "single learned number must continue the replay: " + numeric);
+
+      // A sanitized-only history (no learned value, e.g. a sensitive statement) still stops at the placeholder.
+      var none = new HistoryIndex();
+      none.observe("db", "sqlite", "plain", "SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email", now,
+         HistoryIndex.ObservationType.EXECUTION);
+      String plain = replayed(none, true, typed);
+      check(!plain.contains("'"), "no learned value must stop at the literal: " + plain);
    }
 
    private static void check(boolean condition, String message) {

@@ -61,6 +61,7 @@ final class HistoryIndex {
    record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases,
          Map<Integer, String> lineBreaks) {
       long observations() { return counter.raw(); }
+      long latest() { return counter.latest(); }
    }
    private static final String DELIMITER = "\u001f";
    private static final class StatementIndex {

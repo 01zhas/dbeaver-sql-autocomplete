@@ -45,6 +45,23 @@ Connect to **Acceptance Music** and open a SQL editor on it.
 
 **Result:**
 
+### MC-03 · Experimental history replay past a single learned value · #50
+
+Value learning must be on (the default: **Preferences → SQL Ghost Text → Learn literal values**).
+
+1. Default (flag off). Execute twice: `SELECT * FROM Customer c WHERE c.Country = 'Canada' ORDER BY c.Email;` On a new line type `SELECT * FROM Customer c WHERE ` Expected: the Ghost Text stops at `c.Country =` (no value).
+2. Quit the acceptance copy and turn the experiment on:
+
+   ```bash
+   printf '%s\n' '-Dsqlghost.experimental.valueReplay=true' >> ~/SQLGhostAcceptance/DBeaver-Acceptance.app/Contents/Eclipse/dbeaver.ini
+   ```
+
+   Start it again (`open -n ~/SQLGhostAcceptance/DBeaver-Acceptance.app`) and type step 1's line. Expected: `c.Country = 'Canada' ORDER BY c.Email` (Tab accepts; nothing is executed).
+3. Execute `SELECT * FROM Customer c WHERE c.Country = 'Brazil' ORDER BY c.Email;` and type the line again. Expected: it stops at `c.Country =` (two values; pick one from the value list).
+4. Judge whether this should become default behavior; the experiment stays off until you decide.
+
+**Result:**
+
 ### Not covered here
 
 Server dialects (PostgreSQL, MySQL) for both features need Docker (gate 14); installed latency (#27); Windows and Linux.

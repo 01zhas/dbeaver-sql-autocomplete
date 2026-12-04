@@ -15,7 +15,7 @@ import java.util.concurrent.Future;
 
 final class FeedbackCollector implements AutoCloseable {
    private record Pending(String connection, String dialect, String catalog, String schema, String sql, List<String> tokens,
-         long time, HistoryIndex.ObservationType type) {}
+         long time, HistoryIndex.ObservationType type, boolean values) {}
    private final HistoryIndex history;
    private final SchemaGraph graph;
    static final int MAX_QUEUED = 256;
@@ -72,15 +72,17 @@ final class FeedbackCollector implements AutoCloseable {
          HistoryIndex.ObservationType type) {
       if (connection == null || sql == null || sql.length() > 2 * SqlCompletionContext.WINDOW) return false;
       long timestamp = System.currentTimeMillis();
-      return enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp), MAX_QUEUED);
+      // Value learning as it was when the statement ran: switching it on later must not learn this statement's values.
+      boolean values = learnValues;
+      return enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp, values), MAX_QUEUED);
    }
 
    private void collect(String editorId, String connection, String dialect, String catalog, String schema, String sql,
-         HistoryIndex.ObservationType type, long timestamp) {
+         HistoryIndex.ObservationType type, long timestamp, boolean values) {
       if (connection == null || sql.length() > 2 * SqlCompletionContext.WINDOW) return;
       var tokens = HistoryIndex.tokenize(sql).stream().map(HistoryIndex.Lexeme::token).toList();
       if (tokens.isEmpty()) return;
-      var event = new Pending(connection, dialect, catalog, schema, sql, tokens, timestamp, type);
+      var event = new Pending(connection, dialect, catalog, schema, sql, tokens, timestamp, type, values);
       if (type == HistoryIndex.ObservationType.EXECUTION) {
          var matches = pending.entrySet().stream().filter(entry -> extendsStatement(entry.getValue(), event)).toList();
          matches.forEach(entry -> pending.remove(entry.getKey()));
@@ -99,6 +101,7 @@ final class FeedbackCollector implements AutoCloseable {
 
    boolean manuallyDelimited(String editorId, String connection, org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String catalog, String schema, String sql, int separator) {
+      boolean values = learnValues;
       return enqueue(() -> {
          String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
          if (masked.charAt(separator) != ';') return;
@@ -107,7 +110,7 @@ final class FeedbackCollector implements AutoCloseable {
          String statement = masked.substring(bounds.start(), separator);
          if (AstConfirmation.completeQuery(statement, dialect, preferences))
             collect(editorId, connection, dialect.getDialectId(), catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
-               System.currentTimeMillis());
+               System.currentTimeMillis(), values);
       }, MAX_QUEUED);
    }
 
@@ -171,7 +174,7 @@ final class FeedbackCollector implements AutoCloseable {
 
    private void commit(Pending event) {
       if (event == null) return;
-      boolean values = learnValues && event.sql().length() <= 2 * SqlCompletionContext.WINDOW && !LiteralValues.sensitive(event.sql());
+      boolean values = event.values() && learnValues && event.sql().length() <= 2 * SqlCompletionContext.WINDOW && !LiteralValues.sensitive(event.sql());
       // An accepted value before an auto-closed quote ends the prefix inside the string; learn the completed value.
       String sql = values && event.type() == HistoryIndex.ObservationType.ACCEPTANCE ? LiteralValues.closeOpenString(event.sql()) : event.sql();
       var entry = new PredictionHistoryFile.Entry(event.connection(), event.dialect(),

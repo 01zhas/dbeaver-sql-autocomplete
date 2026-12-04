@@ -66,3 +66,5 @@ Uninstalling leaves learned history in the workspace. To remove it first, use **
 Known limitations: [release notes](RELEASE-NOTES.md#300).
 
 **Experimental multiline Ghost Text** (off by default): add the line `-Dsqlghost.spike.multiline=true` after `-vmargs` in `dbeaver.ini`, then restart. To turn it off, remove the line.
+
+**Experimental value replay** (off by default, #50): with `-Dsqlghost.experimental.valueReplay=true` after `-vmargs` and value learning on, a remembered statement continues past a comparison value as Ghost Text when exactly one value was learned for that comparison, at or after that statement's latest run. Without the line, Ghost Text stops before every value as before.

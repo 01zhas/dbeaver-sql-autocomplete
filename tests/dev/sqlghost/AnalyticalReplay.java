@@ -148,10 +148,19 @@ public final class AnalyticalReplay {
       private final HistoryIndex history = new HistoryIndex();
       private final PredictionEngine engine = new PredictionEngine(history);
       private int sequence;
+      // #50 measurement only (SQL_GHOST_REPLAY_VALUES=1): learn literal values as production does with value learning on.
+      // Reported separately; the frozen analytical output is the default (off) run.
+      private static final boolean VALUES = "1".equals(System.getenv("SQL_GHOST_REPLAY_VALUES"));
+      private final long valueClock = System.currentTimeMillis() - 86_400_000L;
+
+      Engine() { engine.replayValues = () -> VALUES; }
 
       void observe(Family family, int count) {
-         for (int i = 0; i < count; i++) for (String sql : family.executions())
-            history.observe(family.connection(), "sqlite", "query-" + sequence++, sql, NOW + sequence, HistoryIndex.ObservationType.EXECUTION);
+         for (int i = 0; i < count; i++) for (String sql : family.executions()) {
+            if (VALUES) history.observe(new PredictionHistoryFile.Entry(family.connection(), "sqlite", PredictionHistoryFile.LITERAL_ID + sequence++,
+               sql, valueClock + sequence, HistoryIndex.ObservationType.EXECUTION, null, null), true);
+            else history.observe(family.connection(), "sqlite", "query-" + sequence++, sql, NOW + sequence, HistoryIndex.ObservationType.EXECUTION);
+         }
       }
 
       String predict(Family family, Position position) {
@@ -270,8 +279,8 @@ public final class AnalyticalReplay {
       var digest = MessageDigest.getInstance("SHA-256");
       for (Family family : corpus)
          digest.update((family.executions() + "\n" + family.positions() + "\n" + family.metadata() + "\n").getBytes(StandardCharsets.UTF_8));
-      System.out.printf("Analytical replay %s corpus=analytical-v1 sha256=%s typingCases=%d familySplit=140/30/30 sealed=false budgetMs=20%n",
-         args[0], HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size());
+      System.out.printf("Analytical replay %s corpus=analytical-v1 sha256=%s typingCases=%d familySplit=140/30/30 sealed=false budgetMs=20%s%n",
+         args[0], HexFormat.of().formatHex(digest.digest()), FAMILY_COUNT * corpus.getFirst().positions().size(), Engine.VALUES ? " values=on" : "");
       if (trace) for (Family family : corpus) {
          var positions = family.positions();
          for (int i = 0; i < positions.size(); i++)
