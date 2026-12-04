@@ -46,10 +46,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private IHandlerActivation showCommand;
    private IHandlerActivation clearCommand;
    private final IPropertyChangeListener preferencesChanged = event -> {
-      if (GhostPreferences.MODE.equals(event.getProperty())) {
+      if (GhostPreferences.MODE.equals(event.getProperty()) || CompletionProvider.KEY.equals(event.getProperty())) {
          clear();
+         syncProvider();
          scheduleRefresh();
       }
+   };
+   /** #89: Ghost completion runs in this editor only while it is the chosen provider and native auto-activation is off here. */
+   private boolean providerActive;
+   private org.eclipse.jface.action.IAction nativeAssistAction, ghostAssistAction;
+   /** #89: native completion sessions that started while Ghost was the active provider (must stay 0; read by tests). */
+   static final java.util.concurrent.atomic.AtomicInteger NATIVE_SESSIONS_WHILE_GHOST = new java.util.concurrent.atomic.AtomicInteger();
+   private final org.jkiss.dbeaver.model.preferences.DBPPreferenceListener nativePreferenceChanged = event -> {
+      if (CompletionProvider.AUTO_ACTIVATION.equals(event.getProperty()) && this.display != null && !this.display.isDisposed())
+         this.display.asyncExec(this::syncProvider);
    };
    private final String feedbackId = java.util.UUID.randomUUID().toString();
    private final java.util.concurrent.ThreadPoolExecutor predictor = new java.util.concurrent.ThreadPoolExecutor(
@@ -78,6 +88,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private final ICompletionListener nativeCompletion = new ICompletionListener() {
       @Override public void assistSessionStarted(ContentAssistEvent event) {
          nativeAssistActive = true;
+         if (providerActive) NATIVE_SESSIONS_WHILE_GHOST.incrementAndGet();
          if (automaticPicker || continuationContext != null) clear();
       }
       @Override public void assistSessionEnded(ContentAssistEvent event) { nativeAssistActive = false; }
@@ -208,6 +219,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                showCommand = bind("dev.sqlghost.show", this::requestPicker);
                clearCommand = bind("dev.sqlghost.clear", this::clearConnectionHistory);
                GhostPreferences.STORE.addPropertyChangeListener(preferencesChanged);
+               CompletionProvider.apply();
+               var nativeStore = CompletionProvider.dbeaver();
+               if (nativeStore != null) nativeStore.addPropertyChangeListener(nativePreferenceChanged);
+               syncProvider();
             }
          }
       }
@@ -236,6 +251,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       postgresPartitions = null;
       this.cancelMetadata();
       GhostPreferences.STORE.removePropertyChangeListener(preferencesChanged);
+      var nativeStore = CompletionProvider.dbeaver();
+      if (nativeStore != null) nativeStore.removePropertyChangeListener(nativePreferenceChanged);
+      routeContentAssist(false);
+      providerActive = false;
       if (handlers != null) {
          handlers.deactivateHandler(showCommand);
          handlers.deactivateHandler(clearCommand);
@@ -300,7 +319,49 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
+   /**
+    * #89: recomputes whether Ghost completion may run in this editor and routes the content-assist command (Ctrl+Space)
+    * accordingly. Returns the new state.
+    */
+   boolean syncProvider() {
+      if (!enabled || editor == null || widget == null || widget.isDisposed()) return false;
+      boolean active = CompletionProvider.ghostChosen() && CompletionProvider.nativeSuppressed(activeStore());
+      if (active != providerActive) {
+         providerActive = active;
+         routeContentAssist(active);
+         if (!active) clear();
+      }
+      return active;
+   }
+
+   private org.jkiss.dbeaver.model.preferences.DBPPreferenceStore activeStore() {
+      try {
+         return org.eclipse.core.runtime.Platform.isRunning() ? editor.getActivePreferenceStore() : null;
+      } catch (RuntimeException unavailable) {
+         return CompletionProvider.dbeaver();
+      }
+   }
+
+   /** Puts the Ghost list behind the editor's content-assist action (Ctrl+Space), or gives the native action back. */
+   private void routeContentAssist(boolean ghost) {
+      if (editor == null) return;
+      String id = org.eclipse.ui.texteditor.ITextEditorActionConstants.CONTENT_ASSIST;
+      if (ghost && ghostAssistAction == null) {
+         nativeAssistAction = editor.getAction(id);
+         ghostAssistAction = new org.eclipse.jface.action.Action("Show SQL Ghost Text Suggestions") {
+            @Override public void run() { requestPicker(); }
+         };
+         ghostAssistAction.setActionDefinitionId(org.eclipse.ui.texteditor.ITextEditorActionDefinitionIds.CONTENT_ASSIST_PROPOSALS);
+         editor.setAction(id, ghostAssistAction);
+      } else if (!ghost && ghostAssistAction != null) {
+         editor.setAction(id, nativeAssistAction);
+         ghostAssistAction = null;
+         nativeAssistAction = null;
+      }
+   }
+
    private void refresh() {
+      if (!syncProvider()) return;
       GhostTextAddIn.Context var1 = this.currentContext();
       String mode = GhostPreferences.STORE.getString(GhostPreferences.MODE);
       if (var1 != null && !var1.equals(this.dismissed) && !mode.equals("off")
@@ -1106,6 +1167,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void keyPressed(VerifyEvent event) {
       if (!event.doit || widget == null || widget.isDisposed()) return;
       if (event.character == ';' || ";".equals(event.text)) trackManualCompletion();
+      if (!providerActive) return;
 
       int key = event.character == '\t' ? SWT.TAB : event.keyCode;
       int modifiers = event.stateMask & SWT.MODIFIER_MASK;
@@ -1198,7 +1260,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void requestPicker() {
-      if ("off".equals(GhostPreferences.STORE.getString(GhostPreferences.MODE))) return;
+      if (!syncProvider() || "off".equals(GhostPreferences.STORE.getString(GhostPreferences.MODE))) return;
       this.display.asyncExec(() -> {
          if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
             if (this.picker != null) {

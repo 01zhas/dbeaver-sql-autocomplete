@@ -29,13 +29,34 @@ start_dbeaver() {
   echo $! >/tmp/dbeaver.pid
 }
 
-if [[ "${1:-}" == --reinstall ]]; then
-  # Stop the launcher and its workbench JVM (the only process started with -Dosgi.requiredJavaVersion).
+stop_dbeaver() {
+  # Close the workbench gracefully first (openbox Alt+F4 sends WM_DELETE_WINDOW, as a user closing the window), then
+  # stop the launcher and its workbench JVM (the only process started with -Dosgi.requiredJavaVersion).
+  local window
+  window=$(DISPLAY=:99 xdotool search --name "^DBeaver " 2>/dev/null | head -1 || true)
+  if [[ -n "$window" ]]; then
+    DISPLAY=:99 xdotool windowactivate --sync "$window" key alt+F4 2>/dev/null || true
+    for _ in $(seq 30); do pgrep -f -- "-Dosgi.requiredJavaVersion" >/dev/null || break; sleep 1
+      # DBeaver asks "Exit DBeaver? Are you sure?" with No as the default button: move to Yes and press it.
+      confirm=$(DISPLAY=:99 xdotool search --name "^Exit DBeaver" 2>/dev/null | head -1 || true)
+      [[ -n "$confirm" ]] && DISPLAY=:99 xdotool windowactivate --sync "$confirm" key shift+Tab space 2>/dev/null || true
+    done
+  fi
+  pgrep -f -- "-Dosgi.requiredJavaVersion" >/dev/null && log "graceful close timed out; stopping the process"
   kill "$(cat /tmp/dbeaver.pid)" 2>/dev/null || true
   pkill -f -- "-Dosgi.requiredJavaVersion" || true
   for _ in $(seq 60); do pgrep -f -- "-Dosgi.requiredJavaVersion" >/dev/null || break; sleep 1; done
   pgrep -f -- "-Dosgi.requiredJavaVersion" >/dev/null && { log "DBeaver did not stop"; exit 1; }
   log "DBeaver stopped"
+}
+
+if [[ "${1:-}" == --restart ]]; then
+  stop_dbeaver
+  start_dbeaver
+  exit 0
+fi
+if [[ "${1:-}" == --reinstall ]]; then
+  stop_dbeaver
   log "uninstalling $(installed | tr '\n' ' ')"
   director -uninstallIU "$FEATURE"
   [[ -z "$(installed)" ]] || { log "plug-in still installed after uninstall"; exit 1; }
@@ -76,7 +97,15 @@ printf '%s\n' eclipse.preferences.version=1 sample.database.canceled=true ui.sho
   SQLEditor.ContentAssistant.insert.single.proposal=false >"$settings/org.jkiss.dbeaver.core.prefs"
 # (single-proposal auto-insert off: native SQL Assist then always shows its list, the endpoint measured for #27)
 cp "$settings/org.jkiss.dbeaver.core.prefs" "$settings/org.jkiss.dbeaver.ui.app.standalone.prefs"
-printf '%s\n' eclipse.preferences.version=1 completionMode=auto welcomeSeen=true >"$settings/dev.sqlghost.dbeaver.prefs"
+# SQLGHOST_PROVIDER (#89): ghost (default: acceptance and benchmarks), native, firstrun (nothing preset, as a new user)
+# or legacy (a user of a release before 3.2.5, which had no provider choice).
+case "${SQLGHOST_PROVIDER:-ghost}" in
+  firstrun) : ;;
+  legacy) printf '%s\n' eclipse.preferences.version=1 completionMode=auto welcomeSeen=true >"$settings/dev.sqlghost.dbeaver.prefs" ;;
+  ghost|native) printf '%s\n' eclipse.preferences.version=1 completionMode=auto welcomeSeen=true providerPrompted=true \
+    "completionProvider=${SQLGHOST_PROVIDER:-ghost}" >"$settings/dev.sqlghost.dbeaver.prefs" ;;
+  *) log "unknown SQLGHOST_PROVIDER"; exit 1 ;;
+esac
 python3 -I - "$WS/General" "$PG_HOST" <<'PY'
 import json, sys
 project, host = sys.argv[1:3]

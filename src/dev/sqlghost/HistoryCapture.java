@@ -120,6 +120,9 @@ public final class HistoryCapture implements BundleActivator {
             editors.clear();
          }
          closing.forEach(GhostTextAddIn::stopWithBundle);
+         // #89: give DBeaver its own auto-activation value back at every stop, so an uninstall leaves it as it was;
+         // the next start re-applies the Ghost choice.
+         try { CompletionProvider.restoreNative(); } catch (RuntimeException | LinkageError ignored) { }
          FEEDBACK.close();
          try {
             // close() only queues the final save; wait (bounded) so the last observations reach the disk before exit.

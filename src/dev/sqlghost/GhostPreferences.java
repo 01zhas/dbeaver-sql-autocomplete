@@ -49,36 +49,85 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    private BooleanFieldEditor samples;
    private IntegerFieldEditor rows, timeout;
    private Composite exampleGroup;
+   private Button ghostProvider, nativeProvider;
+   private Label providerState;
+
+   /** A full-width group with two columns, so label + field editors line up; other rows span both columns. */
    private Group group(String title) {
       Group group = new Group(getFieldEditorParent(), SWT.NONE);
-      group.setText(title); group.setLayout(new GridLayout());
+      group.setText(title); group.setLayout(new GridLayout(2, false));
       group.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
       return group;
    }
+
+   private static <T extends Control> T row(T control) {
+      GridData data = new GridData(SWT.FILL, SWT.CENTER, true, false);
+      data.horizontalSpan = 2;
+      control.setLayoutData(data);
+      return control;
+   }
+
+   private static Label note(Composite parent, String text) {
+      Label label = row(new Label(parent, SWT.WRAP));
+      label.setText(text);
+      ((GridData) label.getLayoutData()).widthHint = 480;
+      return label;
+   }
+
+   /** Field editors widen the page grid to their column count; keep every group on its own full-width row. */
+   @Override protected void adjustGridLayout() {
+      super.adjustGridLayout();
+      int columns = ((GridLayout) getFieldEditorParent().getLayout()).numColumns;
+      for (Control child : getFieldEditorParent().getChildren())
+         if (child instanceof Group && child.getLayoutData() instanceof GridData data) data.horizontalSpan = columns;
+   }
+
    protected void createFieldEditors() {
-      Composite suggestions = group("Suggestions");
-      addField(new RadioGroupFieldEditor(MODE, "Suggestions", 1, new String[][] {
-         {"Automatic", "auto"}, {"Only when requested", "manual"}, {"Off", "off"}
+      // #89: exactly one provider; plain radios so Restore Defaults can select the recommended one.
+      Group provider = group("Completion provider");
+      ghostProvider = row(new Button(provider, SWT.RADIO)); ghostProvider.setText("SQL Ghost Text (recommended)");
+      note(provider, "Ghost Text and the context-aware list. DBeaver's automatic completion is turned off while this is selected; "
+         + "Ctrl+Space and " + WelcomeDialog.shortcut() + " open the SQL Ghost Text list.");
+      nativeProvider = row(new Button(provider, SWT.RADIO)); nativeProvider.setText("Native DBeaver SQL Assist");
+      note(provider, "DBeaver completion with your previous settings; SQL Ghost Text completion is off.");
+      providerState = note(provider, "");
+      showProvider(CompletionProvider.chosen());
+
+      Composite suggestions = group("SQL Ghost Text suggestions");
+      addField(new RadioGroupFieldEditor(MODE, "Show the list", 2, new String[][] {
+         {"Automatically while typing", "auto"}, {"Only when requested", "manual"}
       }, suggestions));
-      Label shortcut = new Label(suggestions, SWT.WRAP); shortcut.setText("Show suggestions: " + WelcomeDialog.shortcut());
-      Label ghostKeys = new Label(suggestions, SWT.WRAP);
-      ghostKeys.setText("Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
-      Button keys = new Button(suggestions, SWT.PUSH); keys.setText("Change keyboard shortcuts…");
+      note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
+      Button keys = new Button(suggestions, SWT.PUSH); keys.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
-      Composite history = group("History");
+
+      Composite history = group("History, learning and privacy");
+      note(history, "Learned SQL and values are stored only on this computer and never sent anywhere.");
       addField(new BooleanFieldEditor(RECORD, "Learn from executed SQL and accepted suggestions", history));
-      addField(new BooleanFieldEditor(LEARN_VALUES, "Learn literal values (stored only on this computer; turning off deletes them)", history));
+      addField(new BooleanFieldEditor(LEARN_VALUES, "Learn literal values (turning this off deletes them)", history));
       addField(new BooleanFieldEditor(REPLAY_VALUES, "Continue remembered statements past a value when only one value was learned for it", history));
-      Button clearValues = new Button(history, SWT.PUSH); clearValues.setText("Clear learned values…");
+      Button clearValues = new Button(history, SWT.PUSH); clearValues.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); clearValues.setText("Clear learned values…");
       clearValues.addListener(SWT.Selection, e -> clearValues(clearValues));
-      exampleGroup = group("Examples");
-      samples = new BooleanFieldEditor(SAMPLES, "Allow loading column examples on request", exampleGroup); addField(samples);
+
+      exampleGroup = group("Column examples");
+      samples = new BooleanFieldEditor(SAMPLES, "Allow loading column examples on request (Shift+Tab in the list)", exampleGroup); addField(samples);
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
-      Button welcome = new Button(getFieldEditorParent(), SWT.PUSH); welcome.setText("Welcome and practice…");
+
+      Group project = group("Project");
+      WelcomeDialog.projectLinks(project);
+      Composite buttons = row(new Composite(project, SWT.NONE));
+      buttons.setLayout(new GridLayout(2, false));
+      Button welcome = new Button(buttons, SWT.PUSH); welcome.setText("Welcome…");
       welcome.addListener(SWT.Selection, e -> new WelcomeDialog(getShell()).open());
-      Button diagnostics = new Button(getFieldEditorParent(), SWT.PUSH); diagnostics.setText("Installation diagnostics…");
+      Button diagnostics = new Button(buttons, SWT.PUSH); diagnostics.setText("Installation diagnostics…");
       diagnostics.addListener(SWT.Selection, e -> Diagnostics.show(getShell()));
+   }
+
+   private void showProvider(String chosen) {
+      ghostProvider.setSelection(CompletionProvider.GHOST.equals(chosen));
+      nativeProvider.setSelection(CompletionProvider.NATIVE.equals(chosen));
+      providerState.setText(chosen.isEmpty() ? "No provider chosen yet: only native completion runs until you choose one." : "");
    }
    /** Deletes learned literal values after confirmation; reports the result only once the journal is written. */
    private void clearValues(Button button) {
@@ -106,7 +155,14 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    @Override public boolean performOk() {
       boolean saved = super.performOk();
       HistoryCapture.FEEDBACK.setLearnValues(STORE.getBoolean(LEARN_VALUES));
+      String provider = ghostProvider.getSelection() ? CompletionProvider.GHOST : nativeProvider.getSelection() ? CompletionProvider.NATIVE : "";
+      if (!provider.isEmpty() && !provider.equals(CompletionProvider.chosen())) CompletionProvider.choose(provider);
       return saved;
+   }
+
+   @Override protected void performDefaults() {
+      super.performDefaults();
+      showProvider(CompletionProvider.GHOST);
    }
    @Override protected void initialize() {
       super.initialize();

@@ -7,6 +7,7 @@
 #   isolated.sh up <name> <zip|none> [from-zip]  start DBeaver instance sqlghost-iso-<name> (fresh) with the ZIP
 #                                         installed; with from-zip, that is installed first and upgraded in place
 #   isolated.sh reinstall <name> <zip>    roll the running instance's plug-in back/forward to <zip> and restart DBeaver
+#   isolated.sh restart <name>            stop and start DBeaver in the instance (same install and workspace)
 #   isolated.sh probe <name> <args...>    run tests/ui/*Probe.java inside the instance (JDI on loopback, X11 in Xvfb)
 #   isolated.sh shot <name> <file.png>    screenshot of the instance's virtual display
 #   isolated.sh down <name>|all           remove instance(s) (and, for all, the PostgreSQL container and network)
@@ -51,7 +52,7 @@ up() {
   if [[ "$zip" != none ]]; then mounts+=(-v "$(abspath "$zip"):/in/plugin.zip:ro"); target=/in/plugin.zip; fi
   network
   docker run -d --name "$container" --label "$LABEL" --network "$NET" --shm-size=512m ${DOCKER_CPUS:+--cpus "$DOCKER_CPUS"} \
-    -e DBEAVER_XMX "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "$PG" >/dev/null
+    -e DBEAVER_XMX -e SQLGHOST_PROVIDER "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "$PG" >/dev/null
   ready "$name"
 }
 
@@ -66,6 +67,13 @@ ready() {
     sleep 1
   done
   die "$container did not become ready, see $out"
+}
+
+# Stops and starts DBeaver inside the running instance (restart persistence checks).
+restart() {
+  docker exec "sqlghost-iso-$1" bash /iso/inside.sh --restart
+  sleep 5
+  ready "$1"
 }
 
 reinstall() {
@@ -98,6 +106,7 @@ case "${1:-}" in
   pg) pg ;;
   up) up "$2" "$3" "${4:-}" ;;
   reinstall) reinstall "$2" "$3" ;;
+  restart) restart "$2" ;;
   probe) shift; probe "$@" ;;
   shot) shot "$2" "$3" ;;
   down) down "$2" ;;

@@ -19,6 +19,8 @@ import java.util.function.Supplier;
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 [VA-01 VA-02 ...]
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 latency <native|stable|candidate> <repeat>
  * The latency mode (#27) appends one JSON row per case to /out/latency.jsonl for qa/installed-completion-report.py.
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 provider <ghost|native>   #89: only that provider answers
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 choose <ghost|native>     #89: switch, as Preferences does
  */
 public final class IsolatedAcceptanceProbe {
    private static final long WAIT = TimeUnit.SECONDS.toNanos(10);
@@ -34,6 +36,21 @@ public final class IsolatedAcceptanceProbe {
       settings.get("hostname").setValue("127.0.0.1");
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
+      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose"))) {
+         try {
+            if (!title().contains("<Isolated PostgreSQL>")) bind();
+            if (args[1].equals("choose")) choose(args[2]);
+            else exclusive(args[2]);
+         } catch (Exception | AssertionError e) {
+            failures.add(e.toString());
+         } finally {
+            vm.dispose();
+         }
+         failures.forEach(failure -> System.out.println("FAIL " + failure));
+         System.out.println("RESULT " + args[1] + " " + args[2] + " passed=" + passed + " failed=" + failures.size());
+         if (!failures.isEmpty()) System.exit(1);
+         return;
+      }
       if (args.length > 1 && args[1].equals("latency")) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
@@ -271,6 +288,112 @@ public final class IsolatedAcceptanceProbe {
          if (!labels.isEmpty()) return labels;
       }
       return null;
+   }
+
+   // ----- #89 exclusive completion provider -----
+
+   /** What appeared while watching: a native popup, the Ghost list, inline Ghost Text. */
+   private record Seen(boolean nativePopup, boolean ghostList, boolean ghostText) {}
+
+   private static Seen watch(List<ObjectReference> assistants, List<ObjectReference> addIns, long millis) throws InterruptedException {
+      boolean nativePopup = false, ghostList = false, ghostText = false;
+      long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
+      while (System.nanoTime() < end) {
+         nativePopup |= nativeRows(assistants) != null;
+         ghostList |= pluginRows(addIns) != null;
+         for (var addIn : addIns) ghostText |= get(addIn, "preview") != null;
+         Thread.sleep(20);
+      }
+      return new Seen(nativePopup, ghostList, ghostText);
+   }
+
+   private static void step(String name, boolean ok, Object detail) {
+      if (ok) passed.add(name); else failures.add(name + ": " + detail);
+      System.out.println((ok ? "PASS " : "FAIL ") + name + " " + detail);
+   }
+
+   /** Automatic and explicit triggers; exactly the expected provider may answer. */
+   private static void exclusive(String expected) throws Exception {
+      boolean ghost = expected.equals("ghost");
+      var assistants = vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.syntax.SQLContentAssistant").stream()
+         .flatMap(type -> type.instances(0).stream()).toList();
+      var addIns = addIns();
+      var counterType = vm.classesByName("dev.sqlghost.GhostTextAddIn").get(0);
+      int breachesBefore = ((com.sun.jdi.IntegerValue) ((ObjectReference) counterType.getValue(counterType.fieldByName("NATIVE_SESSIONS_WHILE_GHOST")))
+         .getValue(vm.classesByName("java.util.concurrent.atomic.AtomicInteger").get(0).fieldByName("value"))).value();
+
+      clear();
+      type("SELECT * FROM sales.orders o WHERE o.");
+      var dot = watch(assistants, addIns, 2500);
+      step(expected + " automatic after a dot", ghost ? dot.ghostList() && !dot.nativePopup() : dot.nativePopup() && !dot.ghostList() && !dot.ghostText(), dot);
+      shot("provider-" + expected + "-dot");
+
+      xdo("key", "Escape", "Escape");
+      Thread.sleep(400);
+      xdo("key", "ctrl+space");
+      var space = watch(assistants, addIns, 2500);
+      step(expected + " Ctrl+Space", ghost ? space.ghostList() && !space.nativePopup() : space.nativePopup() && !space.ghostList(), space);
+      shot("provider-" + expected + "-ctrl-space");
+
+      xdo("key", "Escape", "Escape");
+      Thread.sleep(400);
+      xdo("key", "ctrl+alt+g");
+      var explicit = watch(assistants, addIns, 2500);
+      step(expected + " Ctrl+Alt+G", ghost ? explicit.ghostList() && !explicit.nativePopup() : !explicit.ghostList() && !explicit.ghostText(), explicit);
+
+      xdo("key", "Escape", "Escape");
+      clear();
+      type("SELECT * FROM sal");
+      var letters = watch(assistants, addIns, 2500);
+      step(expected + " typing letters", ghost ? !letters.nativePopup() : !letters.ghostList() && !letters.ghostText(), letters);
+
+      xdo("key", "Escape", "Escape");
+      clear();
+      type("select 1");
+      xdo("key", "ctrl+slash");
+      Thread.sleep(500);
+      String commented = saved();
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      step(expected + " native editing (toggle comment, Undo)", commented.startsWith("--") && undone.equalsIgnoreCase("select 1"), commented + " / " + undone);
+
+      int breaches = ((com.sun.jdi.IntegerValue) ((ObjectReference) counterType.getValue(counterType.fieldByName("NATIVE_SESSIONS_WHILE_GHOST")))
+         .getValue(vm.classesByName("java.util.concurrent.atomic.AtomicInteger").get(0).fieldByName("value"))).value();
+      step(expected + " no native session while Ghost active", breaches == breachesBefore, breaches - breachesBefore);
+      clear();
+   }
+
+   /** Calls CompletionProvider.choose on the UI thread, exactly what OK in the welcome or preferences does. */
+   private static void choose(String provider) throws Exception {
+      var requests = vm.eventRequestManager();
+      var entry = requests.createMethodEntryRequest();
+      entry.addClassFilter("dev.sqlghost.GhostTextAddIn");
+      entry.setSuspendPolicy(com.sun.jdi.request.EventRequest.SUSPEND_EVENT_THREAD);
+      entry.enable();
+      var typing = new Thread(() -> {
+         try { Thread.sleep(300); xdo("type", " "); xdo("key", "BackSpace"); } catch (Exception ignored) { }
+      });
+      typing.start();
+      com.sun.jdi.ThreadReference ui = null;
+      long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+      while (ui == null && System.nanoTime() < end) {
+         var events = vm.eventQueue().remove(500);
+         if (events == null) continue;
+         for (var event : events) {
+            if (ui == null && event instanceof com.sun.jdi.event.MethodEntryEvent method && method.method().name().equals("syncProvider")) ui = method.thread();
+            else if (event instanceof com.sun.jdi.event.LocatableEvent other && other.thread() != ui) other.thread().resume();
+         }
+      }
+      entry.disable();
+      requests.deleteEventRequest(entry);
+      if (ui == null) throw new AssertionError("no UI-thread entry to switch the provider");
+      var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.CompletionProvider").get(0);
+      type.invokeMethod(ui, type.methodsByName("choose").get(0), List.of(vm.mirrorOf(provider)), 0);
+      ui.resume();
+      vm.resume();
+      Thread.sleep(1500);
+      step("switched to " + provider, true, provider);
    }
 
    // ----- editor driving -----
