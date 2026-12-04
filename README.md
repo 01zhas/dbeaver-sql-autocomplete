@@ -5,7 +5,7 @@
 <p align="center">Local SQL completion from your database metadata and query history.</p>
 
 <p align="center">
-  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.3"><img alt="Pre-release 3.0.0 Beta 3" src="https://img.shields.io/badge/pre--release-3.0.0%20Beta%203-5B45C2?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.4"><img alt="Pre-release 3.0.0 Beta 4" src="https://img.shields.io/badge/pre--release-3.0.0%20Beta%204-5B45C2?style=flat-square"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
 </p>
 
@@ -31,7 +31,7 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later betas install from **Help → Installation Information → Installed Software → Update…**; an existing 2.0 installation is updated in place.
 
-**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.3) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.4) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
