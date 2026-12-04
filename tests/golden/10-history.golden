@@ -21,11 +21,12 @@ sql: SELECT * FROM Album al|
 expect: MAY " WHERE" " ORDER BY"
 
 id: HIS-003 history
-# CT-044: the most recent exact history wins over older, more frequent history.
+# CT-044 (revised 2026-12-04 by the owner, #64): exact history follows the most recent statement only while its
+# continuation holds at least 65% of the decayed weight of the matching statements; a minority latest is not offered.
 history: exec*10 SELECT * FROM Album al WHERE al.Title = 'x'
 history: exec SELECT * FROM Album al ORDER BY al.Title
 sql: SELECT * FROM Album al|
-expect: MUST " ORDER BY al.Title"
+expect: MUST_NOT " ORDER BY"
 
 id: HIS-004 history
 history: exec*2 [conn=b] SELECT * FROM Album al WHERE al.Title = 'x'
@@ -84,11 +85,11 @@ sql: SELECT * FROM Album al WHERE al.|
 expect: MAY "Title" "ArtistId"
 
 id: HIS-015 history
-# CT-044: recent exact history wins; frequency alone is not the order.
+# CT-044 (revised, #64): a recent minority continuation (2 of 22 runs) is contested, so it is not offered.
 history: exec*20 SELECT * FROM Album al WHERE al.Title = 'x'
 history: exec*2 SELECT * FROM Album al WHERE al.ArtistId = 1
 sql: SELECT * FROM Album al WHERE al.|
-expect: MUST "ArtistId"
+expect: MUST_NOT "ArtistId"
 
 id: HIS-016 history
 history: exec*2 SELECT * FROM Track t WHERE t.Milliseconds > 1000

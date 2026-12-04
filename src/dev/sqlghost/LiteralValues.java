@@ -191,7 +191,10 @@ final class LiteralValues {
    }
 
    static final int MAX_SUGGESTIONS = 24;
-   record Suggestion(String insertion, String value) {}
+   /** {@code latest}: when the value was last learned (#50). */
+   record Suggestion(String insertion, String value, long latest) {
+      Suggestion(String insertion, String value) { this(insertion, value, 0); }
+   }
 
    /** Learned values for the caret in {@code statement}, best first; empty when the caret is not at a resolved value position. */
    static List<Suggestion> suggestions(HistoryIndex history, String connection, String dialect, String catalog, String schema,
@@ -207,7 +210,7 @@ final class LiteralValues {
             if (request.present().stream().anyMatch(value.spelling()::equalsIgnoreCase)) continue;
             String insertion = insertion(value.spelling(), request.typed(), right);
             if (insertion.isEmpty() || !seen.add(insertion) || context != null && !PredictionEngine.fitsRight(context, insertion)) continue;
-            result.add(new Suggestion(insertion, value.spelling()));
+            result.add(new Suggestion(insertion, value.spelling(), value.latest()));
             if (result.size() == MAX_SUGGESTIONS) return List.copyOf(result);
          }
       }

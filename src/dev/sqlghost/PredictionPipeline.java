@@ -129,10 +129,10 @@ final class PredictionPipeline {
       };
       String catalog = request.catalog(), schema = request.schema();
       var exact = request.completeStart()
-         ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema) : PredictionEngine.Result.EMPTY;
+         ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema, request.now()) : PredictionEngine.Result.EMPTY;
       var source = exact != PredictionEngine.Result.EMPTY ? PredictionDiagnostics.Source.EXACT : PredictionDiagnostics.Source.NONE;
       if (exact == PredictionEngine.Result.EMPTY && request.completeStart())
-         exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema);
+         exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema, request.now());
       if (exact != PredictionEngine.Result.EMPTY && source == PredictionDiagnostics.Source.NONE) source = PredictionDiagnostics.Source.TEMPLATE;
       Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
       var learned = exact;

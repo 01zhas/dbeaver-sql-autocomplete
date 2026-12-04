@@ -1,5 +1,27 @@
 # Release Notes
 
+## 3.1.0
+
+Stable release of the 3.1.0 prediction milestone, published under the owner's explicit release authorization. Plug-in version `3.1.0.v202612041202`. Updates 3.0.x, 3.1.0 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The consolidated owner GUI checklist ([MANUAL-ACCEPTANCE-3.1.0](qa/3.0/MANUAL-ACCEPTANCE-3.1.0.md)) runs on this release; 3.1.0 Beta 2 was prepared but not published.
+
+### What's new since 3.0.1
+
+- **History replay past a single learned value** (#50), on by default: while value learning is on, a remembered statement continues past a comparison value when exactly one value was learned for that comparison, at or after that statement's latest run. Two values, an older value, another connection, schema or column, a changed operator, a sensitive statement or value learning off all stop it before the value as before. Turn it off in **Preferences → SQL Ghost Text → Continue remembered statements past a value…**.
+- **Contested history stops early** (#64, CT-044 revised): exact and template replay follow your latest statement only while its continuation holds at least 65% of the time-decayed weight of the matching history; where your habits split, the Ghost Text stops at the shared part. A habit you changed takes over after a few runs.
+- **Quoted column prefixes with several tables** (#33): `SELECT "Art` lists the matching quoted columns when you request the list; case-sensitive, a shared name inserted qualified, an auto-closed quote replaced.
+- **Table fragments** (#54) and **output aliases in HAVING and without AS** (#34) from [3.1.0 Beta 1](#310-beta1).
+- **Fix:** values of a statement executed while value learning was off are no longer learned when learning is switched on before the statement is stored.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums and [release-3.1.0](qa/3.0/evidence/release-3.1.0.md) for the evidence. STANDARD on the exact ZIP (490 acceptance tests); public-v1 identical to 3.0.1. Golden report: recall 218/219, 0 incorrect offers; the CT-044 revision turns HIS-003 and HIS-015 into abstentions and lowers useful characters from 1553 to 1496. Frozen analytical-v1 unchanged except two characters at 50 executions (savings 0.1505); with value learning on, reported separately, unchanged at displayed savings 0.1438. Literal-replay matrix (#50), contested-replay tests and the timed personalization benchmark (#6, #64). P2: install, update from 3.0.1 and rollback to 3.0.1 in a disposable copy.
+
+**Not met / not verified:** gate 10 useful length (G 0.088 by default, 0.092 with values; #23 stays open). Installed DBeaver GUI checks (owner checklist MC-01..MC-05), server dialects (Docker unavailable), Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300). Where competing habits have no clear majority, history Ghost Text is now shorter than in 3.0.1 (#64); Top-1 in the timed benchmark drops where no habit dominates, in exchange for far fewer wrong offers.
+
 ## 3.1.0-beta.1
 
 Pre-release of the 3.1.0 prediction milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.0.v202612041042-beta1`; updates 3.0.x and earlier betas in place from the beta channel. History, learned values and preferences are kept.

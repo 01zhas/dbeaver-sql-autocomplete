@@ -472,10 +472,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          // #33: an unqualified column with two or more visible relations lists each relation's columns.
          SqlCompletionContext.Sources columnSources = var2 && var6 == null && statement != null
-            ? SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) : null;
+            ? java.util.Objects.requireNonNullElse(SqlCompletionContext.columnSources(statement.sql(), statement.cursor()),
+               SqlCompletionContext.quotedColumnSources(statement.sql(), statement.cursor())) : null;
          List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
             .map(source -> HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(),
-               new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix(), source.localColumns()), null, this.metadataReady))
+               new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, this.metadataReady))
             .toList();
          boolean sourcesLoading = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
@@ -1234,10 +1235,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {
       String suffix = choice.suffix();
       int replace = choice.replace();
-      // A replacing choice (#33) is accepted whole, over the identifier typed right before the caret.
+      // A replacing choice (#33) is accepted whole, over the identifier typed right before the caret; a quoted one also
+      // over its opening quote and an auto-closed quote right of the caret.
+      String replaced = replace > 0 && replace <= context.prefix().length() ? context.prefix().substring(context.prefix().length() - replace) : "";
+      boolean quoted = replaced.startsWith("\"") && suffix.endsWith("\"");
       if (replace > 0 && (partial || replace > context.prefix().length()
-            || !context.prefix().substring(context.prefix().length() - replace).chars()
+            || !(quoted ? replaced.substring(1) : replaced).chars()
                .allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))) return false;
+      int right = quoted && context.offset() < widget.getCharCount() && widget.getTextRange(context.offset(), 1).equals("\"") ? 1 : 0;
       String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
       if (inserted.isEmpty()) return false;
       boolean completed = inserted.length() == suffix.length();
@@ -1247,8 +1252,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var undo = viewer.getUndoManager();
       if (undo != null) undo.beginCompoundChange();
       try {
-         widget.replaceTextRange(offset, replace, inserted);
-         int added = widget.getCharCount() - before + replace;
+         widget.replaceTextRange(offset, replace + right, inserted);
+         int added = widget.getCharCount() - before + replace + right;
          if (added <= 0) return false;
          int end = offset + added;
          int cursorBack = completed ? Math.min(choice.cursorBack(), added) : 0;

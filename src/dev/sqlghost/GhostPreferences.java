@@ -21,6 +21,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String RECORD = "recordHistory";
    static final String SAMPLES = "allowExamples";
    static final String LEARN_VALUES = "learnLiteralValues";
+   /** #50: continue remembered statements past the single learned value of a comparison. */
+   static final String REPLAY_VALUES = "replayLearnedValues";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -31,6 +33,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(MODE, "auto");
       STORE.setDefault(RECORD, true);
       STORE.setDefault(LEARN_VALUES, true);
+      STORE.setDefault(REPLAY_VALUES, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -65,6 +68,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Composite history = group("History");
       addField(new BooleanFieldEditor(RECORD, "Learn from executed SQL and accepted suggestions", history));
       addField(new BooleanFieldEditor(LEARN_VALUES, "Learn literal values (stored only on this computer; turning off deletes them)", history));
+      addField(new BooleanFieldEditor(REPLAY_VALUES, "Continue remembered statements past a value when only one value was learned for it", history));
       Button clearValues = new Button(history, SWT.PUSH); clearValues.setText("Clear learned values…");
       clearValues.addListener(SWT.Selection, e -> clearValues(clearValues));
       exampleGroup = group("Examples");

@@ -192,6 +192,34 @@ public final class LightweightEditorTest {
       return result.insertionText();
    }
 
+   /**
+    * #61: the first prediction in a fresh JVM pays class loading and JIT warm-up, which under CPU load exceeded the 5 s
+    * UI wait. Run it on the worker before any asserted wait, report its time, and fail loudly (not silently) after 60 s,
+    * so the asserted waits below measure editor behavior, not JVM start-up. Installed cold latency is #27's measurement.
+    */
+   private void warmUp() throws Exception {
+      long started = System.nanoTime();
+      var first = worker.submit(() -> {
+         String opening = predict("SEL", 3);
+         predict("SELECT * FROM Al", 16);
+         predict("SELECT a. FROM Album a", 9);
+         return opening;
+      });
+      String opening;
+      try { opening = first.get(60, TimeUnit.SECONDS); }
+      catch (java.util.concurrent.TimeoutException e) { throw new AssertionError("Cold prediction warm-up exceeded 60 s"); }
+      if (!opening.equals("ECT")) throw new AssertionError("Warm-up prediction for SEL: '" + opening + "'");
+      System.out.printf(java.util.Locale.ROOT, "LIGHTWEIGHT EDITOR: cold prediction warm-up %.0f ms (not asserted; 60 s hard limit)%n",
+         (System.nanoTime() - started) / 1e6);
+   }
+
+   /** Control and non-ASCII characters made visible, so foreign input in a failure message is not hidden (#61). */
+   private static String escaped(String value) {
+      var result = new StringBuilder();
+      value.codePoints().forEach(c -> result.append(c >= 0x20 && c < 0x7f ? Character.toString(c) : String.format("\\u%04x", c)));
+      return result.toString();
+   }
+
    private void waitFor(java.util.function.BooleanSupplier condition) {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
       while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
@@ -201,8 +229,8 @@ public final class LightweightEditorTest {
       if (!condition.getAsBoolean()) {
          int length = text.getCharCount();
          throw new AssertionError("Timed out: length=" + length + " tail="
-            + text.getTextRange(Math.max(0, length - 120), Math.min(length, 120))
-            + " caret=" + text.getCaretOffset() + " preview=" + preview);
+            + escaped(text.getTextRange(Math.max(0, length - 120), Math.min(length, 120)))
+            + " caret=" + text.getCaretOffset() + " preview=" + escaped(preview) + " focus=" + text.isFocusControl());
       }
    }
 
@@ -343,6 +371,11 @@ public final class LightweightEditorTest {
       compactPicker();
       text.setFocus();
       for (char c : "SEL".toCharArray()) { int offset = text.getCaretOffset(); text.insert(String.valueOf(c)); text.setSelection(offset + 1); }
+      while (display.readAndDispatch()) { }
+      // #61: the one recorded timeout had four characters here; report input from outside the test as such.
+      if (!document.get().equals("SEL"))
+         throw new AssertionError("Unexpected editor content before the first preview (input from outside the test?): '"
+            + escaped(document.get()) + "' focus=" + text.isFocusControl());
       waitFor(() -> preview.equals("ECT"));
       nativeCompletion = true;
       if (!key(SWT.ESC) || !document.get().equals("SEL") || !preview.isEmpty())
@@ -477,7 +510,7 @@ public final class LightweightEditorTest {
 
    public static void main(String[] args) throws Exception {
       var editor = new LightweightEditorTest();
-      try { editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
+      try { editor.warmUp(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
    }
 }

@@ -14,6 +14,8 @@ import static dev.sqlghost.RankingConfig.*;
 final class PredictionEngine {
    private final HistoryIndex history;
    PredictionEngine(HistoryIndex history) { this.history = history; }
+   /** Whether exact history may replay through a literal using the single learned value for that comparison (#50). */
+   volatile java.util.function.BooleanSupplier replayValues = () -> false;
 
    enum TokenType { KEYWORD, TABLE, COLUMN, ALIAS, ALIAS_DECLARATION, ALIAS_REFERENCE, OPERATOR, CTE, OTHER }
    enum ParserConfidence { SCOPED_TOKEN_ANALYSIS, INCOMPLETE }
@@ -314,30 +316,91 @@ final class PredictionEngine {
 
    Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          long deadline, boolean identifiersConfirmed, String catalog, String schema) {
+      return latestExact(context, offered, deadline, identifiersConfirmed, catalog, schema, System.currentTimeMillis());
+   }
+
+   Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, boolean identifiersConfirmed, String catalog, String schema, long now) {
       if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
-      for (var match : history.latest(context.connectionId(), context.dialect(), catalog, schema,
-            context.tokens(), context.partialToken(), deadline)) {
-         var result = replay(context, offered, deadline, identifiersConfirmed && sameDefaults(match, catalog, schema),
-            match.statementTokens(), match.spelling(), match.lineBreaks(), Origin.EXACT_HISTORY);
+      var matches = history.latest(context.connectionId(), context.dialect(), catalog, schema,
+            context.tokens(), context.partialToken(), deadline);
+      if (matches.isEmpty()) return Result.EMPTY;
+      int start = context.tokens().size();
+      // CT-044 as revised (#64): follow the latest statement, but stop before a token where remembered continuations
+      // compete (its branch under 65% of the decayed weight); older statements stand in only on the same path.
+      var latest = matches.getFirst().statementTokens();
+      int cut = contestedAt(latest, matches, start, now);
+      if (cut <= start) return Result.EMPTY;
+      for (var match : matches) {
+         if (!samePath(match.statementTokens(), latest, start, cut)) continue;
+         boolean verified = identifiersConfirmed && sameDefaults(match, catalog, schema);
+         var words = cut < match.statementTokens().size() ? match.statementTokens().subList(0, cut) : match.statementTokens();
+         var result = replay(context, offered, deadline, verified,
+            words, match.spelling(), match.lineBreaks(), Origin.EXACT_HISTORY,
+            verified ? state -> singleValue(state, catalog, schema, match.latest()) : null);
          if (result != Result.EMPTY || expired(deadline)) return result;
       }
       return Result.EMPTY;
    }
 
+   /**
+    * #64 (CT-044 revised): the first token index at or after {@code start} where the statements that agree with
+    * {@code latest} so far continue differently and {@code latest}'s continuation holds less than
+    * {@link ConfidenceGate#MIN_FIRST_PROBABILITY} of their decayed weight; {@code Integer.MAX_VALUE} when none does.
+    * The end of a statement counts as a continuation.
+    */
+   static int contestedAt(List<String> latest, List<HistoryIndex.HistoryRecord> matches, int start, long now) {
+      var alive = matches;
+      for (int i = start; i <= latest.size(); i++) {
+         String token = i < latest.size() ? latest.get(i) : null;
+         double same = 0, total = 0;
+         var next = new ArrayList<HistoryIndex.HistoryRecord>();
+         for (var match : alive) {
+            var other = match.statementTokens();
+            double weight = match.weight(now);
+            total += weight;
+            if (java.util.Objects.equals(i < other.size() ? other.get(i) : null, token)) { same += weight; next.add(match); }
+         }
+         if (total - same > 1e-9 && same < MIN_FIRST_PROBABILITY * total) return i;
+         if (token == null) break;
+         alive = next;
+      }
+      return Integer.MAX_VALUE;
+   }
+
+   /** Whether {@code words} agree with {@code latest} on [start, end): an older statement may stand in only on the latest's path. */
+   private static boolean samePath(List<String> words, List<String> latest, int start, int end) {
+      for (int i = start; i < end && i < Math.max(words.size(), latest.size()); i++)
+         if (!java.util.Objects.equals(i < words.size() ? words.get(i) : null, i < latest.size() ? latest.get(i) : null)) return false;
+      return true;
+   }
+
    Result predictTemplate(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          long deadline, String catalog, String schema) {
+      return predictTemplate(context, offered, deadline, catalog, schema, System.currentTimeMillis());
+   }
+
+   Result predictTemplate(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, String catalog, String schema, long now) {
       if (context == null || context.tokens().isEmpty() || expired(deadline)) return Result.EMPTY;
       var currentAliases = new java.util.HashMap<Integer, SqlCompletionContext.AliasUse>();
       var prefix = HistoryIndex.tokenize(context.leftText().substring(0, context.leftText().length() - context.partialToken().length()));
       var normalized = SqlCompletionContext.normalizeAliases(context.statement(), prefix, currentAliases);
-      for (var match : history.latestTemplates(context.connectionId(), context.dialect(), catalog, schema,
-            normalized, context.partialToken(), deadline)) {
+      var templates = history.latestTemplates(context.connectionId(), context.dialect(), catalog, schema,
+            normalized, context.partialToken(), deadline);
+      var eligible = templates.stream().filter(match -> match.observations() >= 2 && sameDefaults(match, catalog, schema)).toList();
+      if (eligible.isEmpty()) return Result.EMPTY;
+      var latest = eligible.getFirst().statementTokens();
+      int cut = contestedAt(latest, eligible, normalized.size(), now);
+      if (cut <= normalized.size()) return Result.EMPTY;
+      for (var match : eligible) {
          if (expired(deadline)) break;
-         if (match.observations() < 2 || !sameDefaults(match, catalog, schema)) continue;
+         if (!samePath(match.statementTokens(), latest, normalized.size(), cut)) continue;
          var spelling = SqlCompletionContext.bindTemplate(context.statement(), context.cursorOffset(), normalized, currentAliases, match);
          if (spelling == null) continue;
-         var result = replay(context, offered, deadline, true, spelling.stream().map(HistoryIndex::key).toList(),
-            spelling, match.lineBreaks(), Origin.TEMPLATE);
+         var words = spelling.stream().map(HistoryIndex::key).toList();
+         var result = replay(context, offered, deadline, true, cut < words.size() ? words.subList(0, cut) : words,
+            spelling, match.lineBreaks(), Origin.TEMPLATE, null);
          if (result != Result.EMPTY) return result;
       }
       return Result.EMPTY;
@@ -348,7 +411,8 @@ final class PredictionEngine {
    }
 
    private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
-         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.Map<Integer, String> lineBreaks, Origin origin) {
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.Map<Integer, String> lineBreaks, Origin origin,
+         Function<SQLContext, String> literal) {
       int start = context.tokens().size();
       var state = context;
       // Exact history may reference aliases the remembered statement declares later (#50); verify those against it.
@@ -357,6 +421,7 @@ final class PredictionEngine {
       var explanation = new ArrayList<Ranked>();
       String suffix = "";
       Candidate previous = null;
+      boolean literals = false;
       int offset = start;
       if (!expired(deadline) && !context.partialToken().isEmpty() && offset < words.size()
             && HistoryIndex.key(context.partialToken()).equals(words.get(offset))) {
@@ -370,10 +435,14 @@ final class PredictionEngine {
       for (int i = offset; state != null && i < words.size() && i - start < MAX_SUGGESTION_TOKENS; i++) {
          if (expired(deadline)) break;
          String expected = words.get(i);
-         if (isPlaceholder(expected)) break;
          Candidate candidate;
          int consumed = 1;
-         if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
+         if (isPlaceholder(expected)) {
+            // A remembered literal continues only with the one learned value for this comparison (#50).
+            String value = literal == null || expected.startsWith("ALIAS_") ? null : literal.apply(state);
+            if (value == null || !(expected.equals("STRING") ? value.startsWith("'") : value.matches("-?[0-9]+(\\.[0-9]+)?"))) break;
+            candidate = replayToken(value, value, TokenType.OTHER);
+         } else if (identifiersVerified && i + 1 < words.size() && words.get(i+1).equals(".")) {
             candidate = qualifier(state, expected);
             if (candidate != null) consumed++;
          } else {
@@ -427,11 +496,12 @@ final class PredictionEngine {
          String separator = lineBreak ? "\n" + replayIndent(context, lineBreaks, start, lineBreaks.get(i)) :
             !attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
          String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
-         if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
+         if (candidate.tokenType() == TokenType.OTHER && isPlaceholder(expected)) literals = true;
+         if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !nextSuffix.equals(validatedInsertion(context, nextSuffix, literals))) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
          char last = nextSuffix.charAt(nextSuffix.length() - 1);
-         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR ? " " : "";
+         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR || isPlaceholder(expected) ? " " : "";
          // Preserve the already validated continuation even if the next simulated
          // context cannot be built or the remaining time budget expires.
          explanation.add(replayEvidence(candidate, origin));
@@ -653,6 +723,17 @@ final class PredictionEngine {
       return new Candidate(token, suffix, kind, token, "", true, false);
    }
 
+   /**
+    * The learned value at the replayed caret when it is the only one for that comparison and was learned at or after the
+    * remembered statement's latest execution (so that run used it); null otherwise (#50).
+    */
+   private String singleValue(SQLContext state, String catalog, String schema, long statementLatest) {
+      if (!replayValues.getAsBoolean() || !state.partialToken().isEmpty()) return null;
+      var values = LiteralValues.suggestions(history, state.connectionId(), state.dialect(), catalog, schema,
+         state.statement(), state.cursorOffset(), System.currentTimeMillis());
+      return values.size() == 1 && values.getFirst().latest() >= statementLatest ? values.getFirst().insertion() : null;
+   }
+
    private static Ranked replayEvidence(Candidate candidate, Origin origin) {
       return new Ranked(candidate, List.of(origin), 1, 1, 0, 0, 0, 1, 0, 0, 1);
    }
@@ -738,9 +819,16 @@ final class PredictionEngine {
    }
 
    static String validatedInsertion(SQLContext context, String insertion) {
+      return validatedInsertion(context, insertion, false);
+   }
+
+   /** With {@code literals}, real literals (a resolved learned value, #50) pass; placeholder words never do. */
+   private static String validatedInsertion(SQLContext context, String insertion, boolean literals) {
       if (context == null || insertion.isBlank()) return "";
-      var proposed = HistoryIndex.tokenize(context.partialToken() + insertion);
-      if (proposed.isEmpty() || proposed.stream().anyMatch(word -> isPlaceholder(word.token()) || word.token().equals(";"))) return "";
+      String text = context.partialToken() + insertion;
+      var proposed = HistoryIndex.tokenize(text);
+      if (proposed.isEmpty() || proposed.stream().anyMatch(word -> word.token().equals(";")
+            || isPlaceholder(literals ? text.substring(word.start(), word.end()) : word.token()))) return "";
       return fitRight(context, insertion, proposed);
    }
 

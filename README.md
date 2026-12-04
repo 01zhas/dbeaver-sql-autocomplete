@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.0.1 is the stable release.** The owner accepted 3.0.1 Beta 1 and approved this release. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
+> **3.1.0 is the stable release.** The owner authorized its publication; the consolidated owner GUI checklist runs on it. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
@@ -34,7 +34,7 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
@@ -48,7 +48,7 @@ Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm th
 - **Quick Documentation (F2)** and a **five-row example preview (Shift+Tab)** for the selected column.
 - **Learned literal values**: values you compared a column with before are offered again, stored locally.
 - **Standalone Parameter Info** above function calls.
-- **Longer, verified history replay** through `GROUP BY`, `ORDER BY`, `HAVING`, window clauses and set operations; every replayed alias and column is checked against the current query.
+- **Longer, verified history replay** through `GROUP BY`, `ORDER BY`, `HAVING`, window clauses and set operations; every replayed alias and column is checked against the current query. When statements you ran continue differently from the same point and none holds a clear majority of your recent use, the replay stops there instead of guessing.
 - **Foreign key JOIN predicates** in the suggestion list, whatever the `SELECT` list contains.
 
 Full list: [CHANGELOG](CHANGELOG.md) · [release notes](RELEASE-NOTES.md).
@@ -69,7 +69,7 @@ After `alias.` a compact list opens by itself with column types. **F2** shows th
 
 ### Learned values
 
-After `column =` the values you used for that column in executed queries are offered: one as Ghost Text, several in the list.
+After `column =` the values you used for that column in executed queries are offered: one as Ghost Text, several in the list. When exactly one value was learned for a comparison, a remembered statement also continues past it (turn this off in **Preferences → SQL Ghost Text**).
 
 A value is learned from its first execution. Nothing is offered while block selection (column editing) or several carets are active, while DBeaver's own completion list is open, or when value learning is off. Values are not learned from statements longer than 8,192 characters or from statements that mention passwords, secrets, tokens or keys.
 
@@ -141,7 +141,7 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 ## Development Roadmap
 
-Latest stable release · [3.0.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1)
+Latest stable release · [3.1.0](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0)
 
 | Milestone | Issue progress |
 | --- | --- |

@@ -209,7 +209,10 @@ final class CompletionChoices {
    static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit) {
       if (sources == null || names.size() != sources.sources().size()) return List.of();
       String prefix = sources.prefix();
-      if (prefix.startsWith("\"")) return List.of();
+      // #33: a partial quoted identifier matches quoted spellings case-sensitively and inserts the quoted name.
+      boolean quoted = prefix.startsWith("\"");
+      String typed = quoted ? prefix.substring(1) : prefix;
+      if (typed.indexOf('"') >= 0) return List.of();
       var owners = new java.util.HashMap<String, Integer>();
       for (List<String> columns : names)
          for (String name : new java.util.LinkedHashSet<>(columns.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList()))
@@ -220,12 +223,16 @@ final class CompletionChoices {
       for (int i = 0; i < names.size(); i++) {
          var source = sources.sources().get(i);
          for (String name : names.get(i)) {
-            if (name.length() < prefix.length() || !name.regionMatches(true, 0, prefix, 0, prefix.length())) continue;
+            if (quoted ? !name.startsWith(typed) : name.length() < prefix.length() || !name.regionMatches(true, 0, prefix, 0, prefix.length())) continue;
             boolean shared = owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
             if (!seen.add(i + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
             var ref = new ColumnInspector.Ref(source.relation(), name);
             String table = source.relation().table().text();
-            if (shared) {
+            if (quoted) {
+               String text = (shared ? source.qualifier() + "." : "") + "\"" + name.replace("\"", "\"\"") + "\"";
+               candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared ? table : source.qualifier()), null, false, ref, 0, null, null,
+                  prefix.length()), name, i));
+            } else if (shared) {
                String text = source.qualifier() + "." + name;
                candidates.add(new Candidate(new Choice(text, text + "  ·  " + table, null, false, ref, 0, null, null, prefix.length()), name, i));
             } else if (name.length() > prefix.length()) {

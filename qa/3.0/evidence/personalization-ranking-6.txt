@@ -1,0 +1,12 @@
+Personalization ranking (#6): production vs prefix/frequency/recency baseline
+100 events x 5 seeds per scenario; buckets by earlier events; cells: Top-1 correct/probes, wrong offers, keystroke savings
+stable habit           production | n=0 0/5 w0 s0.83 | n=1 5/5 w0 s0.92 | n=2-4 15/15 w0 s0.92 | n=5-9 25/25 w0 s0.92 | n=10-49 200/200 w0 s0.92 | n=50-99 250/250 w0 s0.92 | all Top-1 0.990 (495/500) wrong 0.000 savings 0.916
+stable habit           baseline   | n=0 0/5 w5 s0.83 | n=1 5/5 w0 s0.92 | n=2-4 15/15 w0 s0.92 | n=5-9 25/25 w0 s0.92 | n=10-49 200/200 w0 s0.92 | n=50-99 250/250 w0 s0.92 | all Top-1 0.990 (495/500) wrong 0.010 savings 0.916
+competing 70/30        production | n=0 0/5 w0 s0.75 | n=1 0/5 w5 s0.83 | n=2-4 9/15 w6 s0.87 | n=5-9 11/25 w14 s0.85 | n=10-49 118/200 w82 s0.87 | n=50-99 148/250 w102 s0.87 | all Top-1 0.572 (286/500) wrong 0.418 savings 0.868
+competing 70/30        baseline   | n=0 0/5 w5 s0.75 | n=1 0/5 w5 s0.83 | n=2-4 9/15 w6 s0.87 | n=5-9 12/25 w13 s0.85 | n=10-49 136/200 w64 s0.88 | n=50-99 181/250 w69 s0.88 | all Top-1 0.676 (338/500) wrong 0.324 savings 0.877
+three-way 50/30/20     production | n=0 0/5 w0 s0.78 | n=1 0/5 w5 s0.58 | n=2-4 6/15 w9 s0.72 | n=5-9 6/25 w19 s0.73 | n=10-49 70/200 w130 s0.74 | n=50-99 118/250 w132 s0.75 | all Top-1 0.400 (200/500) wrong 0.590 savings 0.741
+three-way 50/30/20     baseline   | n=0 0/5 w5 s0.78 | n=1 0/5 w5 s0.58 | n=2-4 5/15 w10 s0.71 | n=5-9 11/25 w14 s0.76 | n=10-49 89/200 w111 s0.75 | n=50-99 130/250 w120 s0.76 | all Top-1 0.470 (235/500) wrong 0.530 savings 0.753
+changed habit at 50    production | n=0 0/5 w0 s0.83 | n=1 5/5 w0 s0.92 | n=2-4 15/15 w0 s0.92 | n=5-9 25/25 w0 s0.92 | n=10-49 200/200 w0 s0.92 | n=50-99 245/250 w5 s0.87 | all Top-1 0.980 (490/500) wrong 0.010 savings 0.898
+changed habit at 50    baseline   | n=0 0/5 w5 s0.83 | n=1 5/5 w0 s0.92 | n=2-4 15/15 w0 s0.92 | n=5-9 25/25 w0 s0.92 | n=10-49 200/200 w0 s0.92 | n=50-99 0/250 w250 s0.75 | all Top-1 0.490 (245/500) wrong 0.510 savings 0.849
+alias reuse            production | n=0 0/5 w0 s0.75 | n=1 2/5 w0 s0.78 | n=2-4 13/15 w0 s0.85 | n=5-9 25/25 w0 s0.86 | n=10-49 200/200 w0 s0.87 | n=50-99 250/250 w0 s0.87 | all Top-1 0.980 (490/500) wrong 0.000 savings 0.864
+alias reuse            baseline   | n=0 0/5 w5 s0.75 | n=1 2/5 w3 s0.78 | n=2-4 13/15 w2 s0.85 | n=5-9 25/25 w0 s0.86 | n=10-49 200/200 w0 s0.87 | n=50-99 250/250 w0 s0.87 | all Top-1 0.980 (490/500) wrong 0.020 savings 0.864

@@ -75,7 +75,7 @@ final class PersonalizationCurveAcceptanceTest {
                : "SELECT * FROM Artist x WHERE x.Name = 'b'")),
             List.of(new Probe("SELECT * FROM Album x WHERE x.|", "Title"), new Probe("SELECT * FROM Artist x WHERE x.|", "Name")), false),
          new Signal("conflicting", n -> repeat(2 * n, i -> exec(i % 2 == 0 ? album : other)),
-            // CT-044: the most recent exact history (the ORDER BY form, ingested last) wins.
+            // CT-044 (revised, #64): alternating forms compete, so exact history stops there; the report shows what remains.
             List.of(new Probe("SELECT * FROM Album al|", " ORDER BY")), false),
          new Signal("changing habit", n -> {
             var events = new ArrayList<>(repeat(n, i -> exec(album)));

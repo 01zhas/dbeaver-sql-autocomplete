@@ -301,9 +301,18 @@ final class GoldenScenarioAcceptanceTest {
             (caret - statement.cursor()) + ":" + scenario.catalog() + "\0" + scenario.schema(), analysis, names,
             scenario.complete() && target != null, null, keywords, capabilities,
             current -> new MetadataSuggestions.Result(List.of(), names(scenario, current), null, scenario.complete()),
-            graph.snapshotGraph(scenario.connection()), new PredictionEngine(index), null, Long.MAX_VALUE, false,
-            System.currentTimeMillis(), 0, 0, 0));
+            graph.snapshotGraph(scenario.connection()), engine(), null, Long.MAX_VALUE, false,
+            feedback.clock.getAsLong(), 0, 0, 0));
          return response.source() + "\0" + response.result().insertionText();
+      }
+
+      /** As in production: value replay (#50) is on by default (preference) and needs value learning on. */
+      boolean valueReplay = true;
+
+      private PredictionEngine engine() {
+         var engine = new PredictionEngine(index);
+         engine.replayValues = () -> valueReplay && feedback.learnValues;
+         return engine;
       }
 
       /** Saves like a DBeaver shutdown: the prediction journal on close, the learned SQL through HistoryFile. */
