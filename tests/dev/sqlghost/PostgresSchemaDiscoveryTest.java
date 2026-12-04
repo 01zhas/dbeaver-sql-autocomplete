@@ -29,6 +29,14 @@ public class PostgresSchemaDiscoveryTest {
             var system = JdbcNames.load(metadata, connection.getCatalog(), "public", target, JdbcNames.SCHEMAS + "pg_temp");
             if (!system.names().isEmpty()) throw new AssertionError("temporary schemas must remain hidden: " + system);
             generic(metadata, connection.getCatalog(), target);
+            // #96 (guard): a partitioned parent table is offered, as are its partitions (pg_class relkind 'p').
+            sql.execute("CREATE TABLE public.sg_part_events (d date) PARTITION BY RANGE (d)");
+            sql.execute("CREATE TABLE public.sg_part_events_2026 PARTITION OF public.sg_part_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')");
+            String tables = "SELECT * FROM sg_part";
+            var relations = JdbcNames.load(metadata, connection.getCatalog(), "public",
+               SqlCompletionContext.analyze(tables, tables.length(), false).target(), "sg_part");
+            if (!relations.names().containsAll(List.of("sg_part_events", "sg_part_events_2026")))
+               throw new AssertionError("#96 partitioned parent missing: " + relations);
          } finally {
             connection.rollback();
          }
