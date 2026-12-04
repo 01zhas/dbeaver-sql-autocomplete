@@ -243,12 +243,18 @@ public final class LightweightEditorTest {
             while (display.readAndDispatch()) { }
             try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
          }
+         // Let a pending activation finish, or macOS makes the newest window key once it completes.
+         long settle = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(300);
+         while (System.nanoTime() < settle) {
+            while (display.readAndDispatch()) { }
+            try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
+         }
          var focusBefore = display.getFocusControl();
          boolean editorFocused = focusBefore == text;
          if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
          popup.open();
          while (display.readAndDispatch()) { }
-         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus");
+         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus: before=" + focusBefore + " after=" + display.getFocusControl());
          if (display.getActiveShell() == popup.getShell()) throw new AssertionError("Automatic picker must not activate its shell");
          if (!editorFocused) System.out.println("LIGHTWEIGHT EDITOR: process not activatable; editor-focus precondition unavailable, picker non-activation verified");
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
