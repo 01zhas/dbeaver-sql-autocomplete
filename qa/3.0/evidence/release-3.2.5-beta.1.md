@@ -11,6 +11,8 @@
 | Plug-in JAR in the ZIP | SHA-256 `bee8650f0fce3efd3fe7673e43c2bc78e66414214393291bc105457e52ef52ff` (38 MB, bundles SQLite JDBC 3.49.1.0) |
 | Portable Linux aarch64 | `sql-ghost-text-3.2.5-beta.1-portable-linux-aarch64.tar.gz`, SHA-256 `0c9b0fb15e312c2b3bba26af8992f6633c9a0f880556ac92ba2cb30bf94c3537` |
 | Portable Linux x86_64 | `sql-ghost-text-3.2.5-beta.1-portable-linux-x86_64.tar.gz`, SHA-256 `e6c735d75094cf5ea4251f344b31350ba941c463900028a74faa8b45ed98f810` |
+| Published | pre-release [v3.2.5-beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5-beta.1) (tag on merge `3586b88`, PR #95; tree identical to `dev/3.0.0` `7bbbc17`); all five assets re-checked against both SHA256SUMS files |
+| Update site | gh-pages `3a7f0dd`: beta channel only (stable channel: timestamp only, still 3.1.1). Hosted JAR SHA-256 identical to the ZIP's. Install from the channel itself in a DBeaver was not run (isolated instances have no internet). |
 | Portable base | DBeaver CE 26.2.4 (pinned in `packaging/portable.lock`) |
 
 ## STANDARD on the exact ZIP

@@ -14,7 +14,7 @@
   - #91 portable Linux archives (f7dd45f; `packaging/portable.sh`, `qa/isolated/portable-check.sh` 14/14 on aarch64 and x86_64, VA-01..05 5/5 on the portable).
   - Probe fix: the VA-02 DROP had never run (#38 corrected).
   - Open: #92/#93 limitations, #94 Windows/macOS blocked.
-  - **3.2.5 Beta 1** (`3.2.5.v202612042204-beta1`, ZIP `03b1d7f3…958a`, [evidence](evidence/release-3.2.5-beta.1.md)): STANDARD 492/1/0, golden 0/254, VA-01..05 + provider 6/6 + SQLite self-test installed, portables 13/13 both archs. Owner checklist [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) (replaces 3.2.0's); `setup-acceptance.sh` points at it.
+  - **3.2.5 Beta 1 published** (pre-release, beta channel; `3.2.5.v202612042204-beta1`, ZIP `03b1d7f3…958a`, [evidence](evidence/release-3.2.5-beta.1.md)): STANDARD 492/1/0, golden 0/254, VA-01..05 + provider 6/6 + SQLite self-test installed, portables 13/13 both archs. Owner checklist [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) (replaces 3.2.0's); `setup-acceptance.sh` points at it.
 - **Persistent metadata index** (ADR-001 merged cf1b13b; milestone 11, experimental, default off):
   - #83 part 1 (ebfd467): identity, opt-in, epochs, reset.
   - #84 part 1 (8f21ced): bundled SQLite 3.49.1 (JAR 38 MB), store, admission; installed self-test passes on Linux aarch64.
