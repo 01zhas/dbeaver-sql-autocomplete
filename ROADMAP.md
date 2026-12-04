@@ -152,6 +152,10 @@ mutation coverage and independent review. Record commits, artifact checksums,
 platforms, sample counts and blocked checks. Separate headless, lightweight
 and installed results. Report coverage and accuracy alongside latency.
 
+## Architecture experiments
+
+[Persistent Metadata Index](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) evaluates an opt-in, bounded working-set index for slow remote catalogs. [The architecture and acceptance criteria](qa/architecture/persistent-metadata-index.md) require selective admission, permission isolation, database-load limits and an installed comparison with stock DBeaver, stable and current development. This milestone carries no release version or date.
+
 ## Roadmap maintenance
 
 Search open and closed issues for duplicates before adding a finding. Record
