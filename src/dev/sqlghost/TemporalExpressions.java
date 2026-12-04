@@ -99,6 +99,19 @@ final class TemporalExpressions {
       };
    }
 
+   /**
+    * #30: the day range adds a second predicate, so it is offered only where the right-hand expression verifiably
+    * ends at the caret: nothing, a closing parenthesis or semicolon, or a keyword that starts the next predicate or
+    * clause. A suffix such as {@code + INTERVAL '1 day'} or {@code ::timestamp} would otherwise attach to the range's
+    * upper bound and change which rows match.
+    */
+   private static final java.util.regex.Pattern EXPRESSION_END = java.util.regex.Pattern.compile(
+      "(?is)\\s*(|[);].*|(AND|OR|ORDER|GROUP|HAVING|LIMIT|OFFSET|FETCH|UNION|INTERSECT|EXCEPT|WINDOW|RETURNING)\\b.*)");
+
+   static boolean endsExpression(String right) {
+      return right.isEmpty() || (Character.isWhitespace(right.charAt(0)) || ");".indexOf(right.charAt(0)) >= 0) && EXPRESSION_END.matcher(right).matches();
+   }
+
    /** The plain quoted literal for an already opened quote; null when the dialect is not supported. */
    static Expression quoted(String dialect, Kind kind, LocalDate today) {
       if (kind == null || dialect(dialect).isEmpty()) return null;
@@ -116,7 +129,7 @@ final class TemporalExpressions {
       var candidates = typed.startsWith("'") ? java.util.Optional.ofNullable(quoted(dialect, kind, today)).map(List::of).orElse(List.of())
          : expressions(dialect, kind, today);
       Expression range = typed.startsWith("'") || comparison == null ? null : dayRange(dialect, kind, comparison.operator(), comparison.operand());
-      if (range != null && (right.isEmpty() || Character.isWhitespace(right.charAt(0)) || ");".indexOf(right.charAt(0)) >= 0)) {
+      if (range != null && endsExpression(right)) {
          var withRange = new ArrayList<>(candidates);
          withRange.add(Math.min(1, withRange.size()), range);
          candidates = withRange;
