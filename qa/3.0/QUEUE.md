@@ -1,5 +1,7 @@
 # Active queue
 
+**Codex owns #44, #22, #28, #7, #27 (owner order 2026-12-04); not in Claude's implementation queue.**
+
 Owner order 2026-12-04: autonomous engineering loop. Beta 1 is published; no owner install, no waiting for manual acceptance, no new publication without authorization. GitHub Issues are the defect backlog (AGENTS.md); gate status: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
 
 Priority order: correctness/security/privacy/data loss → failed mandatory gates → user-facing regressions → high-impact issues → performance → integration → debt → enhancements → docs.
