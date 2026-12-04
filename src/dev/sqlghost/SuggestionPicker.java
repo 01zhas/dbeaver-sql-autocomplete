@@ -43,9 +43,6 @@ final class SuggestionPicker extends PopupDialog {
    private boolean loading, suspended;
    private int selectionRevision;
    private int sampleRevision;
-   private int preloadRevision;
-   private String preloadScope;
-   private final java.util.Map<ColumnInspector.Ref, ColumnInspector.Info> columnInfo = new java.util.HashMap<>();
    private ColumnInspector.Info info;
 
    SuggestionPicker(Shell shell, Point anchor, Point aboveAnchor, List<CompletionChoices.Choice> choices, boolean takeFocus,
@@ -185,7 +182,7 @@ final class SuggestionPicker extends PopupDialog {
       status = new Label(area, SWT.NONE);
       GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1); statusData.horizontalIndent = PAD; status.setLayoutData(statusData);
       status.setForeground(secondary);
-      filter.addModifyListener(e -> refresh());
+      filter.addModifyListener(e -> { refresh(); preload(); });
       filter.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.Selection, e -> showDetails());
@@ -223,7 +220,7 @@ final class SuggestionPicker extends PopupDialog {
       int index = rows.indexOf((TableItem) e.item);
       if (visible == null || index < 0 || index >= visible.size()) return;
       CompletionChoices.Choice choice = visible.get(index);
-      Row row = row(choice, columnInfo.get(choice.column()), filter.getText());
+      Row row = row(choice, cachedInfo(choice), filter.getText());
       GC gc = e.gc;
       boolean selected = rows.getSelectionIndex() == index;
       Color text = selected ? rows.getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION_TEXT) : rows.getForeground();
@@ -284,7 +281,7 @@ final class SuggestionPicker extends PopupDialog {
    }
 
    private String tooltip(CompletionChoices.Choice choice) {
-      Row row = row(choice, columnInfo.get(choice.column()), null);
+      Row row = row(choice, cachedInfo(choice), null);
       return row.meta().isEmpty() ? row.name() : row.name() + "  —  " + row.meta();
    }
 
@@ -338,7 +335,7 @@ final class SuggestionPicker extends PopupDialog {
       try {
          for (int i = 0; i < Math.min(count, 200); i++) {
             CompletionChoices.Choice choice = visible.get(i);
-            Row row = row(choice, columnInfo.get(choice.column()), filter.getText());
+            Row row = row(choice, cachedInfo(choice), filter.getText());
             int width = width(gc, row) + (row.meta().isEmpty() ? 0 : META_GAP + gc.textExtent(row.meta()).x);
             content = Math.max(content, width);
          }
@@ -364,6 +361,13 @@ final class SuggestionPicker extends PopupDialog {
       boolean show = !side.getVisible();
       ((GridData)side.getLayoutData()).exclude = !show;
       side.setVisible(show);
+      if (show) { preloadRevision++; showDetails(); }
+      else {
+         selectionRevision++;
+         examplesRequested = false;
+         cancelSample();
+         preload();
+      }
       relayout();
       updateStatus();
    }
@@ -419,7 +423,7 @@ final class SuggestionPicker extends PopupDialog {
          // #35: names, identifier fragments, then cached descriptions; no JDBC call per edit.
          var ranked = new java.util.ArrayList<java.util.Map.Entry<Integer, CompletionChoices.Choice>>();
          for (var choice : choices) {
-            ColumnInspector.Info data = columnInfo.get(choice.column());
+            ColumnInspector.Info data = cachedInfo(choice);
             String label = choice.label(), name = label.split("  ·  ", 2)[0];
             int rank = CompletionChoices.searchRank(query, name, label + (data == null ? "" : " " + data.text()));
             if (rank < 0 && !CompletionChoices.filter(List.of(choice), query).isEmpty()) rank = 1;
@@ -461,31 +465,45 @@ final class SuggestionPicker extends PopupDialog {
          : "Enter insert  ·  F2 details" + (column ? "  ·  Shift+Tab examples" : ""));
    }
    private String displayLabel(CompletionChoices.Choice choice) {
-      ColumnInspector.Info data = columnInfo.get(choice.column());
+      ColumnInspector.Info data = cachedInfo(choice);
       if (data == null || data.typeName().isBlank()) return choice.label();
       Row row = row(choice, data, null);
       return row.name() + "  ·  " + (choice.column().table() ? data.typeName() : row.meta());
    }
-   private void preload() {
-      String currentScope = scope();
-      if (!java.util.Objects.equals(preloadScope, currentScope)) { columnInfo.clear(); preloadScope = currentScope; }
-      int revision = ++preloadRevision;
-      List<ColumnInspector.Ref> refs = choices.stream().map(CompletionChoices.Choice::column)
-         .filter(java.util.Objects::nonNull).distinct().filter(ref -> !columnInfo.containsKey(ref)).toList();
-      preloadNext(refs, 0, revision, currentScope);
+   private ColumnInspector.Info cachedInfo(CompletionChoices.Choice choice) {
+      var ref = choice.column();
+      return ref == null ? null : HistoryCapture.INSPECTOR.cachedInfo(context, ref);
    }
+   private boolean examplesRequested;
+   private int preloadRevision;
+   /** Rows whose type, key and description labels load without a request: the top of the visible list (#7). */
+   private static final int PRELOAD_ROWS = 20;
+
+   /**
+    * Fills labels for the first visible rows one lookup at a time. It stops while details are open, so the selected
+    * row's request waits behind at most the lookup already running, and any refresh or suspension supersedes it.
+    */
+   private void preload() {
+      int revision = ++preloadRevision;
+      if (rows == null || rows.isDisposed() || side.getVisible() || visible == null) return;
+      String requestedScope = scope();
+      List<ColumnInspector.Ref> refs = visible.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
+         .filter(java.util.Objects::nonNull).distinct().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList();
+      preloadNext(refs, 0, revision, requestedScope);
+   }
+
    private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {
-      if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision) return;
-      ColumnInspector.Ref ref = refs.get(index);
+      if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision || side.getVisible()) return;
       var display = rows.getDisplay();
-      HistoryCapture.INSPECTOR.inspect(context, ref, result -> display.asyncExec(() -> {
+      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> display.asyncExec(() -> {
          if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
-         columnInfo.put(ref, result);
          refresh();
          preloadNext(refs, index + 1, revision, requestedScope);
       }));
    }
+
    private void showDetails() {
+      examplesRequested = false;
       cancelSample();
       int revision = ++selectionRevision;
       info = null; samples.setEnabled(false); samples.setText("Load examples");
@@ -502,6 +520,7 @@ final class SuggestionPicker extends PopupDialog {
          setDetails(row == null ? "Select a suggestion" : "Name: " + row.name() + (row.meta().isEmpty() ? "" : "\nKind: " + row.meta()));
          return;
       }
+      if (!side.getVisible()) return;
       detailsHeading.setText(choice.column().table() ? "Table" : "Column");
       setDetails("Loading column details…");
       var display = details.getDisplay();
@@ -510,6 +529,10 @@ final class SuggestionPicker extends PopupDialog {
          if (details.isDisposed() || revision != selectionRevision) return;
          if (!java.util.Objects.equals(scope, scope())) { setDetails("Connection context changed. Refresh details."); return; }
          info = result; setColumnDetails(result, choice.columnAlias()); samples.setEnabled(GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
+         if (examplesRequested) {
+            examplesRequested = false;
+            loadSamples();
+         }
       }));
    }
    private static String kindTitle(Kind kind) {
@@ -558,7 +581,8 @@ final class SuggestionPicker extends PopupDialog {
       CompletionChoices.Choice choice = selected();
       if (!sampleable(choice, GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES))) return false;
       if (!side.getVisible()) toggleDetails();
-      if (info == null || !samples.isEnabled()) return true;
+      if (info == null) { examplesRequested = true; return true; }
+      if (!samples.isEnabled()) return true;
       if (samples.getText().startsWith("Refresh")) HistoryCapture.INSPECTOR.clearExamples(context, choice.column());
       int revision = selectionRevision; int sampleId = ++sampleRevision; String requestedScope = scope(); samples.setEnabled(false); cancelSamples.setEnabled(true);
       setExamples("Loading examples…", false);
