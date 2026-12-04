@@ -223,6 +223,7 @@ final class PredictionEngine {
       double[] template = PredictionMath.normalize(templateCounts);
       double[] finalScores = PredictionMath.mix(new double[][]{
          markov, PredictionMath.informative(graphScores), PredictionMath.informative(lexical)}, SOURCE_WEIGHTS);
+      boolean[] contested = contested(context, normalizedKeys, now);
       var result = new ArrayList<Ranked>();
       for (int n = 0; n < count; n++) {
          int index = n;
@@ -238,9 +239,27 @@ final class PredictionEngine {
          for (var level : ngrams) lastObserved = Math.max(lastObserved, level.latest()[index]);
          result.add(new Ranked(candidate, List.copyOf(origins), lexical[n], exact == null ? 0 : exact[n],
             template == null ? 0 : template[n], graphScores[n], markov[n], exact == null ? 0 : exact[n],
-            raw(evidence,index), lastObserved, finalScores[n]));
+            contested[index] ? 0 : raw(evidence,index), lastObserved, finalScores[n]));
       }
       return ProbabilityRanker.bounded(result);
+   }
+
+   /**
+    * #43: after {@code <word> <qualifier>.} a column whose history comes from one source set may compete with other
+    * columns written for the same relation at the same place in other queries. Such a column keeps its rank but gives
+    * no context evidence unless it holds the same majority there that an inline offer needs.
+    */
+   private boolean[] contested(SQLContext context, List<String> keys, long now) {
+      var result = new boolean[keys.size()];
+      String left = context.leftText().substring(0, context.leftText().length() - context.partialToken().length());
+      var slot = HistoryIndex.qualifiedSlot(left, HistoryIndex.tokenize(left));
+      if (slot == null) return result;
+      var counts = history.qualified(context.connectionId(), context.dialect(), context.historyCatalog(), context.historySchema(),
+         slot, keys, now);
+      double total = java.util.Arrays.stream(counts.weighted()).sum();
+      for (int n = 0; n < result.length; n++)
+         result[n] = total - counts.weighted()[n] > 1e-9 && counts.weighted()[n] < MIN_FIRST_PROBABILITY * total;
+      return result;
    }
 
    private static String normalizedCandidate(SQLContext context, Candidate candidate) {
