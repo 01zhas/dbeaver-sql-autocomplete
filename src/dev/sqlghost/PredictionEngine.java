@@ -329,7 +329,7 @@ final class PredictionEngine {
    }
 
    private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
-         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.BitSet lineBreaks, Origin origin) {
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.Map<Integer, String> lineBreaks, Origin origin) {
       int start = context.tokens().size();
       var state = context;
       // Exact history may reference aliases the remembered statement declares later (#50); verify those against it.
@@ -378,11 +378,14 @@ final class PredictionEngine {
             if (candidate == null && identifiersVerified) candidate = unqualifiedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
             if (candidate == null && identifiersVerified) candidate = quotedColumn(state, offered, expected, spelling == null ? null : spelling.get(i));
             if (candidate == null) candidate = structuralKeyword(state, expected, spelling == null ? null : spelling.get(i));
+            if (candidate == null && identifiersVerified) candidate = outputAlias(state, spelling == null ? null : spelling.get(i));
             if (candidate != null && candidate.tokenType() == TokenType.ALIAS) {
                if (i + 1 >= words.size() || !words.get(i+1).equals(".") || !candidate.insertionText().endsWith(".")) break;
                consumed++;
             }
          }
+         if (candidate == null && (expected.equals(",") || expected.equals(")")) && punctuationAllowed(state, expected))
+            candidate = replayToken(expected, expected, TokenType.OPERATOR);
          if (candidate == null && remembered != null && !expired(deadline)) {
             var look = remembered.apply(i);
             if (look != null && i + 1 < words.size() && words.get(i+1).equals(".")) {
@@ -396,9 +399,15 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-         // Inline ghost text is one line: stop where the user broke the line rather than offer it flattened (#42).
-         if (lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty())) break;
-         String nextSuffix = suffix + ((virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
+         boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
+         // Inline ghost text is one line unless the multiline preview is enabled: stop at the user's line break (#42, #44).
+         if (lineBreak && !MULTILINE_SPIKE) break;
+         boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")"));
+         if (attached && suffix.isEmpty() && !context.leftText().isEmpty()
+               && Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) break;
+         String separator = lineBreak ? "\n" + replayIndent(context, lineBreaks, start, lineBreaks.get(i)) :
+            !attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
+         String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
@@ -418,6 +427,26 @@ final class PredictionEngine {
       return Result.EMPTY;
    }
 
+   /**
+    * Indentation for a replayed line: stored indents are relative to the statement's first line, so anchor on the
+    * user's current line and replace that line's remembered indent with the target line's.
+    */
+   private static String replayIndent(SQLContext context, java.util.Map<Integer, String> lineBreaks, int start, String target) {
+      String left = context.leftText();
+      int line = Math.max(left.lastIndexOf('\n'), left.lastIndexOf('\r'));
+      String text = left.substring(line + 1), current = HistoryIndex.indentation(text);
+      int last = text.isBlank() ? start : context.partialToken().isEmpty() ? start - 1 : start;
+      String remembered = "";
+      if (line >= 0) {
+         int first = -1;
+         for (int k : lineBreaks.keySet()) if (k <= last && k > first) first = k;
+         remembered = first < 0 ? "" : lineBreaks.get(first);
+      }
+      String base = current.endsWith(remembered) ? current.substring(0, current.length() - remembered.length()) : current;
+      return base + target;
+   }
+
+   static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");
    private static final Set<String> CLAUSE_ENDS = Set.of(",", ")", "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "JOIN",
       "ON", "AND", "OR", "AS", "WHEN", "THEN", "ELSE", "END", "UNION", "WINDOW");
 
@@ -574,6 +603,31 @@ final class PredictionEngine {
       String left = context.leftText();
       return context.partialToken().isEmpty() && !left.isEmpty() && "'\"`]".indexOf(left.charAt(left.length() - 1)) >= 0
          && !part.isEmpty() && Character.isJavaIdentifierPart(part.charAt(0));
+   }
+
+   /**
+    * A list separator or closing bracket replayed from history only where the expression before it is complete, and a
+    * bracket only when one is open (#50). The words around it are verified as usual.
+    */
+   private static boolean punctuationAllowed(SQLContext state, String punctuation) {
+      var tokens = state.tokens();
+      if (tokens.isEmpty() || !state.partialToken().isEmpty()) return false;
+      String last = tokens.getLast();
+      if (last.equals(".")) return false;
+      if (punctuation.equals(",")) return !EXPRESSION_PENDING.contains(last);
+      int depth = 0;
+      for (String token : tokens) depth += token.equals("(") ? 1 : token.equals(")") ? -1 : 0;
+      return depth > 0 && (last.equals("(") || last.equals("*") || !EXPRESSION_PENDING.contains(last));
+   }
+
+   /** A SELECT output alias of the statement being typed, where its ORDER BY (or GROUP BY, by dialect) accepts one (#50). */
+   private static Candidate outputAlias(SQLContext state, String spelling) {
+      if (spelling == null) return null;
+      String typed = state.partialToken();
+      for (String alias : SqlCompletionContext.outputAliases(state.statement(), state.cursorOffset(), state.dialect()))
+         if (alias.equalsIgnoreCase(spelling) && alias.regionMatches(true, 0, typed, 0, typed.length()) && alias.length() > typed.length())
+            return replayToken(alias, alias.substring(typed.length()), TokenType.COLUMN);
+      return null;
    }
 
    private static Candidate replayToken(String token, String suffix, TokenType kind) {

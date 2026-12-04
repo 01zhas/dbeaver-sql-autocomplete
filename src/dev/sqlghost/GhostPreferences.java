@@ -3,6 +3,7 @@ package dev.sqlghost;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jface.preference.BooleanFieldEditor;
 import org.eclipse.jface.preference.FieldEditorPreferencePage;
+import org.eclipse.jface.preference.IPersistentPreferenceStore;
 import org.eclipse.jface.preference.RadioGroupFieldEditor;
 import org.eclipse.jface.preference.IntegerFieldEditor;
 import org.eclipse.ui.IWorkbench;
@@ -22,7 +23,9 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String LEARN_VALUES = "learnLiteralValues";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
-   static final ScopedPreferenceStore STORE = new ScopedPreferenceStore(InstanceScope.INSTANCE, "dev.sqlghost.dbeaver");
+   /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
+   static final IPersistentPreferenceStore STORE = org.eclipse.core.runtime.Platform.isRunning()
+      ? new ScopedPreferenceStore(InstanceScope.INSTANCE, "dev.sqlghost.dbeaver") : new org.eclipse.jface.preference.PreferenceStore();
 
    static {
       STORE.setDefault(MODE, "auto");

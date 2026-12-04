@@ -1,6 +1,6 @@
 # Active queue
 
-**Codex owns #44, #22, #28, #7, #27 (owner order 2026-12-04); not in Claude's implementation queue.**
+**Final Codex handoff (owner order 2026-12-04): Claude owns everything.** Transferred packages, in order: PR #49 (#7), PR #46 (#44, opt-in flag), PR #48 (#27), PR #47 (#28, experimental); plus #21 and #22. Evidence and next steps: [CODEX-HANDOFF.md](CODEX-HANDOFF.md).
 
 Owner order 2026-12-04: autonomous engineering loop. Beta 1 is published; no owner install, no waiting for manual acceptance, no new publication without authorization. GitHub Issues are the defect backlog (AGENTS.md); gate status: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md).
 

@@ -234,10 +234,29 @@ public final class LightweightEditorTest {
          choice -> { selected.set(choice); acceptedBeforeClose.set(!activePopup.get().getShell().isDisposed()); }, () -> {});
       activePopup.set(popup);
       try {
+         // #21: a CLI-launched test process is not the active macOS application; activate it before checking focus.
+         // When the OS refuses activation (macOS background process), the editor-focus check is impossible here;
+         // still require that the picker neither activates nor focuses itself, and leave the live check to MANUAL-ACCEPTANCE.
+         shell.forceActive(); text.forceFocus();
+         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+         while (display.getFocusControl() != text && System.nanoTime() < deadline) {
+            while (display.readAndDispatch()) { }
+            try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
+         }
+         // Let a pending activation finish, or macOS makes the newest window key once it completes.
+         long settle = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(300);
+         while (System.nanoTime() < settle) {
+            while (display.readAndDispatch()) { }
+            try { Thread.sleep(5); } catch (InterruptedException e) { throw new AssertionError(e); }
+         }
          var focusBefore = display.getFocusControl();
-         if (focusBefore != text) throw new AssertionError("Fixture must begin with editor focus");
+         boolean editorFocused = focusBefore == text;
+         if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
          popup.open();
-         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus");
+         while (display.readAndDispatch()) { }
+         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus: before=" + focusBefore + " after=" + display.getFocusControl());
+         if (display.getActiveShell() == popup.getShell()) throw new AssertionError("Automatic picker must not activate its shell");
+         if (!editorFocused) System.out.println("LIGHTWEIGHT EDITOR: process not activatable; editor-focus precondition unavailable, picker non-activation verified");
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), controls);
          var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
@@ -426,9 +445,39 @@ public final class LightweightEditorTest {
       System.out.println("LIGHTWEIGHT EDITOR: editing, async stale guard, keys, metadata, 1 MB, JFace popup, function fixture and dialect switch passed");
    }
 
+   private void multilineReservation() throws Exception {
+      var control = new StyledText(shell, SWT.MULTI);
+      control.setBounds(0, 0, 600, 300);
+      String sql = "SELECT id\nSELECT 42";
+      control.setText(sql);
+      int next = control.getOffsetAtLine(1);
+      int before = control.getLocationAtOffset(next).y;
+      var addIn = new GhostTextAddIn();
+      var widgetField = GhostTextAddIn.class.getDeclaredField("widget");
+      widgetField.setAccessible(true);
+      widgetField.set(addIn, control);
+      var reserve = GhostTextAddIn.class.getDeclaredMethod("reserveMultilinePreview", GhostTextAddIn.Context.class, String.class);
+      reserve.setAccessible(true);
+      var releaseSpace = GhostTextAddIn.class.getDeclaredMethod("releaseMultilineSpace");
+      releaseSpace.setAccessible(true);
+      var context = new GhostTextAddIn.Context(null, next - 1, "SELECT id", true, 0, "sqlite", null, null);
+      try {
+         if (!(boolean) reserve.invoke(addIn, context, "\n  FROM orders")) throw new AssertionError("No reserved space");
+         if (control.getLocationAtOffset(next).y - before < control.getLineHeight(0)) throw new AssertionError("SQL could overlap");
+      } finally {
+         releaseSpace.invoke(addIn);
+      }
+      if (!sql.equals(control.getText()) || before != control.getLocationAtOffset(next).y)
+         throw new AssertionError("Cancellation did not restore layout and SQL");
+      control.addLineStyleListener(event -> {});
+      if ((boolean) reserve.invoke(addIn, context, "\n  FROM orders")) throw new AssertionError("Host-managed layout must fall back");
+      control.dispose();
+      System.out.println("LIGHTWEIGHT EDITOR: native multiline spacing and restoration passed");
+   }
+
    public static void main(String[] args) throws Exception {
       var editor = new LightweightEditorTest();
-      try { editor.selfTest(); }
+      try { editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
    }
 }

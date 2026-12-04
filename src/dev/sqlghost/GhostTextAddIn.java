@@ -121,6 +121,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (dismissed != null && dismissed.offset() != widget.getCaretOffset()) dismissed = null;
       this.scheduleRefresh();
    };
+   private final org.eclipse.swt.events.VerifyListener beforeTextChange = event -> {
+      if (this.reservedLine >= 0) clearPreview();
+   };
+   private final org.eclipse.jface.text.IViewportListener viewportChanged = top -> {
+      if (preview != null && preview.choice().suffix().indexOf('\n') >= 0) clearPreview();
+   };
    private final PaintListener painter = this::paint;
    private final VerifyKeyListener onKey = this::keyPressed;
    private final Listener onFocusIn = var1 -> {
@@ -187,6 +193,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                this.widget.addModifyListener(this.onModify);
                this.widget.addCaretListener(this.onCaret);
                this.widget.addPaintListener(this.painter);
+               if (PredictionEngine.MULTILINE_SPIKE) {
+                  this.widget.addVerifyListener(beforeTextChange);
+                  this.viewer.addViewportListener(viewportChanged);
+               }
                this.widget.addListener(15, this.onFocusIn);
                this.widget.addListener(16, this.onFocusOut);
                this.viewer.prependVerifyKeyListener(this.onKey);
@@ -239,6 +249,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          this.widget.removeModifyListener(this.onModify);
          this.widget.removeCaretListener(this.onCaret);
          this.widget.removePaintListener(this.painter);
+         if (PredictionEngine.MULTILINE_SPIKE) {
+            this.widget.removeVerifyListener(beforeTextChange);
+            this.viewer.removeViewportListener(viewportChanged);
+         }
          this.widget.removeListener(15, this.onFocusIn);
          this.widget.removeListener(16, this.onFocusOut);
       }
@@ -953,12 +967,65 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          clearPreview();
          return;
       }
+      int firstBreak = choice.suffix().indexOf('\n');
+      if (firstBreak >= 0 && preview != null && preview.context().equals(context)
+            && preview.choice().equals(choice) && fitsMultilinePreview(context, choice.suffix())) return;
+      if (firstBreak >= 0) clearPreview();
+      if (firstBreak >= 0 && !reserveMultilinePreview(context, choice.suffix())) {
+         if (firstBreak == 0) {
+            clearPreview();
+            return;
+         }
+         choice = new CompletionChoices.Choice(choice.suffix().substring(0, firstBreak), choice.label(),
+            null, false, null, 0, null, null);
+      }
       GhostTextAddIn.Preview next = new GhostTextAddIn.Preview(context, choice, false);
       if (!next.equals(preview)) {
-         clearPreview();
+         if (firstBreak < 0) clearPreview();
          preview = next;
          widget.redraw();
       }
+   }
+
+   private int reservedLine = -1;
+   private int originalIndent;
+   private int reservedPixels;
+
+   private boolean reserveMultilinePreview(Context context, String suffix) {
+      if (widget.getWordWrap()) return false;
+      int nextLine = widget.getLineAtOffset(context.offset()) + 1;
+      if (nextLine == widget.getLineCount()) return fitsMultilinePreview(context, suffix);
+      if (widget.isListening(org.eclipse.swt.custom.ST.LineGetStyle)) return false;
+      int offset = widget.getOffsetAtLine(nextLine);
+      int before = widget.getLocationAtOffset(offset).y;
+      int indent = widget.getLineVerticalIndent(nextLine);
+      int pixels = (int) suffix.chars().filter(ch -> ch == '\n').count()
+         * widget.getLineHeight(context.offset());
+      widget.setLineVerticalIndent(nextLine, indent + pixels);
+      reservedLine = nextLine;
+      originalIndent = indent;
+      reservedPixels = pixels;
+      if (widget.getLocationAtOffset(offset).y - before >= pixels && fitsMultilinePreview(context, suffix)) return true;
+      releaseMultilineSpace();
+      return false;
+   }
+
+   private void releaseMultilineSpace() {
+      int line = reservedLine;
+      reservedLine = -1;
+      if (line >= 0 && !widget.isDisposed() && line < widget.getLineCount()
+            && widget.getLineVerticalIndent(line) == originalIndent + reservedPixels) {
+         widget.setLineVerticalIndent(line, originalIndent);
+      }
+   }
+
+   private boolean fitsMultilinePreview(Context context, String suffix) {
+      if (widget.getWordWrap()) return false;
+      long rows = 1 + suffix.chars().filter(ch -> ch == '\n').count();
+      long bottom = widget.getLocationAtOffset(context.offset()).y + rows * widget.getLineHeight(context.offset());
+      int nextLine = widget.getLineAtOffset(context.offset()) + 1;
+      return bottom <= widget.getClientArea().height && (nextLine == widget.getLineCount()
+         || reservedLine == nextLine && bottom <= widget.getLocationAtOffset(widget.getOffsetAtLine(nextLine)).y);
    }
 
    private void paint(PaintEvent var1) {
@@ -968,7 +1035,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int var4 = var1.gc.getAlpha();
          var1.gc.setForeground(this.widget.getForeground());
          var1.gc.setAlpha(115);
-         var1.gc.drawText(this.preview.choice().suffix(), var2.x, var2.y, true);
+         String suffix = this.preview.choice().suffix();
+         if (suffix.indexOf('\n') < 0) {
+            var1.gc.drawText(suffix, var2.x, var2.y, true);
+         } else if (fitsMultilinePreview(preview.context(), suffix)) {
+            int y = var2.y;
+            int lineHeight = widget.getLineHeight(preview.context().offset());
+            int x = var2.x;
+            for (String line : suffix.split("\n", -1)) {
+               var1.gc.drawText(line, x, y, true);
+               x = widget.getLeftMargin() - widget.getHorizontalPixel();
+               y += lineHeight;
+            }
+         }
          if (paintedDiagnosticId != diagnosticId) {
             paintedDiagnosticId = diagnosticId;
             trace(PredictionDiagnostics.Outcome.PAINTED, 1);
@@ -1032,7 +1111,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       Preview shown = preview;
       boolean pendingPicker = picker == null && continuationContext != null && automaticPickerRevision == revision;
       Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;
-      boolean visible = shown != null && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
+      boolean visible = shown != null && (shown.choice().suffix().indexOf('\n') < 0 || fitsMultilinePreview(shown.context(), shown.choice().suffix()))
+         && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
       var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
          shown != null && shown.context().equals(context), nativeAssistActive, pendingPicker);
       switch (action) {
@@ -1234,6 +1314,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (this.preview != null) {
          boolean var1 = this.preview.nativePaint();
          this.preview = null;
+         releaseMultilineSpace();
          if (var1) {
             this.inlinePainter.removeHint();
          } else {

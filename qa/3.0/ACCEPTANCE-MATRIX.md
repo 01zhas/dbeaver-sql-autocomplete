@@ -6,7 +6,7 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 
 | # | Gate | Target | Status | Evidence / blocker |
 |---|---|---|---|---|
-| 1 | Owner UX acceptance | Owner accepts current UI | PASS (macOS arm64, owner only) | Owner messages "Works now" and acceptance of dev20261203c; PROGRESS 2026-12-03 |
+| 1 | Owner UX acceptance | Owner accepts current UI | PASS (macOS arm64, owner only) | Owner accepted candidate `3.0.0.v202612041500-accept1` (MANUAL-ACCEPTANCE.md) as the final 3.0.0 release, 2026-12-04, as a whole; individual MA results not returned (DECISIONS.md) |
 | 2 | Requirements reconciliation | Every 2.0/3.0 contract has an honest status | PARTIAL | This file; 2.0 traceability below is unchanged, not re-run |
 | 3 | Independent prediction runner | Production pipeline, fixture format with MUST/ONE_OF/MAY/MUST_NOT/ABSTAIN | PASS (scope in GOLDEN.md) | `GoldenScenarioAcceptanceTest` calls `PredictionPipeline` (extracted unchanged from the editor worker); rules outside it listed as not covered |
 | 4 | Golden dataset | 300–500 meaningful scenarios across the listed categories | PASS (dataset) | 380 scenarios in 20 categories, `tests/golden`; owner regressions in `00-owner.golden` |
@@ -20,11 +20,11 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 | 12 | Performance | Engine P95 ≤30 ms, P99 ≤50 ms; installed Ghost P95 ≤50 ms, popup P95 ≤100 ms; 1k/100k catalogs; 100 KB/1 MB documents | PARTIAL: engine PASS (headless) / installed NOT RUN | JMH 1.37 full matrix at `ba4eaa2` (after the #25 workload fix), M3 Pro, JDK 21.0.13, 2 forks × 5 iterations, SampleTime, idle machine: 84 results, worst P95 4.82 ms (`metadataPrediction`, 100k catalog, long document), worst P99 4.94 ms (`exactReplay`); 1 MB/100 KB active statements refused safely in <0.001 ms. Evidence `evidence/jmh-3.0-ba4eaa2.tsv` (raw JSON SHA-256 `cd546f6d…7b32`, outside the repository). Installed Ghost/popup latency needs a disposable installed DBeaver (#27) |
 | 13 | Memory and soak | 100k observations, 100k objects, ≥20 contexts, 2–8 h, bounded resources | NOT RUN (3.0) | `PredictionMemoryProbe`; CT-138 FAIL (upstream ToolBarManagerRenderer) |
 | 14 | Real JDBC | SQLite, PostgreSQL, MySQL, StarRocks | PARTIAL | SQLite PASS (`ColumnInspectorTest`, `JoinTest`, `DatabaseCapabilitiesJdbcTest`); others BLOCKED: Docker daemon not running on this machine, no URLs |
-| 15 | Platform and installation | macOS/Windows/Linux, fresh, upgrade from 2.0, migration, rollback, OSGi, themes, HiDPI, monitors | PARTIAL | macOS arm64 owner install of dev builds with backups and checksum/bundles.info verification; Windows, Linux, fresh/upgrade/uninstall matrix NOT RUN |
+| 15 | Platform and installation | macOS/Windows/Linux, fresh, upgrade from 2.0, migration, rollback, OSGi, themes, HiDPI, monitors | PARTIAL | macOS arm64: owner acceptance session (fresh install, Beta 6 upgrade, rollback, uninstall, themes) accepted overall; headless P2 install of the 3.0.0 ZIP and Beta 6 → 3.0.0 update; Beta 6 ↔ 3.0.0 history files byte-identical. Windows and Linux NOT RUN |
 | 16 | Five independent users | 5 genuine external users | BLOCKED | No external testers available to the agent |
-| 17 | Release Candidate | Frozen commit, unique P2, checksums, gates on exact artifact | NOT RUN | Requires gates 3–15 |
+| 17 | Release Candidate | Frozen commit, unique P2, checksums, gates on exact artifact | OWNER-APPROVED RELEASE (gates incomplete) | 3.0.0 published on explicit owner approval; STANDARD on the exact ZIP; gates 8, 10 (criterion 6), 12 (installed), 13, 14, 16, 18 remain FAIL/BLOCKED/NOT RUN and are not claimed |
 | 18 | Independent audit | Separate agent in fresh context | BLOCKED | Implementation agent cannot audit itself |
-| 19 | Publication package | README, CHANGELOG, notes, PR | NOT RUN | Owner approval required for merge/release |
+| 19 | Publication package | README, CHANGELOG, notes, PR | PASS | 3.0.0 README, INSTALL, CHANGELOG, RELEASE-NOTES, tracking PR, GitHub release and stable channel (evidence/release-3.0.0.md) |
 
 ## GitHub issues (owner triage 2026-12-03)
 

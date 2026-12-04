@@ -41,9 +41,17 @@ Publish coherent packages of verified changes as sequential prereleases (`v3.0.0
 
 Standing authorization, without asking first: select and resolve actionable GitHub Issues; make reasonable technical and UX decisions within their acceptance criteria; implement, test, refactor, commit and push; register newly discovered defects; publish verified beta releases; close completed and released issues; proceed immediately to the next task. Progress reports are informational, not approval checkpoints. Never end a turn by asking whether to proceed with already authorized work; execute it. If a task is blocked, switch to another actionable issue automatically. Ask for owner input only for a consequential decision outside this authorization: destructive operations, paid services, access to private data, stable release publication (and the other limits in this file and CLAUDE.md, such as license changes and the owner's DBeaver).
 
-## Disposable DBeaver GUI testing (owner order 2026-12-04)
+## Ownership (owner order 2026-12-04, final Codex handoff)
 
-Automated and interactive GUI tests are authorized in a completely isolated disposable DBeaver copy (separate application directory, `-data` workspace and configuration, synthetic databases only). Do these installed-editor checks yourself; do not delegate them to the owner. The prohibition applies only to the owner's personal DBeaver installation, workspace and databases. Signing: no paid certificates; unsigned betas with documented trust prompt and SHA-256 verification (#20).
+Claude Code owns the entire actionable GitHub backlog, including the packages Codex transferred: PR #49 (#7 lazy metadata), PR #46 (#44 multiline Ghost Text), PR #48 (#27 installed completion benchmark), PR #47 (#28 SQL snippets), and #21 and #22. Codex has stopped active development; do not wait for it. Handoff evidence and the integration order (#49, #46, #48, #47) are in [qa/3.0/CODEX-HANDOFF.md](qa/3.0/CODEX-HANDOFF.md). Transferred branches may be modified, rebased by merge (never force-pushed), completed and integrated once verified. Never blindly merge an unfinished experiment: opt-in experimental features keep their flags until their acceptance criteria pass.
+
+## Batched manual GUI acceptance (owner order 2026-12-04, supersedes earlier GUI-testing orders)
+
+The owner performs all interactive GUI acceptance personally. Never request screen control or Computer Use, never take control of the owner's screen, and never launch or modify the owner's personal DBeaver. Continue autonomously with implementation, unit/integration/regression/mutation tests, headless and automated SWT/OSGi tests where possible, screen-free benchmarks, code review, packaging and documentation; pending manual checks never stop development.
+
+Accumulate every pending manual check in [qa/3.0/MANUAL-ACCEPTANCE.md](qa/3.0/MANUAL-ACCEPTANCE.md). Each test has an ID, related issue/PR, required build version, preconditions and fixture database, exact SQL to paste, step-by-step keyboard and mouse actions, expected behavior, failure conditions and a PASS / FAIL / BLOCKED field. Consolidate overlapping tests. When the actionable batch is implemented: prepare one integrated acceptance candidate, run all automated tests, package it, give installation/update instructions, present the checklist, let the owner run it in one session, then process the results, fix defects and prepare targeted retests.
+
+Status vocabulary: Implementation complete → Automated tests passed → Pending owner GUI acceptance → Acceptance passed → Released. Never report a manual test as passed, close an unverified issue or bypass a mandatory release gate. Signing: no paid certificates; unsigned betas with documented trust prompt and SHA-256 verification (#20).
 
 ## Agent workflow
 
