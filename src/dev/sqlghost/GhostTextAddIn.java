@@ -932,12 +932,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private GhostTextAddIn.Context currentContext(boolean acceptingFromPicker) {
-      if ((this.widget.isFocusControl() || this.picker != null
-            || acceptingFromPicker && this.editor.getSite().getPage().getActiveEditor() == this.editor)
-         && this.widget.getEditable()
-         && !this.widget.getBlockSelection()
-         && this.widget.getSelectionRanges().length == 2
-         && this.widget.getSelectionCount() == 0) {
+      if (EditorPredictionEligibility.singleCaret(this.widget.isFocusControl() || this.picker != null
+            || acceptingFromPicker && this.editor.getSite().getPage().getActiveEditor() == this.editor,
+         this.widget.getEditable(), this.widget.getBlockSelection(), this.widget.getSelectionRanges().length,
+         this.widget.getSelectionCount())) {
          int var1 = this.widget.getCaretOffset();
          int var2 = this.widget.getLineAtOffset(var1);
          int var3 = this.widget.getOffsetAtLine(var2);

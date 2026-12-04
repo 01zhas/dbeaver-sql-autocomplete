@@ -41,7 +41,7 @@ final class SuggestionPicker extends PopupDialog {
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
    private boolean loading, suspended;
-   private int selectionRevision;
+   private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
 
@@ -475,7 +475,7 @@ final class SuggestionPicker extends PopupDialog {
       return ref == null ? null : HistoryCapture.INSPECTOR.cachedInfo(context, ref);
    }
    private boolean examplesRequested;
-   private int preloadRevision;
+   private volatile int preloadRevision;
    /** Rows whose type, key and description labels load without a request: the top of the visible list (#7). */
    private static final int PRELOAD_ROWS = 20;
 
@@ -495,11 +495,16 @@ final class SuggestionPicker extends PopupDialog {
    private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {
       if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision || side.getVisible()) return;
       var display = rows.getDisplay();
-      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> display.asyncExec(() -> {
+      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> asyncExec(display, () -> {
          if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
          refresh();
          preloadNext(refs, index + 1, revision, requestedScope);
-      }));
+      }), () -> !rows.isDisposed() && revision == preloadRevision);
+   }
+
+   /** A metadata callback may arrive after the workbench disposed the display; there is nothing left to update then. */
+   private static void asyncExec(org.eclipse.swt.widgets.Display display, Runnable update) {
+      if (!display.isDisposed()) try { display.asyncExec(update); } catch (org.eclipse.swt.SWTException disposed) { }
    }
 
    private void showDetails() {
@@ -525,7 +530,7 @@ final class SuggestionPicker extends PopupDialog {
       setDetails("Loading column details…");
       var display = details.getDisplay();
       String scope = scope();
-      HistoryCapture.INSPECTOR.inspect(context, choice.column(), result -> display.asyncExec(() -> {
+      HistoryCapture.INSPECTOR.inspect(context, choice.column(), result -> asyncExec(display, () -> {
          if (details.isDisposed() || revision != selectionRevision) return;
          if (!java.util.Objects.equals(scope, scope())) { setDetails("Connection context changed. Refresh details."); return; }
          info = result; setColumnDetails(result, choice.columnAlias()); samples.setEnabled(GhostPreferences.STORE.getBoolean(GhostPreferences.SAMPLES));
@@ -533,7 +538,7 @@ final class SuggestionPicker extends PopupDialog {
             examplesRequested = false;
             loadSamples();
          }
-      }));
+      }), () -> !details.isDisposed() && revision == selectionRevision);
    }
    private static String kindTitle(Kind kind) {
       return switch (kind) {
