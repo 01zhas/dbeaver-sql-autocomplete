@@ -27,3 +27,9 @@ Owner per-check results, installed F2 timings (#7), CT-138 memory checkpoints (#
 - Annotated tag `v3.0.1` on `6aca424` (an ancestor of `main`); GitHub release `v3.0.1`, not a pre-release, marked Latest, with the exact ZIP and `SHA256SUMS.txt` from `build/release/3.0.1/` (no rebuild). Downloaded assets: `shasum -c` OK.
 - `gh-pages` `368fc34`: `update/releases/3.0.1/` added; `update/stable/` = 3.0.0, 3.0.1; `update/beta/` = every release including 3.1.0-beta.1. No existing release directory changed.
 - No 3.1.0 code is in the tag or the artifact: `git diff v3.0.1-beta.1 v3.0.1 -- src` is empty.
+
+## Post-publication channel verification (public URLs, disposable DBeaver copy, P2 director uninstall + install form)
+
+- `update/stable/` lists exactly 3.0.0.v202612040808 and 3.0.1.v202612041024 (no pre-releases). `update/beta/` lists every release; 3.0.1.v202612041024 sorts above 3.0.1.v202612041014-beta1 and below 3.1.0.v202612041042-beta1.
+- 3.1.0-beta1 → stable channel: 3.0.1 (rc=0). 3.0.1 → 3.0.0 rollback (rc=0). 3.0.0 → stable channel: 3.0.1 (rc=0). 3.0.1 → beta channel: 3.1.0-beta1 (rc=0). Each with exactly one `dev.sqlghost.dbeaver` bundle.
+- Installed 3.0.1 JAR SHA-256 `28eae22ae9f07497…dc2a` = hosted JAR = JAR in the released ZIP.
