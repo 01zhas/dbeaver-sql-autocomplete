@@ -5,12 +5,12 @@
 <p align="center">Local SQL completion from your database metadata and query history.</p>
 
 <p align="center">
-  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.6"><img alt="Pre-release 3.0.0 Beta 6" src="https://img.shields.io/badge/pre--release-3.0.0%20Beta%206-5B45C2?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0"><img alt="Release 3.0.0" src="https://img.shields.io/badge/release-3.0.0-5B45C2?style=flat-square"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <strong><a href="#install">Install the beta</a></strong> ·
+  <strong><a href="#install">Install</a></strong> ·
   <a href="#see-it-work">Watch the demos</a> ·
   <a href="#keyboard">Keyboard shortcuts</a> ·
   <a href="#documentation">Documentation</a>
@@ -19,19 +19,19 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.0.0 betas are pre-releases** for evaluation on a backed-up DBeaver installation. Stable 3.0.0 acceptance is still open; see [Quality](#quality).
+> **3.0.0 is the stable release.** The owner approved it after manual acceptance. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
 In DBeaver: **Help → Install New Software…**, paste the update site into **Work with** and press Enter:
 
 ```text
-https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/
+https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 ```
 
-Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later betas install from **Help → Installation Information → Installed Software → Update…**; an existing 2.0 installation is updated in place.
+Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.6) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
@@ -101,25 +101,34 @@ Change the shortcut under **Preferences → General → Keys → Show SQL Ghost 
 
 ## Compatibility
 
-| Component | Beta compatibility |
+| Component | Compatibility |
 |---|---|
 | DBeaver | Community Edition 26.2 (tested on 26.2.5) |
 | Java | 21, bundled with DBeaver |
-| Databases | Any JDBC connection DBeaver supports; dialect knowledge for SQLite, PostgreSQL, MySQL and StarRocks. Real JDBC tests for this beta: SQLite |
+| Databases | Any JDBC connection DBeaver supports; dialect knowledge for SQLite, PostgreSQL, MySQL and StarRocks. Real JDBC tests: SQLite |
 | Platforms | macOS arm64 tested. Windows and Linux not yet verified for 3.0 |
 
 ## Quality
 
-Measured headless on this beta's prediction pipeline:
+Measured headless on the 3.0.0 prediction pipeline:
 
 | Check | Result |
 |---|---|
-| Golden scenarios | 380 in 20 categories: 219/221 required suggestions, 0 incorrect offers, 82/82 required abstentions, 0 invented names |
+| Golden scenarios | 380 in 20 categories: 220/221 required suggestions, 0 incorrect offers, 82/82 required abstentions, 0 invented names |
 | Property and stateful tests | about 12,500 generated variants; 160 typing and learning sequences with restarts |
 | Semantic mutations | 49 of 54 killed, 3 equivalent, 2 need a Linux editor environment |
 | 3.0 vs 2.0, same workload | correct suggestions +70% cold, +28% warm |
 
-Not done yet for stable 3.0, and not claimed: performance and memory measurements of 3.0 (the benchmark run failed before producing a result), the long soak test, an independent sealed holdout, real JDBC on PostgreSQL, MySQL and StarRocks, Windows and Linux, five independent users and an independent audit. The 3.0 target of +50% suggestion length over 2.0 is not met. Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
+Not done for 3.0.0, and not claimed:
+
+- installed latency against native completion (headless engine P95 is 4.82 ms);
+- memory and the long soak test;
+- an independent sealed holdout;
+- real JDBC on PostgreSQL, MySQL and StarRocks;
+- Windows and Linux;
+- five independent users and an independent audit.
+
+The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with experimental multiline, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
 
 ## Privacy
 
@@ -128,5 +137,5 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 ## Documentation
 
 - **Install and update** · [Installation, verification and rollback](INSTALL.md)
-- **Releases** · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Previous release (2.0.0 beta.1)](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
+- **Releases** · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
 - **Project** · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [License](LICENSE.md)

@@ -1,5 +1,7 @@
 # Manual GUI acceptance session (owner)
 
+> **Owner decision 2026-12-04:** the owner manually tested this candidate and accepted it as the final 3.0.0 release ([DECISIONS.md](DECISIONS.md)). The acceptance was given as a whole; the individual **Result** lines below were not returned, and the agent has not filled them in. Items move from "Pending owner GUI acceptance" to "Acceptance passed (owner, overall)". Their technical gates outside this session are listed at the end and stay open.
+
 You run every check in this file yourself, in one session. The agent never runs these checks, never controls the screen and never marks a check passed.
 
 **How to record a result**

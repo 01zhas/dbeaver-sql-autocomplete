@@ -36,6 +36,22 @@ Rationale: criteria 1–5 preserve semantic precision, zero hallucination, no re
 - **Signing (#20):** no certificate purchase or paid signing infrastructure. Unsigned beta artifacts are acceptable with transparent installation instructions (the Trust Artifacts prompt is documented) and SHA-256 verification of the release ZIP. #20 closes once the offline Archive install and update-site registration checks are done in a disposable DBeaver.
 - **Disposable GUI testing:** automated and interactive GUI tests are authorized in a completely isolated disposable DBeaver installation (own application copy, own `-data` workspace, own configuration, synthetic databases). The prohibition covers only the owner's personal DBeaver installation, workspace and databases. Installed-editor acceptance checks are performed by the agent, not delegated to the owner. When Docker is unavailable the blocker is recorded and other work continues.
 
+## 2026-12-04 — Owner acceptance and stable release authorization (3.0.0)
+
+The owner stated: "I have manually tested the acceptance candidate and accept it as the final release," and explicitly authorized preparing and publishing SQL Ghost Text 3.0.0 as a stable release.
+
+- **Accepted candidate:** `3.0.0.v202612041500-accept1`, built from `da78c50`, ZIP SHA-256 `5f329cd3…323f`, session [MANUAL-ACCEPTANCE.md](MANUAL-ACCEPTANCE.md). The owner gave an overall acceptance. Individual MA-xx result lines were not returned, and none is recorded as passed on the owner's behalf.
+- **Scope of the approval:** in the owner's words, the acceptance "is an explicit product release approval, not evidence that every remaining technical gate has passed." Failed, blocked and unrun criteria stay listed in ACCEPTANCE-MATRIX.md, the release notes and GitHub Issues. No criterion or threshold was changed.
+- **Release contents:** the stable release keeps the accepted production code unchanged. Only the version and documentation change. There are no new features and no refactoring. The experimental features stay opt-in: multiline Ghost Text (`-Dsqlghost.spike.multiline=true`, #44) and the import-only SQL templates (#28).
+- **Version:** `3.0.0.v202612040808`, the UTC build time with no suffix, per the 2026-12-03 version decision. It sorts above every published beta. The unpublished candidate was stamped `v202612041500-accept1` with a non-UTC time and sorts above it. That candidate existed only in disposable acceptance copies, and INSTALL.md says to uninstall it first.
+- **Publication blockers checked:** no open issue presents a critical correctness, security, data-loss or installation risk.
+  - Beta 6 history and preferences carry over: history files are byte-identical in both directions, and the preference keys are unchanged.
+  - Suggested SQL is never executed.
+  - #43 R2 (an occasional wrong sibling column after three or more executions) is a suggestion-quality limitation; the user must accept it before anything is inserted.
+  - #24 is an upstream DBeaver memory retention.
+  - #17 was never reproduced.
+- **Remaining work:** non-blocking improvements move to the post-3.0.0 backlog (GitHub milestone `post-3.0.0`). GitHub billing (#19) stays deferred, and signing stays unpaid (#20).
+
 ## #44 WIP: multiline preview at end of document
 
 The experimental JVM property `sqlghost.spike.multiline=true` allows validated

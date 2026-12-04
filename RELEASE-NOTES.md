@@ -1,5 +1,53 @@
 # Release Notes
 
+## 3.0.0
+
+Stable release of SQL Ghost Text 3.0. Plug-in version `3.0.0.v202612040808`. It updates 2.0 and every 3.0 beta in place through **Installed Software → Update…**. The owner tested the acceptance candidate manually and approved it for release on 2026-12-04. This release has the same production code. That approval is a product decision; it is not evidence that every technical gate below has passed.
+
+### What's new since beta 6
+
+- **History replay through punctuation and output aliases**: a remembered `,` or `)` and an `ORDER BY` output alias that the typed statement declares are replayed. Text after the cursor still takes precedence (#50).
+- **Faster suggestion list**: type labels for the first 20 rows load one at a time in the background. Column details are read only while F2 details are open, and Shift+Tab examples wait for the selected column's details (#7).
+- **Multiline Ghost Text (experimental, off by default)**: with `-Dsqlghost.spike.multiline=true` in `dbeaver.ini`, a replayed statement continues across its remembered line breaks, with the relative indentation you used. Word wrap and host-styled lines fall back to one line (#44).
+- **SQL templates (experiment)**: `qa/experiments/sql-snippets.xml` holds `sgcase` and `sgrow` for DBeaver's own template import. They are not installed by the plug-in (#28).
+- Everything from betas 1–6: the automatic adaptive list, F2 details and Shift+Tab examples, learned literal values, Parameter Info, foreign key JOIN predicates with index and row-multiplication notes, GROUP BY and output-alias suggestions, and verified history replay.
+
+### Verification
+
+- **Exact artifact:** STANDARD on the release commit and the exact release ZIP. This covers the JUnit acceptance, property and learning suites; 380 golden scenarios with 0 incorrect offers in 258 and 220/221 required suggestions; and the lightweight SWT editor test, which now runs on macOS. The FAST regression set passed.
+- **Frozen corpus:** the public-v1-extended replay is identical to beta 4. On analytical-v1 (warm), precision is 1.000 with 0 hallucinated identifiers. Useful coverage is 0.826 against 0.391 for 2.0.
+- **Upgrade data:** learned history written by beta 6 is read in full by 3.0.0, and the reverse also works for rollback; the files are byte-identical. Preference keys and the preference store are unchanged.
+- **Installation:** a headless P2 installation of the release ZIP into a disposable DBeaver 26.2.5 copy, and an update from beta 6 to 3.0.0 in such a copy, each leave one active bundle whose JAR equals the release ZIP's.
+- **Owner acceptance:** the owner ran the manual acceptance session ([MANUAL-ACCEPTANCE.md](qa/3.0/MANUAL-ACCEPTANCE.md)) on macOS arm64 and approved the candidate.
+
+### Known limitations
+
+Open acceptance criteria. These are not met, are blocked, or were not run, and they are tracked in [ACCEPTANCE-MATRIX.md](qa/3.0/ACCEPTANCE-MATRIX.md) and GitHub Issues:
+
+- **Gate 10:** the length target is not met. Warm gap closure is G = 0.083 by default and 0.135 with the multiline flag, against a target of ≥ 0.25. The other gate 10 criteria pass (#23).
+- **Gate 9:** recall is 220/221. Scenario WIN-004 awaits independent semantic review (#22).
+- **Gate 12:** installed latency against DBeaver's native completion was not measured (#27). Headless engine latency passes: worst P95 is 4.82 ms.
+- **Gate 13:** the memory and soak test was not run. DBeaver may keep closed SQL editors in memory (upstream CT-138, #24).
+- **Gate 14:** real JDBC was tested only on SQLite. PostgreSQL, MySQL and StarRocks are blocked because no container engine is available.
+- **Gate 15:** only macOS arm64 is verified; Windows and Linux are not. Two editor mutations need a Linux display (#21).
+- **Gates 8, 16 and 18:** an independent holdout, five independent users and an independent audit need external people.
+- **CI:** GitHub Actions does not run on this account (#19); all results are from local runs.
+
+Behaviour:
+
+- After three or more executions, a column used with a different set of joined tables may be offered in a simpler query (#43).
+- History replay stops at functions unknown to the dialect and at literal values (#50).
+- A quoted prefix (`"Art`) with several tables in scope does not open the column list (#33).
+- Temporary tables created in the editor's session may be missing from completion when DBeaver reads metadata on a separate connection (#38).
+- Date suggestions are not offered on SQLite (by design, #30).
+- Multiline Ghost Text and the SQL templates are experimental and stay opt-in (#44, #28).
+- The plug-in is not signed, so DBeaver asks you to confirm unsigned content (#20). **Help → Check for Updates** checks only DBeaver itself.
+- Learned history and values stay in the local workspace. They may contain SQL and literal values from executed queries.
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). The release ZIP checksum is in `SHA256SUMS.txt` on the release page. The 3.0 betas stay available for rollback.
+
 ## 3.0.0-beta.6
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040645-beta6`; updates betas 1–5 in place through **Installed Software → Update…**.

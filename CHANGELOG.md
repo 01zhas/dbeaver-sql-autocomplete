@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0 — 2026-12-04 (stable)
+
+Plug-in version `3.0.0.v202612040808`. See [release notes](RELEASE-NOTES.md#300). Accepted by the owner on the acceptance candidate `3.0.0.v202612041500-accept1`; the release has the same production code.
+
+- History replay continues through a comma or closing bracket remembered from the executed statement, and through an `ORDER BY` output alias that the typed statement declares (#50).
+- The suggestion list fills type labels for its first 20 rows in the background and loads column details only while F2 is open, so a long list opens without waiting for metadata (#7).
+- Opt-in multiline Ghost Text (`-Dsqlghost.spike.multiline=true` in `dbeaver.ini`): replay across the remembered line breaks, with the remembered relative indentation; off by default (#44).
+- Two importable DBeaver templates for searched `CASE` and `ROW_NUMBER()` in `qa/experiments/sql-snippets.xml`, outside the plug-in (#28, experiment).
+- The lightweight SWT editor test runs without an OSGi instance location or application activation (#21).
+- Everything from betas 1–6.
+
 ## 3.0.0-beta.6 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.0.v202612040645-beta6`. See [release notes](RELEASE-NOTES.md#300-beta6).
