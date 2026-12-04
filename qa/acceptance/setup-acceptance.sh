@@ -98,6 +98,7 @@ make_copy() { # target bundle-id name home
   ditto "$SOURCE_APP" "$app"
   plutil -replace CFBundleIdentifier -string "$id" "$app/Contents/Info.plist"
   plutil -replace CFBundleName -string "$name" "$app/Contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "$name" "$app/Contents/Info.plist"
   # Own user.home; English UI; no first-run product configuration wizard (ProductConfigUtils: product.config.disable).
   printf -- '%s\n' "-Duser.home=$home" -Duser.language=en -Duser.country=US -Dosgi.nl=en_US -Dproduct.config.disable=true \
     >>"$app/Contents/Eclipse/dbeaver.ini"
