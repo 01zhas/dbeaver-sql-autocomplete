@@ -77,6 +77,17 @@ final class CompletionChoices {
          .map(alias -> new Choice(alias.substring(prefix.length()), alias + "  ·  Output alias", null, false)).toList();
    }
 
+   /** #36: all ungrouped SELECT expressions as one choice (when several), then each one; inserted at an empty name position. */
+   static List<Choice> groupingExpressions(List<String> expressions) {
+      var result = new java.util.ArrayList<Choice>();
+      if (expressions.size() > 1) {
+         String all = String.join(", ", expressions);
+         result.add(new Choice(all, all + "  ·  Ungrouped SELECT expressions", null, false));
+      }
+      for (String expression : expressions) result.add(new Choice(expression, expression + "  ·  SELECT expression", null, false));
+      return List.copyOf(result);
+   }
+
    static List<Choice> aliases(List<String> aliases, String prefix, String separator) {
       return aliases.stream().filter(alias -> alias.regionMatches(true, 0, prefix, 0, prefix.length()))
          .map(alias -> new Choice(separator + alias.substring(prefix.length()) + ".", alias + ".  ·  Alias", null, false)).toList();

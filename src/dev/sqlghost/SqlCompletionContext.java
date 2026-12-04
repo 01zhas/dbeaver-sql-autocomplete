@@ -778,6 +778,121 @@ final class SqlCompletionContext {
       }
    }
 
+   private record Span(String text, int depth, boolean name, int start, int end) {
+      boolean is(String keyword) { return name && text.equalsIgnoreCase(keyword); }
+   }
+
+   private static final Set<String> VOLATILE = Set.of("RANDOM", "RAND", "NOW", "UUID", "NEWID", "GEN_RANDOM_UUID", "CLOCK_TIMESTAMP",
+      "SYSDATE", "SYSTIMESTAMP", "CURRENT_TIMESTAMP", "LOCALTIMESTAMP", "CURRENT_TIME", "UNIX_TIMESTAMP");
+   private static final Set<String> NOT_COLUMN = Set.of("NULL", "TRUE", "FALSE", "AS", "DISTINCT", "CASE", "WHEN", "THEN", "ELSE",
+      "END", "AND", "OR", "NOT", "IS", "IN", "LIKE", "BETWEEN", "INTERVAL", "DATE", "TIMESTAMP", "TIME");
+   private static final Set<String> AFTER_GROUP = Set.of("HAVING", "ORDER", "LIMIT", "OFFSET", "FETCH", "WINDOW", "QUALIFY", "UNION",
+      "INTERSECT", "EXCEPT", "MINUS");
+
+   /**
+    * SELECT expressions of the query block whose GROUP BY holds the caret that are not grouped yet, in projection
+    * order and original spelling (#36). Only at a name position (right after {@code BY} or a comma); constants,
+    * aggregates (also wrapped), window, volatile and subquery expressions are left out; items already grouped on
+    * either side of the caret, by expression, output alias or ordinal, are removed. Empty for ROLLUP, CUBE,
+    * GROUPING SETS, set operations and anything not understood.
+    */
+   static List<String> ungroupedExpressions(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
+      var spans = new ArrayList<Span>();
+      Matcher matcher = TOKEN.matcher(sql);
+      int depth = 0;
+      while (matcher.find()) {
+         if (matcher.group("ignored") != null) {
+            if (matcher.start() < cursor && matcher.end() > cursor) return List.of();
+            continue;
+         }
+         String text = matcher.group();
+         if (text.equals(")")) depth--;
+         spans.add(new Span(text, depth, matcher.group("word") != null || matcher.group("quoted") != null, matcher.start(), matcher.end()));
+         if (text.equals("(")) depth++;
+      }
+      int at = -1;
+      for (int i = 0; i < spans.size() && spans.get(i).end() <= cursor; i++) at = i;
+      if (at < 1 || !sql.substring(spans.get(at).end(), cursor).isBlank()) return List.of();
+      if (at + 1 < spans.size() && spans.get(at + 1).start() < cursor) return List.of();
+      int level = spans.get(at).depth();
+      if (!spans.get(at).is("BY") && !spans.get(at).text().equals(",")) return List.of();
+      int group = -1, select = -1;
+      for (int i = at; i >= 0 && spans.get(i).depth() >= level; i--) {
+         var span = spans.get(i);
+         if (span.depth() != level) continue;
+         if (span.is("UNION") || span.is("INTERSECT") || span.is("EXCEPT") || span.is("MINUS")) return List.of();
+         if (group < 0 && span.name() && CLAUSE.contains(span.text().toUpperCase(Locale.ROOT))) {
+            if (!span.is("GROUP") || !spans.get(i + 1).is("BY")) return List.of();
+            group = i;
+         } else if (group >= 0 && span.is("SELECT")) { select = i; break; }
+      }
+      if (group < 0 || select < 0) return List.of();
+      // GROUP BY items on both sides of the caret, up to the next clause of this block.
+      int groupEnd = group + 2;
+      while (groupEnd < spans.size() && spans.get(groupEnd).depth() >= level && !spans.get(groupEnd).text().equals(";")
+            && !(spans.get(groupEnd).depth() == level && spans.get(groupEnd).name()
+               && AFTER_GROUP.contains(spans.get(groupEnd).text().toUpperCase(Locale.ROOT)))) groupEnd++;
+      var grouped = new java.util.HashSet<String>();
+      for (var item : items(spans, group + 2, groupEnd, level)) {
+         for (int k = item[0]; k < item[1]; k++) {
+            var span = spans.get(k);
+            if (span.is("ROLLUP") || span.is("CUBE") || span.is("GROUPING")) return List.of();
+         }
+         grouped.add(normalized(sql, spans, item[0], item[1]));
+      }
+      // Projection items of this block.
+      int from = select + 1;
+      while (from < spans.size() && (spans.get(from).is("DISTINCT") || spans.get(from).is("ALL"))) from++;
+      int end = from;
+      while (end < group && !(spans.get(end).depth() == level && spans.get(end).is("FROM"))) end++;
+      var result = new ArrayList<String>();
+      int ordinal = 0;
+      for (var item : items(spans, from, end, level)) {
+         ordinal++;
+         int a = item[0], b = item[1];
+         String alias = null;
+         if (b - a >= 3 && spans.get(b - 2).is("AS") && spans.get(b - 1).name()) { alias = spans.get(b - 1).text(); b -= 2; }
+         else if (b - a >= 2 && spans.get(b - 1).name() && !spans.get(b - 1).is("END") && !NOT_COLUMN.contains(spans.get(b - 1).text().toUpperCase(Locale.ROOT))
+               && (spans.get(b - 2).name() && !spans.get(b - 2).text().equals(".") || spans.get(b - 2).text().equals(")"))
+               && !(spans.get(b - 2).name() && NOT_COLUMN.contains(spans.get(b - 2).text().toUpperCase(Locale.ROOT)))) {
+            alias = spans.get(b - 1).text(); b--;
+         }
+         boolean column = false, excluded = false;
+         for (int k = a; k < b; k++) {
+            var span = spans.get(k);
+            String upper = span.text().toUpperCase(Locale.ROOT);
+            boolean call = k + 1 < b && spans.get(k + 1).text().equals("(");
+            if (span.text().equals("*") || span.is("SELECT") || span.is("OVER") || span.name() && VOLATILE.contains(upper)
+                  || call && span.name() && AGGREGATES.contains(upper)) excluded = true;
+            if (span.name() && !call && !NOT_COLUMN.contains(upper) && !(k > a && spans.get(k - 1).text().equals(":"))) column = true;
+         }
+         String text = sql.substring(spans.get(a).start(), spans.get(b - 1).end()).strip();
+         if (excluded || !column || text.contains("--") || text.contains("/*")) continue;
+         if (grouped.contains(normalized(sql, spans, a, b)) || grouped.contains(Integer.toString(ordinal))
+               || alias != null && grouped.contains(alias.toLowerCase(Locale.ROOT))) continue;
+         if (!result.contains(text)) result.add(text);
+      }
+      return List.copyOf(result);
+   }
+
+   /** Comma-separated items in {@code [from, to)} at {@code level}, as {start, end} span indexes; empty items are skipped. */
+   private static List<int[]> items(List<Span> spans, int from, int to, int level) {
+      var result = new ArrayList<int[]>();
+      int start = from;
+      for (int i = from; i <= to; i++) {
+         if (i == to || spans.get(i).depth() == level && spans.get(i).text().equals(",")) {
+            if (i > start) result.add(new int[]{start, i});
+            start = i + 1;
+         }
+      }
+      return result;
+   }
+
+   private static String normalized(String sql, List<Span> spans, int from, int to) {
+      return sql.substring(spans.get(from).start(), spans.get(to - 1).end()).replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+   }
+
    private record Lexeme(String text, int depth, boolean name) {
       boolean is(String keyword) { return name && text.equalsIgnoreCase(keyword); }
    }
