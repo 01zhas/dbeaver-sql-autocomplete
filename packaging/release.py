@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from xml.etree import ElementTree
 
 root = pathlib.Path(__file__).resolve().parent.parent
 LABEL = re.compile(r"(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+))?")
@@ -42,7 +43,7 @@ def check_label(label, version):
         fail(f"label {label} does not match Bundle-Version {version}")
 
 
-def verify(path, label):
+def verify(path, label, *, offline=False):
     """Return the bundle version of a release ZIP after checking its contents against the label."""
     if path.name != f"sql-ghost-text-{label}-p2.zip":
         fail(f"{path.name} is not the asset name for {label}")
@@ -63,8 +64,14 @@ def verify(path, label):
             content = metadata.read("content.xml").decode()
         if f"<unit id='dev.sqlghost.dbeaver.feature.feature.group' version='{version}'" not in content:
             fail("feature group version differs from the plug-in")
-        if f"/update/{channel(label)}/' url=" not in content:
-            fail(f"metadata does not reference the {channel(label)} channel")
+        if offline:
+            for filename in ("content", "artifacts"):
+                with zipfile.ZipFile(archive.open(filename + ".jar")) as metadata:
+                    repository = ElementTree.fromstring(metadata.read(filename + ".xml"))
+                if repository.find("references") is not None:
+                    fail(f"{filename} contains repository references")
+                if any(not rule.attrib["output"].startswith("${repoUrl}/") for rule in repository.findall("./mappings/rule")):
+                    fail("artifact mappings must resolve inside the archive")
     return version
 
 
@@ -78,7 +85,7 @@ def build(label):
     out.mkdir(parents=True)
     asset = out / f"sql-ghost-text-{label}-p2.zip"
     shutil.copyfile(root / "build" / f"sql-ghost-text-{version}-p2.zip", asset)
-    verify(asset, label)
+    verify(asset, label, offline=True)
     digest = hashlib.sha256(asset.read_bytes()).hexdigest()
     (out / "SHA256SUMS.txt").write_text(f"{digest}  {asset.name}\n")
     print(f"{asset}\n{digest}  {asset.name}")

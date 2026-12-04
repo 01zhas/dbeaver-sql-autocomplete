@@ -24,7 +24,17 @@ final class JdbcNames {
 
    static CompletionCache.Loaded load(DatabaseMetaData metadata, String catalog, String schema, SqlCompletionContext.Target target, String bucket) throws SQLException {
       boolean[] complete = {false};
-      if (bucket.equals(SCHEMAS)) return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
+      if (bucket.startsWith(SCHEMAS)) {
+         String fragment = bucket.substring(SCHEMAS.length());
+         if (metadata.getDatabaseProductName().equalsIgnoreCase("PostgreSQL")) {
+            if (catalog != null && !sameScope(metadata, catalog, metadata.getConnection().getCatalog())) {
+               return new CompletionCache.Loaded(List.of(), false);
+            }
+            return postgresSchemas(metadata, fragment);
+         }
+         if (!fragment.isEmpty()) return schemasMatching(metadata, catalog, fragment);
+         return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
+      }
       var names = read(metadata, catalog, schema, target, bucket, complete);
       return new CompletionCache.Loaded(names, complete[0]);
    }
@@ -154,6 +164,34 @@ final class JdbcNames {
       return var3;
    }
 
+   private static CompletionCache.Loaded postgresSchemas(DatabaseMetaData metadata, String fragment) throws SQLException {
+      String sql = """
+            SELECT nspname FROM pg_catalog.pg_namespace
+            WHERE nspname !~ '^pg_(toast|temp)(_|$)'
+              AND lower(nspname) LIKE lower(?) ESCAPE '!'
+            ORDER BY CASE WHEN lower(nspname) = lower(?) THEN 0
+                          WHEN lower(nspname) LIKE lower(?) ESCAPE '!' THEN 1 ELSE 2 END, nspname
+            LIMIT ?
+            """;
+      var names = new ArrayList<String>();
+      try (var statement = metadata.getConnection().prepareStatement(sql)) {
+         String pattern = literalPattern(fragment, "!");
+         statement.setQueryTimeout(2);
+         statement.setString(1, "%" + pattern + "%");
+         statement.setString(2, fragment);
+         statement.setString(3, pattern + "%");
+         statement.setInt(4, CompletionCache.MAX_NAMES + 1);
+         try (var rows = statement.executeQuery()) {
+            while (rows.next()) {
+               if (names.size() == CompletionCache.MAX_NAMES) return new CompletionCache.Loaded(names, false);
+               String name = rows.getString(1);
+               names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
+            }
+         }
+      }
+      return new CompletionCache.Loaded(names, true);
+   }
+
    /**
     * 3.1.1 (#68): at most 96 schema names in insertable spelling (quoted where an unquoted name would change), from the
     * driver's metadata only: SQLite attached databases, otherwise schemas, or catalogs where the driver has no schemas.
@@ -174,6 +212,45 @@ final class JdbcNames {
          complete[0] = names.size() < 96 && visited < 192 && !rows.next();
       }
       return names;
+   }
+
+   /** Rows read at most by a client-side fragment scan; beyond it the result is marked incomplete. */
+   static final int SCAN_LIMIT = 20_000;
+
+   /**
+    * #68 for every driver: schema (or catalog) names containing {@code fragment}, a literal case-insensitive substring,
+    * exact and prefix matches first, at most 96. Drivers that fold identifiers filter on the server with
+    * {@code getSchemas(catalog, pattern)}; otherwise the driver's list is scanned, bounded by {@link #SCAN_LIMIT}.
+    */
+   static CompletionCache.Loaded schemasMatching(DatabaseMetaData metadata, String catalog, String fragment) throws SQLException {
+      String typed = fragment.toLowerCase(Locale.ROOT);
+      boolean sqlite = metadata.getDatabaseProductName().equalsIgnoreCase("SQLite");
+      boolean catalogs = !sqlite && !metadata.supportsSchemasInTableDefinitions() && metadata.supportsCatalogsInTableDefinitions();
+      String escape = metadata.getSearchStringEscape();
+      String pattern = null;
+      if (!sqlite && !catalogs && escape != null && !escape.isEmpty()
+            && (metadata.storesLowerCaseIdentifiers() || metadata.storesUpperCaseIdentifiers())) {
+         String folded = metadata.storesUpperCaseIdentifiers() ? fragment.toUpperCase(Locale.ROOT) : typed;
+         pattern = "%" + literalPattern(folded, escape) + "%";
+      }
+      var matches = new ArrayList<String>();
+      int visited = 0;
+      boolean scanned;
+      try (var statement = sqlite ? metadata.getConnection().prepareStatement("SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq") : null;
+           ResultSet rows = sqlite ? statement.executeQuery() : catalogs ? metadata.getCatalogs() : metadata.getSchemas(catalog, pattern)) {
+         while (visited < SCAN_LIMIT && rows.next()) {
+            visited++;
+            String name = rows.getString(sqlite ? "name" : catalogs ? "TABLE_CAT" : "TABLE_SCHEM");
+            if (name != null && name.length() <= 128 && name.toLowerCase(Locale.ROOT).contains(typed)) matches.add(name);
+         }
+         scanned = visited < SCAN_LIMIT || !rows.next();
+      }
+      matches.sort(java.util.Comparator.<String>comparingInt(name -> name.equalsIgnoreCase(fragment) ? 0
+            : name.toLowerCase(Locale.ROOT).startsWith(typed) ? 1 : 2).thenComparing(String.CASE_INSENSITIVE_ORDER));
+      var names = new ArrayList<String>();
+      for (String name : matches.subList(0, Math.min(matches.size(), CompletionCache.MAX_NAMES)))
+         names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
+      return new CompletionCache.Loaded(names, scanned && matches.size() <= CompletionCache.MAX_NAMES);
    }
 
    private static boolean canInsert(DatabaseMetaData var0, String var1, boolean quoted) throws SQLException {

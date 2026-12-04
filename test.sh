@@ -163,7 +163,7 @@ PY
   java -cp "$output:$classpath" dev.sqlghost.PublicAutomationReplay candidate
   exit
 fi
-for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest ScopeIsolationTest AutomaticColumnPickerTest LiteralValuesTest PickerRowTest ParameterInfoTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest OutputAliasTest TemporalExpressionsTest GroupingExpressionsTest SearchRankTest AutomaticTraceSetTest ContestedReplayTest; do
+for test in WindowPartitionTest PostgresPartitionsTest GhostKeyPolicyTest ScriptPositionRegressionTest MultilinePredictionContractTest RightContextTest ScopeIsolationTest AutomaticColumnPickerTest LiteralValuesTest PickerRowTest ParameterInfoTest EditorPredictionEligibilityTest ContextTest StorageTest RankingTest CompletionCacheTest HistoryCompletionTest AliasSuggestionsTest SyntaxDialectTest TypingFlowTest PredictionMathTest PredictionEngineTest DatabaseCapabilitiesJdbcTest OutputAliasTest TemporalExpressionsTest GroupingExpressionsTest SearchRankTest AutomaticTraceSetTest ContestedReplayTest SchemaQualifiedColumnTest; do
   java -cp "$output:$classpath" "dev.sqlghost.$test"
 done
 if [[ -n "${POSTGRES_URL:-}" ]]; then
@@ -171,9 +171,15 @@ if [[ -n "${POSTGRES_URL:-}" ]]; then
   java -cp "$output:$classpath" dev.sqlghost.JoinTest
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.JoinTest "$POSTGRES_URL"
+  java -cp "$output:$classpath" dev.sqlghost.VirtualKeysTest "$POSTGRES_URL"
+  java -cp "$output:$classpath" dev.sqlghost.TempRelationsTest "$POSTGRES_URL"
+  java -cp "$output:$classpath" dev.sqlghost.TemporalExpressionsTest "$POSTGRES_URL"
+  java -cp "$output:$classpath" dev.sqlghost.PostgresSchemaDiscoveryTest "$POSTGRES_URL"
 else
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest
   java -cp "$output:$classpath" dev.sqlghost.JoinTest
+  java -cp "$output:$classpath" dev.sqlghost.VirtualKeysTest
+  java -cp "$output:$classpath" dev.sqlghost.TempRelationsTest
 fi
 
 if [[ -n "${STARROCKS_URL:-}" ]]; then

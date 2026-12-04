@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Summarize paired, sanitized installed-editor attempts from JSONL on stdin."""
+"""Summarize matched, sanitized installed-editor attempts from JSONL on stdin."""
 import json
 import math
 import sys
 from collections import defaultdict
 
-KEY = ("trigger", "endpoint", "metadata", "catalog", "document", "case", "repeat")
+KEY = ("trigger", "endpoint", "metadata", "catalog", "document", "shape", "case", "repeat")
+BASELINES = ("native", "stable", "candidate")
+LEGACY = ("native", "ghost")
 OUTCOMES = {"useful", "irrelevant", "empty", "timeout", "cancelled", "stale"}
 
 
@@ -14,22 +16,22 @@ def summarize(rows):
     groups = defaultdict(list)
     for row in rows:
         provider = row["provider"]
-        if provider not in ("native", "ghost") or row["outcome"] not in OUTCOMES:
+        if provider not in (*BASELINES, "ghost") or row["outcome"] not in OUTCOMES:
             raise ValueError("unknown provider or outcome")
-        key = tuple(row[field] for field in KEY)
+        key = tuple(row.get(field, "") if field == "shape" else row[field] for field in KEY)
         if provider in pairs[key]:
             raise ValueError(f"duplicate attempt: {key}, {provider}")
         pairs[key][provider] = row
     if not pairs:
         raise ValueError("no attempts")
+    providers = BASELINES if any("stable" in pair or "candidate" in pair for pair in pairs.values()) else LEGACY
     for key, pair in pairs.items():
-        if pair.keys() != {"native", "ghost"}:
+        if pair.keys() != set(providers):
             raise ValueError(f"missing paired attempt: {key}")
         groups[key[:-2]].append(pair)
     for key, attempts in sorted(groups.items()):
-        paired = []
         results = {}
-        for provider in ("native", "ghost"):
+        for provider in providers:
             rows = [attempt[provider] for attempt in attempts]
             useful = [row for row in rows if row["outcome"] == "useful"]
             timings = sorted(latency(row) for row in useful)
@@ -41,12 +43,53 @@ def summarize(rows):
                 "outcomes": {status: sum(r["outcome"] == status for r in rows) for status in sorted(OUTCOMES)},
                 "useful_ms": percentiles(timings),
             }
-        for attempt in attempts:
-            if all(r["outcome"] == "useful" for r in attempt.values()):
-                paired.append(latency(attempt["ghost"]) - latency(attempt["native"]))
-        yield dict(zip(KEY, key)) | results | {
-            "both_useful": len(paired), "paired_ghost_minus_native_ms": percentiles(sorted(paired))
-        }
+            if providers == BASELINES:
+                results[provider]["top5"] = optional_sum(rows, "top5")
+                results[provider]["incorrect_suggestions"] = optional_sum(rows, "incorrect_suggestions")
+                results[provider]["task_ms"] = optional_percentiles(rows, "task_ms")
+                for field in ("complete_list_ms", "filter_ms", "metadata_init_ms", "cpu_ms", "peak_heap_bytes",
+                              "allocated_bytes", "jdbc_requests", "jdbc_bytes", "cache_hit_ratio", "ui_blocked_ms"):
+                    results[provider][field] = optional_percentiles(rows, field)
+        group = {field: value for field, value in zip(KEY, key) if field != "shape" or value} | results
+        if providers == BASELINES:
+            for baseline in ("native", "stable"):
+                paired, relative = deltas(attempts, "candidate", baseline)
+                prefix = f"candidate_minus_{baseline}"
+                group[prefix] = {
+                    "both_useful": len(paired),
+                    "paired_ms": percentiles(paired),
+                    "paired_percent": percentiles(relative),
+                    "useful_coverage_delta_pp": 100 * (
+                        results["candidate"]["outcomes"]["useful"] - results[baseline]["outcomes"]["useful"]
+                    ) / len(attempts),
+                    "keystrokes_saved_delta": results["candidate"]["keystrokes_saved"] - results[baseline]["keystrokes_saved"],
+                }
+        else:
+            paired, _ = deltas(attempts, "ghost", "native")
+            group |= {"both_useful": len(paired), "paired_ghost_minus_native_ms": percentiles(paired)}
+        yield group
+
+
+def deltas(attempts, target, baseline):
+    paired, relative = [], []
+    for attempt in attempts:
+        a, b = attempt[target], attempt[baseline]
+        if a["outcome"] == b["outcome"] == "useful":
+            current, base = latency(a), latency(b)
+            paired.append(current - base)
+            if base > 0:
+                relative.append(100 * (current - base) / base)
+    return sorted(paired), sorted(relative)
+
+
+def optional_sum(rows, field):
+    values = [row.get(field) for row in rows]
+    return sum(values) if all(value is not None for value in values) else None
+
+
+def optional_percentiles(rows, field):
+    values = sorted(row[field] for row in rows if row.get(field) is not None)
+    return {"samples": len(values), **percentiles(values)}
 
 
 def latency(row):

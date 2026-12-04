@@ -1,0 +1,229 @@
+package dev.sqlghost;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * #38: the temporary-relation registry against real server visibility. Each statement runs on a real JDBC session; as
+ * DBeaver's query manager does, only statements that ended without an error reach the registry, followed by the
+ * session's commit and rollback events. After every step the registry must equal what the server itself shows to the
+ * creating session, and a second physical session must see nothing. Synthetic names only.
+ */
+public class TempRelationsTest {
+   private static final List<String> failures = new ArrayList<>();
+
+   private static void check(boolean condition, String message) {
+      if (!condition) failures.add(message);
+   }
+
+   private interface Server {
+      Connection open() throws SQLException;
+      /** Temporary relations visible to the session, lower-case, sorted. */
+      List<String> temporary(Connection db) throws SQLException;
+      /** Columns a query of the unqualified name sees (the temporary relation shadows a permanent one). */
+      List<String> columns(Connection db, String relation) throws SQLException;
+   }
+
+   private static final class Session {
+      final Connection db;
+      final TempRelations registry;
+
+      Session(Connection db, TempRelations registry) {
+         this.db = db;
+         this.registry = registry;
+      }
+
+      boolean run(String sql) {
+         try (var statement = db.createStatement()) {
+            statement.execute(sql);
+         } catch (SQLException e) {
+            return false;
+         }
+         try {
+            registry.executed(this, sql, db.getAutoCommit());
+         } catch (SQLException e) {
+            throw new IllegalStateException(e);
+         }
+         return true;
+      }
+
+      void commit() throws SQLException {
+         db.commit();
+         registry.committed(this);
+      }
+
+      void rollback() throws SQLException {
+         db.rollback();
+         registry.rolledBack(this);
+      }
+   }
+
+   private static List<String> sorted(List<String> names) {
+      return names.stream().map(name -> name.toLowerCase(Locale.ROOT)).sorted().toList();
+   }
+
+   private static void same(String step, Server server, Session creator, Session other) throws SQLException {
+      var expected = server.temporary(creator.db);
+      var actual = sorted(creator.registry.names(creator, "sgt_"));
+      check(actual.equals(expected), step + ": creator registry " + actual + " vs server " + expected);
+      for (String name : expected) {
+         var known = creator.registry.columns(creator, name);
+         if (known != null) check(sorted(known).equals(sorted(server.columns(creator.db, name))),
+            step + ": columns of " + name + " " + known + " vs " + server.columns(creator.db, name));
+      }
+      check(server.temporary(other.db).isEmpty(), step + ": the other session sees no temporary relation");
+      check(creator.registry.names(other, "").isEmpty(), step + ": the registry offers nothing to the other session");
+   }
+
+   private static void scenario(String label, Server server, boolean postgres) throws SQLException {
+      var registry = new TempRelations();
+      try (var a = server.open(); var b = server.open()) {
+         var creator = new Session(a, registry);
+         var other = new Session(b, registry);
+         try (var setup = a.createStatement()) {
+            setup.execute("DROP TABLE IF EXISTS sgt_shadow");
+            setup.execute("CREATE TABLE sgt_shadow (permanent_col INTEGER)");
+         }
+         same(label + " start", server, creator, other);
+         check(creator.run("CREATE TEMP TABLE sgt_recent (order_id INTEGER, total NUMERIC(10, 2) DEFAULT 0, PRIMARY KEY (order_id))"), "create");
+         same(label + " create", server, creator, other);
+         check(!creator.run("CREATE TEMP TABLE sgt_recent (x INTEGER)"), "duplicate create fails");
+         check(!creator.run("CREATE TEMP TABLE sgt_bad (x INTEGER REFERENCES sgt_missing_parent(id) CHECK (x >)"), "invalid DDL fails");
+         same(label + " failed DDL", server, creator, other);
+         check(creator.run("CREATE TEMPORARY TABLE sgt_shadow (temp_col INTEGER, other_col TEXT)"), "shadowing create");
+         same(label + " shadow", server, creator, other);
+         check(creator.run("CREATE TEMP TABLE sgt_copy AS SELECT 1 AS one"), "create as select");
+         check(creator.registry.columns(creator, "sgt_copy") == null, "columns of CREATE AS are not guessed");
+         same(label + " create as", server, creator, other);
+         check(creator.run("DROP TABLE sgt_copy"), "drop");
+         same(label + " drop", server, creator, other);
+
+         a.setAutoCommit(false);
+         check(creator.run("CREATE TEMP TABLE sgt_rolled (id INTEGER)"), "create in a transaction");
+         same(label + " open transaction", server, creator, other);
+         creator.rollback();
+         same(label + " rollback", server, creator, other);
+         check(creator.run("CREATE TEMP TABLE sgt_kept (id INTEGER)"), "create to commit");
+         if (postgres) check(creator.run("CREATE TEMP TABLE sgt_once (id INTEGER) ON COMMIT DROP"), "ON COMMIT DROP");
+         same(label + " before commit", server, creator, other);
+         creator.commit();
+         same(label + " commit", server, creator, other);
+         a.setAutoCommit(true);
+         if (postgres) {
+            check(creator.run("CREATE TEMP TABLE sgt_gone (id INTEGER) ON COMMIT DROP"), "ON COMMIT DROP under autocommit");
+            same(label + " autocommit ON COMMIT DROP", server, creator, other);
+         }
+         check(creator.run("ALTER TABLE sgt_kept ADD COLUMN extra INTEGER"), "alter");
+         same(label + " alter", server, creator, other);
+         check(creator.run("ALTER TABLE sgt_kept RENAME TO sgt_renamed"), "rename");
+         same(label + " rename", server, creator, other);
+      }
+      // Reconnect: a new physical session has no temporary relations, and DBeaver reopens the context.
+      try (var a = server.open(); var b = server.open()) {
+         var creator = new Session(a, registry);
+         same(label + " reconnect", server, creator, new Session(b, registry));
+         try (var cleanup = a.createStatement()) {
+            cleanup.execute("DROP TABLE IF EXISTS sgt_shadow");
+         }
+      }
+   }
+
+   private static Server postgres(String url) {
+      return new Server() {
+         public Connection open() throws SQLException {
+            return DriverManager.getConnection(url);
+         }
+
+         public List<String> temporary(Connection db) throws SQLException {
+            return names(db, "SELECT relname FROM pg_class WHERE relnamespace = pg_my_temp_schema() AND relkind IN ('r', 'v', 'p') "
+               + "AND relname LIKE 'sgt\\_%' ORDER BY 1");
+         }
+
+         public List<String> columns(Connection db, String relation) throws SQLException {
+            try (var rows = db.createStatement().executeQuery("SELECT * FROM " + relation + " WHERE false")) {
+               var meta = rows.getMetaData();
+               List<String> columns = new ArrayList<>();
+               for (int i = 1; i <= meta.getColumnCount(); i++) columns.add(meta.getColumnName(i));
+               return columns;
+            }
+         }
+      };
+   }
+
+   private static Server sqlite(String file) {
+      return new Server() {
+         public Connection open() throws SQLException {
+            return DriverManager.getConnection("jdbc:sqlite:" + file);
+         }
+
+         public List<String> temporary(Connection db) throws SQLException {
+            return names(db, "SELECT lower(name) FROM sqlite_temp_master WHERE type IN ('table', 'view') AND name LIKE 'sgt\\_%' ESCAPE '\\' ORDER BY 1");
+         }
+
+         public List<String> columns(Connection db, String relation) throws SQLException {
+            return names(db, "SELECT name FROM pragma_table_info('" + relation + "')");
+         }
+      };
+   }
+
+   private static List<String> names(Connection db, String sql) throws SQLException {
+      List<String> names = new ArrayList<>();
+      try (var rows = db.createStatement().executeQuery(sql)) {
+         while (rows.next()) names.add(rows.getString(1));
+      }
+      return names;
+   }
+
+   private static void units() {
+      var temp = new TempRelations();
+      Object a = new Object(), b = new Object();
+      temp.executed(a, "-- staging\nCREATE TEMP TABLE IF NOT EXISTS pg_temp.Sgt_Stage (\"id\" bigint, note text DEFAULT 'a,b', CONSTRAINT c CHECK (id > 0))", true);
+      check(temp.names(a, "sgt").equals(List.of("Sgt_Stage")) && temp.names(a, "x").isEmpty() && temp.names(b, "").isEmpty(), "names by prefix and session");
+      check(List.of("id", "note").equals(temp.columns(a, "SGT_STAGE")), "columns, quoted and constraint-free: " + temp.columns(a, "SGT_STAGE"));
+      temp.executed(a, "CREATE TEMP TABLE \"MixedCase\" (id int)", true);
+      check(temp.names(a, "").size() == 1, "a quoted mixed-case name is left out");
+      temp.executed(a, "CREATE TEMP TABLE sgt_like (LIKE base INCLUDING ALL)", true);
+      check(temp.names(a, "sgt_like").size() == 1 && temp.columns(a, "sgt_like") == null, "LIKE: name only");
+      temp.executed(a, "CREATE TABLE sgt_permanent (id int)", true);
+      check(temp.names(a, "sgt_perm").isEmpty(), "permanent tables come from the catalog");
+      temp.executed(a, "DROP TABLE IF EXISTS sgt_like, pg_temp.sgt_stage CASCADE", true);
+      check(temp.names(a, "").isEmpty(), "DROP of several names");
+
+      temp.executed(a, "CREATE TEMP TABLE sgt_orders (order_id int, total int)", true);
+      var none = new MetadataSuggestions.Result(List.of(), List.of("sgt_order_archive", "sgt_orders"), null, true);
+      var unqualified = new SqlCompletionContext.Target(null, null, "sgt_o", null);
+      var merged = MetadataSuggestions.withTemporary(temp, a, unqualified, null, none);
+      check(merged.names().equals(List.of("sgt_orders", "sgt_order_archive")), "temporary first, no duplicate: " + merged.names());
+      check(MetadataSuggestions.withTemporary(temp, b, unqualified, null, none) == none, "another session: catalog only");
+      var qualified = new SqlCompletionContext.Target(null, new SqlCompletionContext.Name("sales", false), "sgt_o", null);
+      check(MetadataSuggestions.withTemporary(temp, a, qualified, null, none) == none, "another schema: catalog only");
+      var tempSchema = new SqlCompletionContext.Target(null, new SqlCompletionContext.Name("pg_temp", false), "sgt_o", null);
+      check(MetadataSuggestions.withTemporary(temp, a, tempSchema, null, none).names().contains("sgt_orders"), "pg_temp schema");
+      var catalogColumns = new MetadataSuggestions.Result(List.of(), List.of("permanent_col"), null, true);
+      var column = new SqlCompletionContext.Target(new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sgt_orders", false)), null, "to", null);
+      var shadowed = MetadataSuggestions.withTemporary(temp, a, column, null, catalogColumns);
+      check(shadowed.names().equals(List.of("order_id", "total")) && shadowed.suffixes().equals(List.of("tal")), "temporary columns shadow: " + shadowed);
+      var schemaColumn = new SqlCompletionContext.Target(new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name("public", false),
+         new SqlCompletionContext.Name("sgt_orders", false)), null, "", null);
+      check(MetadataSuggestions.withTemporary(temp, a, schemaColumn, null, catalogColumns) == catalogColumns, "qualified permanent relation");
+      temp.reset(a);
+      check(temp.names(a, "").isEmpty(), "reset");
+   }
+
+   public static void main(String[] args) throws Exception {
+      units();
+      var file = java.nio.file.Files.createTempFile("sgt", ".db");
+      try {
+         scenario("SQLite", sqlite(file.toString()), false);
+      } finally {
+         java.nio.file.Files.deleteIfExists(file);
+      }
+      if (args.length > 0) scenario("PostgreSQL", postgres(args[0]), true);
+      if (!failures.isEmpty()) throw new AssertionError(failures.size() + " temporary relation failures:\n" + String.join("\n", failures));
+      System.out.println("Temporary relations passed" + (args.length > 0 ? " (with PostgreSQL)" : ""));
+   }
+}

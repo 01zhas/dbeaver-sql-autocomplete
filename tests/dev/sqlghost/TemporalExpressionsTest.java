@@ -82,6 +82,11 @@ public class TemporalExpressionsTest {
       check(LiteralValues.comparison(qualifiedQuoted, qualifiedQuoted.length()).operand().equals("\"o\".\"Created At\""), "quoted qualifier");
       check(insertionsWith("", "x", ge).size() == 2, "text glued to the caret: no range");
       check(insertionsWith("", " ORDER BY 1", ge).size() == 3, "range before a following clause");
+      // #30 audit: the range must not swallow a suffix that continues the right-hand expression.
+      for (String suffix : List.of(" + INTERVAL '1 day'", " ::timestamp", " - 1", " || 'x'", "\n  + INTERVAL '1 hour'"))
+         check(insertionsWith("", suffix, ge).size() == 2, "no range before an expression suffix '" + suffix + "': " + insertionsWith("", suffix, ge));
+      for (String end : List.of("", " AND o.flag", ")", ";", "\nOR o.id = 1", " LIMIT 5"))
+         check(insertionsWith("", end, ge).size() == 3, "range where the expression ends '" + end + "'");
       String plain = "SELECT * FROM orders o WHERE o.created_at >= ";
       var comparison = LiteralValues.comparison(plain, plain.length());
       check(comparison != null && comparison.operator().equals(">=") && comparison.operand().equals("o.created_at"), "comparison: " + comparison);
@@ -101,8 +106,99 @@ public class TemporalExpressionsTest {
       check(column("SELECT * FROM orders, items WHERE order_date = |") == null, "two relations abstain");
       check(column("SELECT * FROM orders WHERE order_date|") == null, "no operator");
 
+      if (args.length > 0) postgres(args[0]);
       if (!failures.isEmpty()) throw new AssertionError(failures.size() + " temporal failures:\n" + String.join("\n", failures));
-      System.out.println("Temporal expressions passed");
+      System.out.println("Temporal expressions passed" + (args.length > 0 ? " (with PostgreSQL execution)" : ""));
+   }
+
+   /**
+    * #30 on a real server (qa/acceptance/postgres-fixture.sql, synthetic data): the kind comes from the server's JDBC
+    * metadata, and every offered expression, the quoted literal and the day range are executed in a comparison against
+    * that column. Test-time only; the plug-in never executes these while typing.
+    */
+   private static void postgres(String url) {
+      String[][] columns = {{"sales", "orders", "order_date", "DATE"}, {"public", "CamelCaseTable", "CreatedAt", "TIMESTAMP"},
+         {"analytics", "fact_order_events", "event_ts", "TIMESTAMP_TZ"}};
+      try (var db = java.sql.DriverManager.getConnection(url)) {
+         for (String[] column : columns) {
+            TemporalExpressions.Kind kind = null;
+            try (var rows = db.getMetaData().getColumns(null, column[0], column[1], column[2])) {
+               if (rows.next()) kind = TemporalExpressions.kind(rows.getInt("DATA_TYPE"), rows.getString("TYPE_NAME"));
+            }
+            check(kind != null && kind.name().equals(column[3]), column[2] + " kind from server metadata: " + kind);
+            if (kind == null) continue;
+            String operand = "\"" + column[2] + "\"", from = column[0] + ".\"" + column[1] + "\"";
+            var expressions = new ArrayList<>(TemporalExpressions.expressions("postgresql", kind, LocalDate.now()));
+            expressions.add(TemporalExpressions.quoted("postgresql", kind, LocalDate.now()));
+            for (var expression : expressions) execute(db, "SELECT count(*) FROM " + from + " WHERE " + operand + " = " + expression.text());
+            var range = TemporalExpressions.dayRange("postgresql", kind, ">=", operand);
+            if (kind != TemporalExpressions.Kind.DATE) {
+               check(range != null, column[2] + " day range offered");
+               if (range != null) execute(db, "SELECT count(*) FROM " + from + " WHERE " + operand + " >= " + range.text());
+            }
+         }
+         semantics(db);
+      } catch (java.sql.SQLException e) {
+         failures.add("PostgreSQL: " + e.getMessage());
+      }
+   }
+
+   /**
+    * #30 audit: the rows selected after accepting an offer, inserted as the editor would (typed prefix, offer, unchanged
+    * right context). Rows: 1 today 12:00, 2 tomorrow 12:00, 3 yesterday 12:00, 4 today 00:00, 5 tomorrow 00:00.
+    */
+   private static void semantics(java.sql.Connection db) throws java.sql.SQLException {
+      boolean auto = db.getAutoCommit();
+      db.setAutoCommit(false);
+      try (var sql = db.createStatement()) {
+         for (String type : List.of("timestamp", "timestamptz")) {
+            sql.execute("DROP TABLE IF EXISTS pg_temp.sg_day");
+            sql.execute("CREATE TEMP TABLE sg_day(id int, \"Event Ts\" " + type + ", flag boolean)");
+            sql.execute("INSERT INTO sg_day VALUES (1, CURRENT_DATE + time '12:00', true), (2, CURRENT_DATE + 1 + time '12:00', true),"
+               + " (3, CURRENT_DATE - 1 + time '12:00', true), (4, CURRENT_DATE + time '00:00', false), (5, CURRENT_DATE + 1 + time '00:00', true)");
+            var kind = type.equals("timestamp") ? TemporalExpressions.Kind.TIMESTAMP : TemporalExpressions.Kind.TIMESTAMP_TZ;
+            for (String operand : List.of("f.\"Event Ts\"", "\"Event Ts\"")) {
+               String prefix = "SELECT id FROM sg_day f WHERE " + operand + " >= ";
+               String[][] cases = {{"", "1,4"}, {" AND f.flag", "1"}, {"\nORDER BY id", "1,4"}};
+               for (String[] c : cases) {
+                  var offers = TemporalExpressions.suggestions("postgresql", kind, "", c[0], LocalDate.now(),
+                     LiteralValues.comparison(prefix, prefix.length()));
+                  var range = offers.stream().filter(o -> o.insertion().contains(" AND ")).findFirst();
+                  check(range.isPresent(), type + " " + operand + ": range offered before '" + c[0] + "'");
+                  if (range.isPresent()) check(ids(sql, prefix + range.get().insertion() + c[0]).equals(c[1]),
+                     type + " " + operand + " right '" + c[0] + "': expected rows " + c[1] + ", got " + ids(sql, prefix + range.get().insertion() + c[0]));
+               }
+               for (String suffix : List.of(" + INTERVAL '1 day'", " ::timestamp")) {
+                  var offers = TemporalExpressions.suggestions("postgresql", kind, "", suffix, LocalDate.now(),
+                     LiteralValues.comparison(prefix, prefix.length()));
+                  check(offers.stream().noneMatch(o -> o.insertion().contains(" AND ")), type + " " + operand + ": no range before '" + suffix + "'");
+                  for (var offer : offers) ids(sql, prefix + offer.insertion() + suffix); // still valid single expressions
+               }
+            }
+         }
+      } finally {
+         db.rollback();
+         db.setAutoCommit(auto);
+      }
+   }
+
+   private static String ids(java.sql.Statement sql, String query) {
+      try (var rows = sql.executeQuery(query.contains("ORDER BY") ? query : query + " ORDER BY id")) {
+         var ids = new ArrayList<String>();
+         while (rows.next()) ids.add(rows.getString(1));
+         return String.join(",", ids);
+      } catch (java.sql.SQLException e) {
+         failures.add("rejected by PostgreSQL: " + query + " — " + e.getMessage());
+         return "error";
+      }
+   }
+
+   private static void execute(java.sql.Connection db, String sql) {
+      try (var statement = db.createStatement(); var rows = statement.executeQuery(sql)) {
+         check(rows.next(), "no result: " + sql);
+      } catch (java.sql.SQLException e) {
+         failures.add("rejected by PostgreSQL: " + sql + " — " + e.getMessage());
+      }
    }
 
    private static void check(boolean condition, String message) {

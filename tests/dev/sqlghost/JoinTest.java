@@ -15,8 +15,6 @@ public class JoinTest {
 
    private static void test(Connection db, String schema) throws Exception {
       var statement = db.createStatement();
-      statement.execute("DROP TABLE IF EXISTS sg_child");
-      statement.execute("DROP TABLE IF EXISTS sg_parent");
       statement.execute("CREATE TABLE sg_parent (a INTEGER, b INTEGER, PRIMARY KEY(a,b), UNIQUE(a))");
       statement.execute("CREATE TABLE sg_child (a INTEGER, b INTEGER, CONSTRAINT sg_fk_pair FOREIGN KEY(a,b) REFERENCES sg_parent(a,b), CONSTRAINT sg_fk_single FOREIGN KEY(a) REFERENCES sg_parent(a))");
       String query = "select * from sg_parent p join sg_child c on ";
@@ -133,22 +131,20 @@ public class JoinTest {
       statement.execute("INSERT INTO sg_order VALUES (1, 100)");
       statement.execute("INSERT INTO sg_item VALUES (1, 1), (2, 1)");
       try (var rows = statement.executeQuery(sum + item.condition())) { rows.next(); check(rows.getDouble(1) == 200, "multiplied sum " + rows.getDouble(1)); }
-      for (String table : List.of("sg_note", "sg_invoice", "sg_detail", "sg_item", "sg_order")) statement.execute("DROP TABLE " + table);
-      statement.execute("DROP TABLE sg_many");
-      statement.execute("DROP TABLE sg_one");
-      statement.execute("DROP TABLE sg_flight");
-      statement.execute("DROP TABLE sg_airport");
-      statement.execute("DROP TABLE customers");
-      statement.execute("DROP TABLE sg_orders");
-      statement.execute("DROP TABLE sg_quoted");
-      statement.execute("DROP TABLE sg_unrelated");
-      statement.execute("DROP TABLE sg_child");
-      statement.execute("DROP TABLE sg_parent");
    }
 
    public static void main(String[] args) throws Exception {
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db, null); }
-      if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db, "public"); }
+      if (args.length > 0) {
+         try (var db = DriverManager.getConnection(args[0], "agent", "")) {
+            db.setAutoCommit(false);
+            try {
+               test(db, "public");
+            } finally {
+               db.rollback();
+            }
+         }
+      }
       check(JoinSuggestions.detect("select * from x join y on x.id = ", 33) == null, "Already started expression");
       String chain = "select * from customers c join orders o on c.id = o.customer_id join items i on ";
       var sites = JoinSuggestions.detectSites(chain, chain.length());

@@ -1,5 +1,35 @@
 # Release Notes
 
+## 3.2.0-beta.1
+
+Pre-release of 3.2.0 Context Intelligence, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.0.v202612041820-beta1`. It updates 3.1.1 in place from the beta channel or the release ZIP. History, learned values and preferences are kept.
+
+### What's new
+
+- **Virtual foreign keys** (#8). Relationships you define in DBeaver (**Logical structure → Add virtual foreign key**) are offered as JOIN conditions, labelled *Virtual foreign key*. They are read from DBeaver's local model without any query and only for the same data source, catalog and schema. A declared key with the same condition takes precedence.
+- **Temporary tables** (#38). After `CREATE TEMP TABLE recent_orders (order_id int, …)` runs successfully, `recent_orders` and its columns are offered in that editor's session only. Rollback, `ON COMMIT DROP`, `DROP`, `ALTER`/`RENAME` and reconnect are followed. Nothing is stored.
+- **Columns after `schema.table.`** (#55), when that table is in the query without an alias.
+- **Large catalogs** (#68). A typed fragment finds schemas beyond the first 96 names on every driver.
+- **Offline installation** (#76). The ZIP is a self-contained P2 repository.
+
+### What's fixed
+
+- **Date ranges** (#30). After `ts >=`, the "any time today" range is no longer offered before a continuing expression such as `+ INTERVAL '1 day'` or `::timestamp`, where it changed the filter.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums.
+- STANDARD on the exact ZIP.
+- Real-server tests on PostgreSQL 17 and SQLite: virtual keys, temporary-table lifecycle across two physical sessions, exact rows selected by the temporal offers, and schema discovery at 104 schemas, including generic-driver modes.
+
+**Not verified:** installed DBeaver GUI behavior (owner checklist [MANUAL-ACCEPTANCE-3.2.0](qa/3.0/MANUAL-ACCEPTANCE-3.2.0.md)), the three-way installed benchmark against native DBeaver and 3.1.1 (#27), MySQL, StarRocks, Windows and Linux.
+
+### Known limitations
+
+As in [3.1.1](#311), plus:
+- Temporary tables: names that need quotes, `LIKE` and `CREATE … AS` columns are not offered. Neither are temporary tables from another session or created before the plug-in started.
+- On drivers that fold identifiers (for example Oracle), a quoted mixed-case schema is not found by fragment.
+
 ## 3.1.1
 
 Stable hotfix for the identifier discovery regression in 3.1.0 (#69), published under the owner's release authorization after their acceptance of 3.1.1 Beta 1. Plug-in version `3.1.1.v202612041344`. It updates 3.1.0 and 3.1.1 Beta 1 in place through **Installed Software → Update…** (stable or beta channel). History, learned values and preferences are kept. It contains no 3.2.0 work.

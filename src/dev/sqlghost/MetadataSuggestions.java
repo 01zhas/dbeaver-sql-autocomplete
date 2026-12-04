@@ -46,12 +46,16 @@ final class MetadataSuggestions implements AutoCloseable {
          if (catalog == null && metadata.supportsCatalogsInTableDefinitions()) catalog = jdbc.getCatalog();
          if (schema == null && metadata.supportsSchemasInTableDefinitions()) schema = jdbc.getSchema();
          List<String> result = new java.util.ArrayList<>();
+         var container = context.getDataSource() == null ? null : context.getDataSource().getContainer();
+         var virtualModel = container == null ? null : container.getVirtualModel();
          for (JoinSuggestions.Site site : lookup.sites()) {
-            List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site);
+            List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site,
+               virtualModel, container == null ? null : container.getId());
             List<String> keys = foreignKeys.stream().map(JoinSuggestions.ForeignKey::condition).toList();
             for (JoinSuggestions.ForeignKey key : foreignKeys) {
                result.add("F:" + key.condition() + "\t" + key.name() + "\t" + key.cardinality() + "\t" + key.parent() + "\t" + key.child()
-                  + "\t" + JoinSuggestions.indexNote(key.childIndexed(), key.parentIndexed(), key.child(), key.parent()));
+                  + "\t" + JoinSuggestions.indexNote(key.childIndexed(), key.parentIndexed(), key.child(), key.parent())
+                  + (key.virtual() ? "\tvirtual" : ""));
                String left = SchemaGraph.canonical(site.leftSchema() == null ? schema : site.leftSchema(), site.leftTable().toLowerCase(Locale.ROOT));
                String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
                boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");
@@ -83,7 +87,33 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
-      return find(scope(var1, var2), var2, var3, var4, var5);
+      return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope(var1, var2), var2, var3, var4, var5));
+   }
+
+   /**
+    * #38: temporary relations of the requesting session. Their names join relation lists (unqualified or in the
+    * temporary schema). Their known columns replace a catalog lookup, since the temporary relation shadows a permanent
+    * one of the same name.
+    */
+   static Result withTemporary(TempRelations temp, Object context, SqlCompletionContext.Target target, String exact, Result catalog) {
+      if (context == null || target.localColumns() != null || target.prefix().startsWith("\"")) return catalog;
+      if (target.tableSearch()) {
+         if (target.schema() != null && !temporarySchema(target.schema().text())) return catalog;
+         List<String> names = temp.names(context, target.prefix());
+         if (names.isEmpty()) return catalog;
+         List<String> merged = new java.util.ArrayList<>(names);
+         for (String name : catalog.names()) if (merged.stream().noneMatch(name::equalsIgnoreCase)) merged.add(name);
+         return new Result(JdbcNames.suffixes(merged, target.prefix(), exact), merged, catalog.loadIfNeeded(), catalog.complete());
+      }
+      var relation = target.relation();
+      if (relation.catalog() != null || relation.schema() != null && !temporarySchema(relation.schema().text())) return catalog;
+      List<String> columns = temp.columns(context, relation.table().text());
+      if (columns == null) return catalog;
+      return new Result(JdbcNames.suffixes(columns, target.prefix(), exact), columns, null, true);
+   }
+
+   private static boolean temporarySchema(String schema) {
+      return schema.equalsIgnoreCase("pg_temp") || schema.equalsIgnoreCase("temp");
    }
 
    /**
@@ -111,18 +141,38 @@ final class MetadataSuggestions implements AutoCloseable {
       return new Result(List.of(), List.of(), null);
    }
 
-   /** 3.1.1 (#68): the connection's schemas matching the typed relation prefix (any identifier fragment), cached once. */
-   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
+   /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
+   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready) {
       var scope = scope(connection, context);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
+      String typed = target.prefix().replace("\"", "");
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
+      List<String> names = snapshot.names();
       Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
-      if (snapshot.names() == null) return new Result(List.of(), List.of(), refresh);
-      String typed = target.prefix().replace("\"", "");
-      return new Result(List.of(), snapshot.names().stream()
-         .filter(name -> CompletionChoices.searchRank(typed, name.replace("\"", ""), null) >= 0 && CompletionChoices.searchRank(typed, name.replace("\"", ""), null) <= 3)
-         .toList(), refresh, snapshot.complete());
+      if (names == null) return new Result(List.of(), List.of(), refresh);
+      boolean complete = snapshot.complete();
+      if (!complete && typed.length() >= 3) {
+         String fragment = typed.substring(0, Math.min(typed.length(), 32)).toLowerCase(Locale.ROOT);
+         for (String bucket : new String[]{fragment.substring(0, 3), fragment}) {
+            var refined = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(),
+               null, null, JdbcNames.SCHEMAS + bucket, false);
+            var page = cache.snapshot(refined);
+            if (page.names() != null) {
+               var merged = new java.util.LinkedHashSet<>(page.names());
+               merged.addAll(snapshot.names());
+               names = List.copyOf(merged);
+            }
+            complete = page.complete();
+            refresh = page.refresh() ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
+            if (complete || page.names() == null || bucket.equals(fragment)) break;
+         }
+      }
+      return new Result(List.of(), names.stream()
+         .filter(name -> {
+            int rank = CompletionChoices.searchRank(typed, name.replace("\"", ""), null);
+            return rank >= 0 && rank <= 3;
+         }).toList(), refresh, complete);
    }
 
    Result cached(Scope scope, SqlCompletionContext.Target target) {

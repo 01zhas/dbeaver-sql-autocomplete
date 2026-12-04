@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0-beta.1 — 2026-12-04 (pre-release)
+
+Plug-in version `3.2.0.v202612041820-beta1`. Consolidated 3.2.0 candidate. See [release notes](RELEASE-NOTES.md#320-beta1).
+
+- JOIN conditions also come from DBeaver virtual foreign keys (Logical structure). They are labelled "Virtual foreign key" and scoped to the same data source, catalog and schema. A declared key with the same condition wins (#8).
+- Temporary tables created in an editor's session are offered in that session, with their columns from the CREATE statement. The list follows commit, rollback, ON COMMIT DROP, DROP, ALTER/RENAME and reconnect (#38).
+- After `<timestamp> >=`, the "any time today" range is offered only where the right-hand expression ends. It no longer absorbs a following `+ INTERVAL …` or `::type` and changes the filter (#30).
+- With a typed fragment, schemas beyond the first 96 names are found on every driver, not only PostgreSQL. PostgreSQL filters with one bounded catalog query in the active database (#68).
+- Columns are offered after a schema-qualified table name (`reporting.daily_sales.`) when that table is in the query without an alias. Same-named tables of other schemas stay separate (#55).
+- The release ZIP is a self-contained P2 repository that installs and updates without network access (#76).
+
 ## 3.1.1 — 2026-12-04 (stable)
 
 Plug-in version `3.1.1.v202612041344`. Identifier discovery hotfix for 3.1.0 (#69). Accepted by the owner on 3.1.1 Beta 1 in the preconfigured acceptance environment and published under the owner's release authorization. See [release notes](RELEASE-NOTES.md#311).

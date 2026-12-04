@@ -1,5 +1,5 @@
 #!/bin/bash
-# Isolated, preconfigured DBeaver copies for the owner's manual acceptance session (qa/3.0/MANUAL-ACCEPTANCE-3.1.1.md).
+# Isolated, preconfigured DBeaver copies for the owner's manual acceptance session (qa/3.0/MANUAL-ACCEPTANCE-3.2.0.md).
 #
 #   setup-acceptance.sh setup            create everything (refuses if the directory exists; see full-reset)
 #   setup-acceptance.sh start            start the database server and the acceptance copy with its SQL editor
@@ -22,13 +22,13 @@ ACC=${SQLGHOST_ACCEPTANCE_DIR:-$HOME/SQLGhostAcceptance}
 [[ -n "$ACC" && "$ACC" != / ]] || { echo "ERROR: bad acceptance directory" >&2; exit 1; }
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SOURCE_APP=${SQLGHOST_SOURCE_APP:-/Applications/DBeaver.app}
-# Candidate: the published 3.1.1-beta.1 (downloaded); upgrade copy and rollback: the published stable 3.1.0.
+# Candidate: the published 3.2.0-beta.1 (downloaded); upgrade copy and rollback: the published stable 3.1.1.
 RELEASES=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download
-CANDIDATE_URL=$RELEASES/v3.1.1-beta.1/sql-ghost-text-3.1.1-beta.1-p2.zip
-CANDIDATE_SHA=1ccfd7f1df6427a2d5669748e8d0732d21880ce247bef84ced486b8a7552604b
-BASE_URL=$RELEASES/v3.1.0/sql-ghost-text-3.1.0-p2.zip
-BASE_SHA=dd36c8f7e16b9cd0db05f615e78e435128451cfdb07ad605851bbe5167fe8214
-BASE_VERSION=3.1.0.v202612041202
+CANDIDATE_URL=$RELEASES/v3.2.0-beta.1/sql-ghost-text-3.2.0-beta.1-p2.zip
+CANDIDATE_SHA=f5b7fc11b4c13f42fe70503c811f5e9d0a294710f11716c6eca858a9e28daf43
+BASE_URL=$RELEASES/v3.1.1/sql-ghost-text-3.1.1-p2.zip
+BASE_SHA=2b6bfe28a4c1af1e765559475d1c05b0ad87cf50aa7a3f2ff922691667b25211
+BASE_VERSION=3.1.1.v202612041344
 SQLITE_JDBC=${SQLITE_JAR:-$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar}
 SQLITE_SHA=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291
 PG_BIN=${SQLGHOST_PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}

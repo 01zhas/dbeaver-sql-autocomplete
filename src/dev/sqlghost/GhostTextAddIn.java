@@ -454,7 +454,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             ? HistoryCapture.METADATA.fragments(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
          // 3.1.1 (#68): schemas in an unqualified relation slot.
          MetadataSuggestions.Result schemaResult = var2 && var6 != null && var6.tableSearch() && var6.schema() == null
-            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
+            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, var1.dialect(), this.metadataReady) : null;
          AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
             ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
          List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
@@ -698,7 +698,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   String note = key && parts.length >= 5 ? JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.valueOf(parts[2]),
                      parts[3], parts[4], statement.sql()) : "";
                   String indexed = key && parts.length >= 6 ? parts[5] : "";
-                  String label = key ? "  ·  Foreign key" + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
+                  boolean virtual = key && parts.length >= 7 && parts[6].equals("virtual");
+                  String label = key ? (virtual ? "  ·  Virtual foreign key" : "  ·  Foreign key") + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
                         + (indexed.isEmpty() ? "" : "  ·  " + indexed)
                      : "  ·  Similar columns (check)";
                   return text == null ? null : new CompletionChoices.Choice(text, text + label, null, false);

@@ -25,6 +25,7 @@ public final class HistoryCapture implements BundleActivator {
    static final SemanticAliases SEMANTICS = new SemanticAliases();
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
+   static final TempRelations TEMP = new TempRelations();
    private static volatile HistoryCapture active;
    private final java.util.Set<GhostTextAddIn> editors =
       java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -50,10 +51,31 @@ public final class HistoryCapture implements BundleActivator {
                GRAPH.clear(connection);
             }
             INSPECTOR.release(context);
+            TEMP.reset(context);
+            yield null;
+         }
+         case "handleContextOpen" -> {
+            TEMP.reset(args[0]);
             yield null;
          }
          case "handleStatementExecuteEnd" -> {
-            if (args[2] == null) remember((DBCStatement) args[0]);
+            if (args[2] == null) {
+               remember((DBCStatement) args[0]);
+               temporary((DBCStatement) args[0]);
+            }
+            yield null;
+         }
+         case "handleTransactionCommit" -> {
+            TEMP.committed(args[0]);
+            yield null;
+         }
+         case "handleTransactionRollback" -> {
+            TEMP.rolledBack(args[0]);
+            yield null;
+         }
+         case "handleTransactionAutocommit" -> {
+            // Switching autocommit on commits the open transaction (JDBC setAutoCommit).
+            if (Boolean.TRUE.equals(args[1])) TEMP.committed(args[0]);
             yield null;
          }
          default -> null;
@@ -173,6 +195,25 @@ public final class HistoryCapture implements BundleActivator {
          if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
             org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);
+      }
+   }
+
+   /** #38: a successful statement in the editor's own session may create or drop a temporary relation. */
+   private static void temporary(DBCStatement statement) {
+      try {
+         var session = statement.getSession();
+         var context = session == null ? null : session.getExecutionContext();
+         if (context == null) return;
+         TEMP.executed(context, statement.getQueryString(), () -> {
+            var transactions = org.jkiss.dbeaver.model.DBUtils.getTransactionManager(context);
+            try {
+               return transactions == null || transactions.isAutoCommit();
+            } catch (Exception e) {
+               return true; // unknown: treated as committed, so ON COMMIT DROP relations are not offered
+            }
+         });
+      } catch (Exception | LinkageError e) {
+         // Never disturb query execution; the relation is simply not offered.
       }
    }
 }

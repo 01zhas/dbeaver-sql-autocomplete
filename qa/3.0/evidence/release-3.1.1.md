@@ -30,3 +30,15 @@ The owner tested 3.1.1 Beta 1 in the preconfigured acceptance environment (Postg
 ## Not verified
 
 MySQL, StarRocks, Windows, Linux, CI (#19). Known limitations: #72 (`-clean`), #73 (quoted names), #74 (one cold-start miss).
+
+## Publication
+
+- [PR #75](https://github.com/01zhas/dbeaver-sql-autocomplete/pull/75) (`hotfix/3.1.1` → `main`) was merged as `7617ad3`. The Actions check fails at start-up (#19, deferred).
+- Code is identical to the built tree: `git diff ee8929a 7617ad3 -- src META-INF build.sh packaging` is empty.
+- Annotated tag `v3.1.1`. The GitHub release is marked **Latest**, with the exact ZIP and `SHA256SUMS.txt`; the downloaded assets pass `shasum -c`.
+- `gh-pages` commit `a043b4d` adds `update/releases/3.1.1/`:
+  - `update/stable/` now lists 3.0.0, 3.0.1, 3.1.0 and 3.1.1;
+  - `update/beta/` lists every release, 3.1.1 included;
+  - no published release directory changed.
+- The hosted JAR equals the ZIP's JAR (`a6186df5…278d`).
+- Issues #69, #33, #35, #54 and #68 are closed, and milestone 3.1.1 is closed. #65, #70, #72, #73 and #74 stay open.
