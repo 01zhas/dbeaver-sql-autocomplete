@@ -235,6 +235,37 @@ public class PredictionEngineTest {
          java.nio.file.Files.deleteIfExists(path.resolve("history.tsv"));
          java.nio.file.Files.deleteIfExists(path);
       }
+      // #42: replay stops where the user's statement broke the line instead of offering it flattened onto one line.
+      String multiline = "SELECT a.Title FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title";
+      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\nFROM t"),
+         "Persisted statements keep bare line breaks only: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
+      check(HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE").equals("SELECT '' FROM t WHERE"),
+         "A line break that only ends a comment is not layout: " + HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE"));
+      java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> any = (state, token) -> {
+         var target = state.parser().target();
+         var type = target == null ? PredictionEngine.TokenType.KEYWORD
+            : target.tableSearch() ? PredictionEngine.TokenType.TABLE : PredictionEngine.TokenType.COLUMN;
+         String word = token.equals("ALBUM") ? "Album" : token.equals("TITLE") ? "Title" : token;
+         return List.of(new PredictionEngine.Candidate(word, word, type, word, "", false, true),
+            new PredictionEngine.Candidate(token, token, PredictionEngine.TokenType.KEYWORD, token, "", false, false));
+      };
+      for (boolean restored : List.of(false, true)) {
+         var layout = new HistoryIndex();
+         String stored = restored ? HistoryIndex.sanitizedStatement(multiline) : multiline;
+         layout.observe("sample", "sqlite", "layout", stored, NOW, HistoryIndex.ObservationType.EXECUTION);
+         var layoutEngine = new PredictionEngine(layout);
+         String typed = "SELECT a.Title FROM ";
+         var beforeBreak = layoutEngine.latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
+         check(beforeBreak.equals("Album a"), "Stop before a line break (restored=" + restored + "): " + beforeBreak);
+         var atBreak = layoutEngine.latestExact(context(typed + "Album a"), any, Long.MAX_VALUE, true, null, null).insertionText();
+         check(atBreak.isEmpty(), "No flattened continuation at a line end (restored=" + restored + "): " + atBreak);
+         var nextLine = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
+         check(nextLine.startsWith("WHERE a.Title") && !nextLine.contains("ORDER"), "Continue on the new line (restored=" + restored + "): " + nextLine);
+         var flat = new HistoryIndex();
+         flat.observe("sample", "sqlite", "flat", multiline.replace("\n  ", " ").replace("\n", " "), NOW, HistoryIndex.ObservationType.EXECUTION);
+         var oneLine = new PredictionEngine(flat).latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
+         check(oneLine.startsWith("Album a WHERE"), "Single-line history still continues across clauses: " + oneLine);
+      }
       System.out.println("Prediction indexes, semantic guards and graph formulas passed");
    }
 }

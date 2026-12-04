@@ -412,6 +412,8 @@ final class LearningPipelineTest {
          }
       } finally {
          collector.close();
+         // The final save runs after close() returns; let it finish before @TempDir cleanup.
+         assertTrue(collector.awaitClosed(15, TimeUnit.SECONDS));
       }
    }
 
@@ -533,6 +535,7 @@ final class LearningPipelineTest {
       @Override public void close() throws Exception {
          collector.flush().get(5, TimeUnit.SECONDS);
          collector.close();
+         if (!collector.awaitClosed(15, TimeUnit.SECONDS)) throw new java.io.IOException("feedback worker did not stop");
       }
    }
 }

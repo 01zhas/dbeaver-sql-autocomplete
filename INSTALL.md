@@ -1,6 +1,6 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.0.0 Beta 4 (plug-in version `3.0.0.v202612040515-beta4`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
+Applies to 3.0.0 Beta 5 (plug-in version `3.0.0.v202612040608-beta5`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
 
 ## Before you start
 
@@ -19,7 +19,7 @@ Applies to 3.0.0 Beta 4 (plug-in version `3.0.0.v202612040515-beta4`) on DBeaver
 3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
 4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 5. Restart DBeaver when asked.
-6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612040515-beta4` once. Open a SQL editor and type `SEL`.
+6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612040608-beta5` once. Open a SQL editor and type `SEL`.
 
 ## Updates
 
@@ -29,17 +29,21 @@ Version order: each beta has a higher version than the previous one, and stable 
 
 ## Install from the ZIP (offline)
 
-1. Download `sql-ghost-text-3.0.0-beta.4-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.4) into one folder and verify:
+1. Download `sql-ghost-text-3.0.0-beta.5-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.5) into one folder and verify:
 
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
    ```
 
-   In PowerShell: `Get-FileHash .\sql-ghost-text-3.0.0-beta.4-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
+   In PowerShell: `Get-FileHash .\sql-ghost-text-3.0.0-beta.5-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
 
 2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
 
-To receive updates after an offline install, add the channel URL once with **Install New Software**.
+The ZIP refers to the beta channel. Loading it registers `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/` as an enabled update site, so **Installed Software → Update…** works afterwards without adding the URL. The site is registered as a system site, so it is not shown under **Available Software Sites**.
+
+If the computer is online and **Contact all update sites during install to find required software** is ticked (the default), P2 may download the plug-in from that channel instead of the ZIP. **Trust Authorities** then lists `https://01zhas.github.io`. The content is the same release and the checksum still applies. For a strictly offline install, untick that box.
+
+The plug-in is unsigned (owner decision, no paid code signing). Verify the ZIP with `SHA256SUMS.txt` before installing, and trust only the **Unsigned** row for `dev.sqlghost.dbeaver`.
 
 ## Upgrade from 2.0
 

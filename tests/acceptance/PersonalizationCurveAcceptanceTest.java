@@ -115,6 +115,8 @@ final class PersonalizationCurveAcceptanceTest {
       }
    }
 
+   private int resetWitnesses;
+
    private void curves() throws Exception {
       var report = new StringBuilder("Personalization learning curves (correct/probes, wrong offers, useful characters)\n");
       report.append(String.format(Locale.ROOT, "%-16s", "signal"));
@@ -145,6 +147,29 @@ final class PersonalizationCurveAcceptanceTest {
                      if (!signal.values()) assertFalse(insertion.contains("'x'") || insertion.contains("'n'") || insertion.contains("Norway"),
                         "Ghost Text copied a historical literal: " + insertion);
                   }
+                  if (n == POINTS[POINTS.length - 1]) try (var shared = new GoldenScenarioAcceptanceTest.State(null)) {
+                     // #6: a scoped reset forgets one connection only; the other keeps what it learned.
+                     shared.feedback.learnValues = signal.values();
+                     for (String connection : List.of("a", "b"))
+                        for (var event : signal.training().apply(n))
+                           shared.ingest(new GoldenScenarioAcceptanceTest.Event(event.type(), event.times(), connection, event.catalog(),
+                              event.schema(), event.sql()), "sqlite");
+                     shared.settle();
+                     var learned = new java.util.ArrayList<String>();
+                     for (var probe : signal.probes()) learned.add(predict(shared, "b", probe, signal.values()));
+                     for (int i = 0; i < learned.size(); i++)
+                        if (!learned.get(i).equals(predict(EMPTY, "b", signal.probes().get(i), signal.values()))) { resetWitnesses++; break; }
+                     assertTrue(shared.feedback.clear("a"), "reset accepted");
+                     shared.sqlHistory.clear("a");
+                     shared.settle();
+                     for (int i = 0; i < signal.probes().size(); i++) {
+                        var probe = signal.probes().get(i);
+                        assertEquals(predict(EMPTY, "a", probe, signal.values()), predict(shared, "a", probe, signal.values()),
+                           signal.name() + " survived a reset of its connection");
+                        assertEquals(learned.get(i), predict(shared, "b", probe, signal.values()),
+                           signal.name() + " was lost by resetting another connection");
+                     }
+                  }
                   var stats = state.index.stats();
                   if (signal.name().equals("executions")) {
                      // Repeating one statement must not grow the exact-statement index.
@@ -173,6 +198,9 @@ final class PersonalizationCurveAcceptanceTest {
          }
          report.append('\n');
       }
+      // The reset check is meaningful only where the kept connection really learned something.
+      assertTrue(resetWitnesses >= 5, "signals with learning to keep after a reset: " + resetWitnesses);
+      report.append("scoped reset: connection a forgotten, connection b kept for ").append(resetWitnesses).append(" signals with learning\n");
       System.out.print(report);
       Path output = Path.of(System.getProperty("personalization.report", "test-results/personalization-report.txt"));
       Files.createDirectories(output.toAbsolutePath().getParent());

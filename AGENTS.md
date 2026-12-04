@@ -41,6 +41,10 @@ Publish coherent packages of verified changes as sequential prereleases (`v3.0.0
 
 Standing authorization, without asking first: select and resolve actionable GitHub Issues; make reasonable technical and UX decisions within their acceptance criteria; implement, test, refactor, commit and push; register newly discovered defects; publish verified beta releases; close completed and released issues; proceed immediately to the next task. Progress reports are informational, not approval checkpoints. Never end a turn by asking whether to proceed with already authorized work; execute it. If a task is blocked, switch to another actionable issue automatically. Ask for owner input only for a consequential decision outside this authorization: destructive operations, paid services, access to private data, stable release publication (and the other limits in this file and CLAUDE.md, such as license changes and the owner's DBeaver).
 
+## Disposable DBeaver GUI testing (owner order 2026-12-04)
+
+Automated and interactive GUI tests are authorized in a completely isolated disposable DBeaver copy (separate application directory, `-data` workspace and configuration, synthetic databases only). Do these installed-editor checks yourself; do not delegate them to the owner. The prohibition applies only to the owner's personal DBeaver installation, workspace and databases. Signing: no paid certificates; unsigned betas with documented trust prompt and SHA-256 verification (#20).
+
 ## Agent workflow
 
 - Resource-Efficient Development: on resume read `qa/3.0/CURRENT.md`, the relevant queue item in `qa/3.0/QUEUE.md`, and only the affected code. Architecture is in `qa/3.0/ARCHITECTURE.md`, decisions in `qa/3.0/DECISIONS.md`, and detailed evidence in `qa/3.0/PROGRESS.md`. Keep `CURRENT.md` within 50 lines.

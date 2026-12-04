@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0-beta.5 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.0.v202612040608-beta5`. See [release notes](RELEASE-NOTES.md#300-beta5).
+
+- A replayed suggestion stops where your earlier statement started a new line, instead of offering the rest flattened onto one line (#42).
+- After `UNION`, `INTERSECT` or `EXCEPT`, `ORDER BY` offers the first arm's output aliases (#34, part).
+- On DBeaver shutdown the plug-in waits (up to 5 s) for its last history save instead of letting it race the exit.
+- Offline installation from the release ZIP is documented: the ZIP registers the beta channel for later updates (#20).
+
 ## 3.0.0-beta.4 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.0.v202612040515-beta4`. See [release notes](RELEASE-NOTES.md#300-beta4).

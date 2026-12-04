@@ -24,3 +24,5 @@ Every defect, regression, limitation or reproducible unexpected behavior that is
 ## Autonomous Execution Policy
 
 Per AGENTS.md "Autonomous Execution Policy": resolve issues, decide within acceptance criteria, implement, test, commit, push, register defects, publish verified betas, close released issues and move to the next task without asking. Reports are informational; never end a turn asking whether to continue authorized work; switch to another issue when blocked. Ask only for destructive operations, paid services, private data access, stable releases or other decisions outside this authorization.
+
+Disposable DBeaver: interactive and automated GUI tests in an isolated disposable copy are authorized and are the agent's job (AGENTS.md "Disposable DBeaver GUI testing"); only the owner's personal DBeaver, workspace and databases are off limits. No paid code signing (#20).
