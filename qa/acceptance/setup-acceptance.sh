@@ -111,7 +111,7 @@ setup() {
 
   mkdir -p "$ACC/tmp" "$ACC/candidate" "$ACC/downloads" "$ACC/logs" "$ACC/fixtures-a" "$ACC/fixtures-b"
   local candidate=$ACC/candidate/$(basename "$CANDIDATE_URL") base=$ACC/downloads/$(basename "$BASE_URL")
-  say "Downloading the candidate and the published 3.0.1 ZIP"
+  say "Downloading the candidate and the published upgrade baseline ZIP"
   curl -fsSL -o "$candidate" "$CANDIDATE_URL"
   sha_ok "$candidate" "$CANDIDATE_SHA" || die "candidate ZIP checksum mismatch"
   printf '%s  %s\n' "$CANDIDATE_SHA" "$(basename "$candidate")" >"$ACC/candidate/SHA256SUMS"
