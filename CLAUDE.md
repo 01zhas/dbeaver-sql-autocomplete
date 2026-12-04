@@ -21,6 +21,10 @@ Use existing DBeaver, Eclipse, JFace, SWT and project APIs; avoid new frameworks
 
 Every defect, regression, limitation or reproducible unexpected behavior that is not fully resolved in the current task must become a GitHub Issue immediately (after a duplicate search), per AGENTS.md "Track every unresolved defect in GitHub Issues". Notes in chat, logs, PROGRESS or release notes do not count.
 
+## Ownership
+
+Per AGENTS.md "Ownership": Claude owns the whole backlog, including Codex's transferred PRs #49, #46, #48, #47 and issues #21, #22. Start from [CODEX-HANDOFF.md](qa/3.0/CODEX-HANDOFF.md); integrate one verified package at a time.
+
 ## Autonomous Execution Policy
 
 Per AGENTS.md "Autonomous Execution Policy": resolve issues, decide within acceptance criteria, implement, test, commit, push, register defects, publish verified betas, close released issues and move to the next task without asking. Reports are informational; never end a turn asking whether to continue authorized work; switch to another issue when blocked. Ask only for destructive operations, paid services, private data access, stable releases or other decisions outside this authorization.
