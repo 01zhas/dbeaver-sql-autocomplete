@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0-beta.6 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.0.v202612040645-beta6`. See [release notes](RELEASE-NOTES.md#300-beta6).
+
+- In a `WITH` statement, the main `SELECT` no longer offers the `* FROM` template over your own history (#43).
+- `ASC`, `DESC` and `NULLS` are offered only after a sort expression, and history that continued with an output alias no longer gets a different word in its place (#43).
+- History replay now continues through aliases that your earlier statement declared further on, such as `PARTITION BY t.AlbumId` before `FROM Track t`. These are checked against that statement and the live metadata (#50, part).
+
 ## 3.0.0-beta.5 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.0.v202612040608-beta5`. See [release notes](RELEASE-NOTES.md#300-beta5).
