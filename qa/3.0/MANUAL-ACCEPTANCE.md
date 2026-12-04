@@ -6,7 +6,13 @@ State of every item below: Implementation complete → Automated tests passed �
 
 ## Candidate and setup
 
-- **Required build:** `3.0.0.v202612041500-accept1`. Check it in Help → Installation Details → Plugins (bundle `dev.sqlghost.dbeaver`). The ZIP and its SHA-256 are given with the candidate. Any other version is BLOCKED.
+- **Required build:** `3.0.0.v202612041500-accept1`, from commit `da78c50`. Check it in Help → Installation Details → Plugins (bundle `dev.sqlghost.dbeaver`). Any other version is BLOCKED.
+  - Local file (not published): `build/accept1/sql-ghost-text-3.0.0.v202612041500-accept1-p2.zip`
+  - SHA-256: `5f329cd31cf58c96442629bef03a1bb68dff62189f455e96dfd06bfef433323f`
+  - Check it with `cd build/accept1 && shasum -c SHA256SUMS`.
+- **Automated evidence on this exact ZIP:**
+  - STANDARD exit 0: JUnit 481 passed, 0 failed; golden 0/258 incorrect offers; editor tier passed;
+  - public-v1 replay identical to Beta 4.
 - **Environment (recommended):** a separate copy of DBeaver CE 26.2.x with its own empty workspace, so your everyday workspace, history and connections are untouched:
   1. Finder: duplicate `/Applications/DBeaver.app` as `~/Applications/DBeaver-Acceptance.app`.
   2. Start it once with a fresh workspace:
