@@ -415,12 +415,17 @@ final class SuggestionPicker extends PopupDialog {
       String query = filter.getText().strip().toLowerCase(Locale.ROOT);
       if (query.isEmpty()) visible = choices;
       else {
-         visible = choices.stream().filter(choice -> {
+         // #35: names, identifier fragments, then cached descriptions; no JDBC call per edit.
+         var ranked = new java.util.ArrayList<java.util.Map.Entry<Integer, CompletionChoices.Choice>>();
+         for (var choice : choices) {
             ColumnInspector.Info data = columnInfo.get(choice.column());
-            String searchable = choice.label() + (data == null ? "" : " " + data.text());
-            return searchable.toLowerCase(Locale.ROOT).contains(query)
-               || !CompletionChoices.filter(List.of(choice), query).isEmpty();
-         }).toList();
+            String label = choice.label(), name = label.split("  ·  ", 2)[0];
+            int rank = CompletionChoices.searchRank(query, name, label + (data == null ? "" : " " + data.text()));
+            if (rank < 0 && !CompletionChoices.filter(List.of(choice), query).isEmpty()) rank = 1;
+            if (rank >= 0) ranked.add(java.util.Map.entry(rank, choice));
+         }
+         ranked.sort(java.util.Map.Entry.comparingByKey());
+         visible = ranked.stream().map(java.util.Map.Entry::getValue).toList();
       }
       rows.setRedraw(false);
       try {

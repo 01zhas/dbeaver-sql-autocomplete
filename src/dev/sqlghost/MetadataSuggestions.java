@@ -50,7 +50,7 @@ final class MetadataSuggestions implements AutoCloseable {
             List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site);
             List<String> keys = foreignKeys.stream().map(JoinSuggestions.ForeignKey::condition).toList();
             for (JoinSuggestions.ForeignKey key : foreignKeys) {
-               result.add("F:" + key.condition() + "\t" + key.name());
+               result.add("F:" + key.condition() + "\t" + key.name() + "\t" + key.cardinality() + "\t" + key.parent() + "\t" + key.child());
                String left = SchemaGraph.canonical(site.leftSchema() == null ? schema : site.leftSchema(), site.leftTable().toLowerCase(Locale.ROOT));
                String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
                boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");

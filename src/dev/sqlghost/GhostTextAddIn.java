@@ -554,6 +554,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          if (statement != null && var6 != null && !var6.tableSearch())
             var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
                SqlCompletionContext.outputAliases(statement.sql(), statement.cursor(), var1.dialect()), var10), var18, var16);
+         if (statement != null && var10.isEmpty())
+            var18 = CompletionChoices.withSyntax(CompletionChoices.groupingExpressions(
+               SqlCompletionContext.ungroupedExpressions(statement.sql(), statement.cursor())), var18, var16);
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
          if (statement != null && var13 != null && var13.prefix().length() >= 2) {
@@ -618,9 +621,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             List<CompletionChoices.Choice> joins = joinResult.names().stream()
                .map(condition -> {
                   boolean key = condition.startsWith("F:");
-                  String[] parts = condition.substring(2).split("\t", 2);
+                  String[] parts = condition.substring(2).split("\t", -1);
                   String text = JoinSuggestions.rightSide(parts[0], joinSite.leftExpression());
-                  String label = key ? "  ·  Foreign key" + (parts.length > 1 ? " " + parts[1] : "") : "  ·  Similar columns (check)";
+                  String note = key && parts.length >= 5 ? JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.valueOf(parts[2]),
+                     parts[3], parts[4], statement.sql()) : "";
+                  String label = key ? "  ·  Foreign key" + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
+                     : "  ·  Similar columns (check)";
                   return text == null ? null : new CompletionChoices.Choice(text, text + label, null, false);
                }).filter(java.util.Objects::nonNull).toList();
             var18 = CompletionChoices.withSyntax(joins, var18, var16);

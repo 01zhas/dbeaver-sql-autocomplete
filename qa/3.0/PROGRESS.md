@@ -539,3 +539,13 @@ Owner brief: autonomous loop over GitHub issues, with no install into the owner'
 - **#18** (`66d79b2`). A single unambiguous foreign key predicate after `JOIN … ON` appears as Ghost Text when history has nothing. Roles, key pairs, self-joins and similarity candidates abstain.
 - **STANDARD at `71bbe71`.** JUnit 481 passed, 0 failed, golden pass. The lightweight editor tier is BLOCKED by macOS focus (#21).
 - **Blocked.** The Docker engine returns HTTP 500 or times out and the GUI cannot be driven while the screen is locked, so gate 14 (real JDBC), the Linux editor tier and every installed check are waiting. GitHub Actions remain billing-locked (#19).
+
+## 2026-12-04 — 3.0.0 Beta 2 published (continuous beta policy)
+
+- Owner order: continuous beta releases without per-beta approval; policy recorded in AGENTS.md and CLAUDE.md. #19 deferred (no CI retries).
+- Reconciliation: released and closed #10, #13, #16; shipped and open for remaining checks #3, #11, #14 (installed verification), #18, #29, #30, #33, #34 (golden scenarios, Docker dialect runs, remaining parts); status labels added (`status: …`).
+- Candidate: `main` merged into `dev/3.0.0` (README brand polish), version `3.0.0.v202612040440-beta2`, tested commit `a07e0e6`. STANDARD with `QA_ARTIFACT` = release ZIP: JUnit 482 found, 481 passed, 1 skipped (OSGi preference store), 0 failed; golden 380, 82/82 abstentions, 0 hallucinations, deterministic; lightweight editor BLOCKED (macOS focus, #21).
+- Packaging: ZIP SHA-256 `0783d9dcc303c70263adeb1059e5c84ae7c7b3d86aca06a5840d74e68dd7db38`, plug-in JAR `b344a00952b10c23656159f6621a6d204a8abed005c8ccec483d95c7b68ebc78`. P2 `-list` shows beta1 and beta2 units; beta2 sorts above beta1.
+- Disposable DBeaver 26.2.5 copy (headless P2 director): beta1 → beta2 from a local site copy and again from the public channel after publication; one bundles.info row, installed JAR = ZIP plug-in, other bundles unchanged.
+- PR #26 marked ready and merged (`63aee19`, tree identical to `a07e0e6`); tag `v3.0.0-beta.2`; GitHub pre-release with ZIP and SHA256SUMS (downloaded assets identical); `gh-pages` `ec659d8` adds only `releases/3.0.0-beta.2` and the beta composites; hosted JAR SHA matches, beta1 still 200, stable 404.
+- Not verified for beta 2: installed UI behaviour (screen locked), real JDBC beyond SQLite (Docker), Windows/Linux, CI (#19).
