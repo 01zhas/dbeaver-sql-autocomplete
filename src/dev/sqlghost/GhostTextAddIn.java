@@ -504,7 +504,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
                statement.sql().substring(0, statement.cursor()))
                || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
-                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()));
+                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()))
+               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+                  SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
+                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()),
+                  SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
             String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
             var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
                : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));

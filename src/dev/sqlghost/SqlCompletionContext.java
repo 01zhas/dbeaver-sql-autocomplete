@@ -953,6 +953,44 @@ final class SqlCompletionContext {
     * As {@link #outputAliases(String, int)}, also at GROUP BY for {@code dialect}s that allow it (#34); there, aliases of
     * aggregates and window functions are left out because grouping by them is an error.
     */
+   private static final Set<String> PROJECTION_END = Set.of("FROM", "JOIN", "BY", "PARTITION", "OVER", "WINDOW", "INTO", "USING");
+
+   /**
+    * #33: the caret starts a projection item: right after SELECT (or SELECT DISTINCT/ALL) or after a comma of the
+    * same SELECT list, not inside a call, GROUP BY, ORDER BY or a FROM list. Text after the caret is ignored.
+    */
+   static boolean projectionStart(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return false;
+      var lexemes = new ArrayList<Lexeme>();
+      Matcher matcher = TOKEN.matcher(sql).region(0, cursor);
+      int depth = 0;
+      while (matcher.find()) {
+         if (matcher.group("ignored") != null) {
+            if (matcher.end() == cursor && !closedSingleQuote(matcher.group())) return false;
+            continue;
+         }
+         String text = matcher.group();
+         if (text.equals(")")) depth--;
+         lexemes.add(new Lexeme(text, depth, matcher.group("word") != null || matcher.group("quoted") != null));
+         if (text.equals("(")) depth++;
+      }
+      if (lexemes.isEmpty() || cursor > 0 && Character.isLetterOrDigit(sql.charAt(cursor - 1))) return false;
+      var last = lexemes.getLast();
+      if (last.depth() != depth) return false;
+      if (last.is("SELECT")) return true;
+      if ((last.is("DISTINCT") || last.is("ALL")) && lexemes.size() > 1) return lexemes.get(lexemes.size() - 2).is("SELECT");
+      if (!last.text().equals(",")) return false;
+      for (int i = lexemes.size() - 2; i >= 0; i--) {
+         var lexeme = lexemes.get(i);
+         if (lexeme.depth() < depth) return false;
+         if (lexeme.depth() > depth || !lexeme.name()) continue;
+         String word = lexeme.text().toUpperCase(Locale.ROOT);
+         if (word.equals("SELECT")) return true;
+         if (CLAUSE.contains(word) || PROJECTION_END.contains(word)) return false;
+      }
+      return false;
+   }
+
    static List<String> outputAliases(String sql, int cursor, String dialect) {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
       var lexemes = new ArrayList<Lexeme>();

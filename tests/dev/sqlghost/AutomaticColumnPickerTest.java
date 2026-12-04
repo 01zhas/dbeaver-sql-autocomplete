@@ -72,7 +72,39 @@ public class AutomaticColumnPickerTest {
          "native autocomplete is open");
 
       ambiguousSources();
+      emptySlots();
       System.out.println("Automatic column list routing passed");
+   }
+
+   private static boolean emptySlot(String marked) {
+      int caret = marked.indexOf('|');
+      String sql = marked.replace("|", "");
+      return EditorPredictionEligibility.automaticEmptySlot(false, false, true, SqlCompletionContext.analyzeStatement(sql, caret, true),
+         SqlCompletionContext.columnSources(sql, caret), sql.substring(0, caret), SqlCompletionContext.projectionStart(sql, caret));
+   }
+
+   /** #33: a space or comma entering an empty name slot opens the list; a slot without a source invents nothing. */
+   private static void emptySlots() {
+      for (String marked : List.of("SELECT | FROM Album al", "SELECT AlbumId, | FROM Album al", "SELECT AlbumId,| FROM Album al",
+            "SELECT DISTINCT | FROM Album", "SELECT | FROM Album al, Artist ar", "SELECT al.Title, | FROM Album al JOIN Artist ar ON 1 = 1",
+            "SELECT |\nFROM Album al", "SELECT * FROM |", "SELECT * FROM Album al JOIN |", "SELECT * FROM Album al LEFT JOIN |",
+            "WITH r AS (SELECT AlbumId FROM Album) SELECT | FROM r", "SELECT x.k FROM (SELECT | FROM Album) x"))
+         check(emptySlot(marked), "empty slot list missing: " + marked);
+      for (String marked : List.of("SELECT |", "SELECT AlbumId, |", "SELECT coalesce(AlbumId, | FROM Album",
+            "SELECT * FROM Album al GROUP BY AlbumId, |", "SELECT * FROM Album al ORDER BY Title, |", "SELECT * FROM Album al WHERE |",
+            "SELECT * FROM Album, |", "SELECT * FROM main.|", "SELECT AlbumId | FROM Album", "SELECT 'a, |' FROM Album",
+            "SELECT /* | */ 1 FROM Album", "INSERT INTO |", "SELECT * FROM Album al WHERE al.Title = |", "SELECT AlbumId FROM Album al |"))
+         check(!emptySlot(marked), "unexpected empty slot list: " + marked);
+      String sql = "SELECT | FROM Album al";
+      int caret = sql.indexOf('|');
+      String plain = sql.replace("|", "");
+      var resolved = SqlCompletionContext.analyzeStatement(plain, caret, true);
+      check(!EditorPredictionEligibility.automaticEmptySlot(false, false, false, resolved, null, plain.substring(0, caret), true),
+         "caret move without typing");
+      check(!EditorPredictionEligibility.automaticEmptySlot(false, true, true, resolved, null, plain.substring(0, caret), true),
+         "native autocomplete is open");
+      check(!EditorPredictionEligibility.automaticEmptySlot(true, false, true, resolved, null, plain.substring(0, caret), true),
+         "explicit list owns the slot");
    }
 
    private static SqlCompletionContext.Sources sources(String marked) {
