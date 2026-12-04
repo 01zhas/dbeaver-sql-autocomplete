@@ -30,3 +30,8 @@ The owner replaced the gate 10 criterion "+50% warm suggestion length over 2.0".
 6. Ceiling-aware length: warm gap closure G = (S₃ − S₂) / (1 − S₂) ≥ 0.25 — the candidate removes at least a quarter of 2.0's remaining distance to the ceiling. Mean correct length and useful tokens are reported alongside.
 
 Rationale: criteria 1–5 preserve semantic precision, zero hallucination, no regression, safe abstention and useful coverage (owner's list). Criterion 6 replaces an absolute +50% with progress measured against what is attainable on the corpus, so it can neither be met by a saturated corpus nor made trivially reachable; 25% of the remaining gap is a material improvement that history replay alone (which reproduces 2.0) cannot reach. If the candidate fails, gate 10 stays FAIL and the shortfall is reported, not re-thresholded.
+
+## 2026-12-04 — Code signing and disposable GUI testing (owner decisions)
+
+- **Signing (#20):** no certificate purchase or paid signing infrastructure. Unsigned beta artifacts are acceptable with transparent installation instructions (the Trust Artifacts prompt is documented) and SHA-256 verification of the release ZIP. #20 closes once the offline Archive install and update-site registration checks are done in a disposable DBeaver.
+- **Disposable GUI testing:** automated and interactive GUI tests are authorized in a completely isolated disposable DBeaver installation (own application copy, own `-data` workspace, own configuration, synthetic databases). The prohibition covers only the owner's personal DBeaver installation, workspace and databases. Installed-editor acceptance checks are performed by the agent, not delegated to the owner. When Docker is unavailable the blocker is recorded and other work continues.
