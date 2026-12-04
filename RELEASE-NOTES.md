@@ -1,5 +1,30 @@
 # Release Notes
 
+## 3.0.0-beta.3
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040450-beta3`; updates beta 1 and beta 2 in place through **Installed Software → Update…**.
+
+### What's new
+
+- **GROUP BY from the SELECT list**: at `GROUP BY` (after `BY` or a comma) the suggestion list offers the SELECT expressions that are not grouped yet, all together and one by one, in their original spelling. Constants, aggregates, window and volatile expressions are left out; ROLLUP, CUBE and GROUPING SETS are not handled (#36).
+- **Row multiplication in JOIN candidates**: a foreign key candidate says "one o row can match several i rows" when the child key is not unique, "at most one … row" when a primary key or unfiltered unique index proves it, and nothing when metadata cannot tell. With `SUM`, `AVG` or `COUNT` over parent columns in the statement it adds that each parent row is counted once per match (#37).
+- **Search the list by meaning**: the list's filter field matches name fragments in any order (`cust id` → `customer_id`, camelCase) and words of loaded column descriptions (#35).
+- Everything from beta 2.
+
+### Verification
+
+- STANDARD on the exact release commit and ZIP (commit on the GitHub release): JUnit acceptance, property and learning suites, 380 golden scenarios with 0 incorrect offers, and the FAST regression set with new tests for each change (including an SQLite execution of the produced GROUP BY and of a multiplied SUM). The lightweight SWT editor test is blocked on macOS (focus, #21).
+- Headless P2 update of a disposable DBeaver 26.2.5 copy (macOS arm64) to this ZIP: one active bundle, installed JAR equal to the ZIP plug-in.
+- **Not verified for this beta:** the new behaviour inside an installed DBeaver UI, real JDBC on PostgreSQL, MySQL and StarRocks (SQLite only), Windows and Linux. No GitHub Actions CI on this account (#19); all results are local.
+
+### Known limitations
+
+As in [beta 2](#300-beta2), plus: grouping suggestions do not check that each qualifier resolves (#36); column descriptions are searchable only after the list has loaded them (#35); temporary tables created in the editor's session may be missing from completion when DBeaver reads metadata on a separate connection (#38).
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the release page. Beta 1 and beta 2 stay available for rollback.
+
 ## 3.0.0-beta.2
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040440-beta2`; updates beta 1 in place through **Installed Software → Update…**.

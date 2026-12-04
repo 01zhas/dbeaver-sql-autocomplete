@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0-beta.3 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.0.v202612040450-beta3`. See [release notes](RELEASE-NOTES.md#300-beta3).
+
+- At `GROUP BY`, the list offers the SELECT expressions that are not grouped yet, together and one by one (#36).
+- Foreign key JOIN candidates say whether one parent row can match several child rows, and warn when SUM, AVG or COUNT over parent columns would count it repeatedly (#37).
+- The suggestion list filter finds columns by name fragments (`cust id` → `customer_id`) and by words of cached descriptions (#35).
+
 ## 3.0.0-beta.2 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.0.v202612040440-beta2`. See [release notes](RELEASE-NOTES.md#300-beta2).
