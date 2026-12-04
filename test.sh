@@ -88,6 +88,10 @@ run_editor() {
     # 3.1.1: the production GhostTextAddIn driven by key events, with real SQLite metadata.
     javac --release 21 -nowarn -cp "$classpath" -d "$output" tests/ui/DiscoveryEditorTest.java
     java -XstartOnFirstThread -cp "$output:$classpath" dev.sqlghost.DiscoveryEditorTest
+    # Multi-schema PostgreSQL (qa/acceptance/postgres-fixture.sql), when a server and the PostgreSQL JDBC jar are given.
+    if [[ -n "${QA_POSTGRES_URL:-}" ]]; then
+      java -XstartOnFirstThread -Ddiscovery.postgres="$QA_POSTGRES_URL" -cp "$output:$classpath:${QA_POSTGRES_JAR:?Set QA_POSTGRES_JAR}" dev.sqlghost.DiscoveryEditorTest
+    fi
     return
   fi
   : "${DISPLAY:?Set DISPLAY to an X11 display (or use Xvfb)}"

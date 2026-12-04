@@ -91,7 +91,7 @@ Later commands:
 Start the copy with:
 
 ```bash
-open -n ~/SQLGhostAcceptance/DBeaver-Acceptance.app --args -clean
+open -n ~/SQLGhostAcceptance/DBeaver-Acceptance.app  # never add -clean: it removes the installed plug-in (#72)
 ```
 
 Decline the sample-database offer. Use the light theme.
@@ -497,7 +497,7 @@ Quit the Acceptance copy. Optionally run `qa/acceptance/setup-acceptance.sh mult
 Start the upgrade copy with:
 
 ```bash
-open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app --args -clean
+open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app  # never add -clean: it removes the installed plug-in (#72)
 ```
 
 It holds Beta 6 and the connection "Acceptance Music".

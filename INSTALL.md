@@ -1,6 +1,6 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.0.1 (plug-in version `3.0.1.v202612041024`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
+Applies to 3.1.1 (plug-in version `3.1.1.v202612041344`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
 
 ## Before you start
 
@@ -19,13 +19,13 @@ Applies to 3.0.1 (plug-in version `3.0.1.v202612041024`) on DBeaver Community Ed
 3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
 4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 5. Restart DBeaver when asked.
-6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.1.v202612041024` once. Open a SQL editor and type `SEL`.
+6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.1.1.v202612041344` once. Open a SQL editor and type `SEL`.
 
 ## Updates
 
 **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Update…**: P2 offers the newest version from the channel you added, then **Finish**, trust the unsigned content and restart. **Install New Software** with the channel URL does the same. DBeaver's own **Help → Check for Updates** checks only for new DBeaver versions, not for plug-ins. The plug-in never checks or downloads anything by itself. Updates replace the plug-in in place and keep your workspace data.
 
-Version order: each beta has a higher version than the previous one, and stable 3.0.1 has a higher version than 3.0.0, 3.0.1 Beta 1 and every 3.0 beta. From the stable channel, **Update…** offers 3.0.1. The beta channel offers the newest pre-release, currently 3.1.0 Beta 1, which sorts above 3.0.1 and contains its fixes. To return from a 3.1 beta to 3.0.1, uninstall and install 3.0.1 as described under rollback. P2 never offers an older version as an update.
+Version order: each beta has a higher version than the previous one, and each stable release has a higher version than its betas: stable 3.1.1 sorts above 3.1.1 Beta 1, 3.1.0 and every earlier release. From the stable channel, **Update…** offers 3.1.1. The beta channel offers the newest release of either kind. To return from a beta to the latest stable release, uninstall and install the stable release as described under rollback. P2 never offers an older version as an update.
 
 **From 3.0.0, 3.0.1 beta 1 or 3.0.0 beta 6:** learned history, aliases, values and preferences are kept. The history file format and preference keys did not change, and history written by 3.0.0 is still readable by beta 6 if you roll back.
 
@@ -33,13 +33,13 @@ Version order: each beta has a higher version than the previous one, and stable 
 
 ## Install from the ZIP (offline)
 
-1. Download `sql-ghost-text-3.0.1-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1) into one folder and verify:
+1. Download `sql-ghost-text-3.1.1-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1) into one folder and verify:
 
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
    ```
 
-   In PowerShell: `Get-FileHash .\sql-ghost-text-3.0.1-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
+   In PowerShell: `Get-FileHash .\sql-ghost-text-3.1.1-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
 
 2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
 
@@ -59,6 +59,7 @@ History, aliases and preferences stay in the workspace and are read by 3.0. Inst
 
 - **Uninstall:** **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Uninstall**, restart.
 - **Return to an earlier version:** P2 does not downgrade through updates. Uninstall, restart, then install the earlier version's ZIP (for example [3.0.0 beta.6](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0-beta.6) or [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)) with **Add → Archive**. Learned history stays in the workspace.
+- **Do not start DBeaver with `-clean` after installing.** DBeaver stores plug-ins installed through **Install New Software** inside its OSGi cache (`configuration/org.eclipse.osgi`). `-clean` deletes that cache, so the plug-in silently stops loading even though it is still listed as installed ([#72](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/72)). If that already happened, uninstall SQL Ghost Text, restart, and install it again.
 - **If DBeaver does not start:** restore the backed-up `configuration` and `p2` folders, or the whole application folder.
 
 Uninstalling leaves learned history in the workspace. To remove it first, use **Clear learned values…** in **Preferences → SQL Ghost Text** and **Clear SQL Ghost Text History for Current Connection** for each connection.
