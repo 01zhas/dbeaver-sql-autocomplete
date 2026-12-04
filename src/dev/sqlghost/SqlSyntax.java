@@ -93,6 +93,7 @@ final class SqlSyntax {
       if (!explicit && linePrefix.isBlank() && (site == null
             || site.slot() != Slot.EXPRESSION && site.slot() != Slot.RELATION)) return List.of();
       if (site == null) return null;
+      if (site.withMain()) return null;
       return switch (site.slot()) {
          case START, SELECT_LIST, SELECT_FROM ->
             choices(site, List.of(), explicit, linePrefix, "", statementKeywords, List.of(), observations);
@@ -321,7 +322,9 @@ final class SqlSyntax {
       return false;
    }
 
-   record Site(String prefix, SqlSyntax.Slot slot) {
+   /** {@code withMain}: the SELECT list of a WITH statement's main query, which consumes CTEs no template can know. */
+   record Site(String prefix, SqlSyntax.Slot slot, boolean withMain) {
+      Site(String prefix, SqlSyntax.Slot slot) { this(prefix, slot, false); }
    }
 
    static enum Slot {
