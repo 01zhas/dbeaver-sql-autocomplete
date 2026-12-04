@@ -1,5 +1,31 @@
 # Release Notes
 
+## 3.0.0-beta.6
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040645-beta6`; updates betas 1–5 in place through **Installed Software → Update…**.
+
+### What's new
+
+- **WITH statements**: at the main `SELECT` of a `WITH` statement, the `* FROM` template no longer comes before your history and the semantic checks. A plain `SELECT` and a subquery `(SELECT` still offer it (#43).
+- **Sort modifiers**: `ASC`, `DESC` and `NULLS` need a sort expression before them. When your history continued `ORDER BY` with an output alias, shorter contexts no longer offer some other word there (#43).
+- **Forward aliases in history**: replaying a statement you executed now continues through an alias that the statement declares later. Examples: `OVER (PARTITION BY t.AlbumId …)` before `FROM Track t`, or the main query of a `WITH` before `FROM ranked r`. The alias and column are checked against that statement and the live metadata. Text you have already typed after the cursor still takes precedence, and a dropped table or missing column stops the suggestion (#50).
+- Everything from beta 5.
+
+### Verification
+
+- STANDARD on the exact release commit and ZIP (commit on the GitHub release): JUnit acceptance, property and learning suites, and 380 golden scenarios with 0 incorrect offers. Scenario WIN-003, a known gap until now, passes. The FAST regression set has new tests. The lightweight SWT editor test is blocked on macOS (focus, #21).
+- Synthetic replay: the frozen public-v1-extended corpus is identical to beta 5. On analytical-v1 (#23), cold and warm precision are 1.000 (2.0: 0.500 / 0.750), with 0 hallucinated identifiers, 0 positions lost to 2.0, and warm coverage of 0.739 (2.0: 0.391). Gate 10 is still not met: warm gap closure is 0.074 against the 0.25 target. Even a perfect single-line display could reach only 0.242, so multiline display (#44) is needed.
+- A headless P2 update from beta 5 to this release through the public beta channel.
+- **Not verified for this beta:** real JDBC on PostgreSQL, MySQL and StarRocks (SQLite only), Windows and Linux. No GitHub Actions CI on this account (#19); all results are local.
+
+### Known limitations
+
+As in [beta 5](#300-beta5), except the `* FROM` template after a CTE (fixed). After three or more executions, a column used with a different set of joined tables may be offered in a simpler query (#43).
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the release page. Betas 1–5 stay available for rollback.
+
 ## 3.0.0-beta.5
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040608-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
