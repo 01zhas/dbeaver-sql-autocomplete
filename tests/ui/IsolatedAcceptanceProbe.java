@@ -41,13 +41,14 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open"))) {
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
             else if (args[1].equals("index")) index();
             else if (args[1].equals("prefs-index")) preferencesIndex();
             else if (args[1].equals("prefs-open")) preferencesOpen();
+            else if (args[1].equals("saved")) savedNames();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -419,7 +420,7 @@ public final class IsolatedAcceptanceProbe {
 
       list("SELECT * FROM sales.ord", true, "orders");
       xdo("key", "Escape");
-      step("off by default: no index directory", !Files.exists(directory), directory);
+      step("off by default: no shard", shardText(directory).isEmpty(), directory);
 
       optIn(datasource, true);
       var rows = list("SELECT * FROM sales.ord", true, "orders");
@@ -539,6 +540,46 @@ public final class IsolatedAcceptanceProbe {
       var forName = classType.methodsByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;").get(0);
       return ((com.sun.jdi.ClassObjectReference) classType.invokeMethod(ui, forName,
          List.of(vm.mirrorOf(name), vm.mirrorOf(true), addIn.classLoader()), 0)).reflectedType();
+   }
+
+   /**
+    * #86 (ADR-001), installed: an accepted table is saved; after it is dropped (and the in-memory pages are gone, as
+    * DDL invalidation will do) the explicit list shows it as "Saved name (check)"; accepting it checks it live, finds
+    * it missing and inserts nothing.
+    */
+   private static void savedNames() throws Exception {
+      Path workspace = SCRIPT.getParent().getParent().getParent();
+      String sources = Files.readString(workspace.resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      String datasource = match.group(1);
+      optIn(datasource, true);
+      execute("DROP TABLE IF EXISTS sales.idx_saved_probe");
+      execute("CREATE TABLE sales.idx_saved_probe (id int)");
+      var rows = list("SELECT * FROM sales.idx_saved", true, "idx_saved_probe");
+      step("live row before drop", rows.stream().anyMatch(row -> row.contains("idx_saved_probe") && !row.contains("Saved name")), rows);
+      pick(rows, "idx_saved_probe");
+      step("accepted", saved().equalsIgnoreCase("SELECT * FROM sales.idx_saved_probe"), "");
+      Thread.sleep(1000);
+      execute("DROP TABLE sales.idx_saved_probe");
+      optIn(datasource, true); // drops the in-memory pages, as DDL invalidation will
+      rows = list("SELECT * FROM sales.idx_saved", true, "Saved name");
+      step("saved row shown after drop", rows.stream().anyMatch(row -> row.contains("idx_saved_probe") && row.contains("Saved name (check)")), rows);
+      pick(rows, "Saved name (check)");
+      Thread.sleep(2500);
+      shot("saved-missing");
+      String text = saved();
+      step("missing saved name not inserted", text.equalsIgnoreCase("SELECT * FROM sales.idx_saved"), text);
+      optIn(datasource, false);
+   }
+
+   private static void pick(List<String> rows, String containing) throws Exception {
+      int row = -1;
+      for (int i = 0; i < rows.size() && row < 0; i++) if (rows.get(i).contains(containing)) row = i;
+      if (row < 0) throw new AssertionError("no row containing " + containing + ": " + rows);
+      for (int i = 0; i < row; i++) xdo("key", "Down");
+      xdo("key", "Return");
+      Thread.sleep(500);
    }
 
    private static void optIn(String datasource, boolean enabled) throws Exception {

@@ -116,6 +116,34 @@ final class CompletionChoices {
          .toList();
    }
 
+   static final String SAVED = "Saved name (check)";
+
+   /**
+    * #86 (ADR-001): table names from the persistent index that the live list does not already show, as replacing rows
+    * labelled {@value #SAVED}. They are hints only: accepting one first checks the name live (see GhostTextAddIn).
+    * Names that need quoting in PostgreSQL are inserted quoted.
+    */
+   static List<Choice> savedNames(List<String> saved, List<String> live, String fragment, SqlCompletionContext.Name schema, int limit) {
+      if (fragment.startsWith("\"")) return List.of();
+      var shown = new java.util.HashSet<String>();
+      for (String name : live) shown.add(name.replace("\"", "").toLowerCase(java.util.Locale.ROOT));
+      return saved.stream().distinct()
+         .filter(name -> !shown.contains(name.toLowerCase(java.util.Locale.ROOT)))
+         .limit(limit)
+         .map(name -> {
+            boolean plain = name.matches("[a-z_][a-z0-9_$]*");
+            String text = plain ? name : "\"" + name.replace("\"", "\"\"") + "\"";
+            return new Choice(text, name + "  ·  " + SAVED, null, true,
+               new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, schema, new SqlCompletionContext.Name(name, !plain)), null),
+               0, null, null, fragment.length());
+         })
+         .toList();
+   }
+
+   static boolean saved(Choice choice) {
+      return choice != null && choice.label().endsWith("  ·  " + SAVED);
+   }
+
    /**
     * 3.1.1 (#35, #69): columns of the resolved relation found by a fragment typed in the editor, after the prefix
     * matches: segment-boundary matches, then other contiguous matches, shorter names first. Each replaces the typed

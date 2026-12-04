@@ -64,6 +64,11 @@ final class MetadataIndex implements AutoCloseable {
       }, worker);
    }
 
+   /** The request budget shared by identity confirmation and saved-name checks. */
+   MetadataBudget budget() {
+      return budget;
+   }
+
    /** True when the datasource is opted in (one preference read; no other work). */
    boolean enabled(String datasource) {
       return control.optedIn(datasource);
