@@ -645,7 +645,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   String text = JoinSuggestions.rightSide(parts[0], joinSite.leftExpression());
                   String note = key && parts.length >= 5 ? JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.valueOf(parts[2]),
                      parts[3], parts[4], statement.sql()) : "";
+                  String indexed = key && parts.length >= 6 ? parts[5] : "";
                   String label = key ? "  ·  Foreign key" + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
+                        + (indexed.isEmpty() ? "" : "  ·  " + indexed)
                      : "  ·  Similar columns (check)";
                   return text == null ? null : new CompletionChoices.Choice(text, text + label, null, false);
                }).filter(java.util.Objects::nonNull).toList();

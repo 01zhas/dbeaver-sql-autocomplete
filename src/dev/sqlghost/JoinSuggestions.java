@@ -165,8 +165,71 @@ final class JoinSuggestions {
    /** How many child rows one parent row can match through a key: proven at most one, possibly several, or unknown. */
    enum Cardinality { ONE, MANY, UNKNOWN }
 
-   record ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality) {
-      ForeignKey(String condition, String name) { this(condition, name, null, null, Cardinality.UNKNOWN); }
+   /**
+    * {@code childIndexed}/{@code parentIndexed} (#32): the driver reports a usable index (or primary key) whose leading
+    * columns are exactly that side's key columns. False also means unknown: no "unindexed" claim is derived from it.
+    */
+   record ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality,
+         boolean childIndexed, boolean parentIndexed) {
+      ForeignKey(String condition, String name) { this(condition, name, null, null, Cardinality.UNKNOWN, false, false); }
+      ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality) {
+         this(condition, name, child, parent, cardinality, false, false);
+      }
+   }
+
+   /** #32: a short list-label note naming the sides with index evidence, or "". */
+   static String indexNote(boolean childIndexed, boolean parentIndexed, String child, String parent) {
+      if (childIndexed && parentIndexed) return "indexed on both sides";
+      if (childIndexed) return "indexed on " + child + " side";
+      if (parentIndexed) return "indexed on " + parent + " side";
+      return "";
+   }
+
+   /** Ordered column lists of the primary key and of every full, non-expression index on a table; null when unreadable. */
+   static List<List<String>> indexColumnLists(DatabaseMetaData metadata, String catalog, String schema, String table) {
+      try {
+         var result = new ArrayList<List<String>>();
+         var primary = new java.util.TreeMap<Integer, String>();
+         try (ResultSet rows = metadata.getPrimaryKeys(catalog, schema, table)) {
+            while (rows.next()) primary.put(rows.getInt("KEY_SEQ"), rows.getString("COLUMN_NAME"));
+         }
+         if (!primary.isEmpty() && !primary.containsValue(null)) result.add(List.copyOf(primary.values()));
+         var indexes = new LinkedHashMap<String, java.util.TreeMap<Integer, String>>();
+         var unusable = new java.util.HashSet<String>();
+         try (ResultSet rows = metadata.getIndexInfo(catalog, schema, table, false, true)) {
+            while (rows.next()) {
+               String index = rows.getString("INDEX_NAME");
+               if (index == null || rows.getShort("TYPE") == DatabaseMetaData.tableIndexStatistic) continue;
+               String column = rows.getString("COLUMN_NAME"), filter = rows.getString("FILTER_CONDITION");
+               if (column == null || filter != null && !filter.isBlank()) unusable.add(index);
+               else indexes.computeIfAbsent(index, ignored -> new java.util.TreeMap<>()).put((int) rows.getShort("ORDINAL_POSITION"), column);
+            }
+         }
+         if ("SQLite".equalsIgnoreCase(metadata.getDatabaseProductName()) && !indexes.isEmpty()) {
+            try (var query = metadata.getConnection().prepareStatement("SELECT name, partial FROM pragma_index_list(?)")) {
+               query.setString(1, table);
+               try (ResultSet rows = query.executeQuery()) { while (rows.next()) if (rows.getInt(2) != 0) unusable.add(rows.getString(1)); }
+            }
+         }
+         for (var entry : indexes.entrySet()) if (!unusable.contains(entry.getKey())) result.add(List.copyOf(entry.getValue().values()));
+         return result;
+      } catch (SQLException | RuntimeException e) {
+         return null;
+      }
+   }
+
+   /** The key columns are exactly the leading columns (in any order) of one of {@code lists}. */
+   static boolean leads(List<List<String>> lists, java.util.Set<String> columns) {
+      if (lists == null || columns.isEmpty() || columns.contains(null)) return false;
+      for (var list : lists) {
+         if (list.size() < columns.size()) continue;
+         var leading = new java.util.HashSet<String>();
+         for (String column : list.subList(0, columns.size())) leading.add(column.toLowerCase(Locale.ROOT));
+         var wanted = new java.util.HashSet<String>();
+         for (String column : columns) wanted.add(column.toLowerCase(Locale.ROOT));
+         if (leading.equals(wanted)) return true;
+      }
+      return false;
    }
 
    static List<String> read(DatabaseMetaData metadata, String catalog, String schema, Site site) throws SQLException {
@@ -181,6 +244,7 @@ final class JoinSuggestions {
       collect(metadata, catalog, rightSchema, leftSchema, fold(metadata, site.rightTable()), fold(metadata, site.leftTable()), site.rightAlias(), site.leftAlias(), keys);
       List<ForeignKey> results = new ArrayList<>();
       Map<String, List<java.util.Set<String>>> uniqueKeys = new java.util.HashMap<>();
+      Map<String, List<List<String>>> indexes = new java.util.HashMap<>();
       for (var entry : keys.entrySet()) {
          List<Column> columns = entry.getValue();
          columns.sort(java.util.Comparator.comparingInt(Column::sequence));
@@ -194,7 +258,15 @@ final class JoinSuggestions {
          var foreignColumns = columns.stream().map(Column::foreignColumn).collect(java.util.stream.Collectors.toSet());
          Cardinality cardinality = cardinality(metadata, catalog, leftChild ? leftSchema : rightSchema,
             fold(metadata, leftChild ? site.leftTable() : site.rightTable()), foreignColumns, uniqueKeys);
-         results.add(new ForeignKey(String.join(" AND ", conditions), name, child, parent, cardinality));
+         String childSchema = leftChild ? leftSchema : rightSchema, parentSchema = leftChild ? rightSchema : leftSchema;
+         String childTable = fold(metadata, leftChild ? site.leftTable() : site.rightTable());
+         String parentTable = fold(metadata, leftChild ? site.rightTable() : site.leftTable());
+         var primaryColumns = columns.stream().map(Column::primaryColumn).collect(java.util.stream.Collectors.toSet());
+         boolean childIndexed = leads(indexes.computeIfAbsent(childSchema + "." + childTable,
+            ignored -> indexColumnLists(metadata, catalog, childSchema, childTable)), foreignColumns);
+         boolean parentIndexed = leads(indexes.computeIfAbsent(parentSchema + "." + parentTable,
+            ignored -> indexColumnLists(metadata, catalog, parentSchema, parentTable)), primaryColumns);
+         results.add(new ForeignKey(String.join(" AND ", conditions), name, child, parent, cardinality, childIndexed, parentIndexed));
       }
       return results.stream().distinct().toList();
    }
@@ -271,7 +343,7 @@ final class JoinSuggestions {
             String key = foreignAlias + "/" + name;
             String condition = foreignAlias + "." + quote(metadata, foreignColumn) + " = " +
                primaryAlias + "." + quote(metadata, primaryColumn);
-            keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(sequence, condition, foreignColumn));
+            keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(sequence, condition, foreignColumn, primaryColumn));
          }
       }
    }
@@ -292,7 +364,7 @@ final class JoinSuggestions {
                String condition = foreignColumn == null || primaryColumn == null ? null
                   : foreignAlias + "." + quote(metadata, foreignColumn) + " = " +
                      primaryAlias + "." + quote(metadata, primaryColumn);
-               keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(rows.getInt(2), condition, foreignColumn));
+               keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(rows.getInt(2), condition, foreignColumn, primaryColumn));
             }
          }
       }
@@ -373,5 +445,5 @@ final class JoinSuggestions {
       return quote + name.replace(quote, quote + quote) + quote;
    }
 
-   private record Column(int sequence, String condition, String foreignColumn) {}
+   private record Column(int sequence, String condition, String foreignColumn, String primaryColumn) {}
 }
