@@ -1384,6 +1384,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             partial ? HistoryIndex.ObservationType.PARTIAL_ACCEPTANCE : HistoryIndex.ObservationType.ACCEPTANCE);
       }
       if (completed && context.connection() != null) {
+         indexAccepted(context.connection(), choice);
          if (choice.learned() != null) HistoryCapture.HISTORY.accept(context.connection(), choice.learned());
          else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(context.connection(), context.prefix() + inserted);
          else if (confirmed != null && choice.cursorBack() == 0 && confirmed.cursor() >= inserted.length()) {
@@ -1428,6 +1429,27 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          } else {
             this.widget.redraw();
          }
+      }
+   }
+
+   /**
+    * #85 (ADR-001): an accepted relation completion is a verified use for the persistent index. The index admits it only
+    * if a live lookup in the same verified identity returned it; off unless the datasource is opted in. No I/O here.
+    */
+   private void indexAccepted(String datasource, CompletionChoices.Choice choice) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      var ref = choice.column();
+      if (index == null || ref == null || !ref.table() || ref.relation() == null || ref.relation().table() == null
+            || !index.enabled(datasource)) return;
+      var relation = ref.relation();
+      var context = editor.getExecutionContext();
+      String catalog = relation.catalog() != null ? relation.catalog().key() : HistoryCapture.activeCatalog(context);
+      String schema = relation.schema() != null ? relation.schema().key() : HistoryCapture.activeSchema(context);
+      try {
+         index.used(datasource, new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, relation.table().key()),
+            MetadataAdmission.Event.ACCEPTED, revision);
+      } catch (RuntimeException ignored) {
+         // Optional: completion has already been inserted.
       }
    }
 

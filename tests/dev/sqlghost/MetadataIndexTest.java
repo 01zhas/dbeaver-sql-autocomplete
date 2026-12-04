@@ -105,6 +105,23 @@ public class MetadataIndexTest {
          check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) != null
             && identityRequests.get() == before + 1, "identity reused across an opt-out");
 
+         // Opting out through the control directly (shard deleted while open) must not keep writing to the deleted file.
+         control.optIn("pg", true);
+         check(index.identify("pg", true, () -> scope("pg", "alice")) != null, "identify before external reset");
+         index.loaded("pg", List.of(table("public", "ghost")));
+         check(get(index.used("pg", table("public", "ghost"), MetadataAdmission.Event.ACCEPTED, 1)), "admit before external reset");
+         control.reset("pg");
+         index.identify("pg", true, () -> scope("pg", "alice"));
+         index.loaded("pg", List.of(table("public", "after")));
+         check(get(index.used("pg", table("public", "after"), MetadataAdmission.Event.ACCEPTED, 1)), "admit after external reset");
+         var reopened = get(index.saved("pg", "shop", "public", null, TABLE, ""));
+         check(reopened != null && reopened.names().equals(List.of("after")), "wrote to a deleted shard: " + reopened);
+         get(index.optIn("pg", false));
+         try (var files = Files.list(control.directory())) {
+            var left = files.map(Path::getFileName).toList();
+            check(left.isEmpty(), "opt-out left files: " + left);
+         }
+
          // At most two shards open: a third identity closes the least recently used one.
          for (String ds : List.of("a", "b", "c")) {
             control.optIn(ds, true);

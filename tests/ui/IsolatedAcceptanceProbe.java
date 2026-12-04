@@ -40,10 +40,12 @@ public final class IsolatedAcceptanceProbe {
       settings.get("hostname").setValue("127.0.0.1");
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
-      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite"))) {
+      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
+            || args[1].equals("index"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
+            else if (args[1].equals("index")) index();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -399,6 +401,69 @@ public final class IsolatedAcceptanceProbe {
       boolean ok = result.startsWith("ok SQLite ");
       System.out.println((ok ? "PASS" : "FAIL") + " bundled SQLite: " + result);
       if (ok) passed.add("bundled SQLite"); else failures.add("bundled SQLite: " + result);
+   }
+
+   /**
+    * #85 (ADR-001), installed: with the connection opted in, an accepted table completion enters the persistent index;
+    * a table only shown in the list does not; opting out deletes the shard. Off by default (checked first).
+    */
+   private static void index() throws Exception {
+      Path workspace = SCRIPT.getParent().getParent().getParent();
+      Path directory = workspace.resolve(".metadata/.plugins/dev.sqlghost.dbeaver/metadata-index");
+      String sources = Files.readString(workspace.resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource in data-sources.json");
+      String datasource = match.group(1);
+
+      list("SELECT * FROM sales.ord", true, "orders");
+      xdo("key", "Escape");
+      step("off by default: no index directory", !Files.exists(directory), directory);
+
+      optIn(datasource, true);
+      var rows = list("SELECT * FROM sales.ord", true, "orders");
+      int row = -1;
+      for (int i = 0; i < rows.size() && row < 0; i++) if (rows.get(i).matches("(?s)orders\\b(?!_).*")) row = i;
+      if (row < 0) throw new AssertionError("no orders row: " + rows);
+      for (int i = 0; i < row; i++) xdo("key", "Down");
+      xdo("key", "Return");
+      Thread.sleep(500);
+      String text = saved();
+      step("accepted orders", text.equalsIgnoreCase("SELECT * FROM sales.orders"), text);
+      list("SELECT * FROM sales.cust", true, "customer");
+      xdo("key", "Escape");
+      Thread.sleep(1500);
+      String stored = shardText(directory);
+      step("accepted table stored", stored.contains("orders"), directory);
+      step("shown-only table not stored", !stored.contains("customer"), "customer");
+
+      optIn(datasource, false);
+      Thread.sleep(1000);
+      String left;
+      try (var files = Files.list(directory)) {
+         left = files.map(path -> path.getFileName().toString()).toList().toString();
+      }
+      step("opt-out deleted the shard", left.equals("[]"), left);
+   }
+
+   private static void optIn(String datasource, boolean enabled) throws Exception {
+      var ui = uiThread();
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var index = (ObjectReference) capture.getValue(capture.fieldByName("METADATA_INDEX"));
+      if (index == null) throw new AssertionError("no metadata index in the running bundle");
+      var method = index.referenceType().methodsByName("optIn").get(0);
+      index.invokeMethod(ui, method, List.of(vm.mirrorOf(datasource), vm.mirrorOf(enabled)), 0);
+      ui.resume();
+      vm.resume();
+   }
+
+   /** The shard bytes (database and WAL) as Latin-1 text, to look for stored names. */
+   private static String shardText(Path directory) throws Exception {
+      if (!Files.isDirectory(directory)) return "";
+      var text = new StringBuilder();
+      try (var files = Files.list(directory)) {
+         for (Path file : files.toList()) text.append(new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1));
+      }
+      return text.toString();
    }
 
    /** Suspends the SWT UI thread at the add-in's next method entry (provoked by typing) for an invocation. */

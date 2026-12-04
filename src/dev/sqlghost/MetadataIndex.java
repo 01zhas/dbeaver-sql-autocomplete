@@ -41,11 +41,32 @@ final class MetadataIndex implements AutoCloseable {
    });
    /** Open shards, worker thread only; the least recently used one is closed beyond {@value #MAX_OPEN}. */
    private final Map<Path, MetadataStore> open = new LinkedHashMap<>(4, 0.75F, true);
+   /** Drops the datasource's in-memory pages, so the next lookup is live and can prove names (set by the bundle). */
+   volatile java.util.function.Consumer<String> livePagesChanged = ignored -> { };
 
    MetadataIndex(MetadataIndexControl control, MetadataBudget budget, LongSupplier clock) {
       this.control = control;
       this.budget = budget;
       this.clock = clock;
+   }
+
+   /** Opt in or out; opting out closes the datasource's shards on the worker before they are deleted. */
+   CompletableFuture<Void> optIn(String datasource, boolean enabled) {
+      if (enabled) {
+         control.optIn(datasource, true);
+         livePagesChanged.accept(datasource);
+         return CompletableFuture.completedFuture(null);
+      }
+      forget(datasource);
+      return CompletableFuture.runAsync(() -> {
+         closeAll();
+         control.optIn(datasource, false);
+      }, worker);
+   }
+
+   /** True when the datasource is opted in (one preference read; no other work). */
+   boolean enabled(String datasource) {
+      return control.optedIn(datasource);
    }
 
    /**
@@ -167,8 +188,12 @@ final class MetadataIndex implements AutoCloseable {
    private MetadataStore store(Known known) {
       Path file = control.shard(known.ticket(), known.scope());
       if (file == null) return null;
-      MetadataStore store = open.get(file);
-      if (store != null) return store;
+      MetadataStore store = open.remove(file);
+      if (store != null && java.nio.file.Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+         open.put(file, store);
+         return store;
+      }
+      if (store != null) store.close(); // deleted underneath (reset elsewhere): never write to an unlinked file
       store = MetadataStore.open(file);
       if (store == null) return null;
       open.put(file, store);

@@ -26,6 +26,8 @@ public final class HistoryCapture implements BundleActivator {
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
    static final TempRelations TEMP = new TempRelations();
+   /** #85 (ADR-001): the persistent metadata index; null outside OSGi. Off for every datasource until opted in. */
+   static volatile MetadataIndex METADATA_INDEX;
    private static volatile HistoryCapture active;
    private final java.util.Set<GhostTextAddIn> editors =
       java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -88,6 +90,10 @@ public final class HistoryCapture implements BundleActivator {
 
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
+         // Cheap: no thread, file or request until a datasource is opted in and used.
+         METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
+            MetadataBudget.production(), System::currentTimeMillis);
+         METADATA_INDEX.livePagesChanged = METADATA::clear;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
          ENGINE.replayValues = () -> FEEDBACK.learnValues && GhostPreferences.STORE.getBoolean(GhostPreferences.REPLAY_VALUES);
@@ -131,6 +137,9 @@ public final class HistoryCapture implements BundleActivator {
             Thread.currentThread().interrupt();
          }
          METADATA.close();
+         MetadataIndex index = METADATA_INDEX;
+         METADATA_INDEX = null;
+         if (index != null) index.close();
          DatabaseCapabilities.close();
          SEMANTICS.close();
          INSPECTOR.close();

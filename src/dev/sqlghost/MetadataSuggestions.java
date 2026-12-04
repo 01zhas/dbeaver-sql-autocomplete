@@ -252,6 +252,7 @@ final class MetadataSuggestions implements AutoCloseable {
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
+                     indexLoaded(var1, var6, var8, var9, schema, var11.names());
                   }
                   break label74;
                }
@@ -281,6 +282,27 @@ final class MetadataSuggestions implements AutoCloseable {
          }
 
          return var11;
+      }
+   }
+
+   /**
+    * #85: names a live table lookup returned become admission proof for the persistent index, in the identity of the
+    * same metadata session (confirmed once per epoch, through the request budget). Off unless the datasource is opted
+    * in; runs on the metadata worker; never fails the lookup.
+    */
+   private static void indexLoaded(DBCExecutionContext context, JDBCSession session, JDBCDatabaseMetaData metadata,
+         String catalog, String schema, List<String> names) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      if (index == null || names.isEmpty() || context.getDataSource() == null) return;
+      try {
+         String datasource = context.getDataSource().getContainer().getId();
+         if (!index.enabled(datasource)) return;
+         String product = metadata.getDatabaseProductName();
+         String dialect = product != null && product.toLowerCase(Locale.ROOT).contains("postgresql") ? MetadataScope.POSTGRESQL : null;
+         if (index.identify(datasource, dialect, session.getOriginal(), true) == null) return;
+         index.loaded(datasource, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
+      } catch (Exception | LinkageError ignored) {
+         // The index is optional: completion continues from live metadata.
       }
    }
 
