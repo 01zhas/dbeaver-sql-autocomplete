@@ -162,7 +162,12 @@ final class JoinSuggestions {
       return new Site(a.length == 2 ? a[0] : null, a[a.length - 1], left[1], b.length == 2 ? b[0] : null, b[b.length - 1], right[1]);
    }
 
-   record ForeignKey(String condition, String name) {}
+   /** How many child rows one parent row can match through a key: proven at most one, possibly several, or unknown. */
+   enum Cardinality { ONE, MANY, UNKNOWN }
+
+   record ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality) {
+      ForeignKey(String condition, String name) { this(condition, name, null, null, Cardinality.UNKNOWN); }
+   }
 
    static List<String> read(DatabaseMetaData metadata, String catalog, String schema, Site site) throws SQLException {
       return readNamed(metadata, catalog, schema, site).stream().map(ForeignKey::condition).distinct().toList();
@@ -175,6 +180,7 @@ final class JoinSuggestions {
       collect(metadata, catalog, leftSchema, rightSchema, fold(metadata, site.leftTable()), fold(metadata, site.rightTable()), site.leftAlias(), site.rightAlias(), keys);
       collect(metadata, catalog, rightSchema, leftSchema, fold(metadata, site.rightTable()), fold(metadata, site.leftTable()), site.rightAlias(), site.leftAlias(), keys);
       List<ForeignKey> results = new ArrayList<>();
+      Map<String, List<java.util.Set<String>>> uniqueKeys = new java.util.HashMap<>();
       for (var entry : keys.entrySet()) {
          List<Column> columns = entry.getValue();
          columns.sort(java.util.Comparator.comparingInt(Column::sequence));
@@ -182,7 +188,13 @@ final class JoinSuggestions {
          List<String> conditions = new ArrayList<>();
          for (Column column : columns) conditions.add(column.condition());
          String name = entry.getKey().substring(entry.getKey().indexOf('/') + 1);
-         results.add(new ForeignKey(String.join(" AND ", conditions), name));
+         String child = entry.getKey().substring(0, entry.getKey().indexOf('/'));
+         boolean leftChild = child.equals(site.leftAlias());
+         String parent = leftChild ? site.rightAlias() : site.leftAlias();
+         var foreignColumns = columns.stream().map(Column::foreignColumn).collect(java.util.stream.Collectors.toSet());
+         Cardinality cardinality = cardinality(metadata, catalog, leftChild ? leftSchema : rightSchema,
+            fold(metadata, leftChild ? site.leftTable() : site.rightTable()), foreignColumns, uniqueKeys);
+         results.add(new ForeignKey(String.join(" AND ", conditions), name, child, parent, cardinality));
       }
       return results.stream().distinct().toList();
    }
@@ -259,7 +271,7 @@ final class JoinSuggestions {
             String key = foreignAlias + "/" + name;
             String condition = foreignAlias + "." + quote(metadata, foreignColumn) + " = " +
                primaryAlias + "." + quote(metadata, primaryColumn);
-            keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(sequence, condition));
+            keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(sequence, condition, foreignColumn));
          }
       }
    }
@@ -280,10 +292,73 @@ final class JoinSuggestions {
                String condition = foreignColumn == null || primaryColumn == null ? null
                   : foreignAlias + "." + quote(metadata, foreignColumn) + " = " +
                      primaryAlias + "." + quote(metadata, primaryColumn);
-               keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(rows.getInt(2), condition));
+               keys.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Column(rows.getInt(2), condition, foreignColumn));
             }
          }
       }
+   }
+
+   /**
+    * One parent row matches at most one child row when the child's key columns contain a whole primary key or a whole
+    * unique index without a filter or expression (#37); MANY when the metadata lists none; UNKNOWN when it cannot be read.
+    */
+   private static Cardinality cardinality(DatabaseMetaData metadata, String catalog, String schema, String table,
+         java.util.Set<String> foreignColumns, Map<String, List<java.util.Set<String>>> cache) {
+      List<java.util.Set<String>> unique = cache.computeIfAbsent(schema + "." + table, ignored -> {
+         try { return uniqueColumnSets(metadata, catalog, schema, table); } catch (SQLException | RuntimeException e) { return null; }
+      });
+      if (unique == null || foreignColumns.contains(null)) return Cardinality.UNKNOWN;
+      for (var columns : unique) if (!columns.isEmpty() && foreignColumns.containsAll(columns)) return Cardinality.ONE;
+      return Cardinality.MANY;
+   }
+
+   static List<java.util.Set<String>> uniqueColumnSets(DatabaseMetaData metadata, String catalog, String schema, String table) throws SQLException {
+      var result = new ArrayList<java.util.Set<String>>();
+      var primary = new java.util.HashSet<String>();
+      try (ResultSet rows = metadata.getPrimaryKeys(catalog, schema, table)) {
+         while (rows.next()) primary.add(rows.getString("COLUMN_NAME"));
+      }
+      if (!primary.isEmpty()) result.add(primary);
+      var indexes = new LinkedHashMap<String, java.util.Set<String>>();
+      var unusable = new java.util.HashSet<String>();
+      try (ResultSet rows = metadata.getIndexInfo(catalog, schema, table, true, true)) {
+         while (rows.next()) {
+            String index = rows.getString("INDEX_NAME");
+            if (index == null || rows.getShort("TYPE") == DatabaseMetaData.tableIndexStatistic || rows.getBoolean("NON_UNIQUE")) continue;
+            String column = rows.getString("COLUMN_NAME"), filter = rows.getString("FILTER_CONDITION");
+            if (column == null || filter != null && !filter.isBlank()) unusable.add(index);
+            else indexes.computeIfAbsent(index, ignored -> new java.util.HashSet<>()).add(column);
+         }
+      }
+      // The SQLite driver does not report partial indexes as filtered; its pragma does.
+      if ("SQLite".equalsIgnoreCase(metadata.getDatabaseProductName()) && !indexes.isEmpty()) {
+         try (var query = metadata.getConnection().prepareStatement("SELECT name, partial FROM pragma_index_list(?)")) {
+            query.setString(1, table);
+            try (ResultSet rows = query.executeQuery()) { while (rows.next()) if (rows.getInt(2) != 0) unusable.add(rows.getString(1)); }
+         }
+      }
+      for (var entry : indexes.entrySet()) if (!unusable.contains(entry.getKey())) result.add(entry.getValue());
+      return result;
+   }
+
+   private static final java.util.regex.Pattern AGGREGATE_OVER = java.util.regex.Pattern.compile(
+      "(?i)\\b(SUM|AVG|COUNT)\\s*\\(\\s*(DISTINCT\\s+)?([A-Za-z_][A-Za-z0-9_$]*)\\.");
+
+   /**
+    * A short note for a key's list label (#37): several child rows per parent row repeat the parent's rows, and a
+    * SUM, AVG or COUNT over parent columns in {@code statement} then counts each parent row once per match.
+    */
+   static String multiplicationNote(Cardinality cardinality, String parent, String child, String statement) {
+      if (parent == null || child == null) return "";
+      if (cardinality == Cardinality.ONE) return "at most one " + child + " row per " + parent + " row";
+      if (cardinality != Cardinality.MANY) return "";
+      String note = "one " + parent + " row can match several " + child + " rows";
+      var matcher = AGGREGATE_OVER.matcher(statement == null ? "" : statement);
+      while (matcher.find()) {
+         if (matcher.group(2) == null && matcher.group(3).equalsIgnoreCase(parent))
+            return note + "; " + matcher.group(1).toUpperCase(Locale.ROOT) + " over " + parent + " columns counts each " + parent + " row once per match";
+      }
+      return note;
    }
 
    private static String fold(DatabaseMetaData metadata, String name) throws SQLException {
@@ -298,5 +373,5 @@ final class JoinSuggestions {
       return quote + name.replace(quote, quote + quote) + quote;
    }
 
-   private record Column(int sequence, String condition) {}
+   private record Column(int sequence, String condition, String foreignColumn) {}
 }

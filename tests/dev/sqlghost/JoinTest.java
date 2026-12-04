@@ -80,6 +80,38 @@ public class JoinTest {
       var cteSites = JoinSuggestions.query("WITH recent AS (SELECT 1) SELECT * FROM sg_one o JOIN sg_many m ON ").sites();
       check(cteSites.size() == 1 && JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, cteSites.getFirst()).equals(single),
          "foreign key in a CTE statement: " + cteSites);
+      // Issue #37: a non-unique child key repeats parent rows; a unique or primary child key does not.
+      statement.execute("CREATE TABLE sg_order (id INTEGER PRIMARY KEY, total REAL)");
+      statement.execute("CREATE TABLE sg_item (id INTEGER PRIMARY KEY, order_id INTEGER, CONSTRAINT sg_fk_item FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE TABLE sg_detail (order_id INTEGER PRIMARY KEY, CONSTRAINT sg_fk_detail FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE TABLE sg_invoice (id INTEGER PRIMARY KEY, order_id INTEGER, CONSTRAINT sg_fk_invoice FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE UNIQUE INDEX sg_invoice_order ON sg_invoice(order_id)");
+      statement.execute("CREATE TABLE sg_note (id INTEGER PRIMARY KEY, order_id INTEGER, active INTEGER, CONSTRAINT sg_fk_note FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE UNIQUE INDEX sg_note_active ON sg_note(order_id) WHERE active = 1");
+      java.util.function.BiFunction<String, String, JoinSuggestions.ForeignKey> key = (child, alias) -> {
+         try {
+            var keys = JoinSuggestions.readNamed(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_order", "o", child, alias));
+            check(keys.size() == 1, "one key to " + child + ": " + keys);
+            return keys.getFirst();
+         } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
+      };
+      var item = key.apply("sg_item", "i");
+      check(item.cardinality() == JoinSuggestions.Cardinality.MANY && "o".equals(item.parent()) && "i".equals(item.child()), "order items: " + item);
+      check(key.apply("sg_detail", "d").cardinality() == JoinSuggestions.Cardinality.ONE, "primary key child");
+      check(key.apply("sg_invoice", "v").cardinality() == JoinSuggestions.Cardinality.ONE, "unique index child");
+      check(key.apply("sg_note", "n").cardinality() == JoinSuggestions.Cardinality.MANY, "partial unique index is not proof: " + key.apply("sg_note", "n"));
+      String sum = "SELECT SUM(o.total) FROM sg_order o JOIN sg_item i ON ";
+      check(JoinSuggestions.multiplicationNote(item.cardinality(), "o", "i", sum)
+         .equals("one o row can match several i rows; SUM over o columns counts each o row once per match"), "SUM note");
+      check(JoinSuggestions.multiplicationNote(item.cardinality(), "o", "i", "SELECT COUNT(DISTINCT o.id) FROM sg_order o JOIN sg_item i ON ")
+         .equals("one o row can match several i rows"), "DISTINCT aggregate is not flagged");
+      check(JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.ONE, "o", "d", sum).equals("at most one d row per o row"), "one note");
+      check(JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.UNKNOWN, "o", "i", sum).isEmpty(), "unknown stays silent");
+      // The repetition is real: one order of 100 with two items sums to 200 after the JOIN.
+      statement.execute("INSERT INTO sg_order VALUES (1, 100)");
+      statement.execute("INSERT INTO sg_item VALUES (1, 1), (2, 1)");
+      try (var rows = statement.executeQuery(sum + item.condition())) { rows.next(); check(rows.getDouble(1) == 200, "multiplied sum " + rows.getDouble(1)); }
+      for (String table : List.of("sg_note", "sg_invoice", "sg_detail", "sg_item", "sg_order")) statement.execute("DROP TABLE " + table);
       statement.execute("DROP TABLE sg_many");
       statement.execute("DROP TABLE sg_one");
       statement.execute("DROP TABLE sg_flight");
