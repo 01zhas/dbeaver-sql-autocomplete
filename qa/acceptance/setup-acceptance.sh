@@ -13,14 +13,14 @@ set -euo pipefail
 ACC=${SQLGHOST_ACCEPTANCE_DIR:-$HOME/SQLGhostAcceptance}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SOURCE_APP=${SQLGHOST_SOURCE_APP:-/Applications/DBeaver.app}
-# Candidate: the published stable 3.1.0 (downloaded); upgrade copy: the published stable 3.0.1.
+# Candidate: the published 3.1.1-beta.1 (downloaded); upgrade copy: the published stable 3.1.0.
 RELEASES=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download
-CANDIDATE_URL=$RELEASES/v3.1.0/sql-ghost-text-3.1.0-p2.zip
-CANDIDATE_SHA=dd36c8f7e16b9cd0db05f615e78e435128451cfdb07ad605851bbe5167fe8214
-CANDIDATE_VERSION=3.1.0.v202612041202
-BASE_URL=$RELEASES/v3.0.1/sql-ghost-text-3.0.1-p2.zip
-BASE_SHA=d244bebc16a47609ab91169f63bd42cb54edf20d572bad119ae742e40b437201
-BASE_VERSION=3.0.1.v202612041024
+CANDIDATE_URL=$RELEASES/v3.1.1-beta.1/sql-ghost-text-3.1.1-beta.1-p2.zip
+CANDIDATE_SHA=1ccfd7f1df6427a2d5669748e8d0732d21880ce247bef84ced486b8a7552604b
+CANDIDATE_VERSION=3.1.1.v202612041254-beta1
+BASE_URL=$RELEASES/v3.1.0/sql-ghost-text-3.1.0-p2.zip
+BASE_SHA=dd36c8f7e16b9cd0db05f615e78e435128451cfdb07ad605851bbe5167fe8214
+BASE_VERSION=3.1.0.v202612041202
 SQLITE_JDBC=${SQLITE_JAR:-$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar}
 SQLITE_SHA=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291
 FEATURE=dev.sqlghost.dbeaver.feature.feature.group
@@ -116,7 +116,7 @@ setup() {
   sha_ok "$candidate" "$CANDIDATE_SHA" || die "candidate ZIP checksum mismatch"
   printf '%s  %s\n' "$CANDIDATE_SHA" "$(basename "$candidate")" >"$ACC/candidate/SHA256SUMS"
   curl -fsSL -o "$base" "$BASE_URL"
-  sha_ok "$base" "$BASE_SHA" || die "3.0.1 ZIP checksum mismatch"
+  sha_ok "$base" "$BASE_SHA" || die "base ZIP checksum mismatch"
 
   say "Creating synthetic fixtures"
   /usr/bin/python3 -I "$REPO/qa/acceptance/create-fixtures.py" "$ACC/fixtures-a" >/dev/null

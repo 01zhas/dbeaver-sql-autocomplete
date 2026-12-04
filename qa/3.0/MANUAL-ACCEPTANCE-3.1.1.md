@@ -10,8 +10,8 @@ Reference behavior: DataGrip's automatic completion ([docs](https://www.jetbrain
 
 | Item | Value |
 |---|---|
-| Version | `@VER@` (pre-release `v3.1.1-beta.1`) |
-| ZIP SHA-256 | `@SHA@` (the setup script downloads and checks it) |
+| Version | `3.1.1.v202612041254-beta1` (pre-release `v3.1.1-beta.1`) |
+| ZIP SHA-256 | `1ccfd7f1df6427a2d5669748e8d0732d21880ce247bef84ced486b8a7552604b` (the setup script downloads and checks it) |
 | Upgrade baseline | published stable `3.1.0.v202612041202` (the upgrade copy) |
 
 ## Setup (Terminal)
@@ -84,7 +84,7 @@ Connect to **Acceptance Music**, open a new SQL editor on it, and check **Prefer
 
 ### DC-07 · Upgrade from stable 3.1.0 (at the end)
 
-Quit the acceptance copy, then `open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app --args -clean` (stable 3.1.0). Connect, execute `SELECT g.Name FROM Genre g ORDER BY g.Name;`, then **Help → Install New Software → Add… → Archive…**, choose `~/SQLGhostAcceptance/candidate/sql-ghost-text-3.1.1-beta.1-p2.zip`, install, trust and restart. **Help → Installation Information** lists `@VER@`; DC-01 step 1 works; typing `SELECT g.Name FROM Genre g ` still offers `ORDER BY g.Name`.
+Quit the acceptance copy, then `open -n ~/SQLGhostAcceptance/DBeaver-Upgrade.app --args -clean` (stable 3.1.0). Connect, execute `SELECT g.Name FROM Genre g ORDER BY g.Name;`, then **Help → Install New Software → Add… → Archive…**, choose `~/SQLGhostAcceptance/candidate/sql-ghost-text-3.1.1-beta.1-p2.zip`, install, trust and restart. **Help → Installation Information → Plug-ins** shows exactly one `dev.sqlghost.dbeaver` (#65) and the installed software lists `3.1.1.v202612041254-beta1`; DC-01 step 1 works; typing `SELECT g.Name FROM Genre g ` still offers `ORDER BY g.Name`.
 
 **Result:**
 
