@@ -16,6 +16,7 @@ public class MetadataQueueProbe {
    }
 
    public static void main(String[] args) throws Exception {
+      boolean speculative = System.getProperty("sqlghost.qa.metadata", "baseline").equals("baseline");
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:"); var inspector = new ColumnInspector()) {
          try (var sql = db.createStatement()) {
             sql.execute("CREATE TABLE probe (speculative INTEGER, requested TEXT)");
@@ -46,7 +47,7 @@ public class MetadataQueueProbe {
                case "isConnected" -> true;
                case "getContextDefaults" -> null;
                case "openSession" -> {
-                  if (opens.incrementAndGet() == 1) {
+                  if (opens.incrementAndGet() == 1 && speculative) {
                      started.countDown();
                      await(release);
                   }
@@ -58,12 +59,14 @@ public class MetadataQueueProbe {
          var requested = new ColumnInspector.Ref(relation, "requested");
          var details = new CountDownLatch(1);
          var result = new java.util.concurrent.atomic.AtomicReference<ColumnInspector.Info>();
-         inspector.inspect(context, new ColumnInspector.Ref(relation, "speculative"), ignored -> {});
-         await(started);
+         if (speculative) {
+            inspector.inspect(context, new ColumnInspector.Ref(relation, "speculative"), ignored -> {});
+            await(started);
+         }
          long submitted = System.nanoTime();
          try {
             inspector.inspect(context, requested, info -> { result.set(info); details.countDown(); });
-            if (details.await(100, TimeUnit.MILLISECONDS) || opens.get() != 1)
+            if (speculative && (details.await(100, TimeUnit.MILLISECONDS) || opens.get() != 1))
                throw new AssertionError("Selected details bypassed the running speculative lookup");
          } finally {
             release.countDown();
@@ -74,8 +77,8 @@ public class MetadataQueueProbe {
          long warmStart = System.nanoTime();
          inspector.inspect(context, requested, result::set);
          double warmMs = (System.nanoTime() - warmStart) / 1_000_000.0;
-         if (opens.get() != 2 || inspector.cachedInfo(context, requested) == null) throw new AssertionError("Expected cache hit");
-         System.out.printf(java.util.Locale.ROOT, "worker-only: queued cold %.2f ms, warm %.2f ms, sessions %d%n", coldMs, warmMs, opens.get());
+         if (opens.get() != (speculative ? 2 : 1) || inspector.cachedInfo(context, requested) == null) throw new AssertionError("Expected cache hit");
+         System.out.printf(java.util.Locale.ROOT, "worker-only %s: cold %.2f ms, warm %.2f ms, sessions %d%n", speculative ? "baseline" : "on demand", coldMs, warmMs, opens.get());
       }
    }
 }
