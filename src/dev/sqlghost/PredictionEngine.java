@@ -290,7 +290,7 @@ final class PredictionEngine {
       for (var match : history.latest(context.connectionId(), context.dialect(), catalog, schema,
             context.tokens(), context.partialToken(), deadline)) {
          var result = replay(context, offered, deadline, identifiersConfirmed && sameDefaults(match, catalog, schema),
-            match.statementTokens(), match.spelling(), Origin.EXACT_HISTORY);
+            match.statementTokens(), match.spelling(), match.lineBreaks(), Origin.EXACT_HISTORY);
          if (result != Result.EMPTY || expired(deadline)) return result;
       }
       return Result.EMPTY;
@@ -309,7 +309,7 @@ final class PredictionEngine {
          var spelling = SqlCompletionContext.bindTemplate(context.statement(), context.cursorOffset(), normalized, currentAliases, match);
          if (spelling == null) continue;
          var result = replay(context, offered, deadline, true, spelling.stream().map(HistoryIndex::key).toList(),
-            spelling, Origin.TEMPLATE);
+            spelling, match.lineBreaks(), Origin.TEMPLATE);
          if (result != Result.EMPTY) return result;
       }
       return Result.EMPTY;
@@ -320,7 +320,7 @@ final class PredictionEngine {
    }
 
    private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
-         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, Origin origin) {
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.BitSet lineBreaks, Origin origin) {
       int start = context.tokens().size();
       var state = context;
       var explanation = new ArrayList<Ranked>();
@@ -374,6 +374,8 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
+         // Inline ghost text is one line: stop where the user broke the line rather than offer it flattened (#42).
+         if (lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty())) break;
          String nextSuffix = suffix + ((virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))

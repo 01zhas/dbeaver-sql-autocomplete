@@ -53,7 +53,8 @@ final class HistoryIndex {
       }
    }
    private static final Count EMPTY = new Count(0, 0, 0, 0, 0, 0);
-   record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases) {
+   record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases,
+         java.util.BitSet lineBreaks) {
       long observations() { return counter.raw(); }
    }
    private static final String DELIMITER = "\u001f";
@@ -65,7 +66,7 @@ final class HistoryIndex {
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
             boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
-            Map<Integer, SqlCompletionContext.AliasUse> aliases, boolean rebuilding) {
+            Map<Integer, SqlCompletionContext.AliasUse> aliases, java.util.BitSet lineBreaks, boolean rebuilding) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
             increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
@@ -84,7 +85,7 @@ final class HistoryIndex {
             var existing = statements.get(key);
             statements.put(key, new HistoryRecord(tokens,
                HistoryIndex.update(existing == null ? EMPTY : existing.counter(), increment, timestamp, newObservation, sessionObservation),
-               key, catalog, schema, spelling, Map.copyOf(aliases)));
+               key, catalog, schema, spelling, Map.copyOf(aliases), lineBreaks));
             recent.clear();
          } finally { publication.unlockWrite(stamp); }
       }
@@ -212,9 +213,24 @@ final class HistoryIndex {
       };
    }
 
+   /** Token positions preceded by a line break in the user's statement (#42); comments between tokens count as their line breaks. */
+   static java.util.BitSet lineBreaks(String sql, List<Lexeme> lexemes) {
+      var breaks = new java.util.BitSet();
+      for (int i = 1; i < lexemes.size(); i++)
+         if (sql.substring(lexemes.get(i-1).end(), lexemes.get(i).start()).indexOf('\n') >= 0) breaks.set(i);
+      return breaks;
+   }
+
+   /** Tokens with literals masked; a gap holding a line break keeps a bare line break, so no indentation or comment text is stored. */
    static String sanitizedStatement(String sql) {
-      return tokenize(sql).stream().map(token -> safeSpelling(sql, token))
-         .collect(java.util.stream.Collectors.joining(" "));
+      var lexemes = tokenize(sql);
+      var breaks = lineBreaks(sql, lexemes);
+      var result = new StringBuilder();
+      for (int i = 0; i < lexemes.size(); i++) {
+         if (i > 0) result.append(breaks.get(i) ? '\n' : ' ');
+         result.append(safeSpelling(sql, lexemes.get(i)));
+      }
+      return result.toString();
    }
 
    static Site site(String sql, int offset) {
@@ -277,13 +293,14 @@ final class HistoryIndex {
             List<Integer> exactIds = intern(index, exactTokens);
             List<Integer> templateIds = intern(index, normalized);
             List<String> spelling = completed ? lexemes.stream().map(token -> safeSpelling(statement, token)).toList() : null;
+            var lineBreaks = completed ? lineBreaks(statement, lexemes) : null;
             var scope = new StatementKey(dialect, catalog, schema);
             index.exact.computeIfAbsent(scope, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
-               spelling, Map.of(), rebuilding);
+               spelling, Map.of(), lineBreaks, rebuilding);
             index.templates.computeIfAbsent(scope, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
-               spelling, templateAliases, rebuilding);
+               spelling, templateAliases, lineBreaks, rebuilding);
             for (int i = 0; i < lexemes.size(); i++) {
                String left = sql.substring(0, lexemes.get(i).start());
                Site site = site(left, left.length());
