@@ -9,8 +9,10 @@ requires the relevant verification and an approved release.
 
 ## Released versions
 
+- [3.1.1 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1)
+  is the latest stable release (identifier discovery hotfix).
 - [3.1.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0)
-  is the latest stable release (prediction engine improvements). See the
+  delivered prediction engine improvements. See the
   [release notes](RELEASE-NOTES.md) for evidence and known limitations; the
   useful-length target of gate 10 is still not met (#23).
 - [3.0.1 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1)
