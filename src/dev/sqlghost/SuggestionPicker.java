@@ -86,6 +86,7 @@ final class SuggestionPicker extends PopupDialog {
          if (data.text().contains("\nPrimary key")) kind = Kind.PRIMARY_KEY;
          else if (data.text().contains("\nForeign key → ")) kind = Kind.FOREIGN_KEY;
          if (!data.typeName().isBlank()) meta = data.typeName();
+         if (ColumnInspector.leadingIndex(data.text())) meta += "  ·  indexed";
       }
       int start = 0, end = 0;
       String lower = name.toLowerCase(Locale.ROOT);
@@ -462,7 +463,8 @@ final class SuggestionPicker extends PopupDialog {
    private String displayLabel(CompletionChoices.Choice choice) {
       ColumnInspector.Info data = columnInfo.get(choice.column());
       if (data == null || data.typeName().isBlank()) return choice.label();
-      return row(choice, null, null).name() + "  ·  " + data.typeName();
+      Row row = row(choice, data, null);
+      return row.name() + "  ·  " + (choice.column().table() ? data.typeName() : row.meta());
    }
    private void preload() {
       String currentScope = scope();

@@ -295,6 +295,12 @@ final class ColumnInspector implements AutoCloseable {
       lines.stream().sorted().limit(4).forEach(line -> text.append(line.substring(1)));
    }
 
+   /** #32: the details report an index whose first column is this column (usable for an equality or range on it alone). */
+   static boolean leadingIndex(String details) {
+      return details.lines().anyMatch(line -> line.startsWith("Index ") && (line.contains("(single column") || line.contains("(leading of"))
+         && !line.contains("partial") && !line.contains("contains expressions"));
+   }
+
    private static void appendForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
       try {
          if ("SQLite".equalsIgnoreCase(md.getDatabaseProductName())) {

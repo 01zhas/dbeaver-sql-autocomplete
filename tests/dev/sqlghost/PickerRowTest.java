@@ -24,6 +24,13 @@ public class PickerRowTest {
       expect(SuggestionPicker.row(column, key, null), "Title", "INTEGER", SuggestionPicker.Kind.PRIMARY_KEY, 0, 2);
       var foreign = new ColumnInspector.Info("Column: main.Album.ArtistId\nType: INTEGER\nForeign key → Artist.ArtistId", Types.INTEGER, "INTEGER");
       expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
+      // #32: a leading or single-column index is marked; second positions, partial and expression indexes are not.
+      var indexed = new ColumnInspector.Info(foreign.text() + "\nIndex album_artist (leading of 2)", Types.INTEGER, "INTEGER");
+      expect(SuggestionPicker.row(column, indexed, null), "Title", "INTEGER  ·  indexed", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
+      for (String line : List.of("Index a (position 2 of 2)", "Index b (single column, partial: applies only where its condition holds)",
+            "Index c (leading of 2, contains expressions)"))
+         expect(SuggestionPicker.row(column, new ColumnInspector.Info(info.text() + "\n" + line, Types.NVARCHAR, "NVARCHAR"), null),
+            "Title", "NVARCHAR", SuggestionPicker.Kind.COLUMN, 0, 2);
 
       // Issue #2: Shift+Tab is taken from the editor only when the examples action applies.
       if (!SuggestionPicker.sampleable(column, true)) throw new AssertionError("A verified column must offer examples");
