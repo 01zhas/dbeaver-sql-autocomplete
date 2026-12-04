@@ -98,6 +98,12 @@ public final class HistoryCapture implements BundleActivator {
          }
          closing.forEach(GhostTextAddIn::stopWithBundle);
          FEEDBACK.close();
+         try {
+            // close() only queues the final save; wait (bounded) so the last observations reach the disk before exit.
+            FEEDBACK.awaitClosed(5, java.util.concurrent.TimeUnit.SECONDS);
+         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+         }
          METADATA.close();
          DatabaseCapabilities.close();
          SEMANTICS.close();

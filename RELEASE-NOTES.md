@@ -2,12 +2,13 @@
 
 ## 3.0.0-beta.5
 
-Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040606-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040608-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
 
 ### What's new
 
 - **Multiline history**: when an earlier statement was written over several lines, the replayed suggestion now ends at its line break. Ghost Text shows one line, so the rest was previously offered flattened onto the current line, which no longer matched your layout. Continue on the next line to get the next part. History stores only the positions of line breaks, never comments or indentation (#42).
 - **ORDER BY after a set operation**: `ORDER BY` after `UNION`, `INTERSECT` or `EXCEPT` offers the first arm's output aliases, which is what the engines accept (#34).
+- **Shutdown save**: when DBeaver closes, the plug-in now waits up to 5 seconds for the final history save. Before, the save was only queued and could be cut off by the exit, losing the last few observations.
 - **Offline install**: [INSTALL.md](INSTALL.md) explains that the release ZIP registers the beta channel for later updates, and how to keep the installation strictly offline (#20).
 - Everything from beta 4.
 

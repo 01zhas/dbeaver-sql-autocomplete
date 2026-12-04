@@ -1,6 +1,6 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.0.0 Beta 5 (plug-in version `3.0.0.v202612040606-beta5`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
+Applies to 3.0.0 Beta 5 (plug-in version `3.0.0.v202612040608-beta5`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
 
 ## Before you start
 
@@ -19,7 +19,7 @@ Applies to 3.0.0 Beta 5 (plug-in version `3.0.0.v202612040606-beta5`) on DBeaver
 3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
 4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 5. Restart DBeaver when asked.
-6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612040606-beta5` once. Open a SQL editor and type `SEL`.
+6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612040608-beta5` once. Open a SQL editor and type `SEL`.
 
 ## Updates
 
