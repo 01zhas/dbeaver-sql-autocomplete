@@ -74,7 +74,7 @@ final class SuggestionPicker extends PopupDialog {
          case "Value" -> valueKind(name);
          case "Compatible argument" -> Kind.ARGUMENT;
          default -> choice.function() != null ? Kind.FUNCTION
-            : meta.startsWith("Foreign key") || meta.startsWith("Similar columns") ? Kind.JOIN
+            : meta.startsWith("Foreign key") || meta.startsWith("Virtual foreign key") || meta.startsWith("Similar columns") ? Kind.JOIN
             : choice.column() != null ? (choice.column().table() ? Kind.TABLE : Kind.COLUMN) : Kind.OTHER;
       };
       if (choice.column() != null && data != null && choice.column().table()) {

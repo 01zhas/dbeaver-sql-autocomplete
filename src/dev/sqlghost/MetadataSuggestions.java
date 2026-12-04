@@ -46,12 +46,16 @@ final class MetadataSuggestions implements AutoCloseable {
          if (catalog == null && metadata.supportsCatalogsInTableDefinitions()) catalog = jdbc.getCatalog();
          if (schema == null && metadata.supportsSchemasInTableDefinitions()) schema = jdbc.getSchema();
          List<String> result = new java.util.ArrayList<>();
+         var container = context.getDataSource() == null ? null : context.getDataSource().getContainer();
+         var virtualModel = container == null ? null : container.getVirtualModel();
          for (JoinSuggestions.Site site : lookup.sites()) {
-            List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site);
+            List<JoinSuggestions.ForeignKey> foreignKeys = JoinSuggestions.readNamed(metadata, catalog, schema, site,
+               virtualModel, container == null ? null : container.getId());
             List<String> keys = foreignKeys.stream().map(JoinSuggestions.ForeignKey::condition).toList();
             for (JoinSuggestions.ForeignKey key : foreignKeys) {
                result.add("F:" + key.condition() + "\t" + key.name() + "\t" + key.cardinality() + "\t" + key.parent() + "\t" + key.child()
-                  + "\t" + JoinSuggestions.indexNote(key.childIndexed(), key.parentIndexed(), key.child(), key.parent()));
+                  + "\t" + JoinSuggestions.indexNote(key.childIndexed(), key.parentIndexed(), key.child(), key.parent())
+                  + (key.virtual() ? "\tvirtual" : ""));
                String left = SchemaGraph.canonical(site.leftSchema() == null ? schema : site.leftSchema(), site.leftTable().toLowerCase(Locale.ROOT));
                String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
                boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");

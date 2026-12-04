@@ -171,11 +171,13 @@ if [[ -n "${POSTGRES_URL:-}" ]]; then
   java -cp "$output:$classpath" dev.sqlghost.JoinTest
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.JoinTest "$POSTGRES_URL"
+  java -cp "$output:$classpath" dev.sqlghost.VirtualKeysTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.TemporalExpressionsTest "$POSTGRES_URL"
   java -cp "$output:$classpath" dev.sqlghost.PostgresSchemaDiscoveryTest "$POSTGRES_URL"
 else
   java -cp "$output:$classpath" dev.sqlghost.ColumnInspectorTest
   java -cp "$output:$classpath" dev.sqlghost.JoinTest
+  java -cp "$output:$classpath" dev.sqlghost.VirtualKeysTest
 fi
 
 if [[ -n "${STARROCKS_URL:-}" ]]; then

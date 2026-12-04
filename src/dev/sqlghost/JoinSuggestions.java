@@ -170,7 +170,11 @@ final class JoinSuggestions {
     * columns are exactly that side's key columns. False also means unknown: no "unindexed" claim is derived from it.
     */
    record ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality,
-         boolean childIndexed, boolean parentIndexed) {
+         boolean childIndexed, boolean parentIndexed, boolean virtual) {
+      ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality,
+            boolean childIndexed, boolean parentIndexed) {
+         this(condition, name, child, parent, cardinality, childIndexed, parentIndexed, false);
+      }
       ForeignKey(String condition, String name) { this(condition, name, null, null, Cardinality.UNKNOWN, false, false); }
       ForeignKey(String condition, String name, String child, String parent, Cardinality cardinality) {
          this(condition, name, child, parent, cardinality, false, false);
@@ -237,11 +241,33 @@ final class JoinSuggestions {
    }
 
    static List<ForeignKey> readNamed(DatabaseMetaData metadata, String catalog, String schema, Site site) throws SQLException {
+      return readNamed(metadata, catalog, schema, site, null, null);
+   }
+
+   /**
+    * Declared keys from JDBC, then (#8) DBeaver virtual foreign keys between the same two relations, read from the
+    * connection's local virtual model without SQL. A virtual key with the same condition as a declared key is dropped.
+    */
+   static List<ForeignKey> readNamed(DatabaseMetaData metadata, String catalog, String schema, Site site,
+         org.jkiss.dbeaver.model.virtual.DBVModel model, String dataSourceId) throws SQLException {
       Map<String, List<Column>> keys = new LinkedHashMap<>();
       String leftSchema = site.leftSchema() == null ? schema : fold(metadata, site.leftSchema());
       String rightSchema = site.rightSchema() == null ? schema : fold(metadata, site.rightSchema());
       collect(metadata, catalog, leftSchema, rightSchema, fold(metadata, site.leftTable()), fold(metadata, site.rightTable()), site.leftAlias(), site.rightAlias(), keys);
       collect(metadata, catalog, rightSchema, leftSchema, fold(metadata, site.rightTable()), fold(metadata, site.leftTable()), site.rightAlias(), site.leftAlias(), keys);
+      java.util.Set<String> virtual = new java.util.HashSet<>();
+      if (model != null && dataSourceId != null) {
+         Map<String, List<Column>> found = new LinkedHashMap<>();
+         VirtualKeys.collect(model, dataSourceId, catalog, leftSchema, rightSchema, fold(metadata, site.leftTable()), fold(metadata, site.rightTable()),
+            (child, parent) -> qualifiedCondition(metadata, site.leftAlias(), child, site.rightAlias(), parent), site.leftAlias(), found);
+         VirtualKeys.collect(model, dataSourceId, catalog, rightSchema, leftSchema, fold(metadata, site.rightTable()), fold(metadata, site.leftTable()),
+            (child, parent) -> qualifiedCondition(metadata, site.rightAlias(), child, site.leftAlias(), parent), site.rightAlias(), found);
+         for (var entry : found.entrySet()) {
+            String key = entry.getKey().replaceFirst("/", "/virtual:");
+            keys.put(key, entry.getValue());
+            virtual.add(key);
+         }
+      }
       List<ForeignKey> results = new ArrayList<>();
       Map<String, List<java.util.Set<String>>> uniqueKeys = new java.util.HashMap<>();
       Map<String, List<List<String>>> indexes = new java.util.HashMap<>();
@@ -252,6 +278,8 @@ final class JoinSuggestions {
          List<String> conditions = new ArrayList<>();
          for (Column column : columns) conditions.add(column.condition());
          String name = entry.getKey().substring(entry.getKey().indexOf('/') + 1);
+         boolean isVirtual = virtual.contains(entry.getKey());
+         if (isVirtual) name = VirtualKeys.name(name.substring("virtual:".length()));
          String child = entry.getKey().substring(0, entry.getKey().indexOf('/'));
          boolean leftChild = child.equals(site.leftAlias());
          String parent = leftChild ? site.rightAlias() : site.leftAlias();
@@ -266,7 +294,9 @@ final class JoinSuggestions {
             ignored -> indexColumnLists(metadata, catalog, childSchema, childTable)), foreignColumns);
          boolean parentIndexed = leads(indexes.computeIfAbsent(parentSchema + "." + parentTable,
             ignored -> indexColumnLists(metadata, catalog, parentSchema, parentTable)), primaryColumns);
-         results.add(new ForeignKey(String.join(" AND ", conditions), name, child, parent, cardinality, childIndexed, parentIndexed));
+         String condition = String.join(" AND ", conditions);
+         if (isVirtual && results.stream().anyMatch(key -> !key.virtual() && key.condition().equals(condition))) continue;
+         results.add(new ForeignKey(condition, name, child, parent, cardinality, childIndexed, parentIndexed, isVirtual));
       }
       return results.stream().distinct().toList();
    }
@@ -445,5 +475,13 @@ final class JoinSuggestions {
       return quote + name.replace(quote, quote + quote) + quote;
    }
 
-   private record Column(int sequence, String condition, String foreignColumn, String primaryColumn) {}
+   private static String qualifiedCondition(DatabaseMetaData metadata, String childAlias, String child, String parentAlias, String parent) {
+      try {
+         return childAlias + "." + quote(metadata, child) + " = " + parentAlias + "." + quote(metadata, parent);
+      } catch (SQLException e) {
+         return null;
+      }
+   }
+
+   record Column(int sequence, String condition, String foreignColumn, String primaryColumn) {}
 }
