@@ -152,7 +152,7 @@ final class MetadataSuggestions implements AutoCloseable {
       Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
       if (names == null) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
-      if (!complete && dialect != null && dialect.toLowerCase(Locale.ROOT).contains("postgres") && typed.length() >= 3) {
+      if (!complete && typed.length() >= 3) {
          String fragment = typed.substring(0, Math.min(typed.length(), 32)).toLowerCase(Locale.ROOT);
          for (String bucket : new String[]{fragment.substring(0, 3), fragment}) {
             var refined = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(),
