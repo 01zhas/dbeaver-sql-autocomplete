@@ -374,9 +374,11 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-         // Inline ghost text is one line: stop where the user broke the line rather than offer it flattened (#42).
-         if (lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty())) break;
-         String nextSuffix = suffix + ((virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
+         boolean lineBreak = lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty());
+         if (lineBreak && !MULTILINE_SPIKE) break;
+         String separator = lineBreak ? "\n" :
+            (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
+         String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
@@ -395,6 +397,8 @@ final class PredictionEngine {
       if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
       return Result.EMPTY;
    }
+
+   static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");
 
    private static Candidate aliasDeclaration(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          String alias, Candidate previous) {

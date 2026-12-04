@@ -953,12 +953,28 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          clearPreview();
          return;
       }
+      int firstBreak = choice.suffix().indexOf('\n');
+      if (firstBreak >= 0 && !fitsMultilinePreview(context, choice.suffix())) {
+         if (firstBreak == 0) {
+            clearPreview();
+            return;
+         }
+         choice = new CompletionChoices.Choice(choice.suffix().substring(0, firstBreak), choice.label(),
+            null, false, null, 0, null, null);
+      }
       GhostTextAddIn.Preview next = new GhostTextAddIn.Preview(context, choice, false);
       if (!next.equals(preview)) {
          clearPreview();
          preview = next;
          widget.redraw();
       }
+   }
+
+   private boolean fitsMultilinePreview(Context context, String suffix) {
+      if (widget.getWordWrap() || context.offset() != widget.getCharCount()) return false;
+      long rows = 1 + suffix.chars().filter(ch -> ch == '\n').count();
+      return widget.getLocationAtOffset(context.offset()).y + rows * widget.getLineHeight(context.offset())
+         <= widget.getClientArea().height;
    }
 
    private void paint(PaintEvent var1) {
@@ -968,7 +984,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int var4 = var1.gc.getAlpha();
          var1.gc.setForeground(this.widget.getForeground());
          var1.gc.setAlpha(115);
-         var1.gc.drawText(this.preview.choice().suffix(), var2.x, var2.y, true);
+         String suffix = this.preview.choice().suffix();
+         if (suffix.indexOf('\n') < 0) {
+            var1.gc.drawText(suffix, var2.x, var2.y, true);
+         } else if (fitsMultilinePreview(preview.context(), suffix)) {
+            int y = var2.y;
+            int lineHeight = widget.getLineHeight(preview.context().offset());
+            int x = var2.x;
+            for (String line : suffix.split("\n", -1)) {
+               var1.gc.drawText(line, x, y, true);
+               x = widget.getLeftMargin() - widget.getHorizontalPixel();
+               y += lineHeight;
+            }
+         }
          if (paintedDiagnosticId != diagnosticId) {
             paintedDiagnosticId = diagnosticId;
             trace(PredictionDiagnostics.Outcome.PAINTED, 1);
@@ -1032,7 +1060,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       Preview shown = preview;
       boolean pendingPicker = picker == null && continuationContext != null && automaticPickerRevision == revision;
       Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;
-      boolean visible = shown != null && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
+      boolean visible = shown != null && (shown.choice().suffix().indexOf('\n') < 0 || fitsMultilinePreview(shown.context(), shown.choice().suffix()))
+         && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
       var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
          shown != null && shown.context().equals(context), nativeAssistActive, pendingPicker);
       switch (action) {
