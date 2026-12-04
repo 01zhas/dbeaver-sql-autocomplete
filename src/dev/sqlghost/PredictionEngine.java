@@ -320,7 +320,7 @@ final class PredictionEngine {
    }
 
    private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
-         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.BitSet lineBreaks, Origin origin) {
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.Map<Integer, String> lineBreaks, Origin origin) {
       int start = context.tokens().size();
       var state = context;
       var explanation = new ArrayList<Ranked>();
@@ -374,9 +374,9 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-         boolean lineBreak = lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty());
+         boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
          if (lineBreak && !MULTILINE_SPIKE) break;
-         String separator = lineBreak ? "\n" :
+         String separator = lineBreak ? "\n" + replayIndent(context) + lineBreaks.get(i) :
             (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
          String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
@@ -396,6 +396,11 @@ final class PredictionEngine {
       }
       if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
       return Result.EMPTY;
+   }
+
+   private static String replayIndent(SQLContext context) {
+      int line = Math.max(context.leftText().lastIndexOf('\n'), context.leftText().lastIndexOf('\r'));
+      return HistoryIndex.indentation(context.leftText().substring(line + 1));
    }
 
    static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");

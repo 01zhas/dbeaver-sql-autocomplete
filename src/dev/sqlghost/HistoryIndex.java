@@ -54,7 +54,7 @@ final class HistoryIndex {
    }
    private static final Count EMPTY = new Count(0, 0, 0, 0, 0, 0);
    record HistoryRecord(List<String> statementTokens, Count counter, String fingerprint, String catalog, String schema, List<String> spelling, Map<Integer, SqlCompletionContext.AliasUse> aliases,
-         java.util.BitSet lineBreaks) {
+         Map<Integer, String> lineBreaks) {
       long observations() { return counter.raw(); }
    }
    private static final String DELIMITER = "\u001f";
@@ -66,7 +66,7 @@ final class HistoryIndex {
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
             boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
-            Map<Integer, SqlCompletionContext.AliasUse> aliases, java.util.BitSet lineBreaks, boolean rebuilding) {
+            Map<Integer, SqlCompletionContext.AliasUse> aliases, Map<Integer, String> lineBreaks, boolean rebuilding) {
          StringBuilder prefix = new StringBuilder();
          for (int i = 0; i < tokens.size(); i++) {
             increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
@@ -217,23 +217,39 @@ final class HistoryIndex {
     * Token positions preceded by a line break in the user's statement (#42). The line break that only ends a line comment
     * is not layout: comments are not replayed, so {@code x -- note\nWHERE} continues as {@code x WHERE}.
     */
-   static java.util.BitSet lineBreaks(String sql, List<Lexeme> lexemes) {
-      var breaks = new java.util.BitSet();
+   static Map<Integer, String> lineBreaks(String sql, List<Lexeme> lexemes) {
+      var breaks = new HashMap<Integer, String>();
+      String base = lexemes.isEmpty() ? "" : indentation(sql.substring(0, lexemes.getFirst().start()));
       for (int i = 1; i < lexemes.size(); i++) {
-         String gap = sql.substring(lexemes.get(i-1).end(), lexemes.get(i).start())
-            .replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*\\n?", " ");
-         if (gap.indexOf('\n') >= 0) breaks.set(i);
+         String originalGap = sql.substring(lexemes.get(i-1).end(), lexemes.get(i).start());
+         String gap = originalGap.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\r\\n]*(?:\\r\\n|[\\r\\n])?", " ");
+         int end = Math.max(gap.lastIndexOf('\n'), gap.lastIndexOf('\r'));
+         if (end < 0) continue;
+         int originalEnd = Math.max(originalGap.lastIndexOf('\n'), originalGap.lastIndexOf('\r'));
+         String tail = originalGap.substring(originalEnd + 1);
+         String indent = indentation(tail);
+         breaks.put(i, indent.startsWith(base) ? indent.substring(base.length()) : indent);
       }
       return breaks;
    }
 
-   /** Tokens with literals masked; a gap holding a line break keeps a bare line break, so no indentation or comment text is stored. */
+   static String indentation(String line) {
+      int i = 0;
+      while (i < line.length() && i < 128 && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) i++;
+      return line.substring(0, i);
+   }
+
+   /** Tokens with literals masked. Only horizontal indentation survives a line break. */
    static String sanitizedStatement(String sql) {
       var lexemes = tokenize(sql);
       var breaks = lineBreaks(sql, lexemes);
       var result = new StringBuilder();
       for (int i = 0; i < lexemes.size(); i++) {
-         if (i > 0) result.append(breaks.get(i) ? '\n' : ' ');
+         if (i > 0) {
+            String indent = breaks.get(i);
+            if (indent == null) result.append(' ');
+            else result.append('\n').append(indent);
+         }
          result.append(safeSpelling(sql, lexemes.get(i)));
       }
       return result.toString();

@@ -237,8 +237,8 @@ public class PredictionEngineTest {
       }
       // #42: replay stops where the user's statement broke the line instead of offering it flattened onto one line.
       String multiline = "SELECT a.Title FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title";
-      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\nFROM t"),
-         "Persisted statements keep bare line breaks only: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
+      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\n  FROM t"),
+         "Persisted statements keep indentation and omit comments: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
       check(HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE").equals("SELECT '' FROM t WHERE"),
          "A line break that only ends a comment is not layout: " + HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE"));
       java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> any = (state, token) -> {
@@ -256,11 +256,17 @@ public class PredictionEngineTest {
          var layoutEngine = new PredictionEngine(layout);
          String typed = "SELECT a.Title FROM ";
          var beforeBreak = layoutEngine.latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(beforeBreak.equals("Album a"), "Stop before a line break (restored=" + restored + "): " + beforeBreak);
          var atBreak = layoutEngine.latestExact(context(typed + "Album a"), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(atBreak.isEmpty(), "No flattened continuation at a line end (restored=" + restored + "): " + atBreak);
          var nextLine = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(nextLine.startsWith("WHERE a.Title") && !nextLine.contains("ORDER"), "Continue on the new line (restored=" + restored + "): " + nextLine);
+         if (PredictionEngine.MULTILINE_SPIKE) {
+            check(beforeBreak.startsWith("Album a\n  WHERE"), "Replay original indentation: " + beforeBreak);
+            check(atBreak.startsWith("\n  WHERE"), "Replay starts at a line boundary: " + atBreak);
+         } else {
+            check(beforeBreak.equals("Album a"), "Stop before a line break: " + beforeBreak);
+            check(atBreak.isEmpty(), "No flattened continuation at a line end: " + atBreak);
+            check(!nextLine.contains("ORDER"), "Stop at second line break: " + nextLine);
+         }
+         check(nextLine.startsWith("WHERE a.Title"), "Continue on the current line: " + nextLine);
          var flat = new HistoryIndex();
          flat.observe("sample", "sqlite", "flat", multiline.replace("\n  ", " ").replace("\n", " "), NOW, HistoryIndex.ObservationType.EXECUTION);
          var oneLine = new PredictionEngine(flat).latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();

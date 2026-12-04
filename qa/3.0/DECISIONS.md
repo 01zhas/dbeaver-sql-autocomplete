@@ -51,3 +51,12 @@ mining lifecycle and coordination with installed providers. SWT's direct
 `getLineVerticalIndent` in that case. DBeaver exposes
 `SQLSuggestionTextPainter`; its interaction with multiline layout still needs
 verification. Next validate a mining-based reservation on the actual SQL viewer.
+
+The second prototype reserves space above the next widget line with SWT's
+vertical indent when the host exposes the indent API. It verifies the measured
+geometry before painting and restores the original indent before text edits,
+when scrolling, or when the preview is cleared. The focused SWT test confirmed
+downstream text moved and was restored without a document edit. Word wrap and
+host-managed line styles retain the single-line fallback. The prototype now
+retains bounded horizontal indentation and masks literals in persisted history.
+Full editor verification, viewport edge cases and measurement are still pending.
