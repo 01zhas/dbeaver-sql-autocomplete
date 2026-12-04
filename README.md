@@ -5,14 +5,17 @@
 <p align="center">Local SQL completion from your database metadata and query history.</p>
 
 <p align="center">
-  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0"><img alt="Release 3.0.0" src="https://img.shields.io/badge/release-3.0.0-5B45C2?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/01zhas/dbeaver-sql-autocomplete?sort=date&amp;style=flat-square&amp;color=5B45C2"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/01zhas/dbeaver-sql-autocomplete?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases"><img alt="GitHub release downloads" src="https://img.shields.io/github/downloads/01zhas/dbeaver-sql-autocomplete/total?style=flat-square"></a>
 </p>
 
 <p align="center">
   <strong><a href="#install">Install</a></strong> ·
   <a href="#see-it-work">Watch the demos</a> ·
   <a href="#keyboard">Keyboard shortcuts</a> ·
+  <a href="#development-roadmap">Roadmap</a> ·
   <a href="#documentation">Documentation</a>
 </p>
 
@@ -134,8 +137,33 @@ The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 
 
 Prediction, learning and storage run inside DBeaver. Learned history and values stay in your DBeaver workspace and can contain SQL and literal values from queries you executed. Values from statements that mention passwords, secrets, tokens or keys, and from user and grant commands, are not learned. Example rows are read from the active database only when you press Shift+Tab. Turn learning off or clear learned values in **Preferences → SQL Ghost Text**; clear a connection's history with **Clear SQL Ghost Text History for Current Connection**.
 
+## Development Roadmap
+
+Latest stable release · [3.0.0](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0)
+
+| Milestone | Issue progress |
+| --- | --- |
+| [3.0.1 — Reliability & Bug Fixes](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/2) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/2?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/2) |
+| [3.1.0 — Prediction Engine Improvements](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/3?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) |
+| [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/4?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) |
+| [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/5?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) |
+| [Continuous QA — Quality & Infrastructure](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/6?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) |
+
+Percentages track closed issues in GitHub Milestones. Release readiness also
+depends on the applicable acceptance checks. See the [public roadmap](ROADMAP.md)
+for goals, dependencies and experimental features.
+
 ## Documentation
 
 - **Install and update** · [Installation, verification and rollback](INSTALL.md)
 - **Releases** · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
 - **Project** · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [License](LICENSE.md)
+
+## Star History
+
+<a href="https://www.star-history.com/#01zhas/dbeaver-sql-autocomplete&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=01zhas/dbeaver-sql-autocomplete&amp;type=Date&amp;theme=dark">
+    <img src="https://api.star-history.com/svg?repos=01zhas/dbeaver-sql-autocomplete&amp;type=Date&amp;theme=light" alt="GitHub stars over time for SQL Ghost Text" width="640">
+  </picture>
+</a>
