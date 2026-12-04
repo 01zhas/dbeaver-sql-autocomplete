@@ -520,7 +520,8 @@ public class DiscoveryEditorTest {
          editors.setAccessible(true);
          editors.set(capture, java.util.concurrent.ConcurrentHashMap.newKeySet());
          activeField.set(null, capture);
-         GhostPreferences.STORE.setValue(GhostPreferences.MODE, "auto");
+         // 3.1.1: automatic identifier lists are the standard behavior, by default and without any flag.
+         if (!"auto".equals(GhostPreferences.STORE.getString(GhostPreferences.MODE))) throw new AssertionError("default suggestion mode must be auto");
 
          // SQLEditorBase's static initializer reads the Eclipse editors preference store: provide one in memory.
          var editorsPlugin = unsafe.allocateInstance(org.eclipse.ui.internal.editors.text.EditorsPlugin.class);
