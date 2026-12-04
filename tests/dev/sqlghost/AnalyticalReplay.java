@@ -278,7 +278,7 @@ public final class AnalyticalReplay {
             System.out.printf("CASE\t%d:%d\t%d\t%s\t%s%n", family.id(), i, family.id(), positions.get(i).context(),
                encoded(positions.get(i).expected()));
       }
-      for (int count : new int[] {0, 1, 2, 3, 5, 10}) {
+      for (int count : new int[] {0, 1, 2, 3, 5, 10, 50, 100}) {
          var engine = new Engine();
          corpus.subList(0, TRAIN_END).forEach(family -> engine.observe(family, count));
          for (int start : new int[] {TRAIN_END, VALIDATION_END}) {

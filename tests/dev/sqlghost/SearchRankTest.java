@@ -1,9 +1,18 @@
 package dev.sqlghost;
 
+import java.util.List;
+
 /** #35: picker filter by name, identifier fragments and cached descriptions. */
 public class SearchRankTest {
    public static void main(String[] args) {
       check(CompletionChoices.searchRank("customer_id", "customer_id", "") == 0, "exact");
+      // #54: fragment choices after the prefix ones: delimiter boundary, then contiguous; each replaces the fragment.
+      var fragments = CompletionChoices.relationFragments(List.of("supplierinvoices", "fact_supplier_invoice_daily_snapshot",
+         "invoice_events", "invoice", "billing", "invoice_archive_supplier"), "invoice", null, 96);
+      check(fragments.stream().map(CompletionChoices.Choice::suffix).toList().equals(List.of("fact_supplier_invoice_daily_snapshot",
+         "supplierinvoices")), "fragment order (prefix names excluded): " + fragments);
+      check(fragments.stream().allMatch(choice -> choice.replace() == "invoice".length() && choice.column() != null && choice.column().table()),
+         "fragments replace the typed fragment and carry table metadata");
       check(CompletionChoices.searchRank("cust", "customer_id", "") == 1, "prefix");
       check(CompletionChoices.searchRank("cust id", "customer_id", "") == 2, "fragments");
       check(CompletionChoices.searchRank("id cust", "customer_id", "") == 2, "fragments in any order");

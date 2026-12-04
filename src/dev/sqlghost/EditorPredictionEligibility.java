@@ -19,6 +19,14 @@ final class EditorPredictionEligibility {
       return !blank(document, previousStart, previousEnd);
    }
 
+   /**
+    * #17: suggestions of every kind (Ghost Text, learned values, lists) need one plain caret in an editable, focused
+    * editor. Block selection (column editing) and multiple carets edit several places at once, so nothing is offered.
+    */
+   static boolean singleCaret(boolean focused, boolean editable, boolean blockSelection, int selectionRanges, int selectionCount) {
+      return focused && editable && !blockSelection && selectionRanges == 2 && selectionCount == 0;
+   }
+
    private static boolean blank(String text, int start, int end) {
       for (int i = start; i < end; i++) if (!SqlCompletionContext.isBoundaryWhitespace(text.charAt(i))) return false;
       return true;

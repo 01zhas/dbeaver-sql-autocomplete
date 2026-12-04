@@ -380,6 +380,24 @@ public class PredictionEngineTest {
          PredictionEngine.candidates(state, List.of("AlbumId", "Title"), List.of("sum", "count"), List.of(), true), Map.of(), NOW + 20),
          Long.MAX_VALUE).insertionText();
       check(orderGuess.isEmpty(), "No statistical guess where history used an output alias: " + orderGuess);
+      // #43 R2: one source set filtered Album by AlbumId, a join filtered it by Title as often. After "WHERE a." the
+      // single-source history alone must not decide; a clear majority for the relation still does.
+      String single = "SELECT a.Title FROM Album a WHERE a.AlbumId > 0";
+      String joined = "SELECT a.Title FROM Album a JOIN Artist r ON r.ArtistId = a.ArtistId WHERE a.Title = 'x'";
+      String typed = "SELECT a.AlbumId FROM Album a WHERE a.";
+      for (int[] runs : new int[][] {{3, 3}, {3, 0}, {6, 1}}) {
+         var competing = new HistoryIndex();
+         int id = 0;
+         for (int i = 0; i < runs[0]; i++) competing.observe("sample", "sqlite", "c-" + id++, single, NOW + id, HistoryIndex.ObservationType.EXECUTION);
+         for (int i = 0; i < runs[1]; i++) competing.observe("sample", "sqlite", "c-" + id++, joined, NOW + id, HistoryIndex.ObservationType.EXECUTION);
+         var competingEngine = new PredictionEngine(competing);
+         String guess = competingEngine.predict(context(typed), state -> competingEngine.distribution(state,
+            PredictionEngine.candidates(state, List.of("AlbumId", "Title", "ArtistId"), List.of(), List.of(), true), Map.of(), NOW + 20),
+            Long.MAX_VALUE).insertionText();
+         boolean contested = runs[1] * 2 > runs[0];
+         check(contested ? guess.isEmpty() : guess.startsWith("AlbumId"),
+            "Competing column history " + runs[0] + ":" + runs[1] + " gave '" + guess + "'");
+      }
       System.out.println("Prediction indexes, semantic guards and graph formulas passed");
    }
 }

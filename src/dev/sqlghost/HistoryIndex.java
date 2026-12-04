@@ -30,6 +30,11 @@ final class HistoryIndex {
    record Site(String clause, String expected, List<String> sources) {}
    record Lexeme(String token, int start, int end) {}
    record NGram(String dialect, String catalog, String schema, Site site, List<Integer> prefix) {}
+   /**
+    * #43: the column written after {@code <word> <qualifier>.} for the relation the qualifier binds, over every source
+    * set. Site n-grams are keyed by the exact source set and cannot see competing choices made in other queries.
+    */
+   private record QualifiedSlot(String dialect, String catalog, String schema, String relation, String before) {}
    /** Exact and template statements are kept per dialect and default catalog/schema; null scope means unknown legacy data. */
    private record StatementKey(String dialect, String catalog, String schema) {}
    record Observation(String connectionId, String dialect, String id, List<String> normalizedTokens, long timestamp,
@@ -120,6 +125,7 @@ final class HistoryIndex {
       final Object2IntOpenHashMap<String> vocabulary = new Object2IntOpenHashMap<>();
       final Map<String,Integer> interned = new ConcurrentHashMap<>();
       final Map<NGram,Int2ObjectOpenHashMap<Count>> ngrams = new ConcurrentHashMap<>();
+      final Map<QualifiedSlot,Int2ObjectOpenHashMap<Count>> qualified = new ConcurrentHashMap<>();
       final Map<StatementKey,StatementIndex> exact = new ConcurrentHashMap<>();
       final Map<StatementKey,StatementIndex> templates = new ConcurrentHashMap<>();
       final Map<String,Double> observed = new HashMap<>();
@@ -338,6 +344,9 @@ final class HistoryIndex {
                   var key = new NGram(dialect, catalog, schema, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
                   increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
                }
+               var slot = i < 2 ? null : qualifiedSlot(left, lexemes.subList(0, i));
+               if (slot != null) increment(index.qualified, new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)),
+                  targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
             }
          } finally {
             index.revision++;
@@ -423,6 +432,30 @@ final class HistoryIndex {
          prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now),
          aliasSlot(index, deepest, normalizedTargets), unsupported(deepest, normalizedTargets));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
+   }
+
+   /**
+    * The relation bound by the qualifier just before {@code left}'s end and the word before that qualifier, or null when
+    * {@code left} does not end with {@code <qualifier>.} bound to a relation.
+    */
+   static List<String> qualifiedSlot(String left, List<Lexeme> lexemes) {
+      int n = lexemes.size();
+      if (n < 2 || !lexemes.get(n-1).token().equals(".")) return null;
+      var analysis = SqlCompletionContext.analyzeStatement(left, left.length(), true);
+      var target = analysis == null ? null : analysis.target();
+      if (target == null || target.tableSearch()) return null;
+      var relation = target.relation();
+      String key = java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+         .filter(java.util.Objects::nonNull).map(SqlCompletionContext.Name::key).collect(java.util.stream.Collectors.joining("."));
+      return List.of(key, n < 3 ? "" : key(lexemes.get(n-3).token()));
+   }
+
+   /** Decayed counts of {@code candidates} at a {@link #qualifiedSlot}; empty for an unknown slot. */
+   Counts qualified(String connection, String dialect, String catalog, String schema, List<String> slot, List<String> candidates, long now) {
+      var index = connection == null || slot == null ? null : connections.get(connection);
+      if (index == null) return emptyEvidence(candidates.size()).template();
+      var row = index.qualified.get(new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)));
+      return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), ids(index, candidates), now);
    }
 
    private static Evidence emptyEvidence(int size) {

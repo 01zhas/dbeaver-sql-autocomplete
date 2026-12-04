@@ -444,6 +444,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          MetadataSuggestions.Result var8 = var6 == null
             ? null
             : HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), var6, var7, this.metadataReady);
+         // #54: in the list only, tables and views found by a fragment of their name.
+         MetadataSuggestions.Result fragmentResult = var2 && var6 != null && var6.tableSearch()
+            ? HistoryCapture.METADATA.fragments(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
          AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
             ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
          List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
@@ -477,7 +480,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          boolean sourcesLoading = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
          boolean aliasLoading = aliasMetadata != null && aliasMetadata.loadIfNeeded() != null;
-         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading;
+         boolean fragmentLoading = fragmentResult != null && fragmentResult.loadIfNeeded() != null;
+         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading || fragmentLoading;
          if (var9) {
             this.loadMetadata = () -> {
                if (var1.equals(this.currentContext())) {
@@ -485,6 +489,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   if (joinLoading) joinResult.loadIfNeeded().run();
                   if (aliasLoading) aliasMetadata.loadIfNeeded().run();
                   for (var result : sourceMetadata) if (result.loadIfNeeded() != null) result.loadIfNeeded().run();
+                  if (fragmentLoading) fragmentResult.loadIfNeeded().run();
                }
             };
             this.display.timerExec(150, this.metadataTimer);
@@ -582,6 +587,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
             var18 = annotated;
          }
+         if (fragmentResult != null && !fragmentResult.names().isEmpty())
+            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
          if (columnSources != null)
             var18 = CompletionChoices.withSyntax(CompletionChoices.sourceColumns(columnSources,
                sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16), var18, var16);
@@ -932,12 +939,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private GhostTextAddIn.Context currentContext(boolean acceptingFromPicker) {
-      if ((this.widget.isFocusControl() || this.picker != null
-            || acceptingFromPicker && this.editor.getSite().getPage().getActiveEditor() == this.editor)
-         && this.widget.getEditable()
-         && !this.widget.getBlockSelection()
-         && this.widget.getSelectionRanges().length == 2
-         && this.widget.getSelectionCount() == 0) {
+      if (EditorPredictionEligibility.singleCaret(this.widget.isFocusControl() || this.picker != null
+            || acceptingFromPicker && this.editor.getSite().getPage().getActiveEditor() == this.editor,
+         this.widget.getEditable(), this.widget.getBlockSelection(), this.widget.getSelectionRanges().length,
+         this.widget.getSelectionCount())) {
          int var1 = this.widget.getCaretOffset();
          int var2 = this.widget.getLineAtOffset(var1);
          int var3 = this.widget.getOffsetAtLine(var2);

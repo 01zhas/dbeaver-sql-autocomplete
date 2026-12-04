@@ -13,12 +13,14 @@ set -euo pipefail
 ACC=${SQLGHOST_ACCEPTANCE_DIR:-$HOME/SQLGhostAcceptance}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SOURCE_APP=${SQLGHOST_SOURCE_APP:-/Applications/DBeaver.app}
-CANDIDATE=$REPO/build/accept1/sql-ghost-text-3.0.0.v202612041500-accept1-p2.zip
-CANDIDATE_SHA=5f329cd31cf58c96442629bef03a1bb68dff62189f455e96dfd06bfef433323f
-CANDIDATE_VERSION=3.0.0.v202612041500-accept1
-BETA6_URL=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v3.0.0-beta.6/sql-ghost-text-3.0.0-beta.6-p2.zip
-BETA6_SHA=3e60d6c0a66ff937e8db2c560834ad13a5a6857a4804f25a95fc729224b351f2
-BETA6_VERSION=3.0.0.v202612040645-beta6
+# Candidate: the published 3.1.0-beta.1 (downloaded); upgrade copy: the published stable 3.0.0.
+RELEASES=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download
+CANDIDATE_URL=$RELEASES/v3.1.0-beta.1/sql-ghost-text-3.1.0-beta.1-p2.zip
+CANDIDATE_SHA=c24fe7b9d84c7a9831055197b443a568d57c707837d7691986472195e6a57b81
+CANDIDATE_VERSION=3.1.0.v202612041042-beta1
+BASE_URL=$RELEASES/v3.0.0/sql-ghost-text-3.0.0-p2.zip
+BASE_SHA=5951ec0e67b67341f0d0fb75ffc847fa22b4da91b0ec6577f2a30b5d886a6e60
+BASE_VERSION=3.0.0.v202612040808
 SQLITE_JDBC=${SQLITE_JAR:-$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar}
 SQLITE_SHA=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291
 FEATURE=dev.sqlghost.dbeaver.feature.feature.group
@@ -103,18 +105,18 @@ setup() {
   [[ "$(uname -s)" == Darwin ]] || die "this script prepares macOS app copies"
   [[ -d "$SOURCE_APP" ]] || die "missing $SOURCE_APP"
   [[ ! -e "$ACC" ]] || die "$ACC already exists; quit its DBeaver copies and delete it yourself to start over"
-  [[ -f "$CANDIDATE" ]] || die "missing candidate ZIP $CANDIDATE"
-  sha_ok "$CANDIDATE" "$CANDIDATE_SHA" || die "candidate ZIP checksum mismatch"
   [[ -f "$SQLITE_JDBC" ]] && sha_ok "$SQLITE_JDBC" "$SQLITE_SHA" || die "missing or wrong SQLite JDBC 3.49.1.0 at $SQLITE_JDBC"
   local free; free=$(df -Pk "$(dirname "$ACC")" | awk 'NR==2 {print $4}')
   (( free > 2 * 1024 * 1024 )) || die "need about 2 GB free next to $ACC"
 
   mkdir -p "$ACC/tmp" "$ACC/candidate" "$ACC/downloads" "$ACC/logs" "$ACC/fixtures-a" "$ACC/fixtures-b"
-  cp "$CANDIDATE" "$ACC/candidate/"
-  printf '%s  %s\n' "$CANDIDATE_SHA" "$(basename "$CANDIDATE")" >"$ACC/candidate/SHA256SUMS"
-  say "Downloading the published Beta 6 ZIP for the upgrade environment"
-  curl -fsSL -o "$ACC/downloads/sql-ghost-text-3.0.0-beta.6-p2.zip" "$BETA6_URL"
-  sha_ok "$ACC/downloads/sql-ghost-text-3.0.0-beta.6-p2.zip" "$BETA6_SHA" || die "Beta 6 ZIP checksum mismatch"
+  local candidate=$ACC/candidate/$(basename "$CANDIDATE_URL") base=$ACC/downloads/$(basename "$BASE_URL")
+  say "Downloading the candidate and the published 3.0.0 ZIP"
+  curl -fsSL -o "$candidate" "$CANDIDATE_URL"
+  sha_ok "$candidate" "$CANDIDATE_SHA" || die "candidate ZIP checksum mismatch"
+  printf '%s  %s\n' "$CANDIDATE_SHA" "$(basename "$candidate")" >"$ACC/candidate/SHA256SUMS"
+  curl -fsSL -o "$base" "$BASE_URL"
+  sha_ok "$base" "$BASE_SHA" || die "3.0.0 ZIP checksum mismatch"
 
   say "Creating synthetic fixtures"
   /usr/bin/python3 -I "$REPO/qa/acceptance/create-fixtures.py" "$ACC/fixtures-a" >/dev/null
@@ -128,8 +130,8 @@ setup() {
   if [[ -n "${SQLGHOST_ACCEPTANCE_SKIP_DIRECTOR:-}" ]]; then
     say "SKIPPED P2 installation (SQLGHOST_ACCEPTANCE_SKIP_DIRECTOR is set)"
   else
-    install_into "$APP_A" "$ACC/candidate/$(basename "$CANDIDATE")" "$CANDIDATE_VERSION" "$ACC/logs/install-a.log"
-    install_into "$APP_B" "$ACC/downloads/sql-ghost-text-3.0.0-beta.6-p2.zip" "$BETA6_VERSION" "$ACC/logs/install-b.log"
+    install_into "$APP_A" "$candidate" "$CANDIDATE_VERSION" "$ACC/logs/install-a.log"
+    install_into "$APP_B" "$base" "$BASE_VERSION" "$ACC/logs/install-b.log"
   fi
   rm -rf "$ACC/tmp"
   status

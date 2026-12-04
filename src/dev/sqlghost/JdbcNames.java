@@ -12,6 +12,8 @@ import java.util.regex.Pattern;
 
 final class JdbcNames {
    private static final String[] TABLE_TYPES = new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "FOREIGN TABLE"};
+   /** #54: a bucket starting with this marker looks up tables and views whose name contains the rest. */
+   static final String CONTAINS = "\u0001";
    private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
 
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
@@ -36,6 +38,9 @@ final class JdbcNames {
          var9 = null;
       }
 
+      boolean contains = var4.startsWith(CONTAINS) && var5 == null;
+      if (var4.startsWith(CONTAINS)) var4 = var4.substring(CONTAINS.length());
+      String anywhere = contains ? "%" : "";
       if ((var9 != null || !var0.supportsSchemasInTableDefinitions()) && (var8 != null || !var0.supportsCatalogsInTableDefinitions())) {
          String var10 = var5 == null ? null : identifier(var0, var5.table());
          String var11 = identifier(var0, new SqlCompletionContext.Name(var4, var3.prefix().startsWith("\"")));
@@ -46,7 +51,7 @@ final class JdbcNames {
             List var40;
             try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
                var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
-               var36.setString(2, literalPattern(var11, "!") + "%");
+               var36.setString(2, anywhere + literalPattern(var11, "!") + "%");
                var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""), complete);
             }
 
@@ -77,7 +82,7 @@ final class JdbcNames {
                   var34.setString(var37++, var10);
                }
 
-               var34.setString(var37++, literalPattern(var11, "!") + "%");
+               var34.setString(var37++, (var10 == null ? anywhere : "") + literalPattern(var11, "!") + "%");
                var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""), complete);
             }
 
@@ -93,7 +98,7 @@ final class JdbcNames {
                   return List.of();
                } else {
                   String var16 = var15 + "%";
-                  String var17 = var10 == null ? var16 : literalPattern(var10, var13);
+                  String var17 = var10 == null ? anywhere + var16 : literalPattern(var10, var13);
                   if (var17 == null) {
                      return List.of();
                   } else {
@@ -106,7 +111,8 @@ final class JdbcNames {
                            String var21 = var20.getString("TABLE_NAME");
                            String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
                            if (canInsert(var0, var22, var3.prefix().startsWith("\""))
-                              && var22.regionMatches(true, 0, var4, 0, var4.length())
+                              && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
+                                 : var22.regionMatches(true, 0, var4, 0, var4.length()))
                               && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
                               && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
                               && (var10 == null || sameScope(var0, var10, var21))) {

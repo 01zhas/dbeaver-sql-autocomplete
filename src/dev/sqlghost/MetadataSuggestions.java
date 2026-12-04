@@ -86,6 +86,31 @@ final class MetadataSuggestions implements AutoCloseable {
       return find(scope(var1, var2), var2, var3, var4, var5);
    }
 
+   /**
+    * #54: tables and views in the target's scope whose name contains the typed fragment (unquoted, at least three
+    * characters), bounded like a prefix lookup. Only for the list: these names replace the fragment on selection.
+    */
+   Result fragments(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
+      var scope = scope(connection, context);
+      String prefix = target.prefix();
+      if (scope == null || !target.tableSearch() || prefix.length() < 3 || prefix.startsWith("\""))
+         return new Result(List.of(), List.of(), null);
+      String typed = prefix.toLowerCase(java.util.Locale.ROOT);
+      // Like prefix lookups: a short bucket filtered in memory while it is complete, so typing on needs no new request;
+      // a truncated short bucket falls back to the typed fragment (at most 32 characters).
+      for (String fragment : new String[] {typed.substring(0, 3), typed.substring(0, Math.min(typed.length(), 32))}) {
+         var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, target.schema(),
+            JdbcNames.CONTAINS + fragment, false);
+         var snapshot = cache.snapshot(lookup);
+         Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+         if (snapshot.names() == null) return new Result(List.of(), List.of(), refresh);
+         if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
+            return new Result(List.of(), snapshot.names().stream().filter(name -> name.toLowerCase(java.util.Locale.ROOT).contains(typed)).toList(),
+               refresh, snapshot.complete());
+      }
+      return new Result(List.of(), List.of(), null);
+   }
+
    Result cached(Scope scope, SqlCompletionContext.Target target) {
       return find(scope, null, target, null, null);
    }

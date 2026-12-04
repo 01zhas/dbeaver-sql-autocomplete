@@ -71,6 +71,8 @@ After `alias.` a compact list opens by itself with column types. **F2** shows th
 
 After `column =` the values you used for that column in executed queries are offered: one as Ghost Text, several in the list.
 
+A value is learned from its first execution. Nothing is offered while block selection (column editing) or several carets are active, while DBeaver's own completion list is open, or when value learning is off. Values are not learned from statements longer than 8,192 characters or from statements that mention passwords, secrets, tokens or keys.
+
 <p align="center"><a href="docs/media/learned-values.gif"><img src="docs/media/learned-values.gif" alt="After c.Country = a list offers 'Canada' and 'Brazil'; Enter inserts 'Canada'" width="830"></a></p>
 
 ### Foreign key JOINs

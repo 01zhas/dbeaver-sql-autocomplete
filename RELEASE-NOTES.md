@@ -1,5 +1,57 @@
 # Release Notes
 
+## 3.1.0-beta.1
+
+Pre-release of the 3.1.0 prediction milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.0.v202612041042-beta1`; updates 3.0.x and earlier betas in place from the beta channel. History, learned values and preferences are kept.
+
+### What's new
+
+- **Table fragments** (#54): after `FROM` or `JOIN`, typing three or more characters also lists tables and views whose name contains them, in the written schema or the current one. They come after the prefix matches: matches at a word boundary first, then the rest. Choosing one replaces only what you typed and keeps a schema prefix and the SQL to the right. They never appear as Ghost Text. Quoted names are not searched by fragment yet.
+- **Output aliases** (#34): in `HAVING` conditions on MySQL/MariaDB and SQLite, the SELECT's aliases are offered (aggregates included). Aliases written without `AS` after a call or `CASE` expression (`COUNT(*) n`) are offered at `ORDER BY` and `GROUP BY` like other aliases.
+- Contains the 3.0.1 fixes (#43, #17, #7).
+
+### Verification
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; golden report and public-v1 identical to 3.0.0; real SQLite tests for fragment search (middle and end fragments, literal underscore, views, results beyond a full page, an attached schema) and for HAVING/implicit aliases. **Not verified:** installed DBeaver GUI checks (owner checklist pending), server dialects (Docker unavailable), Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
+
+## 3.0.1 (prepared, awaiting the owner's publication approval)
+
+Stable release of the 3.0.1 reliability milestone. Plug-in version `3.0.1.v202612041024`. Updates 3.0.0, 3.0.1 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The owner accepted 3.0.1 Beta 1 as a whole; this release has the same production code.
+
+### What's new
+
+The fixes of [3.0.1 Beta 1](#301-beta1): competing column history after `WHERE alias.` (#43), defined and documented value abstentions (#17), and no queued metadata lookups for rows passed with details open (#7).
+
+### Verification and open items
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; P2 updates from 3.0.0 and 3.0.1 Beta 1 in a disposable copy. Not verified: the individual owner checklist results, installed F2 timings (#7), closed-editor memory checkpoints (#24), installed latency (#27), real JDBC beyond SQLite, Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
+
+## 3.0.1-beta.1
+
+Pre-release of the 3.0.1 reliability milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.1.v202612041014-beta1`; updates 3.0.0 and the 3.0.0 betas in place through **Installed Software → Update…** on the beta channel. History, learned values and preferences are kept.
+
+### What's new
+
+- **Competing column history** (#43): after `WHERE o.`, history from single-table queries no longer decides alone when queries joining the same table filtered on another column as often. A column needs the same majority for that table as any inline offer; the list keeps its order. A clear habit still completes.
+- **Learned values** (#17): nothing is offered in block selection (column editing), with several carets or a selection, while DBeaver's own completion list is open, or when value learning is off. Values are learned from the first execution, except from statements longer than 8,192 characters or ones that mention passwords, secrets, tokens or keys. This was the behavior before; it is now tested and documented.
+- **Suggestion list details** (#7): with F2 details open, moving quickly through a long list no longer queues one database metadata lookup per row passed. The selected row waits for at most the lookup already running; a lookup nobody waits for any more is skipped.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; synthetic replays against 3.0.0: analytical-v1 precision 1.000 at 0–100 executions (3.0.0: 0.955 from three executions), coverage and savings unchanged; golden report and public-v1 identical. A UI probe of the list in the lightweight SWT editor (not installed DBeaver) measures the details timings. **Not verified:** installed DBeaver GUI checks (owner checklist pending), CT-138 heap checkpoints (#24), real JDBC beyond SQLite, Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
+
 ## 3.0.0
 
 Stable release of SQL Ghost Text 3.0. Plug-in version `3.0.0.v202612040808`. It updates 2.0 and every 3.0 beta in place through **Installed Software → Update…**. The owner tested the acceptance candidate manually and approved it for release on 2026-12-04. This release has the same production code. That approval is a product decision; it is not evidence that every technical gate below has passed.

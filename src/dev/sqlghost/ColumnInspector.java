@@ -33,6 +33,8 @@ final class ColumnInspector implements AutoCloseable {
    });
 
    private final Map<Key, List<Consumer<Info>>> pendingInfo = new HashMap<>();
+   /** Liveness of each pending batch's requesters; a batch that nobody wants any more is skipped by the worker (#7). */
+   private final Map<List<Consumer<Info>>, List<java.util.function.BooleanSupplier>> wanted = new java.util.IdentityHashMap<>();
 
    Info cachedInfo(DBCExecutionContext context, Ref ref) {
       if (context == null || !context.isConnected()) return null;
@@ -41,6 +43,14 @@ final class ColumnInspector implements AutoCloseable {
    }
 
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
+      inspect(context, ref, done, () -> true);
+   }
+
+   /**
+    * As {@link #inspect(DBCExecutionContext, Ref, Consumer)}; when the worker reaches the request and no requester is
+    * {@code stillWanted} any more (another row was selected, the list closed), it opens no session and calls nobody.
+    */
+   void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
       if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
       Key key = key(context, ref);
       List<Consumer<Info>> batch;
@@ -48,12 +58,24 @@ final class ColumnInspector implements AutoCloseable {
          CachedInfo cached = infos.get(key);
          if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) { done.accept(cached.info()); return; }
          List<Consumer<Info>> waiting = pendingInfo.get(key);
-         if (waiting != null) { if (waiting.size() < 16) waiting.add(done); return; }
+         if (waiting != null) {
+            if (waiting.size() < 16) { waiting.add(done); wanted.get(waiting).add(stillWanted); }
+            return;
+         }
          batch = new ArrayList<>(List.of(done));
          pendingInfo.put(key, batch);
+         wanted.put(batch, new ArrayList<>(List.of(stillWanted)));
       }
       try {
          worker.execute(() -> {
+            synchronized (pendingInfo) {
+               var requesters = wanted.get(batch);
+               if (pendingInfo.get(key) == batch && requesters != null && requesters.stream().noneMatch(java.util.function.BooleanSupplier::getAsBoolean)) {
+                  pendingInfo.remove(key);
+                  wanted.remove(batch);
+                  return;
+               }
+            }
             Info result;
             try (DBCSession session = open(context)) {
                result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref) : new Info("JDBC metadata unavailable", Types.OTHER);
@@ -69,7 +91,10 @@ final class ColumnInspector implements AutoCloseable {
    }
    private void finishInfo(Key key, List<Consumer<Info>> batch, Info result) {
       List<Consumer<Info>> waiting;
-      synchronized (pendingInfo) { waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : null; }
+      synchronized (pendingInfo) {
+         waiting = pendingInfo.get(key) == batch ? pendingInfo.remove(key) : null;
+         wanted.remove(batch);
+      }
       if (waiting != null) for (Consumer<Info> consumer : waiting) consumer.accept(result);
    }
 
@@ -419,7 +444,11 @@ final class ColumnInspector implements AutoCloseable {
    private static String message(Exception e) { String m = e.getMessage(); return m == null ? e.getClass().getSimpleName() : m.replace('\n', ' '); }
    void release(DBCExecutionContext context) {
       synchronized (pendingInfo) {
-         pendingInfo.keySet().removeIf(key -> key.context() == context);
+         pendingInfo.entrySet().removeIf(entry -> {
+            if (entry.getKey().context() != context) return false;
+            wanted.remove(entry.getValue());
+            return true;
+         });
          infos.keySet().removeIf(key -> key.context() == context);
          examples.keySet().removeIf(key -> key.context() == context);
       }
@@ -429,6 +458,7 @@ final class ColumnInspector implements AutoCloseable {
       worker.shutdownNow();
       synchronized (pendingInfo) {
          pendingInfo.clear();
+         wanted.clear();
          infos.clear();
          examples.clear();
       }

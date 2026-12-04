@@ -945,6 +945,16 @@ final class SqlCompletionContext {
       return java.util.stream.Stream.of("postgres", "mysql", "mariadb", "sqlite", "starrocks", "doris").anyMatch(name::contains);
    }
 
+   /** Dialects whose HAVING resolves SELECT output aliases (#34): MySQL/MariaDB and SQLite; PostgreSQL does not. */
+   private static boolean havingAliases(String dialect) {
+      String name = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      return java.util.stream.Stream.of("mysql", "mariadb", "sqlite").anyMatch(name::contains);
+   }
+
+   /** Words after a closing bracket or END that continue the expression instead of naming it. */
+   private static final Set<String> NOT_IMPLICIT_ALIAS = Set.of("OVER", "FILTER", "WITHIN", "IS", "NOT", "AND", "OR", "IN", "LIKE",
+      "BETWEEN", "COLLATE", "AS", "FROM", "ASC", "DESC", "NULLS", "ESCAPE", "ILIKE", "SIMILAR", "REGEXP", "RLIKE", "GLOB", "MATCH", "DIV", "MOD");
+
    private static final Set<String> AGGREGATES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX", "ARRAY_AGG", "STRING_AGG",
       "GROUP_CONCAT", "LISTAGG", "BIT_AND", "BIT_OR", "BOOL_AND", "BOOL_OR", "EVERY", "STDDEV", "VARIANCE", "JSON_AGG",
       "JSONB_AGG", "JSON_ARRAYAGG", "JSON_OBJECTAGG", "PERCENTILE_CONT", "PERCENTILE_DISC", "APPROX_COUNT_DISTINCT");
@@ -1005,7 +1015,9 @@ final class SqlCompletionContext {
          if (text.equals("(")) depth++;
       }
       int at = lexemes.size() - 1;
-      if (at < 1 || lexemes.get(at).depth() != depth || !lexemes.get(at).is("BY") && !lexemes.get(at).text().equals(",")) return List.of();
+      if (at < 1 || lexemes.get(at).depth() != depth) return List.of();
+      boolean predicate = lexemes.get(at).is("HAVING") || lexemes.get(at).is("AND") || lexemes.get(at).is("OR");
+      if (!predicate && !lexemes.get(at).is("BY") && !lexemes.get(at).text().equals(",")) return List.of();
       int order = -1, select = -1;
       for (int i = at; i >= 0 && lexemes.get(i).depth() >= depth; i--) {
          var lexeme = lexemes.get(i);
@@ -1017,7 +1029,11 @@ final class SqlCompletionContext {
             continue;
          }
          if (order < 0 && CLAUSE.contains(lexeme.text().toUpperCase(Locale.ROOT)) && lexeme.name()) {
-            if (!(lexeme.is("ORDER") || lexeme.is("GROUP") && groupByAliases(dialect)) || i + 1 > at || !lexemes.get(i + 1).is("BY"))
+            // #34: a HAVING condition may name output aliases (aggregates included) where the dialect resolves them.
+            if (lexeme.is("HAVING")) {
+               if (!predicate || !havingAliases(dialect)) return List.of();
+            } else if (predicate || !(lexeme.is("ORDER") || lexeme.is("GROUP") && groupByAliases(dialect)) || i + 1 > at
+                  || !lexemes.get(i + 1).is("BY"))
                return List.of();
             order = i;
          } else if (order >= 0 && lexeme.is("SELECT")) {
@@ -1038,8 +1054,11 @@ final class SqlCompletionContext {
             aggregate |= part.is("OVER") || part.name() && AGGREGATES.contains(part.text().toUpperCase(Locale.ROOT))
                && k + 1 < i && lexemes.get(k + 1).text().equals("(");
          }
-         if (!aggregate && i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
-               && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
+         // An alias follows AS, or directly a call or CASE expression ("COUNT(*) n", "CASE … END bucket").
+         boolean named = i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth
+            || i - itemStart >= 2 && lexemes.get(i - 2).depth() == depth && (lexemes.get(i - 2).text().equals(")") || lexemes.get(i - 2).is("END"))
+               && !NOT_IMPLICIT_ALIAS.contains(lexemes.get(i - 1).text().toUpperCase(Locale.ROOT));
+         if (!aggregate && named && lexemes.get(i - 1).name() && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
          if (lexeme.is("FROM") || setOperation) break;
          itemStart = i + 1;
       }

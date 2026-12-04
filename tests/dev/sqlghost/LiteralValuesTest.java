@@ -53,6 +53,13 @@ public class LiteralValuesTest {
       learn(demo, "SELECT c.FirstName, c.LastName\nFROM Customer c\nWHERE c.Country = 'Canada'", NOW);
       expect(demo, "SELECT c.FirstName, c.LastName FROM Customer c WHERE c.Country = |", "'Canada'");
       expect(demo, "SELECT c.FirstName, c.LastName\nFROM Customer c\nWHERE c.Country = '|'", "Canada");
+      // Issue #17: block selection and multiple carets get no suggestion of any kind; one plain caret does.
+      check(EditorPredictionEligibility.singleCaret(true, true, false, 2, 0), "one caret in a focused editable editor");
+      check(!EditorPredictionEligibility.singleCaret(true, true, true, 2, 0), "block selection offers nothing");
+      check(!EditorPredictionEligibility.singleCaret(true, true, false, 4, 0), "several carets offer nothing");
+      check(!EditorPredictionEligibility.singleCaret(true, true, false, 2, 3), "a selection offers nothing");
+      check(!EditorPredictionEligibility.singleCaret(true, false, false, 2, 0), "a read-only editor offers nothing");
+      check(!EditorPredictionEligibility.singleCaret(false, true, false, 2, 0), "an unfocused editor offers nothing");
 
       // Isolation: other table, column, operator, schema and connection get nothing.
       expect(index, "SELECT * FROM Artist ar WHERE ar.Name = '|'");
