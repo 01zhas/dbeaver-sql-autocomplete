@@ -86,7 +86,6 @@ id: WIN-003 window
 history: exec*2 SELECT t.Name, ROW_NUMBER() OVER (PARTITION BY t.AlbumId ORDER BY t.Milliseconds DESC) AS rn FROM Track t
 sql: SELECT t.Name, ROW_NUMBER() OVER (|
 expect: MUST "PARTITION BY t.AlbumId"
-known: GAP-EXPRESSION-REPLAY
 
 id: WIN-004 window
 sql: SELECT SUM(i.Total) OVER (ORDER BY i.Invoice|\nFROM Invoice i
