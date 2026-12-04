@@ -332,6 +332,9 @@ final class PredictionEngine {
          long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.BitSet lineBreaks, Origin origin) {
       int start = context.tokens().size();
       var state = context;
+      // Exact history may reference aliases the remembered statement declares later (#50); verify those against it.
+      java.util.function.IntFunction<SQLContext> remembered = origin == Origin.EXACT_HISTORY && identifiersVerified && spelling != null
+         && context.rightText().isBlank() ? at -> rememberedState(context, spelling, at) : null;
       var explanation = new ArrayList<Ranked>();
       String suffix = "";
       Candidate previous = null;
@@ -380,6 +383,16 @@ final class PredictionEngine {
                consumed++;
             }
          }
+         if (candidate == null && remembered != null && !expired(deadline)) {
+            var look = remembered.apply(i);
+            if (look != null && i + 1 < words.size() && words.get(i+1).equals(".")) {
+               candidate = qualifier(look, expected);
+               if (candidate != null) consumed = 2;
+            } else if (look != null) {
+               candidate = candidateAt(look, offered, expected, true);
+               if (candidate != null && candidate.tokenType() == TokenType.ALIAS) candidate = null;
+            }
+         }
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
@@ -403,6 +416,35 @@ final class PredictionEngine {
       }
       if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
       return Result.EMPTY;
+   }
+
+   private static final Set<String> CLAUSE_ENDS = Set.of(",", ")", "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "JOIN",
+      "ON", "AND", "OR", "AS", "WHEN", "THEN", "ELSE", "END", "UNION", "WINDOW");
+
+   /**
+    * The remembered statement with the cursor before word {@code at}: its own text on the left and the rest of the
+    * statement from the next clause boundary on the right, so aliases it declares later bind as they did when it ran.
+    */
+   private static SQLContext rememberedState(SQLContext context, List<String> spelling, int at) {
+      if (at <= 0 || at >= spelling.size()) return null;
+      var left = new StringBuilder();
+      for (int k = 0; k < at; k++) appendWord(left, spelling, k);
+      int resume = at + 1;
+      while (resume < spelling.size() && !CLAUSE_ENDS.contains(HistoryIndex.key(spelling.get(resume)))) resume++;
+      var right = new StringBuilder();
+      for (int k = resume; k < spelling.size(); k++) appendWord(right, spelling, k);
+      String prefix = left.toString();
+      if (!prefix.endsWith(".") && !prefix.endsWith("(")) prefix += " ";
+      String rest = right.isEmpty() ? "" : " " + right.toString().strip();
+      return context(context.connectionId(), context.dialect(), context.activeSchema(), prefix + rest, prefix.length(),
+         context.scopeId(), context.historyCatalog(), context.historySchema());
+   }
+
+   private static void appendWord(StringBuilder text, List<String> spelling, int k) {
+      String word = spelling.get(k);
+      if (!text.isEmpty() && !word.equals(".") && !word.equals(",") && !word.equals(")")
+            && text.charAt(text.length() - 1) != '.' && text.charAt(text.length() - 1) != '(') text.append(' ');
+      text.append(word);
    }
 
    private static Candidate aliasDeclaration(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,

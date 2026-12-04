@@ -266,6 +266,34 @@ public class PredictionEngineTest {
          var oneLine = new PredictionEngine(flat).latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
          check(oneLine.startsWith("Album a WHERE"), "Single-line history still continues across clauses: " + oneLine);
       }
+      // #50: exact replay verifies an alias the remembered statement declares later against that statement and live
+      // metadata; a dropped relation, a missing column or a typed right context keeps it unverified.
+      String windowed = "SELECT t.Name, ROW_NUMBER() OVER (PARTITION BY t.AlbumId ORDER BY t.Milliseconds DESC) AS rn FROM Track t";
+      String partition = "SELECT t.Name, ROW_NUMBER() OVER (PARTITION BY ";
+      var forward = new HistoryIndex();
+      forward.observe("sample", "sqlite", "forward", windowed, NOW, HistoryIndex.ObservationType.EXECUTION);
+      var forwardEngine = new PredictionEngine(forward);
+      for (var catalog : List.of(Map.of("TRACK", List.of("Name", "AlbumId", "Milliseconds")), Map.<String, List<String>>of(),
+            Map.of("TRACK", List.of("Name", "Milliseconds")))) {
+         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> live = (state, token) -> {
+            var target = state.parser().target();
+            if (target == null || target.tableSearch() || target.relation() == null)
+               return List.of("ORDER", "BY", "DESC", "AS", "FROM").contains(token) ? List.of(
+                  new PredictionEngine.Candidate(token, token, PredictionEngine.TokenType.KEYWORD, token, "", false, false)) : List.of();
+            return catalog.getOrDefault(HistoryIndex.key(target.relation().table().key()), List.of()).stream()
+               .filter(column -> column.toLowerCase().startsWith(target.prefix().toLowerCase()))
+               .map(column -> new PredictionEngine.Candidate(column, column.substring(target.prefix().length()),
+                  PredictionEngine.TokenType.COLUMN, column, "t", false, true)).toList();
+         };
+         var offer = forwardEngine.latestExact(context(partition), live, Long.MAX_VALUE, true, null, null).insertionText();
+         boolean albumKnown = catalog.getOrDefault("TRACK", List.of()).contains("AlbumId");
+         check(albumKnown ? offer.startsWith("t.AlbumId ORDER BY t.Milliseconds") : !offer.contains("AlbumId"),
+            "Forward alias verified only against live metadata " + catalog + ": " + offer);
+         String edited = partition + ")\nFROM Album t";
+         var editedContext = PredictionEngine.context("sample", "sqlite", "main", edited, partition.length(), "1");
+         var rightOffer = forwardEngine.latestExact(editedContext, live, Long.MAX_VALUE, true, null, null).insertionText();
+         check(!rightOffer.contains("AlbumId"), "Typed right context decides bindings: " + rightOffer);
+      }
       // #43: a sort modifier needs a sort expression before it.
       var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
       for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",
