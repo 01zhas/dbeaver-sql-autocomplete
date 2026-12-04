@@ -454,7 +454,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             ? HistoryCapture.METADATA.fragments(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
          // 3.1.1 (#68): schemas in an unqualified relation slot.
          MetadataSuggestions.Result schemaResult = var2 && var6 != null && var6.tableSearch() && var6.schema() == null
-            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
+            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, var1.dialect(), this.metadataReady) : null;
          AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
             ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
          List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()

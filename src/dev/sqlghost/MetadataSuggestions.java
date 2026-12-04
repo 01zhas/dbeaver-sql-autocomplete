@@ -111,18 +111,38 @@ final class MetadataSuggestions implements AutoCloseable {
       return new Result(List.of(), List.of(), null);
    }
 
-   /** 3.1.1 (#68): the connection's schemas matching the typed relation prefix (any identifier fragment), cached once. */
-   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
+   /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
+   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready) {
       var scope = scope(connection, context);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
+      String typed = target.prefix().replace("\"", "");
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
+      List<String> names = snapshot.names();
       Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
-      if (snapshot.names() == null) return new Result(List.of(), List.of(), refresh);
-      String typed = target.prefix().replace("\"", "");
-      return new Result(List.of(), snapshot.names().stream()
-         .filter(name -> CompletionChoices.searchRank(typed, name.replace("\"", ""), null) >= 0 && CompletionChoices.searchRank(typed, name.replace("\"", ""), null) <= 3)
-         .toList(), refresh, snapshot.complete());
+      if (names == null) return new Result(List.of(), List.of(), refresh);
+      boolean complete = snapshot.complete();
+      if (!complete && dialect != null && dialect.toLowerCase(Locale.ROOT).contains("postgres") && typed.length() >= 3) {
+         String fragment = typed.substring(0, Math.min(typed.length(), 32)).toLowerCase(Locale.ROOT);
+         for (String bucket : new String[]{fragment.substring(0, 3), fragment}) {
+            var refined = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(),
+               null, null, JdbcNames.SCHEMAS + bucket, false);
+            var page = cache.snapshot(refined);
+            if (page.names() != null) {
+               var merged = new java.util.LinkedHashSet<>(page.names());
+               merged.addAll(snapshot.names());
+               names = List.copyOf(merged);
+            }
+            complete = page.complete();
+            refresh = page.refresh() ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
+            if (complete || page.names() == null || bucket.equals(fragment)) break;
+         }
+      }
+      return new Result(List.of(), names.stream()
+         .filter(name -> {
+            int rank = CompletionChoices.searchRank(typed, name.replace("\"", ""), null);
+            return rank >= 0 && rank <= 3;
+         }).toList(), refresh, complete);
    }
 
    Result cached(Scope scope, SqlCompletionContext.Target target) {
