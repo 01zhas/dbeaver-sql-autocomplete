@@ -162,8 +162,14 @@ final class PredictionEngine {
       if (last.equals("IS")) return java.util.Set.of("NULL", "NOT", "TRUE", "FALSE", "DISTINCT").contains(candidate);
       if (last.equals("NOT") && tokens.size() >= 2 && tokens.get(tokens.size()-2).equals("IS"))
          return java.util.Set.of("NULL", "TRUE", "FALSE", "DISTINCT").contains(candidate);
+      // A sort modifier follows a sort expression, never the BY, comma or operator that still waits for one (#43).
+      if (SORT_MODIFIERS.contains(candidate)) return !tokens.isEmpty() && !EXPRESSION_PENDING.contains(last);
       return true;
    }
+
+   private static final java.util.Set<String> SORT_MODIFIERS = java.util.Set.of("ASC", "DESC", "NULLS");
+   private static final java.util.Set<String> EXPRESSION_PENDING = java.util.Set.of("BY", ",", "(", "SELECT", "DISTINCT", "WHERE",
+      "HAVING", "ON", "AND", "OR", "NOT", "CASE", "WHEN", "THEN", "ELSE", "=", "<", ">", "+", "-", "*", "/", "%", "ASC", "DESC", "NULLS");
 
    static Map<String,List<SchemaGraph.Edge>> ownershipGraph(List<Candidate> candidates) {
       Map<String,List<SchemaGraph.Edge>> graph = new LinkedHashMap<>();
@@ -194,6 +200,9 @@ final class PredictionEngine {
          context.normalizedTokens(), allKeys, normalizedKeys, now);
       // The user declares an alias here; aliases are not statistical candidates, so stop instead of skipping it.
       if (evidence.aliasSlot()) return List.of();
+      // With nothing typed, history that continued here only with non-candidates gives no evidence for any candidate (#43).
+      // A typed prefix has already excluded those continuations itself.
+      if (evidence.unsupported() && context.partialToken().isEmpty()) return List.of();
       int count = candidates.size();
       double[] prior = new double[count], lexical = new double[count], graphScores = new double[count];
       var localGraph = SchemaGraph.asGraph(ownershipGraph(candidates));

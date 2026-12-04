@@ -266,6 +266,24 @@ public class PredictionEngineTest {
          var oneLine = new PredictionEngine(flat).latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
          check(oneLine.startsWith("Album a WHERE"), "Single-line history still continues across clauses: " + oneLine);
       }
+      // #43: a sort modifier needs a sort expression before it.
+      var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
+      for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",
+            "SELECT row_number() OVER (ORDER BY "))
+         check(!PredictionEngine.semanticValid(context(pending), desc), "No DESC without a sort expression: " + pending);
+      for (String sorted : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY n ", "SELECT a FROM t ORDER BY count(*) "))
+         check(PredictionEngine.semanticValid(context(sorted), desc), "DESC after a sort expression: " + sorted);
+      // #43: history continued ORDER BY with an output alias, which is not a statistical candidate; shorter contexts
+      // must not fill the gap with a word the user never wrote there.
+      var sorted = new HistoryIndex();
+      String grouped = "SELECT Title, count(*) AS n, sum(AlbumId) AS total FROM Album GROUP BY Title HAVING sum(AlbumId) > 1 ORDER BY total DESC";
+      for (int i = 0; i < 10; i++) sorted.observe("sample", "sqlite", "sorted-" + i, grouped, NOW + i, HistoryIndex.ObservationType.EXECUTION);
+      var sortedEngine = new PredictionEngine(sorted);
+      String atOrder = grouped.substring(0, grouped.indexOf("ORDER BY ") + 9);
+      var orderGuess = sortedEngine.predict(context(atOrder), state -> sortedEngine.distribution(state,
+         PredictionEngine.candidates(state, List.of("AlbumId", "Title"), List.of("sum", "count"), List.of(), true), Map.of(), NOW + 20),
+         Long.MAX_VALUE).insertionText();
+      check(orderGuess.isEmpty(), "No statistical guess where history used an output alias: " + orderGuess);
       System.out.println("Prediction indexes, semantic guards and graph formulas passed");
    }
 }
