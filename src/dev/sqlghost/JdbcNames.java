@@ -24,7 +24,13 @@ final class JdbcNames {
 
    static CompletionCache.Loaded load(DatabaseMetaData metadata, String catalog, String schema, SqlCompletionContext.Target target, String bucket) throws SQLException {
       boolean[] complete = {false};
-      if (bucket.equals(SCHEMAS)) return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
+      if (bucket.startsWith(SCHEMAS)) {
+         String fragment = bucket.substring(SCHEMAS.length());
+         if (metadata.getDatabaseProductName().equalsIgnoreCase("PostgreSQL")) {
+            return postgresSchemas(metadata, fragment);
+         }
+         return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
+      }
       var names = read(metadata, catalog, schema, target, bucket, complete);
       return new CompletionCache.Loaded(names, complete[0]);
    }
@@ -152,6 +158,34 @@ final class JdbcNames {
 
       complete[0] = visited < 96;
       return var3;
+   }
+
+   private static CompletionCache.Loaded postgresSchemas(DatabaseMetaData metadata, String fragment) throws SQLException {
+      String sql = """
+            SELECT nspname FROM pg_catalog.pg_namespace
+            WHERE nspname !~ '^pg_(toast|temp)(_|$)'
+              AND lower(nspname) LIKE lower(?) ESCAPE '!'
+            ORDER BY CASE WHEN lower(nspname) = lower(?) THEN 0
+                          WHEN lower(nspname) LIKE lower(?) ESCAPE '!' THEN 1 ELSE 2 END, nspname
+            LIMIT ?
+            """;
+      var names = new ArrayList<String>();
+      try (var statement = metadata.getConnection().prepareStatement(sql)) {
+         String pattern = literalPattern(fragment, "!");
+         statement.setQueryTimeout(2);
+         statement.setString(1, "%" + pattern + "%");
+         statement.setString(2, fragment);
+         statement.setString(3, pattern + "%");
+         statement.setInt(4, CompletionCache.MAX_NAMES + 1);
+         try (var rows = statement.executeQuery()) {
+            while (rows.next()) {
+               if (names.size() == CompletionCache.MAX_NAMES) return new CompletionCache.Loaded(names, false);
+               String name = rows.getString(1);
+               names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
+            }
+         }
+      }
+      return new CompletionCache.Loaded(names, true);
    }
 
    /**
