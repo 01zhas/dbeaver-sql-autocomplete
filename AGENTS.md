@@ -1,6 +1,6 @@
 # Repository instructions
 
-Preserve existing user changes and release evidence. Keep release gate criteria intact. A prerelease requires owner approval and does not imply stable readiness. Merge only with owner approval.
+Preserve existing user changes and release evidence. Keep release gate criteria intact. A prerelease does not imply stable readiness. Beta prereleases and the merges into `main` that they need are pre-authorized under "Continuous beta releases" below; a stable release and any other merge require explicit owner approval.
 
 ## Definition of Done
 
@@ -25,7 +25,17 @@ Never force-close DBeaver when SQL documents may contain unsaved edits. If a nor
 
 After every completed independent change or functional task: run the appropriate targeted tests, commit with a descriptive message, update the compact `qa/3.0/CURRENT.md`, push immediately to `dev/3.0.0`, and verify with `git ls-remote origin refs/heads/dev/3.0.0` that the remote has the commit. Do not keep several completed tasks only locally or postpone pushes to the end of a session or release. When usage, context or resources run low, commit recoverable work as clearly marked WIP, push it, record which checks passed and which are unverified, and record the next executable action; never present WIP as a completed package. Never force-push or rewrite remote history. Never commit credentials, private SQL, learned literal values, private databases, user workspaces, caches or unnecessary binaries.
 
+## Track every unresolved defect in GitHub Issues (permanent owner requirement)
+
+Any defect, regression, technical limitation or reproducible unexpected behavior found during any activity (development, automated or manual testing, GIF or screenshot work, benchmarking, installation, migration, documentation, research, review, audit) that is not completely resolved in the current task gets a GitHub Issue at once, after searching for duplicates. Chat, logs, scratchpads, PROGRESS, release notes and known-limitations sections are not a tracker; they may link the issue. Write issues in English with: title, observed and expected behavior, reproduction steps, affected version and commit, environment, evidence, user impact, severity, acceptance criteria, verification status and suggested next investigation. Label the kind: confirmed defect (`bug`), suspected problem (`question`), intentional limitation, feature request (`enhancement`) or infrastructure blocker (`infrastructure`). Never fabricate evidence. Report security vulnerabilities privately (GitHub security advisory), not in public issues. Close an issue only after its acceptance criteria are met, the change is pushed and verified; say whether the fix is only in development or in a published release.
+
 @RTK.md
+
+## Continuous beta releases (owner order 2026-12-04)
+
+GitHub Issues are the primary backlog. Refresh open issues and comments before each task. For each issue: read requirements and acceptance criteria, verify the current code, reproduce, make the minimum fix, add regression tests, verify, commit, push, comment with evidence, ship it in the next beta, then close it as completed once every acceptance criterion is met and the fix is published. Track status with labels (backlog, in progress, implemented awaiting verification, verified awaiting release, blocked, completed and released). Close only genuinely resolved issues; blocked, partial and rejected work stays open or is closed with the matching reason. A closing comment gives the solution, commit SHA, test evidence, release version and URL and remaining limitations.
+
+Publish coherent packages of verified changes as sequential prereleases (`v3.0.0-beta.2`, `-beta.3`, …) without asking for approval each time. For each beta: STANDARD on the exact candidate; the relevant installed and integration checks that the environment allows (disclose the rest); no known critical correctness, privacy, installation or data-loss defect; OSGi version ordering preserved; P2 ZIP and checksums; merge into `main` through the normal PR path respecting branch protection; GitHub prerelease; public beta P2 channel through `packaging/release.py`; verify hosted artifacts and the in-place update path; CHANGELOG and release notes listing resolved issues and disclosing unavailable CI and incomplete stable gates; README only for changed capabilities. Never overwrite a published artifact, never publish experiments or incomplete implementations, never publish stable without separate owner approval. After a beta, close the completed issues and continue the loop; do not wait for owner acceptance. Issue #19 (Actions billing lock) is deferred: do not investigate or retry it, use local tests and the manual publication script, never fake CI results.
 
 ## Agent workflow
 

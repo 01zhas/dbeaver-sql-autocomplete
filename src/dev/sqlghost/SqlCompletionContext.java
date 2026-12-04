@@ -411,6 +411,52 @@ final class SqlCompletionContext {
       return List.copyOf(names);
    }
 
+   /** A relation in a JOIN pair: its schema (may be null), table and the qualifier used in the statement. */
+   record JoinRelation(String schema, String table, String qualifier) {}
+
+   /**
+    * Relations for a foreign key predicate at {@code JOIN … ON |} (#29), from the scope at the caret: the joined
+    * relation last, preceded by the relations it may reference (after the last comma of the FROM list). Works inside
+    * CTE statements and subqueries; empty when the joined relation is a CTE or derived table, when a name is quoted
+    * or catalog-qualified, or when the caret is not right after ON. CTEs and derived tables are never paired.
+    */
+   static List<JoinRelation> joinRelations(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      Scope scope = scoped.atCursor();
+      Token on = null;
+      int from = -1, comma = -1;
+      boolean select = false;
+      for (Token token : scoped.tokens()) {
+         if (token.end() > cursor) break;
+         if (token.scope() != scope) continue;
+         on = token;
+         if (token.is("SELECT")) select = true;
+         else if (token.is("FROM") && select) { from = token.end(); comma = -1; }
+         else if (token.is(",") && from >= 0) comma = token.end();
+      }
+      if (on == null || !on.is("ON") || from < 0 || !sql.substring(on.end(), cursor).isBlank()) return List.of();
+      var ctes = new java.util.HashSet<String>(visibleCtes(sql, cursor));
+      var candidates = new ArrayList<Binding>();
+      for (Binding binding : relations(scoped.tokens(), scope).values())
+         if (binding.relationEnd() > Math.max(from, comma) && binding.relationEnd() < on.end()) candidates.add(binding);
+      if (candidates.size() < 2) return List.of();
+      var result = new ArrayList<JoinRelation>();
+      for (int i = 0; i < candidates.size(); i++) {
+         var binding = candidates.get(i);
+         var relation = binding.relation();
+         boolean last = i == candidates.size() - 1;
+         boolean physical = binding.columns() == null && relation.catalog() == null && !relation.table().quoted()
+            && (relation.schema() == null ? !ctes.contains(relation.table().key()) : !relation.schema().quoted())
+            && binding.qualifier().matches("[A-Za-z_][A-Za-z0-9_$]*");
+         if (!physical) {
+            if (last) return List.of();
+            continue;
+         }
+         result.add(new JoinRelation(relation.schema() == null ? null : relation.schema().text(), relation.table().text(), binding.qualifier()));
+      }
+      return result.size() < 2 ? List.of() : List.copyOf(result);
+   }
+
    static List<String> sourceSignature(String sql, int cursor) {
       var scoped = scopedTokens(sql, cursor);
       var sources = new java.util.TreeSet<String>();
@@ -607,7 +653,7 @@ final class SqlCompletionContext {
                      SqlCompletionContext.Name var14 = var13.name();
                      var2.put(
                         var14.key(),
-                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end())
+                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end(), var13.end())
                      );
                   }
                } else {
@@ -636,7 +682,7 @@ final class SqlCompletionContext {
                      );
                      SqlCompletionContext.Token var11 = aliasAt(var0, var7, var1);
                      String qualifier = var11 == null ? var0.get(var7 - 1).text() : var11.text();
-                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end()));
+                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end(), var0.get(var7 - 1).end()));
                   }
                }
             }
@@ -732,6 +778,81 @@ final class SqlCompletionContext {
       }
    }
 
+   private record Lexeme(String text, int depth, boolean name) {
+      boolean is(String keyword) { return name && text.equalsIgnoreCase(keyword); }
+   }
+
+   /**
+    * Explicit {@code AS} aliases of the SELECT whose ORDER BY holds the caret, when the caret is at a name position
+    * (after {@code BY} or a comma). Empty elsewhere, after a qualifier and for set operations (#34).
+    */
+   static List<String> outputAliases(String sql, int cursor) {
+      return outputAliases(sql, cursor, null);
+   }
+
+   /** Dialects whose GROUP BY resolves SELECT output aliases (PostgreSQL, MySQL/MariaDB, SQLite, StarRocks/Doris). */
+   private static boolean groupByAliases(String dialect) {
+      String name = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      return java.util.stream.Stream.of("postgres", "mysql", "mariadb", "sqlite", "starrocks", "doris").anyMatch(name::contains);
+   }
+
+   private static final Set<String> AGGREGATES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX", "ARRAY_AGG", "STRING_AGG",
+      "GROUP_CONCAT", "LISTAGG", "BIT_AND", "BIT_OR", "BOOL_AND", "BOOL_OR", "EVERY", "STDDEV", "VARIANCE", "JSON_AGG",
+      "JSONB_AGG", "JSON_ARRAYAGG", "JSON_OBJECTAGG", "PERCENTILE_CONT", "PERCENTILE_DISC", "APPROX_COUNT_DISTINCT");
+
+   /**
+    * As {@link #outputAliases(String, int)}, also at GROUP BY for {@code dialect}s that allow it (#34); there, aliases of
+    * aggregates and window functions are left out because grouping by them is an error.
+    */
+   static List<String> outputAliases(String sql, int cursor, String dialect) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
+      var lexemes = new ArrayList<Lexeme>();
+      Matcher matcher = TOKEN.matcher(sql).region(0, cursor);
+      int depth = 0;
+      while (matcher.find()) {
+         if (matcher.group("ignored") != null) continue;
+         String text = matcher.group();
+         if (text.equals(")")) depth--;
+         boolean partial = matcher.end() == cursor && matcher.group("word") != null;
+         if (!partial) lexemes.add(new Lexeme(text, depth, matcher.group("word") != null || matcher.group("quoted") != null));
+         if (text.equals("(")) depth++;
+      }
+      int at = lexemes.size() - 1;
+      if (at < 1 || lexemes.get(at).depth() != depth || !lexemes.get(at).is("BY") && !lexemes.get(at).text().equals(",")) return List.of();
+      int order = -1, select = -1;
+      for (int i = at; i >= 0 && lexemes.get(i).depth() >= depth; i--) {
+         var lexeme = lexemes.get(i);
+         if (lexeme.depth() != depth) continue;
+         if (lexeme.is("UNION") || lexeme.is("INTERSECT") || lexeme.is("EXCEPT")) return List.of();
+         if (order < 0 && CLAUSE.contains(lexeme.text().toUpperCase(Locale.ROOT)) && lexeme.name()) {
+            if (!(lexeme.is("ORDER") || lexeme.is("GROUP") && groupByAliases(dialect)) || i + 1 > at || !lexemes.get(i + 1).is("BY"))
+               return List.of();
+            order = i;
+         } else if (order >= 0 && lexeme.is("SELECT")) {
+            select = i;
+         }
+      }
+      if (order < 0 || select < 0) return List.of();
+      var aliases = new ArrayList<String>();
+      int itemStart = select + 1;
+      for (int i = select + 1; i <= order; i++) {
+         var lexeme = lexemes.get(i);
+         boolean end = i == order || lexeme.depth() == depth && (lexeme.text().equals(",") || lexeme.is("FROM"));
+         if (!end) continue;
+         boolean aggregate = false;
+         if (lexemes.get(order).is("GROUP")) for (int k = itemStart; k < i; k++) {
+            var part = lexemes.get(k);
+            aggregate |= part.is("OVER") || part.name() && AGGREGATES.contains(part.text().toUpperCase(Locale.ROOT))
+               && k + 1 < i && lexemes.get(k + 1).text().equals("(");
+         }
+         if (!aggregate && i - itemStart >= 3 && lexemes.get(i - 2).is("AS") && lexemes.get(i - 2).depth() == depth && lexemes.get(i - 1).name()
+               && !aliases.contains(lexemes.get(i - 1).text())) aliases.add(lexemes.get(i - 1).text());
+         if (lexeme.is("FROM")) break;
+         itemStart = i + 1;
+      }
+      return List.copyOf(aliases);
+   }
+
    private static int closingParenthesis(List<SqlCompletionContext.Token> var0, int var1) {
       SqlCompletionContext.Scope var2 = ((SqlCompletionContext.Token)var0.get(var1)).scope();
 
@@ -816,7 +937,7 @@ final class SqlCompletionContext {
       }
    }
 
-   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd) {
+   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd) {
    }
 
    record Name(String text, boolean quoted) {

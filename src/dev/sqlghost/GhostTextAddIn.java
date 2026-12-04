@@ -65,6 +65,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private Display display;
    private SQLSuggestionTextPainter inlinePainter;
    private GhostTextAddIn.Preview preview;
+   /** The rest of a suggestion after Right Arrow accepted its first token. */
+   private GhostTextAddIn.Preview acceptedRemainder;
    private GhostTextAddIn.ChoicesAt choices;
    private int selected;
    private long revision;
@@ -378,6 +380,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
          SqlCompletionContext.Analysis var20, long deadline, SemanticAliases.Scope semantic) {
          updateParameterInfo(var1, statement);
+         if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), var1, var2)) {
+            present(var1, var3, List.of(acceptedRemainder.choice()), false, false);
+            return;
+         }
          if (offerValues(var1, var2, var3, statement)) return;
          SqlSyntax.Site site = var20 == null ? null : var20.syntax();
          var opening = PredictionPipeline.opening(var20, var1.prefix(), var2, editor.getSQLDialect().getCompletionStatementKeywords(),
@@ -389,8 +395,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         boolean continuingPicker = var20 != null && var20.target() != null && !var20.target().tableSearch()
-            && continuesPicker(continuationContext, var1);
+         boolean continuingPicker = var20 != null && var20.target() != null
+            && (!var20.target().tableSearch() || automaticPicker) && continuesPicker(continuationContext, var1);
          boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
             this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
 
@@ -441,8 +447,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          MetadataSuggestions.Result aliasMetadata = !automaticLearnedAliases.isEmpty() && catalogMatches
             ? HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), tableTarget, null, this.metadataReady)
             : null;
-         JoinSuggestions.Query joinSite = !var2 || statement == null ? new JoinSuggestions.Query(List.of(), null)
-            : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
+         JoinSuggestions.Query joinSite = statement == null || !var2 && (nativeAssistActive || !var1.endsLine())
+            ? new JoinSuggestions.Query(List.of(), null) : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
          MetadataSuggestions.Result joinResult = joinSite.sites().isEmpty() ? null
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
@@ -482,7 +488,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          }
          if (!var2 && var1.endsLine() && statement != null && var20 != null) {
-            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic, offerColumnPicker);
+            boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
+               this.automaticPickerRevision == var1.revision(),
+               SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
+               statement.sql().substring(0, statement.cursor()));
+            String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
+            var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
+               : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
+            predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic,
+               offerNameList, foreignKeyGhost);
             return;
          }
          if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
@@ -537,6 +551,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
             var18 = annotated;
          }
+         if (statement != null && var6 != null && !var6.tableSearch())
+            var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
+               SqlCompletionContext.outputAliases(statement.sql(), statement.cursor(), var1.dialect()), var10), var18, var16);
          CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
          if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
          if (statement != null && var13 != null && var13.prefix().length() >= 2) {
@@ -629,11 +646,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void predict(Context editorContext, int modelOffset, EditorStatement statement,
          SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic,
-         boolean offerColumnPicker) {
+         boolean offerColumnPicker, List<CompletionChoices.Choice> foreignKeyGhost) {
       if (System.nanoTime() >= deadline) {
          trace(PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED, 0);
          if (offerColumnPicker) openAutomaticColumnPicker(editorContext, modelOffset, statement);
-         else present(editorContext, modelOffset, List.of(), false, false);
+         else present(editorContext, modelOffset, foreignKeyGhost, false, false);
          return;
       }
       long generation = predictionGeneration;
@@ -686,7 +703,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   openAutomaticColumnPicker(editorContext, modelOffset, statement);
                } else {
                   if (offerColumnPicker) automaticPickerRevision = editorContext.revision();
-                  present(editorContext, modelOffset, List.of(), false, false);
+                  // History did not continue here: a single verified foreign key may (#18).
+                  present(editorContext, modelOffset, offerColumnPicker ? List.of() : foreignKeyGhost, false, false);
                }
             } else {
                continuationContext = null;
@@ -701,19 +719,21 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    /** Learned literal values: one candidate as Ghost Text, several in the compact list; false when the caret is not at a value. */
    private boolean offerValues(Context context, boolean explicit, int modelOffset, EditorStatement statement) {
-      if (statement == null || nativeAssistActive || !HistoryCapture.FEEDBACK.learnValues || explicit && automaticPicker && !valuePicker)
-         return false;
-      var values = LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(), context.dialect(), context.catalog(),
-         context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis());
-      if (values.isEmpty()) {
+      if (statement == null || nativeAssistActive || explicit && automaticPicker && !valuePicker) return false;
+      var values = HistoryCapture.FEEDBACK.learnValues ? LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(),
+         context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis())
+         : List.<LiteralValues.Suggestion>of();
+      var choices = new java.util.ArrayList<CompletionChoices.Choice>();
+      for (var value : values) choices.add(new CompletionChoices.Choice(value.insertion(), value.value() + "  ·  Value", null, false));
+      for (var temporal : temporalChoices(context, statement))
+         if (choices.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) choices.add(temporal);
+      if (choices.isEmpty()) {
          if (!valuePicker) return false;
          closePicker();
          present(context, modelOffset, List.of(), false, false);
          return true;
       }
-      var choices = values.stream().map(value -> new CompletionChoices.Choice(value.insertion(),
-         value.value() + "  ·  Value", null, false)).toList();
-      if (values.size() == 1 && !explicit && context.endsLine()) {
+      if (choices.size() == 1 && values.size() == 1 && !explicit && context.endsLine()) {
          present(context, modelOffset, choices, false, false);
          return true;
       }
@@ -725,6 +745,29 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       valuePicker = true;
       present(context, modelOffset, choices, true, false);
       return true;
+   }
+
+   /**
+    * Current date or instant and an editable literal for a comparison against a temporal column (#30), from the
+    * column's declared JDBC type only; the type is read once through cached metadata, never by querying data.
+    */
+   private List<CompletionChoices.Choice> temporalChoices(Context context, EditorStatement statement) {
+      var column = LiteralValues.comparedColumn(statement.sql(), statement.cursor());
+      String typed = column == null ? null : LiteralValues.typedValue(statement.sql(), statement.cursor());
+      if (typed == null || editor == null) return List.of();
+      var execution = editor.getExecutionContext();
+      var info = HistoryCapture.INSPECTOR.cachedInfo(execution, column);
+      if (info == null) {
+         HistoryCapture.INSPECTOR.inspect(execution, column, loaded -> {
+            if (TemporalExpressions.kind(loaded.type(), loaded.typeName()) != null) metadataReady.run();
+         });
+         return List.of();
+      }
+      return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.kind(info.type(), info.typeName()), typed,
+            statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+         .map(offer -> new CompletionChoices.Choice(offer.insertion(),
+            offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
+         .toList();
    }
 
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
@@ -949,6 +992,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
       }
 
+      int overloadStep = writable && !popupFocused && picker == null && parameterInfo != null
+         ? ParameterInfoPopup.keyboardStep(key, modifiers, parameterInfo.overloads(), nativeAssistActive) : 0;
+      if (overloadStep != 0) {
+         parameterInfo.step(overloadStep);
+         event.doit = false;
+         return;
+      }
+
       Preview shown = preview;
       boolean pendingPicker = picker == null && continuationContext != null && automaticPickerRevision == revision;
       Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;
@@ -1092,6 +1143,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                String remaining = suffix.substring(added);
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
                   choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
+               if (preview != null && preview.context().equals(after)) acceptedRemainder = preview;
             }
             scheduleRefresh();
          }
@@ -1157,6 +1209,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private record ChoicesAt(GhostTextAddIn.Context context, int modelOffset, List<CompletionChoices.Choice> choices) {
+   }
+
+   /**
+    * After a partial acceptance the rest of the suggestion was verified for exactly this context, so a refresh
+    * keeps it instead of letting a shorter rule (for example the alias after WHERE) replace it.
+    */
+   static boolean keepsRemainder(Context remainder, Context current, boolean explicit) {
+      return !explicit && remainder != null && remainder.equals(current);
    }
 
    record Context(String connection, int offset, String prefix, boolean endsLine, long revision, String dialect, String catalog, String schema) {

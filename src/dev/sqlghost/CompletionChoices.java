@@ -53,14 +53,28 @@ final class CompletionChoices {
       return history.size();
    }
 
+   /**
+    * The line still edits the same name: after {@code qualifier.}, or a name typed without a qualifier (a FROM or
+    * JOIN relation, or a column of a single source, #33). Only identifier characters may change after that point.
+    */
    static boolean continuesQualifiedPrefix(String before, String after) {
-      int dot = before.lastIndexOf('.');
-      if (dot < 0 || !after.startsWith(before.substring(0, dot + 1))) return false;
-      for (int i = dot + 1; i < before.length(); i++)
-         if (!Character.isUnicodeIdentifierPart(before.charAt(i)) && before.charAt(i) != '$') return false;
-      for (int i = dot + 1; i < after.length(); i++)
-         if (!Character.isUnicodeIdentifierPart(after.charAt(i)) && after.charAt(i) != '$') return false;
+      int start = before.length();
+      while (start > 0 && identifierPart(before.charAt(start - 1))) start--;
+      boolean qualified = start > 0 && before.charAt(start - 1) == '.';
+      if (!qualified && start == before.length()) return false;
+      if (!after.startsWith(before.substring(0, start))) return false;
+      for (int i = start; i < after.length(); i++) if (!identifierPart(after.charAt(i))) return false;
       return true;
+   }
+
+   private static boolean identifierPart(char c) {
+      return Character.isUnicodeIdentifierPart(c) || c == '$';
+   }
+
+   /** SELECT output aliases offered first at ORDER BY (#34). */
+   static List<Choice> outputAliases(List<String> aliases, String prefix) {
+      return aliases.stream().filter(alias -> alias.length() > prefix.length() && alias.regionMatches(true, 0, prefix, 0, prefix.length()))
+         .map(alias -> new Choice(alias.substring(prefix.length()), alias + "  ·  Output alias", null, false)).toList();
    }
 
    static List<Choice> aliases(List<String> aliases, String prefix, String separator) {

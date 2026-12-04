@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.0.0-beta.2 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.0.v202612040440-beta2`. See [release notes](RELEASE-NOTES.md#300-beta2).
+
+- Keep the rest of a replayed suggestion after → accepts its first token (#13).
+- ⌘⌥G also works with the Russian, Ukrainian and Belarusian layouts on macOS (#14).
+- Open the automatic list at typed table names after FROM/JOIN and at typed column names after SELECT, WHERE, ON, BY, commas and operators (#33, part).
+- Offer SELECT output aliases at ORDER BY, and at GROUP BY in PostgreSQL, MySQL/MariaDB, SQLite and StarRocks (#34, part).
+- Parameter Info opens on the overload that accepts the typed arguments (#16); Alt+Up / Alt+Down switch overloads (#3).
+- Comparisons against DATE and TIMESTAMP columns offer the current date or instant and an editable literal in PostgreSQL, MySQL/MariaDB and StarRocks (#30, part).
+- Loaded text examples show the observed letter case (#11).
+- A single unambiguous foreign key predicate after `JOIN … ON` appears as Ghost Text (#18).
+- Foreign key JOIN predicates in CTE statements, subqueries and comma lists; a CTE shadowing a table never borrows its keys (#29).
+
 ## 3.0.0-beta.1 — 2026-12-03 (pre-release)
 
 Plug-in version `3.0.0.v202612031830-beta1`. Highlights: automatic adaptive dropdown, Quick Documentation (F2), five-row example preview (Shift+Tab), standalone Parameter Info, learned literal values, longer verified historical replay. Stable 3.0.0 acceptance is open; see [release notes](RELEASE-NOTES.md#300-beta1).

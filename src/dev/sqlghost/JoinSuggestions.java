@@ -53,6 +53,17 @@ final class JoinSuggestions {
       }
       return new Query(detectSites(sql, sql.length()), null);
    }
+   /**
+    * The predicate to show as automatic Ghost Text after {@code ON} (#18): only when the loaded metadata names exactly
+    * one foreign key between the joined relation and the relations in scope. Several keys (roles, self-joins) and
+    * name-similarity candidates alone abstain; the list (explicit request) still shows them all.
+    */
+   static String inlinePredicate(List<String> loaded, String leftExpression) {
+      var keys = loaded.stream().filter(name -> name.startsWith("F:")).map(name -> name.substring(2).split("\t", 2)[0])
+         .distinct().toList();
+      return keys.size() == 1 ? rightSide(keys.getFirst(), leftExpression) : null;
+   }
+
    static String rightSide(String condition, String leftExpression) {
       if (leftExpression == null) return condition;
       String[] sides = condition.split(" = ", -1);
@@ -106,6 +117,19 @@ final class JoinSuggestions {
       if (!projected.equals(before)) return detectSites(projected, projected.length());
       Site simple = detect(sql, offset);
       if (simple != null) return List.of(simple);
+      var chain = chainSites(before);
+      if (!chain.isEmpty() || before.contains("--") || before.contains("/*") || before.indexOf(';') >= 0) return chain;
+      // CTE statements, subqueries and comma lists: the scope analysis knows which relations are real tables (#29).
+      var relations = SqlCompletionContext.joinRelations(before, before.length());
+      if (relations.isEmpty()) return List.of();
+      var joined = relations.getLast();
+      List<Site> result = new ArrayList<>();
+      for (var previous : relations.subList(0, relations.size() - 1))
+         result.add(new Site(previous.schema(), previous.table(), previous.qualifier(), joined.schema(), joined.table(), joined.qualifier()));
+      return List.copyOf(result);
+   }
+
+   private static List<Site> chainSites(String before) {
       if (before.contains("--") || before.contains("/*") || before.indexOf(';') >= 0
             || before.indexOf('(') >= 0 || before.indexOf(')') >= 0 || before.indexOf('\'') >= 0
             || before.indexOf('"') >= 0 || before.indexOf('`') >= 0) return List.of();

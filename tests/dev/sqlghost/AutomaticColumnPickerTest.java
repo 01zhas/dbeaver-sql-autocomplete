@@ -55,7 +55,33 @@ public class AutomaticColumnPickerTest {
             List.of(), List.of(), true), Long.MAX_VALUE, true, "", "");
       check(!replay.insertionText().isEmpty(), "fixture must reproduce the competing history replay");
 
+      // #33: a typed name in a relation slot or a column of a single known source opens the list, without history.
+      for (String marked : List.of("SELECT * FROM A|", "SELECT * FROM Album al JOIN A|", "SELECT * FROM main.Al|",
+            "SELECT T| FROM Album al", "SELECT Ti| FROM Album al", "SELECT * FROM Album al WHERE T|",
+            "SELECT * FROM Album al\nORDER BY T|", "SELECT AlbumId, T| FROM Album"))
+         check(nameList(marked), "name list missing: " + marked);
+      // Keywords, values, ambiguous or unknown sources and a caret move without typing keep Ghost Text only.
+      for (String marked : List.of("SEL|", "SELECT * F|", "SELECT * FROM Album al W|", "SELECT * FROM Album al WHERE al.Title L|",
+            "SELECT * FROM Album al WHERE al.Title = 'x' A|", "SELECT * FROM Album al ORDER BY al.Title D|",
+            "SELECT * FROM Album al G|", "SELECT T|", "SELECT T| FROM Album al, Artist ar", "SELECT * FROM Album al WHERE al.Title = 'J|",
+            "SELECT * FROM Album al WHERE al.Title = 1|", "SELECT * FROM Album al -- T|", "SELECT * FROM |"))
+         check(!nameList(marked), "unexpected name list: " + marked);
+      check(!EditorPredictionEligibility.automaticNameList(false, false, false, resolved("SELECT * FROM A|"), "SELECT * FROM A"),
+         "caret move without typing");
+      check(!EditorPredictionEligibility.automaticNameList(false, true, true, resolved("SELECT * FROM A|"), "SELECT * FROM A"),
+         "native autocomplete is open");
+
       System.out.println("Automatic column list routing passed");
+   }
+
+   private static SqlCompletionContext.Analysis resolved(String marked) {
+      int caret = marked.indexOf('|');
+      return SqlCompletionContext.analyzeStatement(marked.replace("|", ""), caret, true);
+   }
+
+   /** {@code |} marks the caret: at the end, or before " FROM …" for projections written before their source. */
+   private static boolean nameList(String marked) {
+      return EditorPredictionEligibility.automaticNameList(false, false, true, resolved(marked), marked.substring(0, marked.indexOf('|')));
    }
 
    private static void check(boolean condition, String message) {

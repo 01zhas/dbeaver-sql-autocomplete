@@ -9,6 +9,10 @@ public class JoinTest {
       if (!condition) throw new AssertionError(message);
    }
 
+   private static String inline(List<String> conditions, String leftExpression) {
+      return JoinSuggestions.inlinePredicate(conditions.stream().map(c -> "F:" + c + "\tfk").toList(), leftExpression);
+   }
+
    private static void test(Connection db, String schema) throws Exception {
       var statement = db.createStatement();
       statement.execute("DROP TABLE IF EXISTS sg_child");
@@ -48,6 +52,38 @@ public class JoinTest {
       check(similar.contains("o.\"customer_id\" = c.\"id\""), "Related ID match: " + similar);
       check(similar.contains("o.\"code\" = c.\"code\""), "Same-name match: " + similar);
       check(!similar.contains("o.\"id\" = c.\"id\""), "Unrelated generic IDs: " + similar);
+      // Two foreign keys to the same table (two roles) must both be offered, each with its own column.
+      statement.execute("CREATE TABLE sg_airport (id INTEGER PRIMARY KEY)");
+      statement.execute("CREATE TABLE sg_flight (id INTEGER PRIMARY KEY, origin INTEGER, destination INTEGER, "
+         + "CONSTRAINT sg_fk_origin FOREIGN KEY(origin) REFERENCES sg_airport(id), "
+         + "CONSTRAINT sg_fk_destination FOREIGN KEY(destination) REFERENCES sg_airport(id))");
+      var roles = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_flight", "f", "sg_airport", "ap"));
+      check(roles.size() == 2 && roles.contains("f.\"origin\" = ap.\"id\"") && roles.contains("f.\"destination\" = ap.\"id\""),
+         "Both roles: " + roles);
+      // Issue #18: automatic Ghost Text only for exactly one foreign key; roles, pairs and self-joins abstain.
+      check(inline(roles, null) == null, "two roles abstain");
+      check(inline(values, null) == null, "composite and single key on the same pair abstain");
+      check(selfKeys.size() < 2 || inline(selfKeys, null) == null, "ambiguous self-join abstains: " + selfKeys);
+      check(JoinSuggestions.inlinePredicate(similar.stream().map(c -> "M:" + c).toList(), null) == null, "name similarity alone abstains");
+      statement.execute("CREATE TABLE sg_one (id INTEGER PRIMARY KEY)");
+      statement.execute("CREATE TABLE sg_many (id INTEGER PRIMARY KEY, one_id INTEGER REFERENCES sg_one(id))");
+      var single = JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_one", "o", "sg_many", "m"));
+      String predicate = inline(single, null);
+      check("m.\"one_id\" = o.\"id\"".equals(predicate), "single foreign key inline: " + single + " -> " + predicate);
+      check("o.\"id\"".equals(inline(single, "m.one_id")), "right side after a typed left column: " + inline(single, "m.one_id"));
+      check(inline(single, "m.id") == null, "unrelated left column abstains");
+      String sql = "SELECT * FROM sg_one o JOIN sg_many m ON ";
+      var sites = JoinSuggestions.query(sql).sites();
+      check(sites.size() == 1 && sites.getFirst().rightAlias().equals("m"), "automatic JOIN site: " + sites);
+      check(!PredictionPipeline.rule(sql, sql.length(), List.of(new CompletionChoices.Choice(predicate, predicate, null, false))).isEmpty(),
+         "inline predicate passes the insertion validator");
+      var cteSites = JoinSuggestions.query("WITH recent AS (SELECT 1) SELECT * FROM sg_one o JOIN sg_many m ON ").sites();
+      check(cteSites.size() == 1 && JoinSuggestions.read(db.getMetaData(), db.getCatalog(), schema, cteSites.getFirst()).equals(single),
+         "foreign key in a CTE statement: " + cteSites);
+      statement.execute("DROP TABLE sg_many");
+      statement.execute("DROP TABLE sg_one");
+      statement.execute("DROP TABLE sg_flight");
+      statement.execute("DROP TABLE sg_airport");
       statement.execute("DROP TABLE customers");
       statement.execute("DROP TABLE sg_orders");
       statement.execute("DROP TABLE sg_quoted");
@@ -85,6 +121,31 @@ public class JoinTest {
             "SELECT 'x' FROM (SELECT * FROM album) a JOIN artist r ON ", "SELECT COUNT(* FROM album a JOIN artist r ON ",
             "SELECT 'open FROM album a JOIN artist r ON "))
          check(JoinSuggestions.query(unsafe).sites().isEmpty(), "Unsafe JOIN text must abstain: " + unsafe);
+      // Issue #29: CTE statements, subqueries and comma lists pair real tables from the scope at the caret.
+      var albumArtist = List.of(new JoinSuggestions.Site("album", "a", "artist", "r"));
+      for (String scoped : List.of("WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON ",
+            "SELECT * FROM (SELECT * FROM album a JOIN artist r ON ", "SELECT * FROM genre g, album a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM x JOIN album a ON 1 = 1 JOIN artist r ON ",
+            "SELECT * FROM t WHERE id IN (SELECT a.id FROM album a\nLEFT JOIN artist r ON "))
+         check(JoinSuggestions.query(scoped).sites().equals(albumArtist), "Scoped JOIN " + scoped + ": " + JoinSuggestions.query(scoped).sites());
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN genre g ON a.GenreId = g.GenreId JOIN artist r ON ").sites()
+         .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"), new JoinSuggestions.Site("genre", "g", "artist", "r"))), "Chain in a CTE statement");
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM main.album a JOIN artist r ON ").sites()
+         .equals(List.of(new JoinSuggestions.Site("main", "album", "a", null, "artist", "r"))), "Schema-qualified relation");
+      check(JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN x ON ").sites().isEmpty(), "joined CTE abstains");
+      var partialCte = JoinSuggestions.query("WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON a.id = ");
+      check(partialCte.sites().equals(albumArtist) && "a.id".equals(partialCte.leftExpression()), "partial ON in a CTE statement: " + partialCte);
+      // A CTE may shadow a physical table: its keys must not be used; derived tables are never paired.
+      for (String scoped : List.of("WITH artist AS (SELECT 1 AS id) SELECT * FROM album a JOIN artist r ON ",
+            "WITH album AS (SELECT 1 AS id) SELECT * FROM album a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN (SELECT 1) r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM \"Album\" a JOIN artist r ON ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ON a.id = r.id AND ",
+            "WITH x AS (SELECT 1) SELECT * FROM album a JOIN artist r ONLY "))
+         check(JoinSuggestions.query(scoped).sites().isEmpty(), "Scoped JOIN must abstain: " + scoped + " " + JoinSuggestions.query(scoped).sites());
+      // Line breaks anywhere in FROM/JOIN keep the pair.
+      check(JoinSuggestions.query("SELECT\n  *\nFROM\n  album a\n  JOIN\n  artist r\n  ON\n  ").sites()
+         .equals(List.of(new JoinSuggestions.Site("album", "a", "artist", "r"))), "Multiline JOIN");
       System.out.println("JOIN foreign key scenarios passed");
    }
 }

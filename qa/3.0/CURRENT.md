@@ -1,12 +1,11 @@
 # Current checkpoint
 
 - Branch `dev/3.0.0`; verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/dev/3.0.0`.
-- **3.0.0 Beta 1** (`Bundle-Version 3.0.0.v202612031830-beta1`): release ZIP SHA-256 `4afaece2849eb121177f223fc9e29cc5e6172df8847d5d1ddf7449f41273c0b4`; built at `675dafc`, code unchanged since. Evidence: PROGRESS 2026-12-03 "3.0.0 Beta 1 release candidate".
-- Update site: `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/` (stable channel appears with stable 3.0.0). Release procedure: [RELEASING.md](../../RELEASING.md); `packaging/release.py`.
-- STANDARD on the exact ZIP: pass (JUnit 481/1 skipped/0; golden 380, 219/221). Lightweight editor BLOCKED on macOS (focus).
-- Disposable DBeaver UI: update 3.0 → beta → test beta 2, 2.0 → beta via Install New Software, uninstall, rollback to 2.0; data preserved.
-- GitHub Actions blocked by an account billing lock; publish locally with `release.py site`.
-- Feature freeze: corrections to existing contracts only. Issues #2, #4, #5, #6, #9, #10 stay open until owner acceptance; #3, #7, #8, #11 deferred.
-- **Stop after Phase 4** (owner install of the beta) until the owner approves the beta. Phase 5 (Docker, JDBC, Linux mutations, JMH gate 12, memory, soak, holdout, audit) starts only after approval: [QUEUE.md](QUEUE.md).
-- Known limitations: RELEASE-NOTES 3.0.0-beta.1. JMH gate 12 NOT RUN (aborted run, `AssertionError: Title`).
-- Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> ./test.sh standard`.
+- **Owner order 2026-12-04:** autonomous engineering loop (brief "Autonomous Engineering and Technical Debt Resolution Loop"). Do not install anything into the owner's DBeaver, do not wait for manual acceptance, do not publish a new beta or stable without authorization. Every unresolved defect becomes a GitHub Issue (AGENTS.md).
+- **Published:** 3.0.0 Beta 1 (`3.0.0.v202612031830-beta1`, `main` `f4f5c5b`, tag `v3.0.0-beta.1`), ZIP SHA-256 `4afaece2…c0b4`, plug-in JAR `0a90e37b…a38d`; beta site `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/` (`gh-pages` `a4b2ead`). Immutable; never rebuild or replace.
+- **In development after Beta 1 (not released):** #13 remainder kept after → (`ba4eaa2`); #14 `⌘⌥П` binding (`151a9d9`); #33 automatic list at typed table/column names (`ce7faac`); #34 ORDER BY output aliases (`cfaef8c`); JOIN role/CTE and value tests (`71bbe71`); #16 overload preselection (`8ab17f1`); #3 Alt+Up/Down overloads (`93e4523`); #30 temporal expressions, partial (`dc9bf01`); #11 case summary (`673ff12`); #18 inline FK predicate (`66d79b2`); #29 scoped JOIN sites (`a743fd6`); #34 GROUP BY aliases (`44ed5bd`); #6 alias-reuse/isolation curve (`3f0d72f`). Installed checks pending for #3, #11, #13, #14, #16, #18, #29, #30, #33, #34.
+- **Gates:** 12 engine PASS headless (JMH `ba4eaa2`, worst P95 4.82 ms), installed latency NOT RUN (#27). STANDARD at `66d79b2`: JUnit 481/0 failed, golden 380 / 0 hallucinations, editor tier BLOCKED (#21).
+- **Next:** #33 remainder (ambiguous columns, empty slot, measurements), #30 remainder (day range, SQLite storage, Docker verification), #34 remainder; Docker/GUI items when unblocked.
+- **Blockers:** Docker engine returns HTTP 500 while the screen is locked (Desktop backend up, engine not); GUI checks need the screen unlocked; GitHub Actions billing lock (#19); independent holdout, audit and five users need external people.
+- Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
+- Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> ./test.sh standard`; `DBEAVER_DIR=/Applications/DBeaver.app/Contents/Eclipse ./qa/benchmark.sh performance` (read-only plugins).

@@ -18,7 +18,7 @@ final class LiteralValues {
    record Site(String source, String column, String operator, int position) {}
    record Observed(Site site, String value) {}
    /** Completion request: candidate sites, the value text typed so far, and IN items already present. */
-   record Request(List<Site> sites, String typed, List<String> present) {}
+   record Request(List<Site> sites, String typed, List<String> present, int columnEnd, String columnToken) {}
 
    private static final Set<String> TYPED = Set.of("DATE", "TIME", "TIMESTAMP", "INTERVAL");
    private static final Set<String> CONSTANTS = Set.of("NULL", "TRUE", "FALSE");
@@ -88,7 +88,7 @@ final class LiteralValues {
          if (site.position() == ITEM && operand.present().isEmpty() && typed.isEmpty()) sites.add(sequence(site));
          if (site.position() == SINGLE && site.operator().endsWith("BETWEEN")) sites.add(sequence(site));
          sites.add(site);
-         return new Request(List.copyOf(sites), typed, operand.present());
+         return new Request(List.copyOf(sites), typed, operand.present(), operand.columnEnd(), operand.columnToken());
       }
       return null;
    }
@@ -97,7 +97,7 @@ final class LiteralValues {
       return new Site(site.source(), site.column(), site.operator(), SEQUENCE);
    }
 
-   private record Operand(Site site, int from, List<String> present) {}
+   private record Operand(Site site, int from, List<String> present, int columnEnd, String columnToken) {}
 
    private static boolean literal(HistoryIndex.Lexeme token) {
       return token.token().equals("STRING") || token.token().equals("NUMBER") || CONSTANTS.contains(token.token());
@@ -181,7 +181,7 @@ final class LiteralValues {
       }
       String column = name.token().startsWith("\"") || name.token().startsWith("`") || name.token().startsWith("[")
          ? name.token() : name.token().toLowerCase(Locale.ROOT);
-      return new Operand(new Site(source, column, operator, position), from, present);
+      return new Operand(new Site(source, column, operator, position), from, present, name.end(), sql.substring(name.start(), name.end()));
    }
 
    private static boolean identifier(HistoryIndex.Lexeme token) {
@@ -212,6 +212,30 @@ final class LiteralValues {
          }
       }
       return List.copyOf(result);
+   }
+
+   /**
+    * The column compared at the caret, for its declared type (#30): a single comparison value (not LIKE, IN or IS)
+    * whose column resolves to exactly one relation; null otherwise.
+    */
+   static ColumnInspector.Ref comparedColumn(String statement, int cursor) {
+      String left = statement.substring(0, cursor);
+      var request = at(left);
+      if (request == null) return null;
+      var site = request.sites().getLast();
+      if (site.position() == ITEM || !site.operator().matches("=|<>|!=|<|>|<=|>=|BETWEEN|NOT BETWEEN")) return null;
+      var analysis = SqlCompletionContext.analyzeStatement(statement, request.columnEnd(), true);
+      var target = analysis == null ? null : analysis.target();
+      if (target == null || target.tableSearch() || target.relation() == null) return null;
+      String token = request.columnToken();
+      boolean quoted = token.length() > 1 && "\"`[".indexOf(token.charAt(0)) >= 0;
+      return new ColumnInspector.Ref(target.relation(), quoted ? token.substring(1, token.length() - 1) : token);
+   }
+
+   /** The value text typed at the caret, or null when the caret is not at a value. */
+   static String typedValue(String statement, int cursor) {
+      var request = at(statement.substring(0, cursor));
+      return request == null ? null : request.typed();
    }
 
    /** Remaining text to insert for {@code value} after {@code typed}, without the closing character the editor already inserted. */

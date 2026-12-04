@@ -1,5 +1,43 @@
 # Release Notes
 
+## 3.0.0-beta.2
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040440-beta2`; updates beta 1 in place through **Installed Software → Update…**.
+
+### What's new
+
+- **Right Arrow keeps the rest** of a replayed suggestion after accepting its first token (#13).
+- **⌘⌥G with non-Latin layouts** on macOS: the command also binds to the key in the Russian, Ukrainian and Belarusian layouts (#14).
+- **Automatic list at typed names**: typing a table name after `FROM`/`JOIN`, or a column name after `SELECT`, `WHERE`, `ON`, `BY`, a comma or an operator, opens the list for the single resolved relation (#33, part).
+- **Output aliases** from the SELECT list are offered first at `ORDER BY`, and at `GROUP BY` in PostgreSQL, MySQL/MariaDB, SQLite and StarRocks (not aliases of aggregates or window functions) (#34, part).
+- **Parameter Info** opens on the first overload that accepts the arguments typed so far (#16); **Alt+Up / Alt+Down** (⌥↑ / ⌥↓) switch overloads while the hint is visible (#3).
+- **Date and time filters**: after a comparison operator against a column whose declared type is DATE or TIMESTAMP, the list offers the current date or instant and an editable literal in the dialect's spelling (PostgreSQL, MySQL/MariaDB, StarRocks). SQLite is left out because its storage format cannot be read from metadata (#30, part).
+- **Letter case of examples**: loaded text examples show a summary such as "2 uppercase, 1 lowercase" (#11).
+- **Foreign key JOIN as Ghost Text** when exactly one foreign key links the joined table to the statement and history has nothing; several keys stay in the list (#18).
+- **Foreign key JOIN predicates in CTE statements, subqueries and comma lists**; a CTE that shadows a table never uses that table's keys (#29).
+
+### Verification
+
+- STANDARD on the exact release commit and ZIP (see the GitHub release for the commit): JUnit acceptance, property and learning suites, 380 golden scenarios with 0 incorrect offers, and the FAST regression set including new tests for each change above. The lightweight SWT editor test is blocked on macOS (focus, #21) and was not run.
+- Headless P2 install of this ZIP into a disposable DBeaver 26.2.5 copy on macOS arm64, and in-place update from beta 1 on that copy: one active bundle, installed JAR equal to the ZIP plug-in, SQL Ghost data unchanged.
+- **Not verified for this beta:** the new behaviour inside an installed DBeaver UI (the test machine's screen was locked), real JDBC on PostgreSQL, MySQL and StarRocks (Docker unavailable), Windows and Linux. GitHub Actions CI does not run on this account (billing lock, #19); all results are from local runs.
+
+### Known limitations
+
+- **Stable acceptance is incomplete**: independent sealed holdout, installed latency comparison (#27), memory and soak (#24), real JDBC beyond SQLite, Windows and Linux, five independent users and an independent audit are open. Engine latency (JMH, headless): worst P95 4.82 ms, worst P99 4.94 ms.
+- Columns that exist in several joined tables are not yet offered with their owning alias (#33).
+- Date filters do not yet offer an "any time today" range (#30).
+- Alt+Up / Alt+Down are fixed keys, not rebindable commands (#3).
+- Parameter Info may close when its overload arrows are clicked (#15, not reproduced).
+- Two golden scenarios (WIN-003, WIN-004) await independent semantic review (#22); the +50% length target is not met (#23).
+- DBeaver may keep closed SQL editors in memory (upstream CT-138, #24).
+- The plug-in is not signed; DBeaver asks to confirm unsigned content (#20). **Help → Check for Updates** checks only DBeaver itself.
+- Learned history and values stay in the local workspace and may contain SQL and literal values from executed queries.
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the release page. Beta 1 stays available for rollback.
+
 ## 3.0.0-beta.1
 
 Pre-release of SQL Ghost Text 3.0 for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612031830-beta1`.
