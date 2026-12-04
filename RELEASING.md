@@ -18,7 +18,17 @@ The manifest is the single version source; the feature, P2 metadata and file nam
 - `update/beta/` lists every release;
 - `update/stable/` lists stable releases only.
 
-`release.py site` refuses to change a published release directory. Each ZIP's metadata also names its channel. Users update through **Installed Software → Update…**; DBeaver's **Check for Updates** checks only DBeaver itself.
+`release.py site` refuses to change a published release directory. New ZIPs contain only local repository metadata. The same ZIP is used for the hosted repository. Users add the desired channel and update through **Installed Software → Update…**; DBeaver's **Check for Updates** checks only DBeaver itself.
+
+## Offline build
+
+Prepare Java 21 (JDK), Python 3, a compatible DBeaver plug-ins directory and the locked libraries while online. The existing dependency cache at `build/dependencies/` can be copied to a disconnected checkout. Keep `packaging/dependencies.lock` with that checkout.
+
+```bash
+bash packaging/fetch-dependencies.sh
+```
+
+After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Missing or incorrect cached libraries fail the build. Package locally with `python3 packaging/release.py build LABEL`, using the label that matches the manifest.
 
 ## Procedure
 
@@ -39,7 +49,7 @@ The manifest is the single version source; the feature, P2 metadata and file nam
    python3 packaging/release.py build 3.0.0-beta.1
    ```
 
-   This writes `build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip` and `SHA256SUMS.txt`. Install that ZIP into a disposable DBeaver copy before publishing.
+   This writes `build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip` and `SHA256SUMS.txt`. Run the offline release checklist below on that exact ZIP.
 4. Merge to `main`, tag, and create the GitHub release (pre-release for betas) with the two files.
 5. Publish the update site from the attached files: run the **Publish update site** workflow with the tag. The workflow checks the tag, the pre-release flag, the checksum and the bundle version, adds the release, pushes `gh-pages` and verifies the hosted JAR against the ZIP. Configure required reviewers on the `release` environment for a manual approval step.
 
@@ -54,3 +64,12 @@ The manifest is the single version source; the feature, P2 metadata and file nam
 6. Check **Help → Install New Software** with the channel URL in a disposable DBeaver.
 
 Never replace a published ZIP or release directory with different bytes; fix problems with a new version.
+
+
+## Offline release checklist
+
+- [ ] Verify the ZIP checksum and that P2 resolves the feature and bundle from the archive.
+- [ ] Disable networking in a disposable DBeaver environment, then verify fresh installation, a local ZIP upgrade from the last stable, uninstall/reinstall and rollback. Record the exact DBeaver and Java versions.
+- [ ] Check for outbound attempts during installation. Verify runtime activation, SQL editor add-in registration and preservation of synthetic learned history and preferences.
+- [ ] Build with `--offline` from the prepared cache and package without network access. Verify a missing library reports its path.
+- [ ] Once connected, check that adding the desired online channel and updating still work.

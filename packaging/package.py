@@ -20,26 +20,32 @@ with zipfile.ZipFile(source) as archive:
     files = {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
 if f"Bundle-Version: {version}".encode() not in files["META-INF/MANIFEST.MF"]:
     raise ValueError("Plugin manifest version does not match package version")
-plugin = jar(files)
+manifest = files["META-INF/MANIFEST.MF"].decode().replace("\r\n", "\n").replace("\n ", "")
+classpath = re.search(r"^Bundle-ClassPath: (.+)$", manifest, re.M)[1].split(",")
+libraries = dict((f"lib/{path.rsplit('/', 1)[-1]}", checksum)
+                 for checksum, path in (row.split() for row in (root / "packaging/dependencies.lock").read_text().splitlines()))
+if set(classpath) != {".", *libraries} or {name for name in files if name.startswith("lib/")} != libraries.keys():
+    raise ValueError("Bundle-ClassPath, packaged libraries and dependencies.lock differ")
+for name, checksum in libraries.items():
+    if hashlib.sha256(files[name]).hexdigest() != checksum:
+        raise ValueError(f"Packaged library checksum mismatch: {name}")
+plugin = source.read_bytes()
 feature = jar({"feature.xml": f'''<?xml version="1.0" encoding="UTF-8"?>
 <feature id="dev.sqlghost.dbeaver.feature" label="SQL Ghost Text for DBeaver" version="{version}" provider-name="SQL Ghost Text">
 <description>Adaptive SQL completions using local history and database metadata.</description>
 <plugin id="dev.sqlghost.dbeaver" version="{version}" unpack="false"/>
 </feature>'''.encode()})
-# Prerelease qualifiers end in -betaN or -rcN and go to the beta channel only.
-channel = "beta" if re.search(r"-(?:beta|rc)\d+$", version) else "stable"
-site = f"https://01zhas.github.io/dbeaver-sql-autocomplete/update/{channel}/"
 content = (root / "packaging" / "content.xml").read_text().replace("0.5.1", version)
 content = content.replace("1.0.0.0791cLZOnh", version)
-content = content.replace("  <units size='4'>", "  <references size='2'>\n"
-    f"    <repository uri='{site}' url='{site}' type='0' options='1'/>\n"
-    f"    <repository uri='{site}' url='{site}' type='1' options='1'/>\n"
-    "  </references>\n  <units size='4'>", 1)
-content = content.replace("<requires size='14'>", "<requires size='17'>", 1)
-content = content.replace("<required namespace='java.package' name='org.osgi.framework'",
-    "<required namespace='osgi.bundle' name='org.eclipse.core.commands' range='0.0.0'/>\n"
-    "        <required namespace='osgi.bundle' name='org.eclipse.equinox.preferences' range='0.0.0'/>\n"
-    "        <required namespace='java.package' name='org.osgi.framework'", 1)
+# The template declares the Java execution environment, import and optional source.
+# Keep its bundle dependencies in sync with the packaged manifest.
+bundles = re.search(r"^Require-Bundle: (.+)$", manifest, re.M)[1].split(",")
+if not all(re.fullmatch(r"[\w.]+", name.strip()) for name in bundles):
+    raise ValueError("P2 generation expects unqualified Require-Bundle entries")
+content = content.replace("<requires size='14'>", f"<requires size='{len(bundles) + 3}'>", 1)
+content = re.sub(r"        <required namespace='osgi.bundle'[^\n]+\n(?:        <required namespace='osgi.bundle'[^\n]+\n)*",
+    "".join(f"        <required namespace='osgi.bundle' name='{name.strip()}' range='0.0.0'/>\n"
+            for name in bundles), content, count=1)
 artifacts = (root / "packaging" / "artifacts.xml").read_text().replace("0.5.1", version)
 for artifact_id, data in [("dev.sqlghost.dbeaver.feature", feature), ("dev.sqlghost.dbeaver", plugin)]:
     pattern = r"(<artifact classifier='[^']+' id='" + re.escape(artifact_id) + r"'.*?</artifact>)"
