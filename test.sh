@@ -83,6 +83,8 @@ run_editor() {
     find "$plugins" -maxdepth 1 -name 'org.eclipse.swt.cocoa.macosx.*.jar' | grep -q . || { printf '%s\n' 'Missing Cocoa SWT runtime jar' >&2; exit 2; }
     javac --release 21 -cp "$classpath" -d "$output" tests/ui/LightweightEditorTest.java
     java -XstartOnFirstThread -cp "$output:$classpath" dev.sqlghost.LightweightEditorTest
+    javac --release 21 -cp "$classpath" -d "$output" tests/ui/PickerMetadataProbe.java
+    java -XstartOnFirstThread -Dsqlghost.qa.samples="${QA_PICKER_SAMPLES:-4}" -cp "$output:$classpath" dev.sqlghost.PickerMetadataProbe
     return
   fi
   : "${DISPLAY:?Set DISPLAY to an X11 display (or use Xvfb)}"
@@ -92,6 +94,8 @@ run_editor() {
   unzip -jq "$swt" '*.so' -d "$output/swt"
   javac --release 21 -cp "$classpath" -d "$output" tests/ui/LightweightEditorTest.java
   java -Dorg.eclipse.swt.library.path="$output/swt" -cp "$output:$classpath" dev.sqlghost.LightweightEditorTest
+  javac --release 21 -cp "$classpath" -d "$output" tests/ui/PickerMetadataProbe.java
+  java -Dorg.eclipse.swt.library.path="$output/swt" -Dsqlghost.qa.samples="${QA_PICKER_SAMPLES:-4}" -cp "$output:$classpath" dev.sqlghost.PickerMetadataProbe
 }
 if [[ "$mode" == editor ]]; then
   run_editor
