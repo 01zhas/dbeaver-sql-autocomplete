@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.5-beta.2 — 2026-12-05 (pre-release)
+
+Plug-in version `3.2.5.v202612042304-beta2`. Experimental persistent metadata index, first usable version (off by default). See [release notes](RELEASE-NOTES.md#325-beta2).
+
+- After a successful CREATE, ALTER, DROP, GRANT, REVOKE or session change (SET ROLE, search_path), the connection's cached table and column names are refreshed. Before this, a dropped table could stay in the list for up to 10 minutes (#85).
+- Experimental persistent metadata index (ADR-001; PostgreSQL; off until you check a connection in **Preferences → SQL Ghost Text → Experimental**) (#83, #85, #86).
+  - Table names you accept from the list are saved on this computer, separately for each verified server, database, user, role and search path. Only names are saved, never data or credentials.
+  - In a list you open yourself, saved names that the live list does not show appear as **Saved name (check)**. Choosing one first checks the table and your privilege live; nothing is inserted if it is gone or not accessible.
+  - Requests are bounded: at most 12 per minute per connection, one at a time, 2 s each, with backoff after failures. Nothing runs at startup or for other connections.
+  - **Delete all saved names…** removes everything; unchecking a connection deletes its names.
+
 ## 3.2.5-beta.1 — 2026-12-05 (pre-release)
 
 Plug-in version `3.2.5.v202612042204-beta1`. 3.2.5 update: exclusive completion, onboarding and portable distribution. See [release notes](RELEASE-NOTES.md#325-beta1).
