@@ -21,7 +21,7 @@
   - #85 parts 1–3 (4ef54a9, c8f70ad, dfd84e6): budget; `MetadataIndex` service (worker thread, budgeted identity, proof-based admission); wired into live table lookups and accepted completions; installed probe `index` 5/5.
   - #83 Preferences opt-in + delete-all (6a3a88f; installed probe `prefs-index` 4/4).
   - #86 saved names in the explicit list + exact live check (12b9686; probe `saved` 5/5); #85 DDL/session invalidation (27bdc9a).
-  - **3.2.5 Beta 2** (`3.2.5.v202612042304-beta2`, ZIP `2fe5325a…64d8`, [evidence](evidence/release-3.2.5-beta.2.md)): index usable (opt-in), DDL invalidation; owner checklist PV-01..04. #87 slice 1 ([evidence](evidence/four-arm-latency-slice1.md)).
+  - **3.2.5 Beta 2 published** (pre-release, beta channel; `3.2.5.v202612042304-beta2`, ZIP `2fe5325a…64d8`, [evidence](evidence/release-3.2.5-beta.2.md)): index usable (opt-in), DDL invalidation; owner checklist PV-01..04. #87 slice 1 ([evidence](evidence/four-arm-latency-slice1.md)).
   - Next: #87 scale rows (1k–1M, restart/slow/churn), #85 StarRocks/failing fixtures.
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
