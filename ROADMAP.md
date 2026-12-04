@@ -1,0 +1,118 @@
+# SQL Ghost Text roadmap
+
+[GitHub Milestones](https://github.com/01zhas/dbeaver-sql-autocomplete/milestones)
+are the primary source for scope and issue progress. This page describes the
+product goals and how to verify them. The roadmap can change with user feedback,
+engineering evidence and product research. Planned versions carry no release
+dates. A milestone percentage counts closed issues. Release readiness also
+requires the relevant verification and an approved release.
+
+## Released versions
+
+- [3.0.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0)
+  is the latest stable release. See the [release notes](RELEASE-NOTES.md) for
+  evidence and known limitations.
+- [3.0.0 betas 1–6](https://github.com/01zhas/dbeaver-sql-autocomplete/releases)
+  were published before 3.0.0 stable.
+- [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
+  and [2.0.0.preview](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0.preview)
+  are earlier prereleases. See the [changelog](CHANGELOG.md) for release history.
+
+## Planned versions
+
+### [3.0.1 — Reliability & Bug Fixes](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/2)
+
+Improve the reliability of everyday completion and editor lifecycle.
+
+- [#7](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/7) · Verify lazy metadata loading and prioritized details.
+- [#17](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/17) · Reproduce and address intermittent learned-value misses.
+- [#24](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/24) · Verify closed-editor retention and the upstream CT-138 path.
+- [#43](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/43) · Cover incorrect analytical completions after CTEs or edits.
+
+**Acceptance** · Reproduce each affected path with sanitized fixtures and
+capture regression evidence. Measure F2 latency and request counts in an
+installed editor with cold and warm metadata. Check stale results and
+editor disposal. Record upstream status for CT-138 and verify any mitigation.
+
+**Dependencies** · Disposable DBeaver, controlled JDBC metadata, memory
+evidence and upstream Eclipse/DBeaver behavior for CT-138.
+
+### [3.1.0 — Prediction Engine Improvements](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3)
+
+Increase useful completion and personalization while retaining semantic validation.
+
+- [#6](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/6) · Measure scoped personalization and competing aliases.
+- [#23](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/23) · Evaluate useful continuation length against gate 10.
+- [#33](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/33) · Verify useful automatic picker invocation and refresh.
+- [#34](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/34) · Complete dialect-aware SELECT output alias handling.
+- [#50](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/50) · Verify forward-bound names in historical replay.
+
+**Acceptance** · Compare coverage, accuracy and useful length on a matched
+baseline. Verify alias and connection scope isolation, safe abstention, dialect
+behavior and picker revision handling. Apply the published gate criteria and
+report any outstanding limitations.
+
+**Dependencies** · Reproducible history fixtures, golden contracts, a matched
+baseline and installed picker testing.
+
+### [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4)
+
+Use trustworthy catalog and session evidence in everyday SQL authoring.
+
+- [#8](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/8) · Investigate DBeaver virtual foreign keys as scoped JOIN evidence.
+- [#30](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/30) · Complete dialect-aware temporal expressions and predicates.
+- [#32](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/32) · Show verified key and index evidence for JOIN and WHERE columns.
+- [#38](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/38) · Discover temporary tables within their actual session lifetime.
+
+**Acceptance** · Test real JDBC behavior by supported dialect and version.
+Distinguish unknown metadata from a negative result. Verify qualified names, key
+ordering where available, temporal types and session/transaction isolation.
+Catalog hints stay advisory.
+
+**Dependencies** · DBeaver virtual-key APIs, driver metadata and real JDBC
+fixtures, including separate execution sessions for temporary relations.
+
+### [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5)
+
+Evaluate two opt-in experiments before considering default enablement.
+
+- [#28](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/28) · Trial
+  CASE and ROW_NUMBER snippets with native linked editing, verified column
+  choices and empty learning history.
+- [#44](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/44) · Verify
+  multiline inline previews with reserved space and preserved indentation.
+
+**Acceptance** · Compare snippets with stock templates on equivalent tasks.
+Verify Tab, Shift+Tab, Escape and compound Undo. For multiline previews verify
+no overlap with SQL below the caret, layout restoration after cancellation,
+wrap, fold and scroll behavior, token-wise acceptance and render latency
+against the single-line baseline.
+
+**Dependencies** · Installed SWT/JFace editor tests, native linked-editing
+integration and a measured baseline. Experiments remain opt-in while under review.
+
+## [Continuous QA — Quality & Infrastructure](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6)
+
+- [#19](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/19) · GitHub
+  Actions billing remains deferred. Continue local or disposable-environment QA.
+- [#21](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/21) · Restore
+  SWT editor coverage and verify editor lifecycle mutations.
+- [#22](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/22) · Obtain
+  independent semantic review of the two window fixtures.
+- [#27](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/27) · Compare
+  installed DBeaver SQL Assist and SQL Ghost Text using equivalent triggers and
+  input-to-useful-paint endpoints.
+
+Use targeted checks for changes and STANDARD for functional packages. Before
+a release, track the applicable [acceptance gates](qa/3.0/ACCEPTANCE-MATRIX.md),
+including installed behavior, real JDBC, performance, memory and soak,
+mutation coverage and independent review. Record commits, artifact checksums,
+platforms, sample counts and blocked checks. Separate headless, lightweight
+and installed results. Report coverage and accuracy alongside latency.
+
+## Roadmap maintenance
+
+Search open and closed issues for duplicates before adding a finding. Record
+severity, user impact, implementation risk, evidence and measurable acceptance
+criteria. Recommend a milestone when the work fits its objective. A scope change
+needs a justified product decision and a corresponding roadmap update.
