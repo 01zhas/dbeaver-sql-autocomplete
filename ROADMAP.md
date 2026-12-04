@@ -12,6 +12,10 @@ requires the relevant verification and an approved release.
 - [3.0.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0)
   is the latest stable release. See the [release notes](RELEASE-NOTES.md) for
   evidence and known limitations.
+- [3.1.0 Beta 1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0-beta.1)
+  adds table-fragment search and extends output-alias completion.
+- [3.0.1 Beta 1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1-beta.1)
+  delivers reliability fixes on the beta channel.
 - [3.0.0 betas 1–6](https://github.com/01zhas/dbeaver-sql-autocomplete/releases)
   were published before 3.0.0 stable.
 - [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
@@ -46,6 +50,7 @@ Increase useful completion and personalization while retaining semantic validati
 - [#33](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/33) · Verify useful automatic picker invocation and refresh.
 - [#34](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/34) · Complete dialect-aware SELECT output alias handling.
 - [#50](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/50) · Verify forward-bound names in historical replay.
+- [#54](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/54) · Find tables and views by remembered name fragments in FROM and JOIN.
 
 **Acceptance** · Compare coverage, accuracy and useful length on a matched
 baseline. Verify alias and connection scope isolation, safe abstention, dialect
@@ -63,6 +68,7 @@ Use trustworthy catalog and session evidence in everyday SQL authoring.
 - [#30](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/30) · Complete dialect-aware temporal expressions and predicates.
 - [#32](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/32) · Show verified key and index evidence for JOIN and WHERE columns.
 - [#38](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/38) · Discover temporary tables within their actual session lifetime.
+- [#55](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/55) · Offer columns of a visible schema-qualified table while respecting aliases.
 
 **Acceptance** · Test real JDBC behavior by supported dialect and version.
 Distinguish unknown metadata from a negative result. Verify qualified names, key
@@ -91,6 +97,38 @@ against the single-line baseline.
 **Dependencies** · Installed SWT/JFace editor tests, native linked-editing
 integration and a measured baseline. Experiments remain opt-in while under review.
 
+### [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7)
+
+[Choose a subset of columns from one qualified wildcard](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/56).
+Stock DBeaver already expands a wildcard into all columns. Compare selecting
+three nonadjacent columns of a 30-column relation with expanding and trimming
+the list. Prefer the native command if it satisfies the task. An additional
+action must save editing steps, preserve quoting and adjacent SQL, and undo
+in one step. Depends on ordered metadata and current source resolution.
+
+### [3.5.0 — JOIN USING Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8)
+
+[Complete an explicit USING list](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/57). For two inputs sharing
+`batch` and `region`, offer the remaining shared name after the user enters
+`USING (batch, …)`. Verify quoted names, chained joins, ambiguous input and
+cold metadata. Compare with stock completion and preserve existing ON/FK
+behavior. Depends on query-block scope and verified metadata for both inputs.
+
+### [4.0.0 — Compound Query Assistance](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/9)
+
+[Guide a later UNION ALL arm by output position](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/58). Show the
+expected field at the caret using the first arm's known projection. Draw
+selectable columns from the current arm. Check arity and type guidance
+against each supported dialect. Unknown-width stars or unresolved types
+limit what the editor can safely suggest.
+
+For the major-version decision, compare an end-to-end analytical editing task
+against stable 3.0.0 and stock DBeaver under equivalent installed conditions.
+Record valid completions, editing actions, incorrect suggestions and P95 time
+to a useful result with cold and warm metadata. Verify upgrade from 3.0.0,
+history and preference preservation, rollback and the applicable release
+gates. The version numbers describe planning horizons and carry no dates.
+
 ## [Continuous QA — Quality & Infrastructure](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6)
 
 - [#19](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/19) · GitHub
@@ -102,6 +140,7 @@ integration and a measured baseline. Experiments remain opt-in while under revie
 - [#27](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/27) · Compare
   installed DBeaver SQL Assist and SQL Ghost Text using equivalent triggers and
   input-to-useful-paint endpoints.
+- [#61](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/61) · Investigate the editor test's first-preview timeout under CPU load.
 
 Use targeted checks for changes and STANDARD for functional packages. Before
 a release, track the applicable [acceptance gates](qa/3.0/ACCEPTANCE-MATRIX.md),
