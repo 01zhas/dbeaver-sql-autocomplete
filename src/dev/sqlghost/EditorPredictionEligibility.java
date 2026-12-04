@@ -59,6 +59,13 @@ final class EditorPredictionEligibility {
       return (Character.isLetterOrDigit(last) || last == '_' || last == '$') && namePosition(prefix, left);
    }
 
+   /** 3.1.1: true when the text right of the caret continues the name being typed (the caret is inside a name). */
+   static boolean continuesName(String next) {
+      if (next.isEmpty()) return false;
+      char c = next.charAt(0);
+      return Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '"';
+   }
+
    private static final java.util.regex.Pattern RELATION_KEYWORD = java.util.regex.Pattern.compile("(?i)(?:^|[^\\w$.])(?:FROM|JOIN)$");
 
    /**
@@ -70,6 +77,10 @@ final class EditorPredictionEligibility {
          SqlCompletionContext.Analysis resolved, SqlCompletionContext.Sources sources, String left, boolean projectionStart) {
       if (explicit || nativeAssistActive || !typedThisRevision || left.isEmpty()) return false;
       char last = left.charAt(left.length() - 1);
+      var schemaSlot = resolved == null ? null : resolved.target();
+      // 3.1.1 (#68): `FROM schema.` lists the relations of that schema.
+      if (last == '.' && schemaSlot != null && schemaSlot.tableSearch() && schemaSlot.schema() != null && schemaSlot.prefix().isEmpty())
+         return true;
       if (last != ' ' && last != '\t' && last != ',') return false;
       var target = resolved == null ? null : resolved.target();
       if (target != null && target.tableSearch())

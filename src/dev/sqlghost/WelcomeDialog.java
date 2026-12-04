@@ -29,6 +29,7 @@ final class WelcomeDialog extends TitleAreaDialog {
       return "unassigned";
    }
    static void showOnce(Shell shell) {
+      if (!Platform.isRunning()) return; // the lightweight SWT fixture has no instance scope
       var prefs = org.eclipse.core.runtime.preferences.InstanceScope.INSTANCE.getNode("dev.sqlghost.dbeaver");
       if (prefs.get(SEEN, null) != null) return;
       boolean existing = prefs.get(GhostPreferences.MODE, null) != null || prefs.get(GhostPreferences.RECORD, null) != null;

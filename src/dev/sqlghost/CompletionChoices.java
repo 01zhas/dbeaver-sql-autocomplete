@@ -116,6 +116,45 @@ final class CompletionChoices {
          .toList();
    }
 
+   /**
+    * 3.1.1 (#35, #69): columns of the resolved relation found by a fragment typed in the editor, after the prefix
+    * matches: segment-boundary matches, then other contiguous matches, shorter names first. Each replaces the typed
+    * fragment, in the list only. Names come from the cached complete column list: no request per keystroke.
+    */
+   static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit) {
+      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      String typed = fragment.toLowerCase(java.util.Locale.ROOT);
+      return names.stream().distinct()
+         .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
+            .thenComparing(Comparator.naturalOrder()))
+         .limit(limit)
+         .map(name -> new Choice(name, name + "  ·  Column", null, true, new ColumnInspector.Ref(relation, name), 0, null, columnAlias,
+            fragment.length()))
+         .toList();
+   }
+
+   /** 3.1.1 (#68): schemas in a relation slot, ranked by identifier relevance; choosing one inserts {@code name.} and reopens the list. */
+   static List<Choice> schemas(List<String> names, String typed, int limit) {
+      return names.stream().distinct()
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(typed, name.replace("\"", ""), null)).thenComparingInt(String::length)
+            .thenComparing(Comparator.naturalOrder()))
+         .limit(limit)
+         .map(name -> new Choice(name + ".", name + "  ·  Schema", null, true, null, 0, null, null, typed.length()))
+         .toList();
+   }
+
+   /** 3.1.1 (#69): the identifier typed in full ranks first in the list (prefix retrieval needs a longer name). */
+   static List<Choice> exactFirst(List<Choice> choices, List<String> names, String typed, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref, int limit) {
+      if (typed.isEmpty() || typed.startsWith("\"")) return choices;
+      String exact = names.stream().filter(name -> name.equalsIgnoreCase(typed)).findFirst().orElse(null);
+      if (exact == null) return choices;
+      var result = new java.util.ArrayList<Choice>();
+      result.add(new Choice(exact, exact + "  ·  " + kind, null, true, ref.apply(exact), 0, null, null, typed.length()));
+      for (Choice choice : choices) if (result.size() < limit) result.add(choice);
+      return List.copyOf(result);
+   }
+
    /** #36: all ungrouped SELECT expressions as one choice (when several), then each one; inserted at an empty name position. */
    static List<Choice> groupingExpressions(List<String> expressions) {
       var result = new java.util.ArrayList<Choice>();

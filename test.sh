@@ -85,6 +85,9 @@ run_editor() {
     java -XstartOnFirstThread -cp "$output:$classpath" dev.sqlghost.LightweightEditorTest
     javac --release 21 -cp "$classpath" -d "$output" tests/ui/PickerMetadataProbe.java
     java -XstartOnFirstThread -Dsqlghost.qa.samples="${QA_PICKER_SAMPLES:-4}" -cp "$output:$classpath" dev.sqlghost.PickerMetadataProbe
+    # 3.1.1: the production GhostTextAddIn driven by key events, with real SQLite metadata.
+    javac --release 21 -nowarn -cp "$classpath" -d "$output" tests/ui/DiscoveryEditorTest.java
+    java -XstartOnFirstThread -cp "$output:$classpath" dev.sqlghost.DiscoveryEditorTest
     return
   fi
   : "${DISPLAY:?Set DISPLAY to an X11 display (or use Xvfb)}"

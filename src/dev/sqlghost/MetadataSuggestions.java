@@ -111,6 +111,20 @@ final class MetadataSuggestions implements AutoCloseable {
       return new Result(List.of(), List.of(), null);
    }
 
+   /** 3.1.1 (#68): the connection's schemas matching the typed relation prefix (any identifier fragment), cached once. */
+   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
+      var scope = scope(connection, context);
+      if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
+      var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
+      var snapshot = cache.snapshot(lookup);
+      Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+      if (snapshot.names() == null) return new Result(List.of(), List.of(), refresh);
+      String typed = target.prefix().replace("\"", "");
+      return new Result(List.of(), snapshot.names().stream()
+         .filter(name -> CompletionChoices.searchRank(typed, name.replace("\"", ""), null) >= 0 && CompletionChoices.searchRank(typed, name.replace("\"", ""), null) <= 3)
+         .toList(), refresh, snapshot.complete());
+   }
+
    Result cached(Scope scope, SqlCompletionContext.Target target) {
       return find(scope, null, target, null, null);
    }

@@ -83,16 +83,16 @@ public class AutomaticColumnPickerTest {
          SqlCompletionContext.columnSources(sql, caret), sql.substring(0, caret), SqlCompletionContext.projectionStart(sql, caret));
    }
 
-   /** #33: a space or comma entering an empty name slot opens the list; a slot without a source invents nothing. */
+   /** #33: a space or comma entering an empty name slot opens the list (3.1.1, #68: also `FROM schema.`); a slot without a source invents nothing. */
    private static void emptySlots() {
       for (String marked : List.of("SELECT | FROM Album al", "SELECT AlbumId, | FROM Album al", "SELECT AlbumId,| FROM Album al",
             "SELECT DISTINCT | FROM Album", "SELECT | FROM Album al, Artist ar", "SELECT al.Title, | FROM Album al JOIN Artist ar ON 1 = 1",
-            "SELECT |\nFROM Album al", "SELECT * FROM |", "SELECT * FROM Album al JOIN |", "SELECT * FROM Album al LEFT JOIN |",
+            "SELECT |\nFROM Album al", "SELECT * FROM |", "SELECT * FROM Album al JOIN |", "SELECT * FROM Album al LEFT JOIN |", "SELECT * FROM main.|", "SELECT * FROM Album al JOIN main.|",
             "WITH r AS (SELECT AlbumId FROM Album) SELECT | FROM r", "SELECT x.k FROM (SELECT | FROM Album) x"))
          check(emptySlot(marked), "empty slot list missing: " + marked);
       for (String marked : List.of("SELECT |", "SELECT AlbumId, |", "SELECT coalesce(AlbumId, | FROM Album",
             "SELECT * FROM Album al GROUP BY AlbumId, |", "SELECT * FROM Album al ORDER BY Title, |", "SELECT * FROM Album al WHERE |",
-            "SELECT * FROM Album, |", "SELECT * FROM main.|", "SELECT AlbumId | FROM Album", "SELECT 'a, |' FROM Album",
+            "SELECT * FROM Album, |", "SELECT * FROM Album al WHERE main.|", "SELECT AlbumId | FROM Album", "SELECT 'a, |' FROM Album",
             "SELECT /* | */ 1 FROM Album", "INSERT INTO |", "SELECT * FROM Album al WHERE al.Title = |", "SELECT AlbumId FROM Album al |"))
          check(!emptySlot(marked), "unexpected empty slot list: " + marked);
       String sql = "SELECT | FROM Album al";
