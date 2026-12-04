@@ -185,7 +185,26 @@ final class SqlCompletionContext {
       return token.length() > 1 && quotes % 2 == 1;
    }
 
+   /** A relation visible at an unqualified column position, with the qualifier as written (alias or table). */
+   record Source(String qualifier, Relation relation, List<String> localColumns) {}
+   record Sources(String prefix, List<Source> sources) {}
+
+   /**
+    * #33: the relations of an unqualified column position with two or more sources in the innermost scope that has
+    * any (where {@link #analyzeStatement} abstains as ambiguous), or null. Quoted prefixes are not handled.
+    */
+   static Sources columnSources(String sql, int cursor) {
+      Sources[] found = new Sources[1];
+      Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);
+      return analysis != null && analysis.target() == null ? found[0] : null;
+   }
+
    private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2) {
+      return analyzeInternal(var0, var1, var2, null);
+   }
+
+   private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2,
+         java.util.function.Consumer<Sources> ambiguous) {
       if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 2 * WINDOW) {
          SqlCompletionContext.Scope var3 = new SqlCompletionContext.Scope(null);
          SqlCompletionContext.Scope var4 = var3;
@@ -306,6 +325,21 @@ final class SqlCompletionContext {
                }
 
                if (var20 == null && !var14.isEmpty()) {
+                  if (ambiguous != null && var14.size() > 1) {
+                     var sources = new ArrayList<Source>();
+                     for (Object value : var14.values()) {
+                        SqlCompletionContext.Binding binding = (SqlCompletionContext.Binding) value;
+                        List<String> columns = binding.columns();
+                        SqlCompletionContext.Relation relation = binding.relation();
+                        if (columns == null && relation.catalog() == null && relation.schema() == null) {
+                           for (SqlCompletionContext.Scope scope = var13; scope != null && columns == null; scope = scope.parent()) {
+                              columns = ctes(var8, scope).get(relation.table().key());
+                           }
+                        }
+                        sources.add(new Source(binding.qualifier(), relation, columns));
+                     }
+                     ambiguous.accept(new Sources(var7, List.copyOf(sources)));
+                  }
                   break;
                }
             }

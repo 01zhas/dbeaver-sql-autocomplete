@@ -38,7 +38,21 @@ final class EditorPredictionEligibility {
       char last = left.charAt(left.length() - 1);
       if (!Character.isLetterOrDigit(last) && last != '_' && last != '$') return false;
       if (resolved.target().tableSearch()) return true;
-      // A column name only where a name is expected; after a complete operand the user is typing a keyword.
+      return namePosition(prefix, left);
+   }
+
+   /** #33: a column typed where two or more relations are visible opens the list with owning aliases. */
+   static boolean automaticSourceList(boolean explicit, boolean nativeAssistActive, boolean typedThisRevision,
+         SqlCompletionContext.Sources sources, String left) {
+      if (explicit || nativeAssistActive || !typedThisRevision || sources == null || sources.sources().size() < 2) return false;
+      String prefix = sources.prefix();
+      if (prefix.isEmpty() || !left.endsWith(prefix)) return false;
+      char last = left.charAt(left.length() - 1);
+      return (Character.isLetterOrDigit(last) || last == '_' || last == '$') && namePosition(prefix, left);
+   }
+
+   /** A column name only where a name is expected; after a complete operand the user is typing a keyword. */
+   private static boolean namePosition(String prefix, String left) {
       String before = left.substring(0, left.length() - prefix.length());
       if (before.endsWith(".")) return true;
       before = before.stripTrailing();

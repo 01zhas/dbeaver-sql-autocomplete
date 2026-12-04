@@ -71,7 +71,66 @@ public class AutomaticColumnPickerTest {
       check(!EditorPredictionEligibility.automaticNameList(false, true, true, resolved("SELECT * FROM A|"), "SELECT * FROM A"),
          "native autocomplete is open");
 
+      ambiguousSources();
       System.out.println("Automatic column list routing passed");
+   }
+
+   private static SqlCompletionContext.Sources sources(String marked) {
+      int caret = marked.indexOf('|');
+      return SqlCompletionContext.columnSources(marked.replace("|", ""), caret);
+   }
+
+   /** Applies a choice the way the editor does: replace the typed prefix, insert the text at the caret. */
+   private static String accept(String marked, CompletionChoices.Choice choice) {
+      int caret = marked.indexOf('|');
+      return marked.substring(0, caret - choice.replace()) + choice.suffix() + marked.substring(caret + 1);
+   }
+
+   /** #33: two visible relations list both sources' columns; a shared name is inserted qualified by its owner. */
+   private static void ambiguousSources() {
+      String marked = "SELECT A| FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId";
+      var site = sources(marked);
+      check(site != null && site.prefix().equals("A") && site.sources().stream().map(SqlCompletionContext.Source::qualifier).toList()
+         .equals(List.of("al", "ar")) && site.sources().get(1).relation().table().text().equals("Artist"), "sources: " + site);
+      check(EditorPredictionEligibility.automaticSourceList(false, false, true, site, marked.substring(0, marked.indexOf('|'))),
+         "ambiguous column opens the list");
+      check(!nameList(marked), "single-source routing still abstains");
+      var choices = CompletionChoices.sourceColumns(site, List.of(List.of("AlbumId", "Title", "ArtistId"), List.of("ArtistId", "Name")), 96);
+      check(choices.stream().map(CompletionChoices.Choice::label).toList().equals(List.of("AlbumId  ·  al", "al.ArtistId  ·  Album",
+         "ar.ArtistId  ·  Artist")), "labels: " + choices);
+      check(accept(marked, choices.get(0)).startsWith("SELECT AlbumId FROM") && choices.get(0).replace() == 0, "unique name in place");
+      String qualified = accept(marked, choices.get(2));
+      check(qualified.equals("SELECT ar.ArtistId FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId"), "qualified: " + qualified);
+      check(CompletionChoices.sourceColumns(sources("SELECT x| FROM Album al, Artist ar"),
+         List.of(List.of("AlbumId"), List.of("Name")), 96).isEmpty(), "no matching column, no list rows");
+      try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite::memory:"); var statement = db.createStatement()) {
+         statement.execute("CREATE TABLE Artist (ArtistId INTEGER PRIMARY KEY, Name TEXT)");
+         statement.execute("CREATE TABLE Album (AlbumId INTEGER PRIMARY KEY, Title TEXT, ArtistId INTEGER)");
+         statement.execute("INSERT INTO Artist VALUES (1, 'A'); INSERT INTO Album VALUES (1, 'T', 1)");
+         statement.executeQuery(qualified).close();
+         boolean ambiguous = false;
+         try { statement.executeQuery(marked.replace("A|", "ArtistId")).close(); }
+         catch (java.sql.SQLException expected) { ambiguous = expected.getMessage().contains("ambiguous"); }
+         check(ambiguous, "fixture must show the unqualified name is ambiguous");
+      } catch (java.sql.SQLException e) {
+         throw new AssertionError(e);
+      }
+      // CTE and derived sources carry their projected columns; schema-qualified relations keep their table.
+      var local = sources("WITH r AS (SELECT AlbumId, Title FROM Album) SELECT T| FROM r JOIN (SELECT ArtistId, Name FROM Artist) a ON 1 = 1");
+      check(local != null && List.of("AlbumId", "Title").equals(local.sources().get(0).localColumns())
+         && List.of("ArtistId", "Name").equals(local.sources().get(1).localColumns()), "local columns: " + local);
+      var schema = sources("SELECT * FROM main.Album al, main.Artist ar WHERE N|");
+      check(schema != null && "main".equals(schema.sources().get(0).relation().schema().text()), "schema: " + schema);
+      // One source, a qualifier, comments, a complete operand and a caret move keep the existing behavior.
+      check(sources("SELECT T| FROM Album al") == null, "single source is not ambiguous");
+      check(sources("SELECT al.T| FROM Album al, Artist ar") == null, "qualified column");
+      check(sources("SELECT * FROM Album al, Artist ar -- T|") == null, "comment");
+      for (String negative : List.of("SELECT * FROM Album al, Artist ar WHERE al.Title L|", "SELECT * FROM Album al, Artist ar W|",
+            "SELECT * FROM Album al, Artist ar WHERE al.Title = 1|"))
+         check(!EditorPredictionEligibility.automaticSourceList(false, false, true, sources(negative),
+            negative.substring(0, negative.indexOf('|'))), "unexpected list: " + negative);
+      check(!EditorPredictionEligibility.automaticSourceList(false, false, false, site, "SELECT A"), "caret move without typing");
+      check(!EditorPredictionEligibility.automaticSourceList(false, true, true, site, "SELECT A"), "native autocomplete is open");
    }
 
    private static SqlCompletionContext.Analysis resolved(String marked) {
