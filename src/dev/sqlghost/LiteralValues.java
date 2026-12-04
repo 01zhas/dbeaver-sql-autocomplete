@@ -229,7 +229,7 @@ final class LiteralValues {
       if (target == null || target.tableSearch() || target.relation() == null) return null;
       String token = request.columnToken();
       boolean quoted = token.length() > 1 && "\"`[".indexOf(token.charAt(0)) >= 0;
-      return new ColumnInspector.Ref(target.relation(), quoted ? token.substring(1, token.length() - 1) : token);
+      return new ColumnInspector.Ref(target.relation(), quoted ? token.substring(1, token.length() - 1) : token, !quoted);
    }
 
    record Comparison(String operator, String operand) {}

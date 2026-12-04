@@ -155,6 +155,17 @@ public class ColumnInspectorTest {
       check(billing.contains("Foreign key → customers.id") && indexLines(billing).isEmpty() && !billing.toLowerCase().contains("unindexed")
          && !billing.toLowerCase().contains("no index"), "FK without index: " + billing);
       check(indexLines(details(db, "customers", "region")).isEmpty(), "unindexed column");
+      // #30: an unquoted column typed in another case resolves by the identifier rules; a quoted one stays exact.
+      var orders = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("orders", false));
+      var folded = ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(orders, "CREATED_AT", true));
+      check(folded.text().contains("orders.created_at") && folded.text().contains("Index orders_customer_created"), "folded: " + folded.text());
+      check(ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(orders, "CREATED_AT", false)).text().startsWith("No metadata"),
+         "quoted name stays exact");
+      String typed = "SELECT * FROM orders o WHERE o.CREATED_AT >= ";
+      var compared = LiteralValues.comparedColumn(typed, typed.length());
+      check(compared != null && compared.foldable() && compared.column().equals("CREATED_AT"), "unquoted comparison is foldable: " + compared);
+      String quotedTyped = "SELECT * FROM orders o WHERE o.\"CREATED_AT\" >= ";
+      check(!LiteralValues.comparedColumn(quotedTyped, quotedTyped.length()).foldable(), "quoted comparison is exact");
       // A driver that fails getIndexInfo keeps the remaining details.
       DatabaseMetaData actual = db.getMetaData();
       DatabaseMetaData failing = (DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(DatabaseMetaData.class.getClassLoader(),

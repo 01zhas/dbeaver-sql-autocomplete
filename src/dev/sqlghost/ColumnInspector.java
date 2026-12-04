@@ -11,7 +11,9 @@ import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 /** On-demand JDBC column inspection. Values are kept only in memory. */
 final class ColumnInspector implements AutoCloseable {
    /** A column, or the relation itself when {@code column} is null. */
-   record Ref(SqlCompletionContext.Relation relation, String column) {
+   /** {@code foldable}: the column was typed unquoted, so the database's identifier case rules apply (#30). */
+   record Ref(SqlCompletionContext.Relation relation, String column, boolean foldable) {
+      Ref(SqlCompletionContext.Relation relation, String column) { this(relation, column, false); }
       boolean table() { return column == null; }
    }
    record Info(String text, int type, String typeName) {
@@ -143,7 +145,7 @@ final class ColumnInspector implements AutoCloseable {
          schema = null;
       }
       String table = identifier(md, rel.table());
-      String column = ref.column();
+      String column = ref.foldable() ? identifier(md, new SqlCompletionContext.Name(ref.column(), false)) : ref.column();
       String escape = md.getSearchStringEscape();
       String tablePattern = JdbcNames.literalPattern(table, escape), colPattern = JdbcNames.literalPattern(column, escape);
       if (tablePattern == null || colPattern == null) return new Info("Column details unavailable", Types.OTHER);
@@ -155,7 +157,7 @@ final class ColumnInspector implements AutoCloseable {
             String foundCatalog = rows.getString("TABLE_CAT");
             if (foundTable == null || foundColumn == null) continue;
             if (rel.table().quoted() ? !table.equals(foundTable) : !table.equalsIgnoreCase(foundTable)) continue;
-            if (!column.equals(foundColumn)) continue;
+            if (ref.foldable() ? !column.equalsIgnoreCase(foundColumn) : !column.equals(foundColumn)) continue;
             if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
             if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
             String type = rows.getString("TYPE_NAME");
