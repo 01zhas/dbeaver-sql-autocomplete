@@ -1,5 +1,32 @@
 # Release Notes
 
+## 3.1.1
+
+Stable hotfix for the identifier discovery regression in 3.1.0 (#69), published under the owner's release authorization after their acceptance of 3.1.1 Beta 1. Plug-in version `3.1.1.v202612041344`. It updates 3.1.0 and 3.1.1 Beta 1 in place through **Installed Software → Update…** (stable or beta channel). History, learned values and preferences are kept. It contains no 3.2.0 work.
+
+### What's fixed since 3.1.0
+
+- **Automatic lists while typing** (#33, #69). In 3.1.0 only the list after a qualifier dot opened by itself. Tables, views, schemas and unqualified columns now open automatically again, including with SQL to the right of the caret. Learned history no longer hides them. This is the default (**Suggestions: Automatic**).
+- **Name fragments** (#35, #54). A typed fragment finds columns (`date` → `created_date`, `payment_date`) and tables (`invoice` → `fact_supplier_invoice_daily_snapshot`) after the prefix matches. The exact name ranks first.
+- **Schemas** (#68) appear in relation positions with their own icon. Choosing one inserts `schema.` and lists its relations; views are marked as views.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums, and [release-3.1.1](qa/3.0/evidence/release-3.1.1.md) for the evidence.
+- The owner accepted 3.1.1 Beta 1 overall in installed DBeaver, using the preconfigured acceptance environment with PostgreSQL 17 and seven schemas. No individual check results were recorded.
+- STANDARD passed on the exact ZIP.
+- `DiscoveryEditorTest` drives the production editor add-in: 56 checks on SQLite and 29 on PostgreSQL, with warm key-to-visible-list P95 about 24 ms.
+- The P2 swap stress test for #65 always left exactly one installed bundle.
+
+**Not verified:** MySQL, StarRocks, Windows, Linux, CI (#19).
+
+### Known limitations
+
+As in [3.1.0](#310), plus:
+- Names that need quoting are listed only after you type `"` (#73).
+- An unqualified name is searched only in the current schema.
+- Do not start DBeaver with `-clean` after installing (#72).
+
 ## 3.1.1-beta.1
 
 Hotfix pre-release for the identifier discovery regression the owner reported on installed stable 3.1.0 (#69), for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.1.v202612041254-beta1`; updates 3.1.0 in place from the beta channel. History, learned values and preferences are kept. Contains no 3.2.0 work.

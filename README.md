@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.1.0 is the stable release.** The owner authorized its publication; the consolidated owner GUI checklist runs on it. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
+> **3.1.1 is the stable release.** It restores automatic identifier lists while typing (on by default). The owner accepted it in installed DBeaver and authorized its publication. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
@@ -34,7 +34,7 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
@@ -141,12 +141,13 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 ## Development Roadmap
 
-Latest stable release · [3.1.0](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0)
+Latest stable release · [3.1.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1)
 
 | Milestone | Issue progress |
 | --- | --- |
 | [3.0.1 — Reliability & Bug Fixes](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/2) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/2?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/2) |
 | [3.1.0 — Prediction Engine Improvements](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/3?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) |
+| [3.1.1 — Identifier Discovery Hotfix](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/10) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/10?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/10) |
 | [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/4?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) |
 | [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/5?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) |
 | [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/7?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) |

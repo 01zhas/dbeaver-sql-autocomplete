@@ -4,7 +4,13 @@ You run every check here yourself, in one session, on the candidate below. The a
 
 Reference behavior: DataGrip's automatic completion ([docs](https://www.jetbrains.com/help/datagrip/auto-completing-code.html)). The list opens by itself while you type names and filters as you type. Focus stays in the editor, and a name is inserted only on Enter or Tab.
 
-**Status of every item:** Implementation complete → Automated tests passed → **Pending owner GUI acceptance**.
+**Status:** Implementation complete → Automated tests passed → Pending owner GUI acceptance → **Acceptance passed** (owner, 2026-12-04, overall) → Released as stable 3.1.1.
+
+## Owner result (2026-12-04)
+
+The owner tested 3.1.1 Beta 1 (`3.1.1.v202612041254-beta1`) in the preconfigured acceptance environment. Their words: "Everything works well. I accept the current implementation and authorize the stable 3.1.1 release."
+
+This is an overall acceptance. The owner did not record individual results for DC-00..DC-07, so the **Result** fields below stay empty. No per-check PASS is claimed.
 
 ## Candidate
 

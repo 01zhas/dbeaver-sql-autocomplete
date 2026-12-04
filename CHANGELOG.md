@@ -4,6 +4,15 @@
 
 - Columns are offered after a schema-qualified table name (`reporting.daily_sales.`) when that table is in the query without an alias; same-named tables of other schemas stay separate (#55).
 
+## 3.1.1 — 2026-12-04 (stable)
+
+Plug-in version `3.1.1.v202612041344`. Identifier discovery hotfix for 3.1.0 (#69). Accepted by the owner on 3.1.1 Beta 1 in the preconfigured acceptance environment and published under the owner's release authorization. See [release notes](RELEASE-NOTES.md#311).
+
+- Contains everything from 3.1.1 Beta 1 (#33, #35, #54, #68, #69); the plug-in code is unchanged since Beta 1.
+- Automatic identifier lists are the default behavior (**Preferences → SQL Ghost Text → Suggestions: Automatic**); no flag is needed.
+- INSTALL warns that starting DBeaver with `-clean` silently removes the installed plug-in (#72).
+- Acceptance tooling: `qa/acceptance/setup-acceptance.sh` builds preconfigured DBeaver copies with a private seven-schema PostgreSQL database. It also checks at runtime that the plug-in really loads.
+
 ## 3.1.1-beta.1 — 2026-12-04 (pre-release)
 
 Plug-in version `3.1.1.v202612041254-beta1`. Hotfix candidate for the identifier discovery regression reported on installed 3.1.0 (#69). See [release notes](RELEASE-NOTES.md#311-beta1).
