@@ -586,3 +586,19 @@ Owner brief: autonomous loop over GitHub issues, with no install into the owner'
 - STANDARD on the exact ZIP: JUnit 481/0 (1 skipped), golden 380, recall 220/221, 0/258 incorrect, useful characters 1551; exit 1 only from LightweightEditorTest focus (#21).
 - Local site P2 update Beta 5 → 6 in the disposable copy; the downloaded release assets pass `shasum -c`; `gh-pages` `ccd099f`; the hosted JAR equals the ZIP's; betas 1–5 return 200, stable 404; public channel rollback to Beta 5 and update to Beta 6 succeed headless.
 - Shipped #43 R1/R3 and #50 part 1; both issues stay open (R2; `,`/`)`/output alias/functions).
+
+
+## 2026-12-04 — 3.0.0 stable released (owner authorization)
+
+The owner manually tested candidate `accept1` and authorized the stable release.
+
+- **Bundle:** `3.0.0.v202612040808`, built from tested tree `1de9c26`. Production sources are equal to `da78c50`.
+- **Verification on the exact ZIP:**
+  - STANDARD exit 0: JUnit 481/0, golden 0/258 incorrect offers, recall 220/221, editor tier passed;
+  - public-v1 replay identical to beta 4;
+  - headless P2 fresh install, plus Beta 6 → 3.0.0 from the ZIP and from both public channels;
+  - Beta 6 ↔ 3.0.0 history files byte-identical.
+- **Published:** main `aabee89`, tag `v3.0.0`, GitHub Release (not a pre-release), `gh-pages` `346c052`, with the stable channel live.
+- **Issues:** 11 closed; 19 moved to `post-3.0.0`.
+
+**Lesson:** the acceptance candidate's qualifier `v202612041500-accept1` used a non-UTC time, so it sorts above the honest 3.0.0 qualifier. It was never published. INSTALL.md says to uninstall it before installing 3.0.0. Future candidates must use the UTC build time, as RELEASING.md requires.

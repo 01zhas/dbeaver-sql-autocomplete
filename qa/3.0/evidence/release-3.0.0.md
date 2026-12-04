@@ -46,3 +46,17 @@ The following are not met and are not claimed:
 Details are in [ACCEPTANCE-MATRIX.md](../ACCEPTANCE-MATRIX.md) and [RELEASE-NOTES.md](../../../RELEASE-NOTES.md#300).
 
 ## Publication (filled after publishing)
+
+- **Main and tag:** tracking PR #51 merged into `main` as `aabee89` (merge commit). The `main` tree equals the `dev/3.0.0` tree. Annotated tag `v3.0.0` → `aabee89`.
+- **GitHub Release:** `v3.0.0` (https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0), `prerelease=false`, marked latest, with assets `sql-ghost-text-3.0.0-p2.zip` and `SHA256SUMS.txt`. The re-downloaded assets pass `shasum -c` and are byte-identical to the tested ZIP.
+- **Update site:** `gh-pages` `346c052`, built by `release.py site` from the downloaded ZIP.
+  - `update/stable/` lists 3.0.0;
+  - `update/beta/` lists 3.0.0 and betas 1–6;
+  - the hosted `update/releases/3.0.0/plugins/dev.sqlghost.dbeaver_3.0.0.v202612040808.jar` has SHA-256 `7d22b18d…0464`, equal to the ZIP's;
+  - the earlier beta directories still return HTTP 200.
+- **Public channels, headless P2 in a disposable copy:**
+  - Beta 6 → 3.0.0 through `update/stable/`: rc=0, bundle `3.0.0.v202612040808`;
+  - Beta 6 → 3.0.0 through `update/beta/`: rc=0, the same bundle.
+- **Issues:**
+  - closed as released after owner acceptance: #2, #3, #9, #11, #14, #15, #18, #29, #35, #36, #37;
+  - moved to milestone `post-3.0.0` with their remainders: #6, #7, #8, #17, #19, #21, #22, #23, #24, #27, #28, #30, #32, #33, #34, #38, #43, #44, #50.
