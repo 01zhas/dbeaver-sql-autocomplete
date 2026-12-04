@@ -1,6 +1,24 @@
 # Release Notes
 
-## 3.0.1
+## 3.1.0-beta.1
+
+Pre-release of the 3.1.0 prediction milestone, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.0.v202612041042-beta1`; updates 3.0.x and earlier betas in place from the beta channel. History, learned values and preferences are kept.
+
+### What's new
+
+- **Table fragments** (#54): after `FROM` or `JOIN`, typing three or more characters also lists tables and views whose name contains them, in the written schema or the current one. They come after the prefix matches: matches at a word boundary first, then the rest. Choosing one replaces only what you typed and keeps a schema prefix and the SQL to the right. They never appear as Ghost Text. Quoted names are not searched by fragment yet.
+- **Output aliases** (#34): in `HAVING` conditions on MySQL/MariaDB and SQLite, the SELECT's aliases are offered (aggregates included). Aliases written without `AS` after a call or `CASE` expression (`COUNT(*) n`) are offered at `ORDER BY` and `GROUP BY` like other aliases.
+- Contains the 3.0.1 fixes (#43, #17, #7).
+
+### Verification
+
+See the GitHub release for the exact commit and checksums. STANDARD on the exact ZIP; golden report and public-v1 identical to 3.0.0; real SQLite tests for fragment search (middle and end fragments, literal underscore, views, results beyond a full page, an attached schema) and for HAVING/implicit aliases. **Not verified:** installed DBeaver GUI checks (owner checklist pending), server dialects (Docker unavailable), Windows and Linux, CI (#19).
+
+### Known limitations
+
+As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
+
+## 3.0.1 (prepared, awaiting the owner's publication approval)
 
 Stable release of the 3.0.1 reliability milestone. Plug-in version `3.0.1.v202612041024`. Updates 3.0.0, 3.0.1 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The owner accepted 3.0.1 Beta 1 as a whole; this release has the same production code.
 
