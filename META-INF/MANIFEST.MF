@@ -5,7 +5,8 @@ Bundle-SymbolicName: dev.sqlghost.dbeaver;singleton:=true
 Bundle-Version: 3.2.5.v202612042036-beta1
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Bundle-ClassPath: .,lib/commons-collections4-4.5.0.jar,
- lib/fastutil-8.5.16.jar,lib/jgrapht-core-1.5.2.jar
+ lib/fastutil-8.5.16.jar,lib/jgrapht-core-1.5.2.jar,
+ lib/sqlite-jdbc-3.49.1.0.jar
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: dev.sqlghost.HistoryCapture
 Require-Bundle: org.eclipse.core.runtime,org.eclipse.swt,org.eclipse.tex

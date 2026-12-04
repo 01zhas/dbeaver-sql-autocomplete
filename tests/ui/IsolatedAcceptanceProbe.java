@@ -21,6 +21,7 @@ import java.util.function.Supplier;
  * The latency mode (#27) appends one JSON row per case to /out/latency.jsonl for qa/installed-completion-report.py.
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 provider <ghost|native>   #89: only that provider answers
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 choose <ghost|native>     #89: switch, as Preferences does
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 sqlite                    #84: bundled SQLite self-test
  */
 public final class IsolatedAcceptanceProbe {
    private static final long WAIT = TimeUnit.SECONDS.toNanos(10);
@@ -39,10 +40,11 @@ public final class IsolatedAcceptanceProbe {
       settings.get("hostname").setValue("127.0.0.1");
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
-      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose"))) {
+      if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
-            if (args[1].equals("choose")) choose(args[2]);
+            if (args[1].equals("sqlite")) sqlite();
+            else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
             failures.add(e.toString());
@@ -50,7 +52,7 @@ public final class IsolatedAcceptanceProbe {
             vm.dispose();
          }
          failures.forEach(failure -> System.out.println("FAIL " + failure));
-         System.out.println("RESULT " + args[1] + " " + args[2] + " passed=" + passed + " failed=" + failures.size());
+         System.out.println("RESULT " + args[1] + " " + (args.length > 2 ? args[2] : "") + " passed=" + passed + " failed=" + failures.size());
          if (!failures.isEmpty()) System.exit(1);
          return;
       }
@@ -369,6 +371,38 @@ public final class IsolatedAcceptanceProbe {
 
    /** Calls CompletionProvider.choose on the UI thread, exactly what OK in the welcome or preferences does. */
    private static void choose(String provider) throws Exception {
+      var ui = uiThread();
+      var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.CompletionProvider").get(0);
+      type.invokeMethod(ui, type.methodsByName("choose").get(0), List.of(vm.mirrorOf(provider)), 0);
+      ui.resume();
+      vm.resume();
+      Thread.sleep(1500);
+      step("switched to " + provider, true, provider);
+   }
+
+   /** #84: the bundled SQLite driver and native library work inside the installed bundle. */
+   private static void sqlite() throws Exception {
+      var ui = uiThread();
+      var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.MetadataStore").stream().findFirst().orElse(null);
+      if (type == null) {
+         // Not loaded yet: load it through the add-in's bundle class loader.
+         var addIn = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.GhostTextAddIn").get(0);
+         var classType = (com.sun.jdi.ClassType) vm.classesByName("java.lang.Class").get(0);
+         var forName = classType.methodsByName("forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;").get(0);
+         var loaded = (com.sun.jdi.ClassObjectReference) classType.invokeMethod(ui, forName,
+            List.of(vm.mirrorOf("dev.sqlghost.MetadataStore"), vm.mirrorOf(true), addIn.classLoader()), 0);
+         type = (com.sun.jdi.ClassType) loaded.reflectedType();
+      }
+      var result = ((com.sun.jdi.StringReference) type.invokeMethod(ui, type.methodsByName("selfTest").get(0), List.of(), 0)).value();
+      ui.resume();
+      vm.resume();
+      boolean ok = result.startsWith("ok SQLite ");
+      System.out.println((ok ? "PASS" : "FAIL") + " bundled SQLite: " + result);
+      if (ok) passed.add("bundled SQLite"); else failures.add("bundled SQLite: " + result);
+   }
+
+   /** Suspends the SWT UI thread at the add-in's next method entry (provoked by typing) for an invocation. */
+   private static com.sun.jdi.ThreadReference uiThread() throws Exception {
       var requests = vm.eventRequestManager();
       var entry = requests.createMethodEntryRequest();
       entry.addClassFilter("dev.sqlghost.GhostTextAddIn");
@@ -390,13 +424,8 @@ public final class IsolatedAcceptanceProbe {
       }
       entry.disable();
       requests.deleteEventRequest(entry);
-      if (ui == null) throw new AssertionError("no UI-thread entry to switch the provider");
-      var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.CompletionProvider").get(0);
-      type.invokeMethod(ui, type.methodsByName("choose").get(0), List.of(vm.mirrorOf(provider)), 0);
-      ui.resume();
-      vm.resume();
-      Thread.sleep(1500);
-      step("switched to " + provider, true, provider);
+      if (ui == null) throw new AssertionError("no UI-thread entry to invoke on");
+      return ui;
    }
 
    // ----- editor driving -----
