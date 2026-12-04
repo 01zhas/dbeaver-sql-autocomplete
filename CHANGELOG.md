@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.1-beta.1 — 2026-12-04 (pre-release)
+
+Plug-in version `3.1.1.v202612041254-beta1`. Hotfix candidate for the identifier discovery regression reported on installed 3.1.0 (#69). See [release notes](RELEASE-NOTES.md#311-beta1).
+
+- Automatic lists for tables, views, schemas and unqualified columns open again while typing; in 3.1.0 only the list after a qualifier dot opened automatically (#33, #69).
+- Lists also open with SQL to the right of the caret (`SELECT cust| FROM orders`), and learned history no longer hides an eligible list.
+- Columns are found by a fragment of their name (`WHERE date` → `created_date`, `payment_date`), qualified or not; the exact name ranks first (#35).
+- Schemas are offered in relation positions; choosing one inserts `schema.` and lists its relations; schemas have their own icon (#68).
+- An automatic list without a selectable name closes instead of showing empty.
+
 ## 3.1.0 — 2026-12-04 (stable)
 
 Plug-in version `3.1.0.v202612041202`. See [release notes](RELEASE-NOTES.md#310). Published under the owner's explicit 3.1.0 release authorization; 3.1.0 Beta 2 was prepared but not published.

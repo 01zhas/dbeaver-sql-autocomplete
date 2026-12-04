@@ -1,5 +1,23 @@
 # Release Notes
 
+## 3.1.1-beta.1
+
+Hotfix pre-release for the identifier discovery regression the owner reported on installed stable 3.1.0 (#69), for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.1.1.v202612041254-beta1`; updates 3.1.0 in place from the beta channel. History, learned values and preferences are kept. Contains no 3.2.0 work.
+
+### What's fixed
+
+- **Automatic lists while typing** (#33, #69): in 3.1.0 a reset in the editor controller let only the list after a qualifier dot (`o.`) open by itself; lists for tables and views after `FROM`/`JOIN`, for schemas, and for columns typed without a qualifier never opened without ⌘⌥G. They open again, also with SQL to the right of the caret, and learned history no longer hides them. Ghost Text continues the SQL where no list is open.
+- **Name fragments** (#35, #54): typed fragments find columns (`date` → `created_date`, `payment_date`) and tables (`invoice` → `fact_supplier_invoice_daily_snapshot`, three or more characters) after the prefix matches; the exact name ranks first.
+- **Schemas** (#68): offered in relation positions next to tables and views, with their own icon; choosing one inserts `schema.` and opens the list of its relations.
+
+### Verification
+
+See the GitHub release for the exact commit and checksums. New `DiscoveryEditorTest` drives the production editor add-in with key events on a real JFace editor and SQLite metadata (attached schema); it fails on 3.1.0 and passes 56 checks here, with warm key-to-visible-list P95 about 24 ms (budget 100 ms). STANDARD on the exact ZIP. **Not verified:** installed DBeaver GUI behavior (owner checklist [MANUAL-ACCEPTANCE-3.1.1](qa/3.0/MANUAL-ACCEPTANCE-3.1.1.md)), native DBeaver completion conflicts, PostgreSQL/MySQL/StarRocks (no servers available), Windows and Linux.
+
+### Known limitations
+
+As in [3.1.0](#310). Table fragments need three characters; column fragments come from the relation's cached column list (at most 96 names per request); MySQL/MariaDB databases appear as schemas.
+
 ## 3.1.0
 
 Stable release of the 3.1.0 prediction milestone, published under the owner's explicit release authorization. Plug-in version `3.1.0.v202612041202`. Updates 3.0.x, 3.1.0 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The consolidated owner GUI checklist ([MANUAL-ACCEPTANCE-3.1.0](qa/3.0/MANUAL-ACCEPTANCE-3.1.0.md)) runs on this release; 3.1.0 Beta 2 was prepared but not published.
