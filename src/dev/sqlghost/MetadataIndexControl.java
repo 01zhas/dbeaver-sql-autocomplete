@@ -1,0 +1,142 @@
+package dev.sqlghost;
+
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import org.eclipse.jface.preference.IPreferenceStore;
+
+/**
+ * #83 (ADR-001): controls of the experimental persistent metadata index. Off by default and opt-in per datasource;
+ * per-connection and global reset; cache epochs so that work started before a reset, opt-out or identity change can
+ * never write or show its result afterwards; a workspace-private directory (POSIX 0700, no symbolic links, owned by
+ * this user) or no index at all.
+ */
+final class MetadataIndexControl {
+   static final String OPT_IN = "metadataIndex.optIn";
+   static final String SALT = "metadataIndex.salt";
+   private static final Set<PosixFilePermission> PRIVATE_DIRECTORY = PosixFilePermissions.fromString("rwx------");
+
+   /** A snapshot of the epochs a piece of work started under; stale once any of them moves. */
+   record Ticket(String datasource, long global, long local) {}
+
+   private final IPreferenceStore settings;
+   private final Path root;
+   private final AtomicLong global = new AtomicLong();
+   private final Map<String, AtomicLong> local = new ConcurrentHashMap<>();
+
+   MetadataIndexControl(IPreferenceStore settings, Path root) {
+      this.settings = settings;
+      this.root = root;
+   }
+
+   boolean optedIn(String datasource) {
+      return datasource != null && optedIn().contains(datasource);
+   }
+
+   synchronized void optIn(String datasource, boolean enabled) {
+      Set<String> all = optedIn();
+      if (enabled ? all.add(datasource) : all.remove(datasource)) settings.setValue(OPT_IN, String.join(" ", all));
+      if (!enabled) reset(datasource);
+   }
+
+   private Set<String> optedIn() {
+      Set<String> all = new LinkedHashSet<>();
+      for (String id : settings.getString(OPT_IN).split(" ")) if (!id.isBlank()) all.add(id);
+      return all;
+   }
+
+   Ticket ticket(String datasource) {
+      return new Ticket(datasource, global.get(), epoch(datasource).get());
+   }
+
+   /** True while nothing reset, disabled or re-identified the datasource since {@code ticket} was taken. */
+   boolean current(Ticket ticket) {
+      return ticket != null && ticket.global() == global.get() && ticket.local() == epoch(ticket.datasource()).get()
+         && optedIn(ticket.datasource());
+   }
+
+   /** A known identity change (reconnect, role or catalog switch) without deleting what the new identity may reuse. */
+   void invalidate(String datasource) {
+      epoch(datasource).incrementAndGet();
+   }
+
+   /** Per-connection clear: cancels its work and deletes its shards and their SQLite sidecars. */
+   synchronized void reset(String datasource) {
+      epoch(datasource).incrementAndGet();
+      delete(MetadataScope.datasourceDigest(salt(), datasource) + "-*");
+   }
+
+   /** Global reset: cancels all work and deletes every shard. */
+   synchronized void resetAll() {
+      global.incrementAndGet();
+      delete("*");
+   }
+
+   /** The shard file of a verified scope, or null when the index is off or no private directory is available. */
+   Path shard(Ticket ticket, MetadataScope scope) {
+      if (scope == null || !current(ticket) || !ticket.datasource().equals(scope.datasource())) return null;
+      Path directory = directory();
+      return directory == null ? null : directory.resolve(scope.shard(salt()) + ".db");
+   }
+
+   /** The private index directory, created on first use; null (index unavailable) when it cannot be made private. */
+   Path directory() {
+      try {
+         if (Files.isSymbolicLink(root)) return null;
+         if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(root.getParent());
+            if (Files.getFileAttributeView(root.getParent(), PosixFileAttributeView.class) != null) {
+               Files.createDirectory(root, PosixFilePermissions.asFileAttribute(PRIVATE_DIRECTORY));
+            } else {
+               Files.createDirectory(root); // Windows: the workspace state folder's own ACL applies (no POSIX view)
+            }
+         }
+         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return null;
+         var posix = Files.getFileAttributeView(root, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+         if (posix != null) {
+            var attributes = posix.readAttributes();
+            if (!attributes.owner().getName().equals(System.getProperty("user.name"))) return null;
+            if (!attributes.permissions().equals(PRIVATE_DIRECTORY)) posix.setPermissions(PRIVATE_DIRECTORY);
+         }
+         return root;
+      } catch (IOException | UnsupportedOperationException | SecurityException unavailable) {
+         return null;
+      }
+   }
+
+   synchronized byte[] salt() {
+      String value = settings.getString(SALT);
+      if (value.isEmpty()) {
+         byte[] salt = new byte[32];
+         new SecureRandom().nextBytes(salt);
+         value = Base64.getEncoder().encodeToString(salt);
+         settings.setValue(SALT, value);
+      }
+      return Base64.getDecoder().decode(value);
+   }
+
+   private AtomicLong epoch(String datasource) {
+      return local.computeIfAbsent(datasource, ignored -> new AtomicLong());
+   }
+
+   private void delete(String glob) {
+      if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return;
+      try (DirectoryStream<Path> files = Files.newDirectoryStream(root, glob)) {
+         for (Path file : files) Files.deleteIfExists(file);
+      } catch (IOException ignored) {
+         // a file still open by a reader goes on the next reset; its epoch is already stale
+      }
+   }
+}

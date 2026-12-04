@@ -56,11 +56,14 @@ public class MySqlTest {
             var history = new SqlHistory();
             history.remember("mysql", query + "p.id = c.parent_id");
             check(history.suggestions("mysql", "on p.id = c.parent_id").stream().noneMatch(value -> value.suffix().stripLeading().startsWith("=")), "Duplicate JOIN equality");
+            ContextIntelligenceJdbcChecks.indexNote(db, parent, child);
+            ContextIntelligenceJdbcChecks.dayRange(db, "mysql", "sg_day_" + suffix, "");
+            ContextIntelligenceJdbcChecks.databaseFragments(db, suffix);
          } finally {
             try { statement.execute("DROP TABLE IF EXISTS " + child); }
             finally { statement.execute("DROP TABLE IF EXISTS " + parent); }
          }
       }
-      System.out.println("MySQL metadata, examples and JOIN scenarios passed");
+      System.out.println("MySQL metadata, examples, JOIN and 3.2.0 context scenarios passed");
    }
 }

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# #27 installed three-way latency in isolated containers: stock DBeaver (native SQL Assist, Ctrl+Space), the stable ZIP
+# and the candidate ZIP (SQL Ghost Text explicit list, Ctrl+Alt+G). Same image, DBeaver, JDK, CPU limit, fixture and
+# typing trace for every arm; fresh instances; repetition 0 is the first use after start, the rest are warm; the arm
+# order rotates every repetition. Rows: build/isolated/latency.jsonl; summary: build/isolated/latency-summary.jsonl.
+#   qa/isolated/latency.sh <stable.zip> <candidate.zip> [repetitions=20]
+set -euo pipefail
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+STABLE=$1 CANDIDATE=$2 REPS=${3:-20}
+export DOCKER_CPUS=${DOCKER_CPUS:-2}
+ISO=$REPO/qa/isolated/isolated.sh OUT=${ISOLATED_OUT:-$REPO/build/isolated}
+"$ISO" pg >/dev/null
+"$ISO" up native none & "$ISO" up stable "$STABLE" & "$ISO" up candidate "$CANDIDATE" & wait
+arms=(native stable candidate)
+for ((r = 0; r <= REPS; r++)); do
+  for ((i = 0; i < 3; i++)); do
+    arm=${arms[$(((r + i) % 3))]}
+    "$ISO" probe "$arm" /probes/IsolatedAcceptanceProbe.java 5005 latency "$arm" "$r" 2>&1 | grep -E '^(native|stable|candidate) '
+  done
+done
+cat "$OUT"/{native,stable,candidate}/latency.jsonl >"$OUT/latency.jsonl"
+"${QA_PYTHON:-python3}" -I "$REPO/qa/installed-completion-report.py" <"$OUT/latency.jsonl" >"$OUT/latency-summary.jsonl"
+echo "rows: $(wc -l <"$OUT/latency.jsonl"), summary: $OUT/latency-summary.jsonl"

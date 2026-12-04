@@ -31,6 +31,17 @@ Version order: each beta has a higher version than the previous one, and each st
 
 **Acceptance candidate `3.0.0.v202612041500-accept1`:** this was never published. 3.0.1 sorts above it, so **Update…** or installing the 3.0.1 ZIP replaces it in place; 3.0.0 could not.
 
+## Portable DBeaver with SQL Ghost Text (Linux, from 3.2.5 Beta 1)
+
+Releases from 3.2.5 Beta 1 also include ready-to-run archives for Linux x86_64 and aarch64. Each archive is the official DBeaver CE 26.2.4 archive with its bundled Java runtime, and SQL Ghost Text is already installed. Nothing has to be installed, and no administrator rights are needed.
+
+1. Download `sql-ghost-text-<version>-portable-linux-<arch>.tar.gz` and `portable-SHA256SUMS.txt`. Run `shasum -a 256 -c portable-SHA256SUMS.txt --ignore-missing`.
+2. Extract the archive and run `sql-ghost-text-portable/sql-ghost-text.sh`. DBeaver starts offline.
+3. Settings, connections, drivers, scripts and learned history stay in `sql-ghost-text-portable/data`. Your personal DBeaver profile is not read or changed. Start DBeaver only through the launcher; running `dbeaver/dbeaver` directly uses your personal profile.
+4. DBeaver still downloads JDBC drivers the first time you connect to a database type.
+
+To upgrade, extract the new archive and move the `data` folder into it. `README-PORTABLE.txt` inside the archive has details and troubleshooting. Windows and macOS archives are not published yet (#94).
+
 ## Install from the ZIP (offline)
 
 1. Download `sql-ghost-text-3.1.1-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1) into one folder and verify:

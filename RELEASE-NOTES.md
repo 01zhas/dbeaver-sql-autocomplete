@@ -1,5 +1,57 @@
 # Release Notes
 
+## 3.2.5-beta.1
+
+Pre-release of the 3.2.5 update, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.5.v202612042204-beta1`. It contains everything from [3.2.0 Beta 1](#320-beta1) and updates 3.1.1 or 3.2.0 Beta 1 in place. History, learned values and preferences are kept.
+
+### What's new
+
+- **One completion provider at a time** (#89). Choose **SQL Ghost Text** or **Native DBeaver SQL Assist** in the welcome dialog or in **Preferences → SQL Ghost Text → Completion provider**. They never run together.
+  - With SQL Ghost Text:
+    - DBeaver's automatic completion is turned off.
+    - Ctrl+Space and Ctrl+Alt+G open the SQL Ghost Text list.
+    - Comments, formatting and Undo keep working as before.
+  - Your previous DBeaver setting is saved. It is restored when you switch to native and whenever DBeaver exits normally, so uninstalling leaves DBeaver as it was.
+  - Switching takes effect immediately and survives restarts.
+- **Welcome** (#88). On first start, a short dialog explains what SQL Ghost Text does and asks for the provider.
+  - It offers optional links to star the project, watch releases, follow the maintainer and report issues. Nothing is sent unless you click a link.
+  - It is shown once. If you upgrade from 3.1.1 or 3.2.0 Beta 1 and never chose a provider, you see a short provider prompt instead.
+  - *Not now* keeps native completion only.
+- **Clearer preferences** (#88). Groups: Completion provider, Suggestions, History, learning and privacy, Column examples, Project. Apply, Cancel and Restore Defaults behave as usual; Restore Defaults selects SQL Ghost Text.
+- **Portable Linux archives** (#91). `sql-ghost-text-3.2.5-beta.1-portable-linux-x86_64.tar.gz` and `…-linux-aarch64.tar.gz` contain the official DBeaver CE 26.2.4, its Java runtime and this plug-in, preinstalled.
+  - Extract and run `sql-ghost-text-portable/sql-ghost-text.sh`.
+  - Data stays in the archive's `data` folder, and your personal DBeaver profile is not touched.
+  - DBeaver starts offline. JDBC drivers still download on first connection.
+  - Checksums are in `portable-SHA256SUMS.txt`, and instructions are in `README-PORTABLE.txt` and [INSTALL.md](INSTALL.md).
+  - Windows and macOS archives are not available yet (#94).
+
+### Verification
+
+All of this ran in disposable Docker instances of DBeaver CE 26.2.4, Linux GTK on Xvfb, offline, with a synthetic PostgreSQL. See the GitHub release for the exact commit and checksums.
+- STANDARD on the exact ZIP.
+- **Provider checks** (ghost and native, 6 each): automatic list, Ctrl+Space, Ctrl+Alt+G, typing letters, toggle comment plus Undo, and no native session while SQL Ghost Text is active.
+- **Provider lifecycle:** live switching, restart persistence, and rollback to 3.1.1 restoring DBeaver's setting.
+- **Welcome:** the first-run and upgrade prompts.
+- **Preferences:** the Apply, Cancel and Restore Defaults round trip.
+- **VA-01..05** on the installed ZIP and on the portable archive. The VA-02 probe now really executes `DROP` (#38).
+- **Portable archives** (`qa/isolated/portable-check.sh`), on both architectures, x86_64 under emulation:
+  - offline start with the bundled runtime;
+  - exact plug-in version;
+  - live editor add-in;
+  - first-run prompt;
+  - restart;
+  - nothing written outside the folder or to a personal profile.
+- The bundled SQLite self-test passes in the installed plug-in on Linux aarch64.
+
+**Not verified:** macOS and Windows installed behavior, including the owner's GUI checklist, and the portable archives for those platforms (#94).
+
+### Known limitations
+
+As in [3.2.0 Beta 1](#320-beta1), plus:
+- If DBeaver crashes or is killed while SQL Ghost Text is the provider and the plug-in is then uninstalled, DBeaver's automatic completion stays off. Re-enable it in **Preferences → Editors → SQL Editor → Code Completion** (#92). Switching to native before uninstalling avoids this.
+- A connection with its own SQL editor setting that enables automatic completion keeps native completion in its editors, and SQL Ghost Text stays inactive there (#93).
+- Plug-ins installed through P2 into an existing DBeaver are still removed by starting DBeaver with `-clean` (#72). The portable archives are not affected.
+
 ## 3.2.0-beta.1
 
 Pre-release of 3.2.0 Context Intelligence, for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.0.v202612041820-beta1`. It updates 3.1.1 in place from the beta channel or the release ZIP. History, learned values and preferences are kept.

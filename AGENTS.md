@@ -47,11 +47,36 @@ Claude Code owns the entire actionable GitHub backlog, including the packages Co
 
 ## Batched manual GUI acceptance (owner order 2026-12-04, supersedes earlier GUI-testing orders)
 
-The owner performs all interactive GUI acceptance personally. Never request screen control or Computer Use, never take control of the owner's screen, and never launch or modify the owner's personal DBeaver. Continue autonomously with implementation, unit/integration/regression/mutation tests, headless and automated SWT/OSGi tests where possible, screen-free benchmarks, code review, packaging and documentation; pending manual checks never stop development.
+The owner's own desktop and DBeaver are off-limits: never request screen control or Computer Use, never take control of the owner's screen, mouse or keyboard, and never launch or modify the owner's personal DBeaver. Interactive checks that cannot be automated in an isolated instance (see "Autonomous isolated testing") remain the owner's. Continue autonomously with implementation, unit/integration/regression/mutation tests, headless and automated SWT/OSGi tests where possible, screen-free benchmarks, code review, packaging and documentation; pending manual checks never stop development.
 
 Accumulate every pending manual check in [qa/3.0/MANUAL-ACCEPTANCE.md](qa/3.0/MANUAL-ACCEPTANCE.md). Each test has an ID, related issue/PR, required build version, preconditions and fixture database, exact SQL to paste, step-by-step keyboard and mouse actions, expected behavior, failure conditions and a PASS / FAIL / BLOCKED field. Consolidate overlapping tests. When the actionable batch is implemented: prepare one integrated acceptance candidate, run all automated tests, package it, give installation/update instructions, present the checklist, let the owner run it in one session, then process the results, fix defects and prepare targeted retests.
 
 Status vocabulary: Implementation complete → Automated tests passed → Pending owner GUI acceptance → Acceptance passed → Released. Never report a manual test as passed, close an unverified issue or bypass a mandatory release gate. Signing: no paid certificates; unsigned betas with documented trust prompt and SHA-256 verification (#20).
+
+## Autonomous isolated testing (owner order 2026-12-04, permanent)
+
+The agent may programmatically control dedicated, disposable DBeaver test instances without the owner's participation:
+- launch, restart and terminate them;
+- drive test editors: typing, shortcuts and completion acceptance;
+- inspect SWT/JFace widgets, editor state, popups and focus, and capture screenshots of the instance;
+- install, update, uninstall and roll back plug-ins inside them;
+- create synthetic databases and large catalogs;
+- collect performance, memory, CPU, JDBC and UI-latency measurements;
+- run automated acceptance tests.
+
+Allowed environments are Linux Xvfb or other headless displays, containers, and dedicated Linux instances, including one reached over SSH when the owner explicitly provides it.
+
+Restrictions:
+- Never control the owner's personal desktop, mouse or keyboard, and never interact with the owner's personal DBeaver.
+- Never access production databases, credentials, connections or SQL history.
+- Do not change host system settings without authorization.
+- Docker Desktop, the Docker CLI and Docker Compose are authorized for isolated testing (owner order 2026-12-04). The agent may create and manage dedicated test containers, networks, volumes, Linux/Xvfb environments and PostgreSQL, MySQL and StarRocks instances. Docker Desktop may be restarted when that does not interrupt unrelated running workloads. Never delete unrelated Docker resources; label the project's own with `dev.sqlghost.test=1`.
+- Keep every simulated interaction inside the isolated environment.
+- Do not provision paid cloud resources without approval.
+
+Prefer established automation tools and the existing test infrastructure (`tests/ui/SwtLifecycleProbe.java`, the acceptance scripts).
+
+An automated check that passed in an isolated instance on the exact artifact counts as automated acceptance; record it as "Automated acceptance passed (isolated)", with the artifact SHA-256 and the evidence. Publishing a stable release still requires the owner's explicit approval.
 
 ## Agent workflow
 

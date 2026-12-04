@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.2.5-beta.1 — 2026-12-05 (pre-release)
+
+Plug-in version `3.2.5.v202612042204-beta1`. 3.2.5 update: exclusive completion, onboarding and portable distribution. See [release notes](RELEASE-NOTES.md#325-beta1).
+
+- Exactly one completion provider runs: SQL Ghost Text or native DBeaver SQL Assist (#89).
+  - With SQL Ghost Text, DBeaver's automatic completion is turned off, and Ctrl+Space and Ctrl+Alt+G open the SQL Ghost Text list.
+  - Your previous DBeaver setting is restored when you switch to native, and on every exit, so uninstalling leaves DBeaver as it was.
+- First-run welcome (#88).
+  - It explains what SQL Ghost Text does, lets you choose the provider and offers optional project links (star, watch releases, follow, report an issue). It is shown once.
+  - Existing users who never chose a provider see a short provider prompt. *Not now* keeps native completion only.
+- Preferences page regrouped (#88): Completion provider · Suggestions · History, learning and privacy · Column examples · Project. The old "Off" suggestion mode is now the native provider.
+- Portable Linux archives (x86_64, aarch64) (#91).
+  - Each is the official DBeaver CE 26.2.4 with SQL Ghost Text preinstalled.
+  - The launcher keeps all data in the archive's own folder and starts offline.
+- Installation diagnostics report whether the bundled SQLite engine works in this installation. It belongs to the experimental persistent metadata index (ADR-001, off by default, not yet used by completion), and the plug-in is about 14 MB larger.
+
 ## 3.2.0-beta.1 — 2026-12-04 (pre-release)
 
 Plug-in version `3.2.0.v202612041820-beta1`. Consolidated 3.2.0 candidate. See [release notes](RELEASE-NOTES.md#320-beta1).
