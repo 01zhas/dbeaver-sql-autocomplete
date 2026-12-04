@@ -4,6 +4,7 @@
 
 - Experimental, off by default (`-Dsqlghost.experimental.valueReplay=true`): a remembered query continues as Ghost Text past a comparison value when value learning is on and exactly one value was learned for that comparison at or after the query's latest run. Without the flag, Ghost Text stops before every value as before (#50).
 - Values of a statement executed while value learning was off are no longer learned when learning is switched on before the statement is stored.
+- With two or more tables in scope, a partial double-quoted column name (`SELECT "Art`) lists the matching quoted columns when the list is requested; names match case-sensitively, a shared name is inserted qualified (`ar."ArtistId"`), and an auto-closed quote is replaced (#33).
 
 ## 3.1.0-beta.1 — 2026-12-04 (pre-release)
 

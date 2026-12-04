@@ -62,6 +62,13 @@ Value learning must be on (the default: **Preferences → SQL Ghost Text → Lea
 
 **Result:**
 
+### MC-04 · Quoted column prefix with two tables · #33
+
+1. Type `SELECT "Art FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId` and put the caret right after `"Art` (if the editor auto-closed the quote, leave it). Press ⌘⌥G.
+2. Expected: the list shows `al."ArtistId"` and `ar."ArtistId"`. Choose `ar."ArtistId"`: the line becomes `SELECT ar."ArtistId" FROM …` with one closing quote, and one Undo restores `SELECT "Art`.
+
+**Result:**
+
 ### Not covered here
 
 Server dialects (PostgreSQL, MySQL) for both features need Docker (gate 14); installed latency (#27); Windows and Linux.

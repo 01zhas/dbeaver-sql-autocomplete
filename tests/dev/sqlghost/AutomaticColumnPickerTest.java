@@ -118,6 +118,35 @@ public class AutomaticColumnPickerTest {
       return marked.substring(0, caret - choice.replace()) + choice.suffix() + marked.substring(caret + 1);
    }
 
+   /** #33: a partial quoted identifier in the ambiguous case, with and without an auto-closed quote. */
+   private static void quotedSources() {
+      var metadata = List.of(List.of("AlbumId", "Title", "ArtistId", "artistNote"), List.of("ArtistId", "Name"));
+      for (String marked : List.of("SELECT \"Art| FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId",
+            "SELECT \"Art|\" FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId")) {
+         int caret = marked.indexOf('|');
+         String sql = marked.replace("|", "");
+         check(SqlCompletionContext.columnSources(sql, caret) == null, "unquoted analysis stays null: " + marked);
+         var site = SqlCompletionContext.quotedColumnSources(sql, caret);
+         check(site != null && site.prefix().equals("\"Art") && site.sources().size() == 2, "quoted sources: " + site);
+         var choices = CompletionChoices.sourceColumns(site, metadata, 96);
+         // Case-sensitive: "Art matches ArtistId in both relations, not artistNote.
+         check(choices.stream().map(CompletionChoices.Choice::suffix).toList().equals(List.of("al.\"ArtistId\"", "ar.\"ArtistId\"")),
+            "quoted choices: " + choices);
+         check(choices.stream().allMatch(choice -> choice.replace() == 4 && !choice.identifier()), "replace the quote and prefix, list only");
+         // The editor also consumes an auto-closed quote right of the caret.
+         String accepted = marked.substring(0, caret - 4) + choices.get(1).suffix()
+            + marked.substring(caret + 1).replaceFirst("^\"", "");
+         check(accepted.equals("SELECT ar.\"ArtistId\" FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId"), "accepted: " + accepted);
+      }
+      var single = SqlCompletionContext.quotedColumnSources("SELECT \"Ti FROM Album al JOIN Artist ar ON 1 = 1", 10);
+      check(single != null && CompletionChoices.sourceColumns(single, metadata, 96).stream().map(CompletionChoices.Choice::suffix).toList()
+         .equals(List.of("\"Title\"")), "unique quoted name without qualifier");
+      for (String marked : List.of("SELECT al.\"Art| FROM Album al JOIN Artist ar ON 1 = 1", "SELECT x\"Art| FROM Album al JOIN Artist ar ON 1 = 1",
+            "SELECT \"Art| FROM Album al", "SELECT * FROM Album al WHERE al.Title = '\"Art|' AND 1 = 1",
+            "SELECT \"a\"\"Art| FROM Album al JOIN Artist ar ON 1 = 1"))
+         check(SqlCompletionContext.quotedColumnSources(marked.replace("|", ""), marked.indexOf('|')) == null, "quoted abstains: " + marked);
+   }
+
    /** #33: two visible relations list both sources' columns; a shared name is inserted qualified by its owner. */
    private static void ambiguousSources() {
       String marked = "SELECT A| FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId";
@@ -147,6 +176,7 @@ public class AutomaticColumnPickerTest {
       } catch (java.sql.SQLException e) {
          throw new AssertionError(e);
       }
+      quotedSources();
       // CTE and derived sources carry their projected columns; schema-qualified relations keep their table.
       var local = sources("WITH r AS (SELECT AlbumId, Title FROM Album) SELECT T| FROM r JOIN (SELECT ArtistId, Name FROM Artist) a ON 1 = 1");
       check(local != null && List.of("AlbumId", "Title").equals(local.sources().get(0).localColumns())

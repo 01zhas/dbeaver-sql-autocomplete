@@ -193,6 +193,24 @@ final class SqlCompletionContext {
     * #33: the relations of an unqualified column position with two or more sources in the innermost scope that has
     * any (where {@link #analyzeStatement} abstains as ambiguous), or null. Quoted prefixes are not handled.
     */
+   /**
+    * #33: {@link #columnSources} for a partial double-quoted identifier at the caret ({@code SELECT "Art|} or, with an
+    * auto-closed quote, {@code SELECT "Art|"}). The prefix keeps its opening quote; null when the quote is not at the
+    * start of a column position or the statement is not otherwise analyzable.
+    */
+   static Sources quotedColumnSources(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length()) return null;
+      int quote = cursor;
+      while (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || sql.charAt(quote - 1) == '_' || sql.charAt(quote - 1) == '$')) quote--;
+      if (quote == 0 || sql.charAt(quote - 1) != '"') return null;
+      quote--;
+      if (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || "_$.\"`]".indexOf(sql.charAt(quote - 1)) >= 0)) return null;
+      String right = sql.substring(cursor);
+      if (right.startsWith("\"")) right = right.substring(1);
+      var stripped = columnSources(sql.substring(0, quote) + right, quote);
+      return stripped == null || !stripped.prefix().isEmpty() ? null : new Sources(sql.substring(quote, cursor), stripped.sources());
+   }
+
    static Sources columnSources(String sql, int cursor) {
       Sources[] found = new Sources[1];
       Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);

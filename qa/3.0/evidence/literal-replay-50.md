@@ -26,7 +26,7 @@ FAST rc=0; full acceptance 489/0 (twice); golden report identical to `golden-bas
 
 ## Value learning on, flag on — reported separately, not the frozen baseline
 
-`SQL_GHOST_REPLAY_VALUES=1` (the harness learns values as production does). Measured before the recency tie was added; the tie can only remove offers. analytical-v1 open-test, 690 eligible and 150 forbidden positions:
+`SQL_GHOST_REPLAY_VALUES=1` (the harness learns values as production does), final code `9bdcba4` with the recency tie; identical to the earlier run without the tie. analytical-v1 open-test, 690 eligible and 150 forbidden positions:
 
 | executions | displayed savings off → on | predicted savings off → on | offers / correct (on) | forbidden offers | hallucinations |
 |---|---|---|---|---|---|
