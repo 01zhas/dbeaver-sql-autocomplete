@@ -549,3 +549,12 @@ Owner brief: autonomous loop over GitHub issues, with no install into the owner'
 - Disposable DBeaver 26.2.5 copy (headless P2 director): beta1 → beta2 from a local site copy and again from the public channel after publication; one bundles.info row, installed JAR = ZIP plug-in, other bundles unchanged.
 - PR #26 marked ready and merged (`63aee19`, tree identical to `a07e0e6`); tag `v3.0.0-beta.2`; GitHub pre-release with ZIP and SHA256SUMS (downloaded assets identical); `gh-pages` `ec659d8` adds only `releases/3.0.0-beta.2` and the beta composites; hosted JAR SHA matches, beta1 still 200, stable 404.
 - Not verified for beta 2: installed UI behaviour (screen locked), real JDBC beyond SQLite (Docker), Windows/Linux, CI (#19).
+
+## 2026-12-04 — 3.0.0 Beta 3 published
+
+- Candidate `3db409e` (`3.0.0.v202612040450-beta3`): #35 picker search by fragments/descriptions, #36 ungrouped SELECT expressions at GROUP BY, #37 JOIN row-multiplication note.
+- STANDARD on the exact ZIP: JUnit 481 passed / 0 failed; golden 380/380 deterministic, 82/82 required abstentions, 0 hallucinating scenarios; editor tier fails only on macOS focus (#21).
+- PR #39 merged to `main` as `3c4ed8f` (tree equal to `3db409e`); tag `v3.0.0-beta.3`; pre-release assets downloaded and `SHA256SUMS.txt` verified. ZIP `55c5a970a54bed983b6c7964f731667fed25ccfc0430e86c6b2fc2a4ba220a48`, JAR `065d816122c91c0105a35e555931151505cd5a422e3ba6e2d30b085ea82a782e`.
+- `gh-pages` `e679d85`: beta composite lists beta 1, 2, 3; hosted JAR SHA matches; beta 1/2 still 200; stable 404.
+- Public channel update Beta 2 → Beta 3 on the disposable DBeaver copy: director 0, one `dev.sqlghost.dbeaver` row, version order preserved, JAR SHA matches, other bundles unchanged.
+- #35, #36, #37 commented and labelled awaiting verification (installed interactive check not possible: screen locked, Docker unresponsive). CI not run (#19 deferred).

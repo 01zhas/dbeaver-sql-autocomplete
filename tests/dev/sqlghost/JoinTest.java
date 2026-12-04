@@ -100,6 +100,28 @@ public class JoinTest {
       check(key.apply("sg_detail", "d").cardinality() == JoinSuggestions.Cardinality.ONE, "primary key child");
       check(key.apply("sg_invoice", "v").cardinality() == JoinSuggestions.Cardinality.ONE, "unique index child");
       check(key.apply("sg_note", "n").cardinality() == JoinSuggestions.Cardinality.MANY, "partial unique index is not proof: " + key.apply("sg_note", "n"));
+      // Issue #32: index evidence per side, from the PK or a full leading index; never inferred from the FK itself.
+      check(!item.childIndexed() && item.parentIndexed(), "FK without referencing index: " + item);
+      var detail = key.apply("sg_detail", "d");
+      check(detail.childIndexed() && detail.parentIndexed()
+         && JoinSuggestions.indexNote(true, true, "d", "o").equals("indexed on both sides"), "primary key on both sides: " + detail);
+      check(key.apply("sg_invoice", "v").childIndexed(), "unique index child");
+      check(!key.apply("sg_note", "n").childIndexed(), "partial index is not evidence");
+      statement.execute("CREATE TABLE sg_line (id INTEGER PRIMARY KEY, order_id INTEGER, pos INTEGER, CONSTRAINT sg_fk_line FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE INDEX sg_line_order_pos ON sg_line(order_id, pos)");
+      statement.execute("CREATE TABLE sg_ship (id INTEGER PRIMARY KEY, order_id INTEGER, at TEXT, CONSTRAINT sg_fk_ship FOREIGN KEY(order_id) REFERENCES sg_order(id))");
+      statement.execute("CREATE INDEX sg_ship_at_order ON sg_ship(at, order_id)");
+      check(key.apply("sg_line", "l").childIndexed(), "composite index led by the key column");
+      check(!key.apply("sg_ship", "s").childIndexed(), "key column in second position is not leading");
+      check(JoinSuggestions.indexNote(false, true, "i", "o").equals("indexed on o side") && JoinSuggestions.indexNote(false, false, "i", "o").isEmpty(),
+         "notes: unknown or unindexed stays silent");
+      check(!JoinSuggestions.leads(null, java.util.Set.of("order_id")), "unreadable metadata is not evidence");
+      // Two role FKs to the same parent stay separate alternatives.
+      statement.execute("CREATE TABLE sg_transfer (id INTEGER PRIMARY KEY, from_order INTEGER, to_order INTEGER, "
+         + "CONSTRAINT sg_fk_from FOREIGN KEY(from_order) REFERENCES sg_order(id), CONSTRAINT sg_fk_to FOREIGN KEY(to_order) REFERENCES sg_order(id))");
+      statement.execute("CREATE INDEX sg_transfer_to ON sg_transfer(to_order)");
+      var transferKeys = JoinSuggestions.readNamed(db.getMetaData(), db.getCatalog(), schema, new JoinSuggestions.Site("sg_order", "o", "sg_transfer", "t"));
+      check(transferKeys.size() == 2 && transferKeys.stream().filter(JoinSuggestions.ForeignKey::childIndexed).count() == 1, "role FKs: " + transferKeys);
       String sum = "SELECT SUM(o.total) FROM sg_order o JOIN sg_item i ON ";
       check(JoinSuggestions.multiplicationNote(item.cardinality(), "o", "i", sum)
          .equals("one o row can match several i rows; SUM over o columns counts each o row once per match"), "SUM note");

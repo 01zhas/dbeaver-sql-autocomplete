@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0-beta.4 — 2026-12-04 (pre-release)
+
+Plug-in version `3.0.0.v202612040515-beta4`. See [release notes](RELEASE-NOTES.md#300-beta4).
+
+- The automatic list opens on entering an empty slot: a space after `FROM`/`JOIN` lists tables; a space after `SELECT` or a comma in the SELECT list lists the columns of the statement's source, also before an existing `FROM` (#33, part).
+- With several tables in scope, a typed column name lists every table's columns; a name two tables share is inserted qualified (`al.ArtistId`) in place of the typed letters (#33, part).
+- Column details (F2) show the indexes containing the column, its position, uniqueness and partial or expression indexes; list rows mark columns that lead an index; foreign key JOIN candidates say which side is indexed (#32, part).
+- After `<timestamp column> >=`, the value list offers "any time today" as a half-open calendar-day range (#30, part).
+- An unquoted compared column typed in another letter case finds its type (#30, part).
+
 ## 3.0.0-beta.3 — 2026-12-04 (pre-release)
 
 Plug-in version `3.0.0.v202612040450-beta3`. See [release notes](RELEASE-NOTES.md#300-beta3).

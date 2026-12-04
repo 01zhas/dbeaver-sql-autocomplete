@@ -18,6 +18,11 @@ public class TemporalExpressionsTest {
       return TemporalExpressions.suggestions(dialect, kind, typed, right, DAY).stream().map(TemporalExpressions.Offer::insertion).toList();
    }
 
+   private static List<String> insertionsWith(String typed, String right, LiteralValues.Comparison comparison) {
+      return TemporalExpressions.suggestions("postgresql", TemporalExpressions.Kind.TIMESTAMP_TZ, typed, right, DAY, comparison).stream()
+         .map(TemporalExpressions.Offer::insertion).toList();
+   }
+
    private static String column(String marked) {
       int caret = marked.indexOf('|');
       String sql = marked.substring(0, caret) + marked.substring(caret + 1);
@@ -56,6 +61,33 @@ public class TemporalExpressionsTest {
       check(insertions("postgresql", TemporalExpressions.Kind.DATE, "DATE '", "'").equals(List.of("2026-12-04")), "typed DATE keyword");
       check(insertions("postgresql", TemporalExpressions.Kind.DATE, "'2027", "'").isEmpty(), "different typed date is not overridden");
       check(insertions("sqlite", TemporalExpressions.Kind.DATE, "'", "'").isEmpty(), "SQLite open quote abstains");
+
+      // "Any time today" on a timestamp after >=: a half-open calendar-day range, never current-instant equality.
+      var ge = new LiteralValues.Comparison(">=", "o.created_at");
+      var range = TemporalExpressions.suggestions("postgresql", TemporalExpressions.Kind.TIMESTAMP_TZ, "", "", DAY, ge).stream()
+         .map(TemporalExpressions.Offer::insertion).toList();
+      check(range.equals(List.of("now()", "CURRENT_DATE AND o.created_at < CURRENT_DATE + 1", "TIMESTAMPTZ '2026-12-04 00:00:00+00'")),
+         "PG day range: " + range);
+      check(TemporalExpressions.dayRange("mysql", TemporalExpressions.Kind.TIMESTAMP, ">=", "created_at").text()
+         .equals("CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL 1 DAY"), "MySQL day range");
+      check(TemporalExpressions.dayRange("starrocks", TemporalExpressions.Kind.TIMESTAMP, ">=", "t.ts").text()
+         .equals("CURRENT_DATE() AND t.ts < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)"), "StarRocks day range");
+      check(TemporalExpressions.dayRange("postgresql", TemporalExpressions.Kind.DATE, ">=", "d") == null, "a DATE needs no range");
+      for (String operator : List.of("=", ">", "<=", "BETWEEN"))
+         check(TemporalExpressions.dayRange("postgresql", TemporalExpressions.Kind.TIMESTAMP, operator, "ts") == null, "only >=: " + operator);
+      check(TemporalExpressions.dayRange("sqlite", TemporalExpressions.Kind.TIMESTAMP, ">=", "ts") == null, "SQLite abstains");
+      check(insertionsWith("C", "", ge).contains("URRENT_DATE AND o.created_at < CURRENT_DATE + 1"), "typed prefix continues the range");
+      check(insertionsWith("'", "'", ge).equals(List.of("2026-12-04 00:00:00")), "open quote: literal only " + insertionsWith("'", "'", ge));
+      String qualifiedQuoted = "SELECT * FROM orders o WHERE \"o\".\"Created At\" >= ";
+      check(LiteralValues.comparison(qualifiedQuoted, qualifiedQuoted.length()).operand().equals("\"o\".\"Created At\""), "quoted qualifier");
+      check(insertionsWith("", "x", ge).size() == 2, "text glued to the caret: no range");
+      check(insertionsWith("", " ORDER BY 1", ge).size() == 3, "range before a following clause");
+      String plain = "SELECT * FROM orders o WHERE o.created_at >= ";
+      var comparison = LiteralValues.comparison(plain, plain.length());
+      check(comparison != null && comparison.operator().equals(">=") && comparison.operand().equals("o.created_at"), "comparison: " + comparison);
+      String quotedSql = "SELECT * FROM orders WHERE \"Created At\" >= ";
+      var quoted = LiteralValues.comparison(quotedSql, quotedSql.length());
+      check(quoted != null && quoted.operand().equals("\"Created At\""), "quoted operand: " + quoted);
 
       // The compared column: single comparison values only, one relation, never LIKE/IN/IS.
       check("orders.order_date".equals(column("SELECT * FROM orders o WHERE o.order_date = |")), "qualified: " + column("SELECT * FROM orders o WHERE o.order_date = |"));

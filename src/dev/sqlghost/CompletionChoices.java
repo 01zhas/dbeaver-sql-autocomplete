@@ -184,8 +184,51 @@ final class CompletionChoices {
       }
    }
 
+   /**
+    * #33: columns of several visible relations for an unqualified prefix. A name owned by one relation is completed
+    * in place; a name two relations share is inserted qualified ({@code al.ArtistId}), replacing the typed prefix.
+    * {@code names} holds each source's verified column names, in the order of {@code sources}.
+    */
+   static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit) {
+      if (sources == null || names.size() != sources.sources().size()) return List.of();
+      String prefix = sources.prefix();
+      if (prefix.startsWith("\"")) return List.of();
+      var owners = new java.util.HashMap<String, Integer>();
+      for (List<String> columns : names)
+         for (String name : new java.util.LinkedHashSet<>(columns.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList()))
+            owners.merge(name, 1, Integer::sum);
+      record Candidate(Choice choice, String name, int source) {}
+      var candidates = new ArrayList<Candidate>();
+      var seen = new HashSet<String>();
+      for (int i = 0; i < names.size(); i++) {
+         var source = sources.sources().get(i);
+         for (String name : names.get(i)) {
+            if (name.length() < prefix.length() || !name.regionMatches(true, 0, prefix, 0, prefix.length())) continue;
+            boolean shared = owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
+            if (!seen.add(i + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
+            var ref = new ColumnInspector.Ref(source.relation(), name);
+            String table = source.relation().table().text();
+            if (shared) {
+               String text = source.qualifier() + "." + name;
+               candidates.add(new Candidate(new Choice(text, text + "  ·  " + table, null, false, ref, 0, null, null, prefix.length()), name, i));
+            } else if (name.length() > prefix.length()) {
+               candidates.add(new Candidate(new Choice(name.substring(prefix.length()), name + "  ·  " + source.qualifier(), null, true, ref),
+                  name, i));
+            }
+         }
+      }
+      candidates.sort(Comparator.<Candidate>comparingInt(c -> c.name().length())
+         .thenComparing(Candidate::name, String.CASE_INSENSITIVE_ORDER).thenComparingInt(Candidate::source));
+      return candidates.stream().limit(limit).map(Candidate::choice).toList();
+   }
+
    record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
-         int cursorBack, DatabaseCapabilities.FunctionInfo function, String columnAlias) {
+         int cursorBack, DatabaseCapabilities.FunctionInfo function, String columnAlias, int replace) {
+      /** {@code replace}: characters left of the caret that the insertion replaces (a typed prefix, #33); list only, never inline. */
+      Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
+            int cursorBack, DatabaseCapabilities.FunctionInfo function, String columnAlias) {
+         this(suffix, label, learned, identifier, column, cursorBack, function, columnAlias, 0);
+      }
       Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
             int cursorBack, DatabaseCapabilities.FunctionInfo function) {
          this(suffix, label, learned, identifier, column, cursorBack, function, null);

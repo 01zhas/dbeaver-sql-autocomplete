@@ -11,7 +11,9 @@ import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 /** On-demand JDBC column inspection. Values are kept only in memory. */
 final class ColumnInspector implements AutoCloseable {
    /** A column, or the relation itself when {@code column} is null. */
-   record Ref(SqlCompletionContext.Relation relation, String column) {
+   /** {@code foldable}: the column was typed unquoted, so the database's identifier case rules apply (#30). */
+   record Ref(SqlCompletionContext.Relation relation, String column, boolean foldable) {
+      Ref(SqlCompletionContext.Relation relation, String column) { this(relation, column, false); }
       boolean table() { return column == null; }
    }
    record Info(String text, int type, String typeName) {
@@ -143,7 +145,7 @@ final class ColumnInspector implements AutoCloseable {
          schema = null;
       }
       String table = identifier(md, rel.table());
-      String column = ref.column();
+      String column = ref.foldable() ? identifier(md, new SqlCompletionContext.Name(ref.column(), false)) : ref.column();
       String escape = md.getSearchStringEscape();
       String tablePattern = JdbcNames.literalPattern(table, escape), colPattern = JdbcNames.literalPattern(column, escape);
       if (tablePattern == null || colPattern == null) return new Info("Column details unavailable", Types.OTHER);
@@ -155,7 +157,7 @@ final class ColumnInspector implements AutoCloseable {
             String foundCatalog = rows.getString("TABLE_CAT");
             if (foundTable == null || foundColumn == null) continue;
             if (rel.table().quoted() ? !table.equals(foundTable) : !table.equalsIgnoreCase(foundTable)) continue;
-            if (!column.equals(foundColumn)) continue;
+            if (ref.foldable() ? !column.equalsIgnoreCase(foundColumn) : !column.equals(foundColumn)) continue;
             if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
             if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
             String type = rows.getString("TYPE_NAME");
@@ -178,6 +180,7 @@ final class ColumnInspector implements AutoCloseable {
                while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
             } catch (SQLException ignored) { }
             appendForeignKeys(md, catalog, schema, table, column, text);
+            appendIndexes(md, catalog, schema, foundTable, foundColumn, text);
             return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
@@ -234,6 +237,70 @@ final class ColumnInspector implements AutoCloseable {
          }
       }
       return new Info("No metadata available for " + table, Types.OTHER);
+   }
+
+   private record Index(String name, boolean unique, short kind, java.util.TreeMap<Integer, String> columns, boolean partial) {}
+
+   /**
+    * #32: indexes reported by the driver that contain {@code column}, with its position, uniqueness and kind. Partial
+    * and expression indexes are marked. Nothing is shown when the driver reports none or fails: unknown metadata
+    * must not read as "unindexed". Read from catalog metadata only (approximate statistics, no row values).
+    */
+   static void appendIndexes(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
+      var indexes = new LinkedHashMap<String, Index>();
+      try (ResultSet rows = md.getIndexInfo(catalog, schema, table, false, true)) {
+         while (rows.next()) {
+            String name = rows.getString("INDEX_NAME");
+            short kind = rows.getShort("TYPE");
+            if (name == null || kind == DatabaseMetaData.tableIndexStatistic) continue;
+            String filter = rows.getString("FILTER_CONDITION");
+            boolean unique = !rows.getBoolean("NON_UNIQUE");
+            var index = indexes.computeIfAbsent(name, key -> new Index(key, unique, kind, new java.util.TreeMap<>(), false));
+            if (filter != null && !filter.isBlank() && !index.partial())
+               indexes.put(name, index = new Index(name, index.unique(), kind, index.columns(), true));
+            index.columns().put((int) rows.getShort("ORDINAL_POSITION"), rows.getString("COLUMN_NAME"));
+         }
+         if ("SQLite".equalsIgnoreCase(md.getDatabaseProductName()) && !indexes.isEmpty()) {
+            // The SQLite driver does not report partial indexes as filtered; its pragma does.
+            try (var query = md.getConnection().prepareStatement("SELECT name, partial FROM pragma_index_list(?)")) {
+               query.setString(1, table);
+               try (ResultSet pragma = query.executeQuery()) {
+                  while (pragma.next()) {
+                     var index = pragma.getInt(2) == 0 ? null : indexes.get(pragma.getString(1));
+                     if (index != null) indexes.put(index.name(), new Index(index.name(), index.unique(), index.kind(), index.columns(), true));
+                  }
+               }
+            }
+         }
+      } catch (SQLException | RuntimeException e) {
+         return;
+      }
+      var lines = new ArrayList<String>();
+      for (var index : indexes.values()) {
+         int position = 0, ordinal = 0;
+         boolean expression = false;
+         for (String part : index.columns().values()) {
+            ordinal++;
+            if (part == null) expression = true;
+            else if (position == 0 && part.equalsIgnoreCase(column)) position = ordinal;
+         }
+         if (position == 0) continue;
+         var notes = new ArrayList<String>();
+         notes.add(index.columns().size() == 1 ? "single column" : (position == 1 ? "leading" : "position " + position) + " of " + index.columns().size());
+         if (index.unique()) notes.add("unique");
+         if (index.kind() == DatabaseMetaData.tableIndexHashed) notes.add("hashed");
+         else if (index.kind() == DatabaseMetaData.tableIndexClustered) notes.add("clustered");
+         if (index.partial()) notes.add("partial: applies only where its condition holds");
+         if (expression) notes.add("contains expressions");
+         lines.add((position == 1 ? 0 : 1) + "\nIndex " + index.name() + " (" + String.join(", ", notes) + ")");
+      }
+      lines.stream().sorted().limit(4).forEach(line -> text.append(line.substring(1)));
+   }
+
+   /** #32: the details report an index whose first column is this column (usable for an equality or range on it alone). */
+   static boolean leadingIndex(String details) {
+      return details.lines().anyMatch(line -> line.startsWith("Index ") && (line.contains("(single column") || line.contains("(leading of"))
+         && !line.contains("partial") && !line.contains("contains expressions"));
    }
 
    private static void appendForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {

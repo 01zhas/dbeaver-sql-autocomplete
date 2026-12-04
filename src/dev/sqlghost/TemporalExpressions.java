@@ -83,6 +83,22 @@ final class TemporalExpressions {
       return List.copyOf(result);
    }
 
+   /**
+    * #30 "any time today" for a timestamp column after {@code >=}: the half-open range [today, tomorrow) in the
+    * session time zone, completing the comparison with {@code AND <operand> < tomorrow}. Calendar-day arithmetic,
+    * not 24 hours, so DST transitions keep whole days. Null for dates, other operators and unsupported dialects.
+    */
+   static Expression dayRange(String dialect, Kind kind, String operator, String operand) {
+      if (kind != Kind.TIMESTAMP && kind != Kind.TIMESTAMP_TZ || !">=".equals(operator) || operand == null || operand.isBlank()) return null;
+      String detail = "Any time today: [today, tomorrow) in the session time zone, by calendar day";
+      return switch (dialect(dialect)) {
+         case "postgresql" -> new Expression("CURRENT_DATE AND " + operand + " < CURRENT_DATE + 1", detail);
+         case "mysql" -> new Expression("CURRENT_DATE AND " + operand + " < CURRENT_DATE + INTERVAL 1 DAY", detail);
+         case "starrocks" -> new Expression("CURRENT_DATE() AND " + operand + " < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)", detail);
+         default -> null;
+      };
+   }
+
    /** The plain quoted literal for an already opened quote; null when the dialect is not supported. */
    static Expression quoted(String dialect, Kind kind, LocalDate today) {
       if (kind == null || dialect(dialect).isEmpty()) return null;
@@ -92,8 +108,19 @@ final class TemporalExpressions {
 
    /** Insertions for the value typed so far; respects an auto-closed quote right of the caret. */
    static List<Offer> suggestions(String dialect, Kind kind, String typed, String right, LocalDate today) {
+      return suggestions(dialect, kind, typed, right, today, null);
+   }
+
+   /** As above; {@code comparison} adds the day range after {@code >=} (second, after the current instant). */
+   static List<Offer> suggestions(String dialect, Kind kind, String typed, String right, LocalDate today, LiteralValues.Comparison comparison) {
       var candidates = typed.startsWith("'") ? java.util.Optional.ofNullable(quoted(dialect, kind, today)).map(List::of).orElse(List.of())
          : expressions(dialect, kind, today);
+      Expression range = typed.startsWith("'") || comparison == null ? null : dayRange(dialect, kind, comparison.operator(), comparison.operand());
+      if (range != null && (right.isEmpty() || Character.isWhitespace(right.charAt(0)) || ");".indexOf(right.charAt(0)) >= 0)) {
+         var withRange = new ArrayList<>(candidates);
+         withRange.add(Math.min(1, withRange.size()), range);
+         candidates = withRange;
+      }
       var result = new ArrayList<Offer>();
       for (var expression : candidates) {
          String insertion = LiteralValues.insertion(expression.text(), typed, right);

@@ -395,8 +395,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
             return;
          }
-         boolean continuingPicker = var20 != null && var20.target() != null
-            && (!var20.target().tableSearch() || automaticPicker) && continuesPicker(continuationContext, var1);
+         boolean continuingPicker = var20 != null && (var20.target() != null && (!var20.target().tableSearch() || automaticPicker)
+               || var20.target() == null && automaticPicker && statement != null
+                  && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
+            && continuesPicker(continuationContext, var1);
          boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
             this.automaticPickerRevision == var1.revision(), var20, var1.prefix(), continuingPicker);
 
@@ -451,15 +453,24 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             ? new JoinSuggestions.Query(List.of(), null) : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
          MetadataSuggestions.Result joinResult = joinSite.sites().isEmpty() ? null
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
+         // #33: an unqualified column with two or more visible relations lists each relation's columns.
+         SqlCompletionContext.Sources columnSources = var2 && var6 == null && statement != null
+            ? SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) : null;
+         List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
+            .map(source -> HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(),
+               new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix(), source.localColumns()), null, this.metadataReady))
+            .toList();
+         boolean sourcesLoading = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
          boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
          boolean aliasLoading = aliasMetadata != null && aliasMetadata.loadIfNeeded() != null;
-         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading;
+         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading;
          if (var9) {
             this.loadMetadata = () -> {
                if (var1.equals(this.currentContext())) {
                   if (var8 != null && var8.loadIfNeeded() != null) var8.loadIfNeeded().run();
                   if (joinLoading) joinResult.loadIfNeeded().run();
                   if (aliasLoading) aliasMetadata.loadIfNeeded().run();
+                  for (var result : sourceMetadata) if (result.loadIfNeeded() != null) result.loadIfNeeded().run();
                }
             };
             this.display.timerExec(150, this.metadataTimer);
@@ -491,7 +502,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
                this.automaticPickerRevision == var1.revision(),
                SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
-               statement.sql().substring(0, statement.cursor()));
+               statement.sql().substring(0, statement.cursor()))
+               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()))
+               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, this.automaticPickerRevision == var1.revision(),
+                  SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
+                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()),
+                  SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
             String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
             var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
                : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
@@ -551,6 +568,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
             var18 = annotated;
          }
+         if (columnSources != null)
+            var18 = CompletionChoices.withSyntax(CompletionChoices.sourceColumns(columnSources,
+               sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16), var18, var16);
          if (statement != null && var6 != null && !var6.tableSearch())
             var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
                SqlCompletionContext.outputAliases(statement.sql(), statement.cursor(), var1.dialect()), var10), var18, var16);
@@ -625,7 +645,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   String text = JoinSuggestions.rightSide(parts[0], joinSite.leftExpression());
                   String note = key && parts.length >= 5 ? JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.valueOf(parts[2]),
                      parts[3], parts[4], statement.sql()) : "";
+                  String indexed = key && parts.length >= 6 ? parts[5] : "";
                   String label = key ? "  ·  Foreign key" + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
+                        + (indexed.isEmpty() ? "" : "  ·  " + indexed)
                      : "  ·  Similar columns (check)";
                   return text == null ? null : new CompletionChoices.Choice(text, text + label, null, false);
                }).filter(java.util.Objects::nonNull).toList();
@@ -770,7 +792,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          return List.of();
       }
       return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.kind(info.type(), info.typeName()), typed,
-            statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+            statement.sql().substring(statement.cursor()), java.time.LocalDate.now(),
+            LiteralValues.comparison(statement.sql(), statement.cursor())).stream()
          .map(offer -> new CompletionChoices.Choice(offer.insertion(),
             offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
          .toList();
@@ -1125,17 +1148,22 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {
       String suffix = choice.suffix();
+      int replace = choice.replace();
+      // A replacing choice (#33) is accepted whole, over the identifier typed right before the caret.
+      if (replace > 0 && (partial || replace > context.prefix().length()
+            || !context.prefix().substring(context.prefix().length() - replace).chars()
+               .allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))) return false;
       String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
       if (inserted.isEmpty()) return false;
       boolean completed = inserted.length() == suffix.length();
-      int offset = context.offset();
+      int offset = context.offset() - replace;
       int before = widget.getCharCount();
       clear();
       var undo = viewer.getUndoManager();
       if (undo != null) undo.beginCompoundChange();
       try {
-         widget.replaceTextRange(offset, 0, inserted);
-         int added = widget.getCharCount() - before;
+         widget.replaceTextRange(offset, replace, inserted);
+         int added = widget.getCharCount() - before + replace;
          if (added <= 0) return false;
          int end = offset + added;
          int cursorBack = completed ? Math.min(choice.cursorBack(), added) : 0;

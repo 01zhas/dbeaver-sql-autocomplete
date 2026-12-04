@@ -1,5 +1,32 @@
 # Release Notes
 
+## 3.0.0-beta.4
+
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040515-beta4`; updates betas 1–3 in place through **Installed Software → Update…**.
+
+### What's new
+
+- **Lists on empty slots**: typing a space after `FROM` or `JOIN` opens the table list; a space after `SELECT` (or `SELECT DISTINCT`) or a comma in the SELECT list opens the columns of the statement's source, including a `FROM` already written to the right of the caret. Without a resolvable source nothing opens. `GROUP BY`, `ORDER BY`, `WHERE`, function arguments, comments and strings still wait for the first letter (#33).
+- **Columns of several tables**: with two or more tables in scope, a typed column name lists each table's columns with the owning alias. A name both tables have is offered once per table and inserted qualified (`ar.ArtistId`), replacing the typed letters as one undoable edit (#33).
+- **Index evidence**: F2 column details list the indexes that contain the column (leading, position *k* of *n*, unique, partial or containing expressions). List rows show `indexed` for a column that leads an index. Foreign key JOIN candidates say `indexed on both sides` or on which side. Evidence is shown only when the driver reports it; nothing is ever called "unindexed" (#32).
+- **Any time today**: after `<timestamp column> >=` the value list offers `CURRENT_DATE AND col < CURRENT_DATE + 1` (MySQL: `+ INTERVAL 1 DAY`; StarRocks: `DATE_ADD(…)`), a half-open calendar-day range in the session time zone (#30).
+- Unquoted compared columns typed in another letter case (`o.CREATED_AT`) now find their declared type (#30).
+- Everything from beta 3.
+
+### Verification
+
+- STANDARD on the exact release commit and ZIP (commit on the GitHub release): JUnit acceptance, property and learning suites, 380 golden scenarios with 0 incorrect offers, and the FAST regression set with new tests for each change (SQLite fixtures for indexes, partial and expression indexes, role foreign keys, and the execution of a qualified column inserted where the bare name is ambiguous). The lightweight SWT editor test is blocked on macOS (focus, #21).
+- Headless P2 update of a disposable DBeaver 26.2.5 copy (macOS arm64) from beta 3 to this release through the public beta channel: one active bundle, installed JAR equal to the ZIP plug-in.
+- **Not verified for this beta:** the new behaviour inside an installed DBeaver UI, real JDBC on PostgreSQL, MySQL and StarRocks (SQLite only; the day-range and index expressions follow the engines' documentation), Windows and Linux. No GitHub Actions CI on this account (#19); all results are local.
+
+### Known limitations
+
+As in [beta 3](#300-beta3), plus: quoted column prefixes do not open the multi-table list (#33); PostgreSQL expression indexes report the expression text as a column name, so they are not marked as expression indexes (#32); the day range uses the session time zone only (#30).
+
+### Install, update, rollback
+
+See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the release page. Betas 1–3 stay available for rollback.
+
 ## 3.0.0-beta.3
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040450-beta3`; updates beta 1 and beta 2 in place through **Installed Software → Update…**.

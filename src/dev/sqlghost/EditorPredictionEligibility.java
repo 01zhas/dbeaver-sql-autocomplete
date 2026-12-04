@@ -38,7 +38,42 @@ final class EditorPredictionEligibility {
       char last = left.charAt(left.length() - 1);
       if (!Character.isLetterOrDigit(last) && last != '_' && last != '$') return false;
       if (resolved.target().tableSearch()) return true;
-      // A column name only where a name is expected; after a complete operand the user is typing a keyword.
+      return namePosition(prefix, left);
+   }
+
+   /** #33: a column typed where two or more relations are visible opens the list with owning aliases. */
+   static boolean automaticSourceList(boolean explicit, boolean nativeAssistActive, boolean typedThisRevision,
+         SqlCompletionContext.Sources sources, String left) {
+      if (explicit || nativeAssistActive || !typedThisRevision || sources == null || sources.sources().size() < 2) return false;
+      String prefix = sources.prefix();
+      if (prefix.isEmpty() || !left.endsWith(prefix)) return false;
+      char last = left.charAt(left.length() - 1);
+      return (Character.isLetterOrDigit(last) || last == '_' || last == '$') && namePosition(prefix, left);
+   }
+
+   private static final java.util.regex.Pattern RELATION_KEYWORD = java.util.regex.Pattern.compile("(?i)(?:^|[^\\w$.])(?:FROM|JOIN)$");
+
+   /**
+    * #33: an empty slot just entered by typing a space or comma: after FROM or JOIN the list of relations opens; at a
+    * projection start ({@code projectionStart}) the columns of the statement's known source or sources open. With no
+    * resolvable source nothing opens, so no column is invented.
+    */
+   static boolean automaticEmptySlot(boolean explicit, boolean nativeAssistActive, boolean typedThisRevision,
+         SqlCompletionContext.Analysis resolved, SqlCompletionContext.Sources sources, String left, boolean projectionStart) {
+      if (explicit || nativeAssistActive || !typedThisRevision || left.isEmpty()) return false;
+      char last = left.charAt(left.length() - 1);
+      if (last != ' ' && last != '\t' && last != ',') return false;
+      var target = resolved == null ? null : resolved.target();
+      if (target != null && target.tableSearch())
+         return target.prefix().isEmpty() && target.schema() == null && last != ','
+            && RELATION_KEYWORD.matcher(left.stripTrailing()).find();
+      if (!projectionStart) return false;
+      return target != null && target.prefix().isEmpty()
+         || target == null && sources != null && sources.prefix().isEmpty() && sources.sources().size() >= 2;
+   }
+
+   /** A column name only where a name is expected; after a complete operand the user is typing a keyword. */
+   private static boolean namePosition(String prefix, String left) {
       String before = left.substring(0, left.length() - prefix.length());
       if (before.endsWith(".")) return true;
       before = before.stripTrailing();

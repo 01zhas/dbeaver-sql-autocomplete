@@ -185,7 +185,26 @@ final class SqlCompletionContext {
       return token.length() > 1 && quotes % 2 == 1;
    }
 
+   /** A relation visible at an unqualified column position, with the qualifier as written (alias or table). */
+   record Source(String qualifier, Relation relation, List<String> localColumns) {}
+   record Sources(String prefix, List<Source> sources) {}
+
+   /**
+    * #33: the relations of an unqualified column position with two or more sources in the innermost scope that has
+    * any (where {@link #analyzeStatement} abstains as ambiguous), or null. Quoted prefixes are not handled.
+    */
+   static Sources columnSources(String sql, int cursor) {
+      Sources[] found = new Sources[1];
+      Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);
+      return analysis != null && analysis.target() == null ? found[0] : null;
+   }
+
    private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2) {
+      return analyzeInternal(var0, var1, var2, null);
+   }
+
+   private static SqlCompletionContext.Analysis analyzeInternal(String var0, int var1, boolean var2,
+         java.util.function.Consumer<Sources> ambiguous) {
       if (var1 >= 0 && var1 <= var0.length() && var0.length() <= 2 * WINDOW) {
          SqlCompletionContext.Scope var3 = new SqlCompletionContext.Scope(null);
          SqlCompletionContext.Scope var4 = var3;
@@ -306,6 +325,21 @@ final class SqlCompletionContext {
                }
 
                if (var20 == null && !var14.isEmpty()) {
+                  if (ambiguous != null && var14.size() > 1) {
+                     var sources = new ArrayList<Source>();
+                     for (Object value : var14.values()) {
+                        SqlCompletionContext.Binding binding = (SqlCompletionContext.Binding) value;
+                        List<String> columns = binding.columns();
+                        SqlCompletionContext.Relation relation = binding.relation();
+                        if (columns == null && relation.catalog() == null && relation.schema() == null) {
+                           for (SqlCompletionContext.Scope scope = var13; scope != null && columns == null; scope = scope.parent()) {
+                              columns = ctes(var8, scope).get(relation.table().key());
+                           }
+                        }
+                        sources.add(new Source(binding.qualifier(), relation, columns));
+                     }
+                     ambiguous.accept(new Sources(var7, List.copyOf(sources)));
+                  }
                   break;
                }
             }
@@ -919,6 +953,44 @@ final class SqlCompletionContext {
     * As {@link #outputAliases(String, int)}, also at GROUP BY for {@code dialect}s that allow it (#34); there, aliases of
     * aggregates and window functions are left out because grouping by them is an error.
     */
+   private static final Set<String> PROJECTION_END = Set.of("FROM", "JOIN", "BY", "PARTITION", "OVER", "WINDOW", "INTO", "USING");
+
+   /**
+    * #33: the caret starts a projection item: right after SELECT (or SELECT DISTINCT/ALL) or after a comma of the
+    * same SELECT list, not inside a call, GROUP BY, ORDER BY or a FROM list. Text after the caret is ignored.
+    */
+   static boolean projectionStart(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return false;
+      var lexemes = new ArrayList<Lexeme>();
+      Matcher matcher = TOKEN.matcher(sql).region(0, cursor);
+      int depth = 0;
+      while (matcher.find()) {
+         if (matcher.group("ignored") != null) {
+            if (matcher.end() == cursor && !closedSingleQuote(matcher.group())) return false;
+            continue;
+         }
+         String text = matcher.group();
+         if (text.equals(")")) depth--;
+         lexemes.add(new Lexeme(text, depth, matcher.group("word") != null || matcher.group("quoted") != null));
+         if (text.equals("(")) depth++;
+      }
+      if (lexemes.isEmpty() || cursor > 0 && Character.isLetterOrDigit(sql.charAt(cursor - 1))) return false;
+      var last = lexemes.getLast();
+      if (last.depth() != depth) return false;
+      if (last.is("SELECT")) return true;
+      if ((last.is("DISTINCT") || last.is("ALL")) && lexemes.size() > 1) return lexemes.get(lexemes.size() - 2).is("SELECT");
+      if (!last.text().equals(",")) return false;
+      for (int i = lexemes.size() - 2; i >= 0; i--) {
+         var lexeme = lexemes.get(i);
+         if (lexeme.depth() < depth) return false;
+         if (lexeme.depth() > depth || !lexeme.name()) continue;
+         String word = lexeme.text().toUpperCase(Locale.ROOT);
+         if (word.equals("SELECT")) return true;
+         if (CLAUSE.contains(word) || PROJECTION_END.contains(word)) return false;
+      }
+      return false;
+   }
+
    static List<String> outputAliases(String sql, int cursor, String dialect) {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return List.of();
       var lexemes = new ArrayList<Lexeme>();
