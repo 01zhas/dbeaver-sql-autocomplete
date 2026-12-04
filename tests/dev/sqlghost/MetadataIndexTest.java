@@ -1,0 +1,137 @@
+package dev.sqlghost;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.eclipse.jface.preference.PreferenceStore;
+
+/** #85/#86 (ADR-001): the index service: opt-in gate, identity through the budget, proof-based admission, epochs, reset. */
+public class MetadataIndexTest {
+   private static final List<String> failures = new ArrayList<>();
+   private static final MetadataStore.Kind TABLE = MetadataStore.Kind.TABLE;
+
+   private static void check(boolean condition, String message) {
+      if (!condition) failures.add(message);
+   }
+
+   private static MetadataScope scope(String datasource, String role) {
+      return new MetadataScope(datasource, MetadataScope.POSTGRESQL, "170004@10.0.0.5:5432", "shop", "alice", role, "\"$user\", public");
+   }
+
+   private static MetadataStore.Name table(String schema, String name) {
+      return new MetadataStore.Name("shop", schema, null, TABLE, name);
+   }
+
+   private static <T> T get(java.util.concurrent.CompletableFuture<T> future) throws Exception {
+      return future.get(10, TimeUnit.SECONDS);
+   }
+
+   public static void main(String[] args) throws Exception {
+      Path root = Files.createTempDirectory("sqlghost-index-service");
+      AtomicLong now = new AtomicLong(1_000_000);
+      var control = new MetadataIndexControl(new PreferenceStore(), root);
+      var budget = new MetadataBudget(now::get, backoff -> backoff);
+      var index = new MetadataIndex(control, budget, now::get);
+      AtomicInteger identityRequests = new AtomicInteger();
+      try {
+         // Off by default: no identity request, no store, nothing saved.
+         check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null,
+            "identified a datasource that is not opted in");
+         check(identityRequests.get() == 0, "identity request without opt-in");
+         index.loaded("pg", List.of(table("public", "orders")));
+         check(!get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "admitted without opt-in");
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")) == null, "read without opt-in");
+
+         control.optIn("pg", true);
+         // Inactive datasource: denied before any request.
+         check(index.identify("pg", false, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null
+            && identityRequests.get() == 0, "identity request for an inactive datasource");
+         check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) != null,
+            "opted-in identity");
+         index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); });
+         check(identityRequests.get() == 1, "identity must be confirmed once per epoch: " + identityRequests.get());
+         check(index.identify("other", true, () -> scope("pg", "alice")) == null, "an identity of another datasource");
+
+         // Admission needs live proof.
+         check(!get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "admitted without live proof");
+         index.loaded("pg", List.of(table("public", "orders"), table("pg_temp_3", "scratch")));
+         check(get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "accepted proven name not admitted");
+         check(!get(index.used("pg", table("pg_temp_3", "scratch"), MetadataAdmission.Event.ACCEPTED, 1)), "temporary relation admitted");
+         index.loaded("pg", List.of(table("public", "order_items")));
+         check(!get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 1)), "one execution admitted");
+         check(!get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 1)), "same turn admitted");
+         check(get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 2)), "second turn not admitted");
+         var saved = get(index.saved("pg", "shop", "public", null, TABLE, "ord"));
+         check(saved != null && saved.names().equals(List.of("orders", "order_items")), "saved: " + saved);
+         check(get(index.saved("pg", "shop", "sales", null, TABLE, "ord")).names().isEmpty(), "scope leak");
+
+         // A role switch (new epoch) hides the old identity's names until re-identified, and they stay apart after.
+         index.invalidate("pg");
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")) == null, "stale identity readable after invalidate");
+         check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "auditor"); }) != null,
+            "re-identify after invalidate");
+         check(identityRequests.get() == 2, "re-identification must request once: " + identityRequests.get());
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")).names().isEmpty(), "another role sees saved names");
+         check(!get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 3)), "old proof survived the epoch");
+
+         // Budget: identity confirmation counts; a failed confirmation backs off.
+         index.invalidate("pg");
+         now.addAndGet(MetadataBudget.MINUTE);
+         check(index.identify("pg", true, () -> null) == null, "failed verification identified");
+         check(index.identify("pg", true, () -> scope("pg", "alice")) == null
+            && budget.lastDenial() == MetadataBudget.Denial.BACKOFF, "no backoff after a failed identity: " + budget.lastDenial());
+         now.addAndGet(MetadataBudget.MIN_BACKOFF);
+         check(index.identify("pg", true, () -> scope("pg", "alice")) != null, "identity after backoff");
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")).names().size() == 2, "names lost across epochs");
+
+         // Per-connection reset deletes the shards; opting out resets too.
+         get(index.reset("pg"));
+         try (var files = Files.list(control.directory())) {
+            var left = files.map(Path::getFileName).toList();
+            check(left.isEmpty(), "reset left files: " + left);
+         }
+         check(index.identify("pg", true, () -> scope("pg", "alice")) != null, "identify after reset");
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")).names().isEmpty(), "names survived reset");
+         control.optIn("pg", false);
+         check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")) == null, "read after opt-out");
+         // Opting back in starts a new epoch: the identity must be confirmed again, not reused.
+         control.optIn("pg", true);
+         now.addAndGet(MetadataBudget.MINUTE);
+         int before = identityRequests.get();
+         check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) != null
+            && identityRequests.get() == before + 1, "identity reused across an opt-out");
+
+         // At most two shards open: a third identity closes the least recently used one.
+         for (String ds : List.of("a", "b", "c")) {
+            control.optIn(ds, true);
+            index.identify(ds, true, () -> scope(ds, "alice"));
+            index.loaded(ds, List.of(table("public", "t_" + ds)));
+            check(get(index.used(ds, table("public", "t_" + ds), MetadataAdmission.Event.ACCEPTED, 1)), "admit in " + ds);
+         }
+         for (String ds : List.of("a", "b", "c")) {
+            var r = get(index.saved(ds, "shop", "public", null, TABLE, "t_"));
+            check(r != null && r.names().equals(List.of("t_" + ds)), "reopened shard " + ds + ": " + r);
+         }
+         get(index.resetAll());
+         check(get(index.saved("a", "shop", "public", null, TABLE, "t_")) == null, "global reset kept an identity");
+
+         // Production jitter: within [b, 1.2 b], never over the cap.
+         for (long b : new long[] {10_000, 160_000, 300_000})
+            for (int i = 0; i < 1000; i++) {
+               long j = MetadataBudget.jitter(b);
+               check(j >= b && j <= Math.min(MetadataBudget.MAX_BACKOFF, b + b / 5), "jitter " + b + " -> " + j);
+            }
+      } finally {
+         index.close();
+         try (var files = Files.walk(root)) {
+            files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+         }
+      }
+      if (!failures.isEmpty()) throw new AssertionError(String.join("\n", failures));
+      System.out.println("Metadata index service passed");
+   }
+}
