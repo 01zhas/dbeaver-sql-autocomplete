@@ -300,6 +300,26 @@ public class PredictionEngineTest {
          var rightOffer = forwardEngine.latestExact(editedContext, live, Long.MAX_VALUE, true, null, null).insertionText();
          check(!rightOffer.contains("AlbumId"), "Typed right context decides bindings: " + rightOffer);
       }
+      // #44: stored indents are relative to the statement's first line. Typing on an indented line, the next line keeps
+      // the remembered offset from the statement margin instead of adding the current line's indent again.
+      if (PredictionEngine.MULTILINE_SPIKE) {
+         var indented = new HistoryIndex();
+         indented.observe("sample", "sqlite", "indented", "SELECT a.Title\n  FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title",
+            NOW, HistoryIndex.ObservationType.EXECUTION);
+         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> album = (state, token) -> {
+            var target = state.parser().target();
+            if (target != null && target.tableSearch()) return List.of(
+               new PredictionEngine.Candidate("Album", "Album".substring(target.prefix().length()), PredictionEngine.TokenType.TABLE, "main.album", "", false, true));
+            if (target != null && target.relation() != null) return List.of(
+               new PredictionEngine.Candidate("Title", "Title".substring(target.prefix().length()), PredictionEngine.TokenType.COLUMN, "a.title", "a", false, true));
+            return List.of("WHERE", "IS", "NULL", "ORDER", "BY").contains(token) ? List.of(
+               new PredictionEngine.Candidate(token, token, PredictionEngine.TokenType.KEYWORD, token, "", false, false)) : List.of();
+         };
+         var fromLine = new PredictionEngine(indented).latestExact(context("SELECT a.Title\n  FROM "), album, Long.MAX_VALUE, true, null, null)
+            .insertionText();
+         check(fromLine.startsWith("Album a\n  WHERE a.Title") && !fromLine.contains("\n    "), "Relative indentation from an indented line: "
+            + fromLine.replace("\n", "\\n"));
+      }
       // #43: a sort modifier needs a sort expression before it.
       var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
       for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",

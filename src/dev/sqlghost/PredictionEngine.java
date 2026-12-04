@@ -398,7 +398,7 @@ final class PredictionEngine {
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
          boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
          if (lineBreak && !MULTILINE_SPIKE) break;
-         String separator = lineBreak ? "\n" + replayIndent(context) + lineBreaks.get(i) :
+         String separator = lineBreak ? "\n" + replayIndent(context, lineBreaks, start, lineBreaks.get(i)) :
             (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
          String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
@@ -420,9 +420,23 @@ final class PredictionEngine {
       return Result.EMPTY;
    }
 
-   private static String replayIndent(SQLContext context) {
-      int line = Math.max(context.leftText().lastIndexOf('\n'), context.leftText().lastIndexOf('\r'));
-      return HistoryIndex.indentation(context.leftText().substring(line + 1));
+   /**
+    * Indentation for a replayed line: stored indents are relative to the statement's first line, so anchor on the
+    * user's current line and replace that line's remembered indent with the target line's.
+    */
+   private static String replayIndent(SQLContext context, java.util.Map<Integer, String> lineBreaks, int start, String target) {
+      String left = context.leftText();
+      int line = Math.max(left.lastIndexOf('\n'), left.lastIndexOf('\r'));
+      String text = left.substring(line + 1), current = HistoryIndex.indentation(text);
+      int last = text.isBlank() ? start : context.partialToken().isEmpty() ? start - 1 : start;
+      String remembered = "";
+      if (line >= 0) {
+         int first = -1;
+         for (int k : lineBreaks.keySet()) if (k <= last && k > first) first = k;
+         remembered = first < 0 ? "" : lineBreaks.get(first);
+      }
+      String base = current.endsWith(remembered) ? current.substring(0, current.length() - remembered.length()) : current;
+      return base + target;
    }
 
    static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");
