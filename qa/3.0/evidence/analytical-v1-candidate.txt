@@ -1,0 +1,145 @@
+Analytical replay candidate corpus=analytical-v1 sha256=bc67326cec22cee640c6e6945fa12778c89c7d3ac5535b99973c6e7d6687d571 typingCases=5600 familySplit=140/30/30 sealed=false budgetMs=20
+validation executions=0 eligible=690 forbidden=150 forbiddenOffers=0 offers=60 correct=30 coverage=0.0435 precision=0.5000 hallucinations=0 correctChars=126 expectedChars=72042 savings=0.0017 distance=0.9983 meanLength=4.20 usefulTokens=30 layoutOnly=0
+GROUP validation executions=0 case total=150 correct=0 chars=0 wrong=0
+GROUP validation executions=0 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 revenue total=270 correct=30 chars=126 wrong=0
+GROUP validation executions=0 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=0 window total=180 correct=0 chars=0 wrong=30
+open-test executions=0 eligible=690 forbidden=150 forbiddenOffers=0 offers=60 correct=30 coverage=0.0435 precision=0.5000 hallucinations=0 correctChars=126 expectedChars=72042 savings=0.0017 distance=0.9983 meanLength=4.20 usefulTokens=30 layoutOnly=0
+GROUP open-test executions=0 case total=150 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 revenue total=270 correct=30 chars=126 wrong=0
+GROUP open-test executions=0 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=0 window total=180 correct=0 chars=0 wrong=30
+validation executions=1 eligible=690 forbidden=150 forbiddenOffers=0 offers=450 correct=270 coverage=0.3913 precision=0.6000 hallucinations=0 correctChars=3402 expectedChars=72042 savings=0.0472 distance=0.9528 meanLength=12.60 usefulTokens=1020 layoutOnly=150
+GROUP validation executions=1 case total=150 correct=0 chars=0 wrong=90
+GROUP validation executions=1 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP validation executions=1 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=1 window total=180 correct=90 chars=720 wrong=60
+open-test executions=1 eligible=690 forbidden=150 forbiddenOffers=0 offers=450 correct=270 coverage=0.3913 precision=0.6000 hallucinations=0 correctChars=3402 expectedChars=72042 savings=0.0472 distance=0.9528 meanLength=12.60 usefulTokens=1020 layoutOnly=150
+GROUP open-test executions=1 case total=150 correct=0 chars=0 wrong=90
+GROUP open-test executions=1 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP open-test executions=1 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=1 window total=180 correct=90 chars=720 wrong=60
+validation executions=2 eligible=690 forbidden=150 forbiddenOffers=0 offers=450 correct=270 coverage=0.3913 precision=0.6000 hallucinations=0 correctChars=3402 expectedChars=72042 savings=0.0472 distance=0.9528 meanLength=12.60 usefulTokens=1020 layoutOnly=150
+GROUP validation executions=2 case total=150 correct=0 chars=0 wrong=90
+GROUP validation executions=2 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP validation executions=2 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=2 window total=180 correct=90 chars=720 wrong=60
+open-test executions=2 eligible=690 forbidden=150 forbiddenOffers=0 offers=450 correct=270 coverage=0.3913 precision=0.6000 hallucinations=0 correctChars=3402 expectedChars=72042 savings=0.0472 distance=0.9528 meanLength=12.60 usefulTokens=1020 layoutOnly=150
+GROUP open-test executions=2 case total=150 correct=0 chars=0 wrong=90
+GROUP open-test executions=2 changedSelect total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 renamedAlias total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP open-test executions=2 siblingStatement total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=2 window total=180 correct=90 chars=720 wrong=60
+validation executions=3 eligible=690 forbidden=150 forbiddenOffers=0 offers=540 correct=330 coverage=0.4783 precision=0.6111 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP validation executions=3 case total=150 correct=0 chars=0 wrong=90
+GROUP validation executions=3 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP validation executions=3 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=3 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=3 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP validation executions=3 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP validation executions=3 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP validation executions=3 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=3 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=3 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=3 window total=180 correct=90 chars=720 wrong=60
+open-test executions=3 eligible=690 forbidden=150 forbiddenOffers=0 offers=540 correct=330 coverage=0.4783 precision=0.6111 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP open-test executions=3 case total=150 correct=0 chars=0 wrong=90
+GROUP open-test executions=3 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP open-test executions=3 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=3 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=3 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP open-test executions=3 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP open-test executions=3 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP open-test executions=3 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=3 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=3 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=3 window total=180 correct=90 chars=720 wrong=60
+validation executions=5 eligible=690 forbidden=150 forbiddenOffers=0 offers=540 correct=330 coverage=0.4783 precision=0.6111 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP validation executions=5 case total=150 correct=0 chars=0 wrong=90
+GROUP validation executions=5 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP validation executions=5 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=5 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=5 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP validation executions=5 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP validation executions=5 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP validation executions=5 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=5 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=5 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=5 window total=180 correct=90 chars=720 wrong=60
+open-test executions=5 eligible=690 forbidden=150 forbiddenOffers=0 offers=540 correct=330 coverage=0.4783 precision=0.6111 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP open-test executions=5 case total=150 correct=0 chars=0 wrong=90
+GROUP open-test executions=5 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP open-test executions=5 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=5 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=5 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP open-test executions=5 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP open-test executions=5 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP open-test executions=5 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=5 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=5 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=5 window total=180 correct=90 chars=720 wrong=60
+validation executions=10 eligible=690 forbidden=150 forbiddenOffers=0 offers=570 correct=330 coverage=0.4783 precision=0.5789 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP validation executions=10 case total=150 correct=0 chars=0 wrong=120
+GROUP validation executions=10 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP validation executions=10 comment total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=10 literal total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=10 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP validation executions=10 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP validation executions=10 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP validation executions=10 string total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=10 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=10 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP validation executions=10 window total=180 correct=90 chars=720 wrong=60
+open-test executions=10 eligible=690 forbidden=150 forbiddenOffers=0 offers=570 correct=330 coverage=0.4783 precision=0.5789 hallucinations=0 correctChars=4152 expectedChars=72042 savings=0.0576 distance=0.9424 meanLength=12.58 usefulTokens=1080 layoutOnly=150
+GROUP open-test executions=10 case total=150 correct=0 chars=0 wrong=120
+GROUP open-test executions=10 changedSelect total=30 correct=0 chars=0 wrong=30
+GROUP open-test executions=10 comment total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=10 literal total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=10 renamedAlias total=30 correct=30 chars=390 wrong=0
+GROUP open-test executions=10 revenue total=270 correct=180 chars=2682 wrong=30
+GROUP open-test executions=10 siblingStatement total=30 correct=30 chars=360 wrong=0
+GROUP open-test executions=10 string total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=10 unboundQualifier total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=10 unknownRelation total=30 correct=0 chars=0 wrong=0
+GROUP open-test executions=10 window total=180 correct=90 chars=720 wrong=60
