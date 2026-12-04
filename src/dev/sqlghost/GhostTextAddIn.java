@@ -792,7 +792,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          return List.of();
       }
       return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.kind(info.type(), info.typeName()), typed,
-            statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+            statement.sql().substring(statement.cursor()), java.time.LocalDate.now(),
+            LiteralValues.comparison(statement.sql(), statement.cursor())).stream()
          .map(offer -> new CompletionChoices.Choice(offer.insertion(),
             offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
          .toList();

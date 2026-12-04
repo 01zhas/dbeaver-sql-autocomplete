@@ -232,6 +232,34 @@ final class LiteralValues {
       return new ColumnInspector.Ref(target.relation(), quoted ? token.substring(1, token.length() - 1) : token);
    }
 
+   record Comparison(String operator, String operand) {}
+
+   /** #30: the operator and the column operand as written ({@code o.created_at}) of the comparison at the caret, or null. */
+   static Comparison comparison(String statement, int cursor) {
+      var request = at(statement.substring(0, cursor));
+      if (request == null) return null;
+      var site = request.sites().getLast();
+      if (site.position() == ITEM) return null;
+      int end = request.columnEnd(), start = end - request.columnToken().length();
+      if (start < 0 || request.columnToken().isEmpty()) return null;
+      // Qualifiers before the column: plain or quoted identifiers joined by dots.
+      while (start > 1 && statement.charAt(start - 1) == '.') {
+         int part = start - 1;
+         char close = statement.charAt(part - 1);
+         if (close == '"' || close == '`' || close == ']') {
+            char open = close == ']' ? '[' : close;
+            int from = statement.lastIndexOf(open, part - 2);
+            if (from < 0) return null;
+            part = from;
+         } else {
+            while (part > 0 && (Character.isLetterOrDigit(statement.charAt(part - 1)) || "_$".indexOf(statement.charAt(part - 1)) >= 0)) part--;
+            if (part == start - 1) return null;
+         }
+         start = part;
+      }
+      return new Comparison(site.operator(), statement.substring(start, end));
+   }
+
    /** The value text typed at the caret, or null when the caret is not at a value. */
    static String typedValue(String statement, int cursor) {
       var request = at(statement.substring(0, cursor));
