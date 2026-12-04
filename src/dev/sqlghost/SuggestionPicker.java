@@ -182,7 +182,7 @@ final class SuggestionPicker extends PopupDialog {
       status = new Label(area, SWT.NONE);
       GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1); statusData.horizontalIndent = PAD; status.setLayoutData(statusData);
       status.setForeground(secondary);
-      filter.addModifyListener(e -> refresh());
+      filter.addModifyListener(e -> { refresh(); preload(); });
       filter.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.Selection, e -> showDetails());
@@ -196,7 +196,7 @@ final class SuggestionPicker extends PopupDialog {
             else if (e.keyCode == SWT.F2) { toggleDetails(); e.doit = false; }
          });
       }
-      refresh(); return area;
+      refresh(); preload(); return area;
    }
 
    private Label heading(Composite parent, String text) {
@@ -361,11 +361,12 @@ final class SuggestionPicker extends PopupDialog {
       boolean show = !side.getVisible();
       ((GridData)side.getLayoutData()).exclude = !show;
       side.setVisible(show);
-      if (show) showDetails();
+      if (show) { preloadRevision++; showDetails(); }
       else {
          selectionRevision++;
          examplesRequested = false;
          cancelSample();
+         preload();
       }
       relayout();
       updateStatus();
@@ -399,18 +400,18 @@ final class SuggestionPicker extends PopupDialog {
       if (!this.choices.equals(choices) || this.loading != loading || suspended) {
          suspended = false;
          this.choices = choices; this.loading = loading;
-         if (rows != null && !rows.isDisposed()) { refresh(); }
+         if (rows != null && !rows.isDisposed()) { refresh(); preload(); }
       }
    }
    void suspend() {
       suspended = true;
-      selectionRevision++;
+      selectionRevision++; preloadRevision++;
       cancelSample(); info = null;
       if (samples != null && !samples.isDisposed()) samples.setEnabled(false);
       if (details != null && !details.isDisposed()) setDetails("Updating suggestions…");
       if (status != null && !status.isDisposed()) status.setText("Updating suggestions…");
    }
-   public boolean close() { cancelSample(); selectionRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
+   public boolean close() { cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
    private CompletionChoices.Choice selected() {
       int i = rows.getSelectionIndex(); return visible != null && i >= 0 && i < visible.size() ? visible.get(i) : null;
    }
@@ -474,6 +475,32 @@ final class SuggestionPicker extends PopupDialog {
       return ref == null ? null : HistoryCapture.INSPECTOR.cachedInfo(context, ref);
    }
    private boolean examplesRequested;
+   private int preloadRevision;
+   /** Rows whose type, key and description labels load without a request: the top of the visible list (#7). */
+   private static final int PRELOAD_ROWS = 20;
+
+   /**
+    * Fills labels for the first visible rows one lookup at a time. It stops while details are open, so the selected
+    * row's request waits behind at most the lookup already running, and any refresh or suspension supersedes it.
+    */
+   private void preload() {
+      int revision = ++preloadRevision;
+      if (rows == null || rows.isDisposed() || side.getVisible() || visible == null) return;
+      String requestedScope = scope();
+      List<ColumnInspector.Ref> refs = visible.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
+         .filter(java.util.Objects::nonNull).distinct().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList();
+      preloadNext(refs, 0, revision, requestedScope);
+   }
+
+   private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {
+      if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision || side.getVisible()) return;
+      var display = rows.getDisplay();
+      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> display.asyncExec(() -> {
+         if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
+         refresh();
+         preloadNext(refs, index + 1, revision, requestedScope);
+      }));
+   }
 
    private void showDetails() {
       examplesRequested = false;
