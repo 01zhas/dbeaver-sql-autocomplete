@@ -52,3 +52,29 @@ Reconciled at commit `0f60bca` (feature freeze start). Update the row and its ev
 ## Inherited 2.0 traceability (`qa/requirements-traceability.json`)
 
 293 requirements as last recorded by the 2.0 gate: 56 PASS, 50 PARTIAL, 119 BLOCKED, 1 FAIL (CT-138), 67 without a coverage record (FR, PE, UF, PERF-04/05, UX, SOURCE-160, ALGO-2.0). Most BLOCKED rows are `LIVE-CT-*` manual scenarios in an installed DBeaver; the agent may not run them in the owner's DBeaver, and a disposable installed environment on this macOS session cannot take UI focus. These statuses are carried unchanged until each is re-executed against the 3.0 candidate; none is reinterpreted as PASS from headless evidence.
+
+## Standing installed performance and UX acceptance
+
+From 3.2.0 onward, benchmark three matched configurations for major milestones:
+stock unmodified DBeaver, the same DBeaver with the exact latest stable SQL Ghost
+Text ZIP, and the same DBeaver with the exact candidate ZIP. Use identical
+hardware, JVM, database snapshot, metadata readiness, typing traces and
+fixtures. Separate automatic and manual mode and compare the same delivery
+endpoint. Report absolute results and paired deltas against both baselines.
+Headless timing stays a separate engine result.
+
+Catalog scalability is a permanent release requirement. Vary schemas, tables,
+views and columns independently across 100, 1k, 10k, 50k and 100k objects, plus
+1M where practical. Use real PostgreSQL and StarRocks fixtures with cold,
+partially warmed and fully warmed metadata. Track input-to-useful-paint
+P50/P95/P99, complete useful list time, filtering and initialization, cache
+hits, JDBC calls and bytes, CPU, heap, allocations, UI stalls, coverage and
+accuracy. Count missing, late and stale delivery. Show curves and flag better,
+comparable and worse scenarios, using margins defined before the run.
+Preserve warm dropdown P95 <100 ms and engine P95 <30 ms. Do not count a gain
+from omitted relevant candidates as an improvement.
+
+Reuse the installed reporter and [#27](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/27).
+The [3.2.0 audit](../audit/3.2.0.md) records the verification matrix and the
+currently unmeasured installed endpoints. Historical gate outcomes above
+retain their original artifact scope.

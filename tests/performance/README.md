@@ -16,3 +16,20 @@ JMH measures warmed exact replay and metadata-only prediction separately. Short 
 The memory probe fills the real history journal, verifies its bounds and reopens it before measuring production ranking. It records allocated bytes via the Java Management API, observed post-GC JVM heap, active threads and GC pauses via JFR. The three profiles cover 1,000/10,000/100,000 incoming observations and catalog objects. Request batches of 1/5/20 simulate different loads. Actual editor lifecycle, retained plugin heap, worker queue bounds and SWT blocking I/O require installed-host evidence. JFR recording is capped at 32 MiB per profile and represents the available recording window.
 
 Memory runs each profile for 30 seconds by default. Soak runs LARGE for eight hours by default. The example overrides select CI and nightly durations. A quick local memory test can use `SQL_GHOST_SOAK_SECONDS=1 ./qa/benchmark.sh memory`. Diagnostic JSON and recordings under `test-results/` can be redirected with `SQL_GHOST_BENCH_DIR`.
+
+### Installed native, stable and candidate comparison
+
+Use the matched protocol in [#27](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/27)
+and the [acceptance matrix](../../qa/3.0/ACCEPTANCE-MATRIX.md). The existing
+reporter accepts one JSONL row per provider per attempt using provider names
+`native`, `stable` and `candidate`. Use a stable string in `shape` to identify
+independent schema/table/view/column counts at the same total catalog size.
+Keep this identifier identical across the three rows. Incomplete triplets are
+an error. Historical `native`/`ghost` reports still work.
+
+Optional measured fields include `top5`, `incorrect_suggestions`, `task_ms`,
+`complete_list_ms`, `filter_ms`, `metadata_init_ms`, `cpu_ms`,
+`peak_heap_bytes`, `allocated_bytes`, `jdbc_requests`, `jdbc_bytes`,
+`cache_hit_ratio` and `ui_blocked_ms`. Undefined fields stay absent or null
+and do not contribute samples. The reporter aggregates supplied measurements.
+The runner still needs revision-correlated actual editor paint events.
