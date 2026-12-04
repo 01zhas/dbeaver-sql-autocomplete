@@ -298,12 +298,17 @@ final class SqlCompletionContext {
          }
 
          int var19 = var6 >= 0 ? var6 - 1 : preceding(var8, var1);
-         SqlCompletionContext.Name var20 = null;
+         SqlCompletionContext.Name var20 = null, schemaQualifier = null;
          if (var19 >= 1 && ((SqlCompletionContext.Token)var8.get(var19)).is(".") && ((SqlCompletionContext.Token)var8.get(var19 - 1)).identifier()) {
             var20 = ((SqlCompletionContext.Token)var8.get(var19 - 1)).name();
             var19 -= 2;
             if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
-               return new SqlCompletionContext.Analysis(null, null);
+               // #55: `schema.table.` names a visible relation by its written schema; anything longer is not resolved.
+               if (var19 < 1 || !var8.get(var19 - 1).identifier() || var19 >= 2 && var8.get(var19 - 2).is(".")) {
+                  return new SqlCompletionContext.Analysis(null, null);
+               }
+               schemaQualifier = var8.get(var19 - 1).name();
+               var19 -= 2;
             }
          } else if (var19 >= 0 && ((SqlCompletionContext.Token)var8.get(var19)).is(".")) {
             // A member of something that is not a plain identifier (`al..x`, `).x`): never an unqualified column.
@@ -311,6 +316,9 @@ final class SqlCompletionContext {
          }
 
          SqlSyntax.Site var21 = var20 == null ? syntax(var8, var19, var5, var7) : null;
+         if (schemaQualifier != null && var19 >= 0 && RELATION.contains(var8.get(var19).keyword())) {
+            return new SqlCompletionContext.Analysis(null, null);
+         }
          if (var19 >= 0 && RELATION.contains(((SqlCompletionContext.Token)var8.get(var19)).keyword())) {
             SqlCompletionContext.Target var22 = new SqlCompletionContext.Target(null, var20, var7, null);
             return new SqlCompletionContext.Analysis(var22, var21);
@@ -324,7 +332,8 @@ final class SqlCompletionContext {
          } else {
             for (SqlCompletionContext.Scope var13 = var5; var13 != null; var13 = var13.parent()) {
                Map var14 = relations(var8, var13);
-               SqlCompletionContext.Binding var15 = var20 == null
+               SqlCompletionContext.Binding var15 = schemaQualifier != null ? schemaBinding(var14.values(), schemaQualifier, var20)
+                  : var20 == null
                   ? (var14.size() != 1 || !var2 && var7.length() < 2 ? null : (SqlCompletionContext.Binding)var14.values().iterator().next())
                   : (SqlCompletionContext.Binding)var14.get(var20.key());
                if (var15 != null) {
@@ -734,7 +743,10 @@ final class SqlCompletionContext {
                      );
                      SqlCompletionContext.Token var11 = aliasAt(var0, var7, var1);
                      String qualifier = var11 == null ? var0.get(var7 - 1).text() : var11.text();
-                     var2.put((var11 == null ? var9 : var11.name()).key(), new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end(), var0.get(var7 - 1).end()));
+                     String key = (var11 == null ? var9 : var11.name()).key();
+                     // #55: a same-named table of another schema stays reachable as `schema.table.` only.
+                     if (var11 == null && var10.schema() != null && var2.containsKey(key)) key = var10.schema().key() + "\0" + key;
+                     var2.put(key, new SqlCompletionContext.Binding(var10, null, qualifier, var11 == null ? -1 : var11.end(), var0.get(var7 - 1).end()));
                   }
                }
             }
@@ -1165,6 +1177,21 @@ final class SqlCompletionContext {
       boolean atQualifiedColumnStart() {
          return this.syntax == null && this.target != null && !this.target.tableSearch() && this.target.prefix().isEmpty();
       }
+   }
+
+   /** #55: the unaliased relation written as {@code schema.table} (an alias hides the original name), or null. */
+   private static SqlCompletionContext.Binding schemaBinding(java.util.Collection<?> bindings, SqlCompletionContext.Name schema, SqlCompletionContext.Name table) {
+      SqlCompletionContext.Binding found = null;
+      for (Object value : bindings) {
+         var binding = (SqlCompletionContext.Binding) value;
+         var relation = binding.relation();
+         if (binding.aliasEnd() < 0 && relation.catalog() == null && relation.schema() != null
+            && relation.schema().key().equals(schema.key()) && relation.table().key().equals(table.key())) {
+            if (found != null) return null;
+            found = binding;
+         }
+      }
+      return found;
    }
 
    private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd) {

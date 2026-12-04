@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (3.2.0)
+
+- Columns are offered after a schema-qualified table name (`reporting.daily_sales.`) when that table is in the query without an alias; same-named tables of other schemas stay separate (#55).
+
 ## 3.1.0 — 2026-12-04 (stable)
 
 Plug-in version `3.1.0.v202612041202`. See [release notes](RELEASE-NOTES.md#310). Published under the owner's explicit 3.1.0 release authorization; 3.1.0 Beta 2 was prepared but not published.
