@@ -101,8 +101,48 @@ public class TemporalExpressionsTest {
       check(column("SELECT * FROM orders, items WHERE order_date = |") == null, "two relations abstain");
       check(column("SELECT * FROM orders WHERE order_date|") == null, "no operator");
 
+      if (args.length > 0) postgres(args[0]);
       if (!failures.isEmpty()) throw new AssertionError(failures.size() + " temporal failures:\n" + String.join("\n", failures));
-      System.out.println("Temporal expressions passed");
+      System.out.println("Temporal expressions passed" + (args.length > 0 ? " (with PostgreSQL execution)" : ""));
+   }
+
+   /**
+    * #30 on a real server (qa/acceptance/postgres-fixture.sql, synthetic data): the kind comes from the server's JDBC
+    * metadata, and every offered expression, the quoted literal and the day range are executed in a comparison against
+    * that column. Test-time only; the plug-in never executes these while typing.
+    */
+   private static void postgres(String url) {
+      String[][] columns = {{"sales", "orders", "order_date", "DATE"}, {"public", "CamelCaseTable", "CreatedAt", "TIMESTAMP"},
+         {"analytics", "fact_order_events", "event_ts", "TIMESTAMP_TZ"}};
+      try (var db = java.sql.DriverManager.getConnection(url)) {
+         for (String[] column : columns) {
+            TemporalExpressions.Kind kind = null;
+            try (var rows = db.getMetaData().getColumns(null, column[0], column[1], column[2])) {
+               if (rows.next()) kind = TemporalExpressions.kind(rows.getInt("DATA_TYPE"), rows.getString("TYPE_NAME"));
+            }
+            check(kind != null && kind.name().equals(column[3]), column[2] + " kind from server metadata: " + kind);
+            if (kind == null) continue;
+            String operand = "\"" + column[2] + "\"", from = column[0] + ".\"" + column[1] + "\"";
+            var expressions = new ArrayList<>(TemporalExpressions.expressions("postgresql", kind, LocalDate.now()));
+            expressions.add(TemporalExpressions.quoted("postgresql", kind, LocalDate.now()));
+            for (var expression : expressions) execute(db, "SELECT count(*) FROM " + from + " WHERE " + operand + " = " + expression.text());
+            var range = TemporalExpressions.dayRange("postgresql", kind, ">=", operand);
+            if (kind != TemporalExpressions.Kind.DATE) {
+               check(range != null, column[2] + " day range offered");
+               if (range != null) execute(db, "SELECT count(*) FROM " + from + " WHERE " + operand + " >= " + range.text());
+            }
+         }
+      } catch (java.sql.SQLException e) {
+         failures.add("PostgreSQL: " + e.getMessage());
+      }
+   }
+
+   private static void execute(java.sql.Connection db, String sql) {
+      try (var statement = db.createStatement(); var rows = statement.executeQuery(sql)) {
+         check(rows.next(), "no result: " + sql);
+      } catch (java.sql.SQLException e) {
+         failures.add("rejected by PostgreSQL: " + sql + " — " + e.getMessage());
+      }
    }
 
    private static void check(boolean condition, String message) {
