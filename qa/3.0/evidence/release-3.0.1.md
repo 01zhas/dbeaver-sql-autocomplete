@@ -1,4 +1,4 @@
-# Release evidence — SQL Ghost Text 3.0.1 (prepared, not published)
+# Release evidence — SQL Ghost Text 3.0.1 (stable, published 2026-12-04)
 
 | Item | Value |
 |---|---|
@@ -10,7 +10,7 @@
 
 ## Owner acceptance
 
-The owner accepted 3.0.1 Beta 1 as a whole and asked to prepare the stable release ([DECISIONS.md](../DECISIONS.md)). Individual MB-01..MB-05 results were not returned. **Publication (merge to `main`, tag `v3.0.1`, GitHub release, `update/stable/`) awaits the owner's explicit approval of this version.**
+The owner accepted 3.0.1 Beta 1 as a whole and asked to prepare the stable release ([DECISIONS.md](../DECISIONS.md)). Individual MB-01..MB-05 results were not returned. The owner explicitly authorized publication of stable 3.0.1 on 2026-12-04 ([DECISIONS.md](../DECISIONS.md)).
 
 ## Verification (macOS arm64, JDK 21, DBeaver CE 26.2.5 plug-ins)
 
@@ -21,3 +21,9 @@ The owner accepted 3.0.1 Beta 1 as a whole and asked to prepare the stable relea
 ## Not verified
 
 Owner per-check results, installed F2 timings (#7), CT-138 memory checkpoints (#24), installed latency (#27), real JDBC beyond SQLite, Windows and Linux, CI (#19).
+
+## Publication
+
+- Annotated tag `v3.0.1` on `6aca424` (an ancestor of `main`); GitHub release `v3.0.1`, not a pre-release, marked Latest, with the exact ZIP and `SHA256SUMS.txt` from `build/release/3.0.1/` (no rebuild). Downloaded assets: `shasum -c` OK.
+- `gh-pages` `368fc34`: `update/releases/3.0.1/` added; `update/stable/` = 3.0.0, 3.0.1; `update/beta/` = every release including 3.1.0-beta.1. No existing release directory changed.
+- No 3.1.0 code is in the tag or the artifact: `git diff v3.0.1-beta.1 v3.0.1 -- src` is empty.

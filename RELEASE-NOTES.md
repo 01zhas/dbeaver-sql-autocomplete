@@ -18,7 +18,7 @@ See the GitHub release for the exact commit and checksums. STANDARD on the exact
 
 As in [3.0.0](#300), except the #43 sibling-column offer (fixed).
 
-## 3.0.1 (prepared, awaiting the owner's publication approval)
+## 3.0.1
 
 Stable release of the 3.0.1 reliability milestone. Plug-in version `3.0.1.v202612041024`. Updates 3.0.0, 3.0.1 Beta 1 and the 3.0 betas in place through **Installed Software → Update…** (stable or beta channel); history, learned values and preferences are kept. The owner accepted 3.0.1 Beta 1 as a whole; this release has the same production code.
 

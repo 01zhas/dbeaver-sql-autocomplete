@@ -1,6 +1,6 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.0.0 (plug-in version `3.0.0.v202612040808`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
+Applies to 3.0.1 (plug-in version `3.0.1.v202612041024`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
 
 ## Before you start
 
@@ -19,27 +19,27 @@ Applies to 3.0.0 (plug-in version `3.0.0.v202612040808`) on DBeaver Community Ed
 3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
 4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 5. Restart DBeaver when asked.
-6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.0.v202612040808` once. Open a SQL editor and type `SEL`.
+6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.0.1.v202612041024` once. Open a SQL editor and type `SEL`.
 
 ## Updates
 
 **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Update…**: P2 offers the newest version from the channel you added, then **Finish**, trust the unsigned content and restart. **Install New Software** with the channel URL does the same. DBeaver's own **Help → Check for Updates** checks only for new DBeaver versions, not for plug-ins. The plug-in never checks or downloads anything by itself. Updates replace the plug-in in place and keep your workspace data.
 
-Version order: each beta has a higher version than the previous one, and stable 3.0.0 has a higher version than every 3.0 beta. A 3.0 beta installed from the beta channel is therefore offered 3.0.0 by **Update…**; you can also add the stable URL. P2 never offers an older version as an update.
+Version order: each beta has a higher version than the previous one, and stable 3.0.1 has a higher version than 3.0.0, 3.0.1 Beta 1 and every 3.0 beta. From the stable channel, **Update…** offers 3.0.1. The beta channel offers the newest pre-release, currently 3.1.0 Beta 1, which sorts above 3.0.1 and contains its fixes. To return from a 3.1 beta to 3.0.1, uninstall and install 3.0.1 as described under rollback. P2 never offers an older version as an update.
 
-**From beta 6:** learned history, aliases, values and preferences are kept. The history file format and preference keys did not change, and history written by 3.0.0 is still readable by beta 6 if you roll back.
+**From 3.0.0, 3.0.1 beta 1 or 3.0.0 beta 6:** learned history, aliases, values and preferences are kept. The history file format and preference keys did not change, and history written by 3.0.0 is still readable by beta 6 if you roll back.
 
-**Acceptance candidate `3.0.0.v202612041500-accept1`:** this was never published. Its qualifier sorts above 3.0.0, so P2 does not offer 3.0.0 as an update to it. Uninstall it, restart, then install 3.0.0.
+**Acceptance candidate `3.0.0.v202612041500-accept1`:** this was never published. 3.0.1 sorts above it, so **Update…** or installing the 3.0.1 ZIP replaces it in place; 3.0.0 could not.
 
 ## Install from the ZIP (offline)
 
-1. Download `sql-ghost-text-3.0.0-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.0) into one folder and verify:
+1. Download `sql-ghost-text-3.0.1-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.0.1) into one folder and verify:
 
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
    ```
 
-   In PowerShell: `Get-FileHash .\sql-ghost-text-3.0.0-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
+   In PowerShell: `Get-FileHash .\sql-ghost-text-3.0.1-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
 
 2. **Help → Install New Software… → Add… → Archive…**, choose the ZIP, then continue from step 3 above.
 
@@ -53,7 +53,7 @@ The plug-in is unsigned (owner decision, no paid code signing). Verify the ZIP w
 
 History, aliases and preferences stay in the workspace and are read by 3.0. Install 3.0 with **Install New Software** as above: P2 reports that SQL Ghost Text is already installed and performs an update instead, so no uninstall is needed. Keep your backup.
 
-**Development builds** (`3.0.0.dev…`) and 3.0 betas are replaced by 3.0.0 in the same way.
+**Development builds** (`3.0.0.dev…`) and 3.0 betas are replaced by 3.0.1 in the same way.
 
 ## Roll back or uninstall
 
