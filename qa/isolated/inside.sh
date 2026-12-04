@@ -72,7 +72,9 @@ mkdir -p "$DATA/drivers" "$WS/General/.dbeaver" "$WS/General/Scripts" "$WS/.meta
 # means no download prompt and no network access when connecting.
 [[ -d /in/maven ]] && mkdir -p "$DATA/drivers/maven" && cp -R /in/maven/. "$DATA/drivers/maven/"
 printf '%s\n' eclipse.preferences.version=1 sample.database.canceled=true ui.show.tip.of.the.day.on.startup=false \
-  tipOfTheDayInitializer.notFirstRun=true ui.auto.update.check=false >"$settings/org.jkiss.dbeaver.core.prefs"
+  tipOfTheDayInitializer.notFirstRun=true ui.auto.update.check=false \
+  SQLEditor.ContentAssistant.insert.single.proposal=false >"$settings/org.jkiss.dbeaver.core.prefs"
+# (single-proposal auto-insert off: native SQL Assist then always shows its list, the endpoint measured for #27)
 cp "$settings/org.jkiss.dbeaver.core.prefs" "$settings/org.jkiss.dbeaver.ui.app.standalone.prefs"
 printf '%s\n' eclipse.preferences.version=1 completionMode=auto welcomeSeen=true >"$settings/dev.sqlghost.dbeaver.prefs"
 python3 -I - "$WS/General" "$PG_HOST" <<'PY'

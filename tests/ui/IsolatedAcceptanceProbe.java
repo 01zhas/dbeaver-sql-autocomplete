@@ -17,6 +17,8 @@ import java.util.function.Supplier;
  * list rows, Ghost Text and saved document are read through JDI on a loopback-only JDWP port. Never run against a
  * user's DBeaver: it clears the editor and executes DDL on the synthetic database.
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 [VA-01 VA-02 ...]
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 latency <native|stable|candidate> <repeat>
+ * The latency mode (#27) appends one JSON row per case to /out/latency.jsonl for qa/installed-completion-report.py.
  */
 public final class IsolatedAcceptanceProbe {
    private static final long WAIT = TimeUnit.SECONDS.toNanos(10);
@@ -32,6 +34,15 @@ public final class IsolatedAcceptanceProbe {
       settings.get("hostname").setValue("127.0.0.1");
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
+      if (args.length > 1 && args[1].equals("latency")) {
+         try {
+            if (!title().contains("<Isolated PostgreSQL>")) bind();
+            latency(args[2], Integer.parseInt(args[3]));
+         } finally {
+            vm.dispose();
+         }
+         return;
+      }
       try {
          bind();
          var checks = args.length > 1 ? List.of(args).subList(1, args.length) : List.of("VA-01", "VA-02", "VA-03", "VA-04", "VA-05");
@@ -154,6 +165,112 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       String text = saved();
       if (!text.toUpperCase().startsWith("SELECT * FROM ZZ_LARGE_CATALOG_TARGET.")) throw new AssertionError("Enter inserted: " + text);
+   }
+
+   // ----- #27 installed latency: explicit list invocation, native SQL Assist vs SQL Ghost Text -----
+
+   /** Typed text, caret offset from the end, the expected candidate ("&" joins required parts) and keystrokes saved. */
+   private record Case(String name, String sql, int caretFromEnd, String expected, int saved) {
+      boolean matches(String row) {
+         for (String part : expected.split("&")) if (!row.contains(part)) return false;
+         return true;
+      }
+   }
+
+   private static final List<Case> CASES = List.of(
+      new Case("table_prefix", "SELECT * FROM sales.ord", 0, "orders", 3),
+      new Case("alias_column", "SELECT * FROM sales.orders o WHERE o.cust", 0, "customer_id", 7),
+      new Case("select_list_column", "SELECT f.even FROM analytics.fact_order_events f", " FROM analytics.fact_order_events f".length(), "event_ts", 4),
+      new Case("join_condition", "SELECT * FROM sales.orders o JOIN sales.customer c ON ", 0, "customer_id&=", 29),
+      new Case("schema_fragment", "SELECT * FROM large_cat", 0, "zz_large_catalog_target", 14));
+   private static final long ATTEMPT_TIMEOUT = TimeUnit.SECONDS.toNanos(5);
+
+   /**
+    * One attempt per case. Input time is taken just before the trigger key is sent; the endpoint is the first poll
+    * (about every 2 ms, over JDI, no heap walks) at which the list model contains the expected candidate. Both
+    * timestamps are System.nanoTime of this probe (CLOCK_MONOTONIC, shared with DBeaver in the container).
+    */
+   private static void latency(String provider, int repeat) throws Exception {
+      boolean plugin = !provider.equals("native");
+      var assistants = vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.syntax.SQLContentAssistant").stream()
+         .flatMap(type -> type.instances(0).stream()).toList();
+      var addIns = addIns();
+      assistants.forEach(ObjectReference::disableCollection);
+      addIns.forEach(ObjectReference::disableCollection);
+      var rows = new StringBuilder();
+      for (Case c : CASES) {
+         xdo("key", "Escape", "Escape");
+         clear();
+         type(c.sql());
+         for (int i = 0; i < c.caretFromEnd(); i++) xdo("key", "Left");
+         Thread.sleep(1500); // let automatic popups and metadata prefetch of the typed text settle
+         xdo("key", "Escape");
+         await(() -> nativeRows(assistants) == null && pluginRows(addIns) == null ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(2));
+         long input = System.nanoTime();
+         xdo("key", plugin ? "ctrl+alt+g" : "ctrl+space");
+         long shown = 0, useful = 0;
+         List<String> last = List.of();
+         while (System.nanoTime() - input < ATTEMPT_TIMEOUT) {
+            var rowsNow = plugin ? pluginRows(addIns) : nativeRows(assistants);
+            long now = System.nanoTime();
+            if (rowsNow != null) {
+               if (shown == 0) shown = now;
+               last = rowsNow;
+               if (rowsNow.stream().anyMatch(c::matches)) {
+                  useful = now;
+                  break;
+               }
+            }
+            Thread.sleep(2);
+         }
+         int rank = -1;
+         for (int i = 0; i < last.size() && rank < 0; i++) if (c.matches(last.get(i))) rank = i;
+         String outcome = useful > 0 ? "useful" : shown == 0 ? "empty" : last.isEmpty() ? "empty" : "irrelevant";
+         rows.append(String.format(java.util.Locale.ROOT,
+            "{\"provider\":\"%s\",\"trigger\":\"manual_list\",\"endpoint\":\"list_contains_expected\",\"metadata\":\"%s\","
+               + "\"catalog\":\"fixture_140_schemas\",\"document\":\"one_statement\",\"case\":\"%s\",\"repeat\":%d,"
+               + "\"outcome\":\"%s\",\"top1\":%b,\"top5\":%b,\"rank\":%d,\"rows\":%d,\"keystrokes_saved\":%d,"
+               + "\"input_ns\":%d,\"shown_ns\":%d,\"useful_paint_ns\":%d}%n",
+            provider, repeat == 0 ? "first" : "warm", c.name(), repeat, outcome, rank == 0, rank >= 0 && rank < 5, rank,
+            last.size(), useful > 0 ? c.saved() : 0, input, shown, useful));
+         System.out.printf("%s %s r%d %s %.1f ms rank %d of %d %s%n", provider, c.name(), repeat, outcome,
+            useful > 0 ? (useful - input) / 1e6 : -1.0, rank, last.size(), last.subList(0, Math.min(6, last.size())));
+         xdo("key", "Escape", "Escape");
+      }
+      Files.writeString(Path.of("/out/latency.jsonl"), rows, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+   }
+
+   /** Rows of the open native content-assist popup (JFace CompletionProposalPopup), or null when none is open. */
+   private static List<String> nativeRows(List<ObjectReference> assistants) {
+      for (var assistant : assistants) {
+         var popup = (ObjectReference) get(assistant, "fProposalPopup");
+         if (popup == null || get(popup, "fProposalShell") == null) continue;
+         var proposals = (ObjectReference) get(popup, "fFilteredProposals");
+         if (proposals == null) continue;
+         var labels = new ArrayList<String>();
+         for (Value value : values(proposals)) {
+            if (!(value instanceof ObjectReference proposal)) continue;
+            Value text = get(proposal, "displayString");
+            if (!(text instanceof StringReference)) text = get(proposal, "replacementString");
+            labels.add(text instanceof StringReference string ? string.value() : proposal.referenceType().name());
+         }
+         return labels;
+      }
+      return null;
+   }
+
+   /** Rows of the add-in's visible list, or null when it is not shown. */
+   private static List<String> pluginRows(List<ObjectReference> addIns) {
+      for (var addIn : addIns) {
+         var picker = (ObjectReference) get(addIn, "picker");
+         if (picker == null) continue;
+         var visible = (ObjectReference) get(picker, "visible");
+         if (visible == null) continue;
+         var labels = values(visible).stream().map(ObjectReference.class::cast)
+            .map(choice -> ((StringReference) get(choice, "label")).value()).toList();
+         if (!labels.isEmpty()) return labels;
+      }
+      return null;
    }
 
    // ----- editor driving -----

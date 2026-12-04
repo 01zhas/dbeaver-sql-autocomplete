@@ -55,11 +55,13 @@ public class StarRocksTest {
             var history = new SqlHistory();
             history.remember("starrocks", join + "c.id = o.customer_id");
             check(history.suggestions("starrocks", "on c.id = o.customer_id").stream().noneMatch(s -> s.suffix().stripLeading().startsWith("=")), "Repeated JOIN equality");
+            ContextIntelligenceJdbcChecks.dayRange(db, "starrocks", "sg_day_" + suffix, distribution);
+            ContextIntelligenceJdbcChecks.databaseFragments(db, suffix);
          } finally {
             try { statement.execute("DROP TABLE IF EXISTS " + orders); }
             finally { statement.execute("DROP TABLE IF EXISTS " + customers); }
          }
       }
-      System.out.println("StarRocks metadata, examples and JOIN scenarios passed");
+      System.out.println("StarRocks metadata, examples, JOIN and 3.2.0 context scenarios passed");
    }
 }
