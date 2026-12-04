@@ -35,3 +35,28 @@ Rationale: criteria 1–5 preserve semantic precision, zero hallucination, no re
 
 - **Signing (#20):** no certificate purchase or paid signing infrastructure. Unsigned beta artifacts are acceptable with transparent installation instructions (the Trust Artifacts prompt is documented) and SHA-256 verification of the release ZIP. #20 closes once the offline Archive install and update-site registration checks are done in a disposable DBeaver.
 - **Disposable GUI testing:** automated and interactive GUI tests are authorized in a completely isolated disposable DBeaver installation (own application copy, own `-data` workspace, own configuration, synthetic databases). The prohibition covers only the owner's personal DBeaver installation, workspace and databases. Installed-editor acceptance checks are performed by the agent, not delegated to the owner. When Docker is unavailable the blocker is recorded and other work continues.
+
+## #44 WIP: multiline preview at end of document
+
+The experimental JVM property `sqlghost.spike.multiline=true` allows validated
+history replay across the recorded line boundary. Default replay keeps #42 behavior.
+The existing paint listener draws only in visible space at the end of the document
+when word wrap is off. The text remains unchanged until the existing acceptance path
+performs a compound edit. This stage has no layout reservation or stored indentation.
+
+JFace line-header mining can reserve editor layout space, but needs ownership of the
+mining lifecycle and coordination with installed providers. SWT's direct
+`setLineVerticalIndent` is unsuitable as a drop-in: the host can supply a
+`LineGetStyle` listener and StyledText does not expose existing indent through
+`getLineVerticalIndent` in that case. DBeaver exposes
+`SQLSuggestionTextPainter`; its interaction with multiline layout still needs
+verification. Next validate a mining-based reservation on the actual SQL viewer.
+
+The second prototype reserves space above the next widget line with SWT's
+vertical indent when the host exposes the indent API. It verifies the measured
+geometry before painting and restores the original indent before text edits,
+when scrolling, or when the preview is cleared. The focused SWT test confirmed
+downstream text moved and was restored without a document edit. Word wrap and
+host-managed line styles retain the single-line fallback. The prototype now
+retains bounded horizontal indentation and masks literals in persisted history.
+Full editor verification, viewport edge cases and measurement are still pending.

@@ -237,8 +237,8 @@ public class PredictionEngineTest {
       }
       // #42: replay stops where the user's statement broke the line instead of offering it flattened onto one line.
       String multiline = "SELECT a.Title FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title";
-      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\nFROM t"),
-         "Persisted statements keep bare line breaks only: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
+      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\n  FROM t"),
+         "Persisted statements keep indentation and omit comments: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
       check(HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE").equals("SELECT '' FROM t WHERE"),
          "A line break that only ends a comment is not layout: " + HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE"));
       java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> any = (state, token) -> {
@@ -256,11 +256,17 @@ public class PredictionEngineTest {
          var layoutEngine = new PredictionEngine(layout);
          String typed = "SELECT a.Title FROM ";
          var beforeBreak = layoutEngine.latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(beforeBreak.equals("Album a"), "Stop before a line break (restored=" + restored + "): " + beforeBreak);
          var atBreak = layoutEngine.latestExact(context(typed + "Album a"), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(atBreak.isEmpty(), "No flattened continuation at a line end (restored=" + restored + "): " + atBreak);
          var nextLine = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
-         check(nextLine.startsWith("WHERE a.Title") && !nextLine.contains("ORDER"), "Continue on the new line (restored=" + restored + "): " + nextLine);
+         if (PredictionEngine.MULTILINE_SPIKE) {
+            check(beforeBreak.startsWith("Album a\n  WHERE"), "Replay original indentation: " + beforeBreak);
+            check(atBreak.startsWith("\n  WHERE"), "Replay starts at a line boundary: " + atBreak);
+         } else {
+            check(beforeBreak.equals("Album a"), "Stop before a line break: " + beforeBreak);
+            check(atBreak.isEmpty(), "No flattened continuation at a line end: " + atBreak);
+            check(!nextLine.contains("ORDER"), "Stop at second line break: " + nextLine);
+         }
+         check(nextLine.startsWith("WHERE a.Title"), "Continue on the current line: " + nextLine);
          var flat = new HistoryIndex();
          flat.observe("sample", "sqlite", "flat", multiline.replace("\n  ", " ").replace("\n", " "), NOW, HistoryIndex.ObservationType.EXECUTION);
          var oneLine = new PredictionEngine(flat).latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
@@ -336,6 +342,26 @@ public class PredictionEngineTest {
       var renamed = new PredictionEngine(aliased).latestExact(context(sortPrefix.replace("AS tracks", "AS n")), catalogued, Long.MAX_VALUE, true,
          null, null).insertionText();
       check(renamed.isEmpty(), "A history word that is not an output alias here: " + renamed);
+      // #44: stored indents are relative to the statement's first line. Typing on an indented line, the next line keeps
+      // the remembered offset from the statement margin instead of adding the current line's indent again.
+      if (PredictionEngine.MULTILINE_SPIKE) {
+         var indented = new HistoryIndex();
+         indented.observe("sample", "sqlite", "indented", "SELECT a.Title\n  FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title",
+            NOW, HistoryIndex.ObservationType.EXECUTION);
+         java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> album = (state, token) -> {
+            var target = state.parser().target();
+            if (target != null && target.tableSearch()) return List.of(
+               new PredictionEngine.Candidate("Album", "Album".substring(target.prefix().length()), PredictionEngine.TokenType.TABLE, "main.album", "", false, true));
+            if (target != null && target.relation() != null) return List.of(
+               new PredictionEngine.Candidate("Title", "Title".substring(target.prefix().length()), PredictionEngine.TokenType.COLUMN, "a.title", "a", false, true));
+            return List.of("WHERE", "IS", "NULL", "ORDER", "BY").contains(token) ? List.of(
+               new PredictionEngine.Candidate(token, token, PredictionEngine.TokenType.KEYWORD, token, "", false, false)) : List.of();
+         };
+         var fromLine = new PredictionEngine(indented).latestExact(context("SELECT a.Title\n  FROM "), album, Long.MAX_VALUE, true, null, null)
+            .insertionText();
+         check(fromLine.startsWith("Album a\n  WHERE a.Title") && !fromLine.contains("\n    "), "Relative indentation from an indented line: "
+            + fromLine.replace("\n", "\\n"));
+      }
       // #43: a sort modifier needs a sort expression before it.
       var desc = new PredictionEngine.Candidate("DESC", "DESC", PredictionEngine.TokenType.KEYWORD, "DESC", "", false, false);
       for (String pending : List.of("SELECT a, count(*) n FROM t GROUP BY a ORDER BY ", "SELECT a FROM t ORDER BY a, ",

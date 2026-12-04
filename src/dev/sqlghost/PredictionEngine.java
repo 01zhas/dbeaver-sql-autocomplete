@@ -329,7 +329,7 @@ final class PredictionEngine {
    }
 
    private static Result replay(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
-         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.BitSet lineBreaks, Origin origin) {
+         long deadline, boolean identifiersVerified, List<String> words, List<String> spelling, java.util.Map<Integer, String> lineBreaks, Origin origin) {
       int start = context.tokens().size();
       var state = context;
       // Exact history may reference aliases the remembered statement declares later (#50); verify those against it.
@@ -399,12 +399,15 @@ final class PredictionEngine {
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
-         // Inline ghost text is one line: stop where the user broke the line rather than offer it flattened (#42).
-         if (lineBreaks != null && lineBreaks.get(i) && (virtualSpace || !suffix.isEmpty())) break;
+         boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
+         // Inline ghost text is one line unless the multiline preview is enabled: stop at the user's line break (#42, #44).
+         if (lineBreak && !MULTILINE_SPIKE) break;
          boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")"));
          if (attached && suffix.isEmpty() && !context.leftText().isEmpty()
                && Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) break;
-         String nextSuffix = suffix + (!attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "") + part;
+         String separator = lineBreak ? "\n" + replayIndent(context, lineBreaks, start, lineBreaks.get(i)) :
+            !attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
+         String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !validInsertion(context, nextSuffix)) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
@@ -424,6 +427,26 @@ final class PredictionEngine {
       return Result.EMPTY;
    }
 
+   /**
+    * Indentation for a replayed line: stored indents are relative to the statement's first line, so anchor on the
+    * user's current line and replace that line's remembered indent with the target line's.
+    */
+   private static String replayIndent(SQLContext context, java.util.Map<Integer, String> lineBreaks, int start, String target) {
+      String left = context.leftText();
+      int line = Math.max(left.lastIndexOf('\n'), left.lastIndexOf('\r'));
+      String text = left.substring(line + 1), current = HistoryIndex.indentation(text);
+      int last = text.isBlank() ? start : context.partialToken().isEmpty() ? start - 1 : start;
+      String remembered = "";
+      if (line >= 0) {
+         int first = -1;
+         for (int k : lineBreaks.keySet()) if (k <= last && k > first) first = k;
+         remembered = first < 0 ? "" : lineBreaks.get(first);
+      }
+      String base = current.endsWith(remembered) ? current.substring(0, current.length() - remembered.length()) : current;
+      return base + target;
+   }
+
+   static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");
    private static final Set<String> CLAUSE_ENDS = Set.of(",", ")", "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "JOIN",
       "ON", "AND", "OR", "AS", "WHEN", "THEN", "ELSE", "END", "UNION", "WINDOW");
 
