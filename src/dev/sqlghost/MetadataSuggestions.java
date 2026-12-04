@@ -294,13 +294,14 @@ final class MetadataSuggestions implements AutoCloseable {
    private static void indexLoaded(DBCExecutionContext context, JDBCSession session, JDBCDatabaseMetaData metadata,
          String catalog, String schema, List<String> names) {
       MetadataIndex index = HistoryCapture.METADATA_INDEX;
-      if (index == null || names.isEmpty() || context.getDataSource() == null) return;
+      if (index == null || context.getDataSource() == null) return;
       try {
          String datasource = context.getDataSource().getContainer().getId();
          if (!index.enabled(datasource)) return;
          String product = metadata.getDatabaseProductName();
          String dialect = product != null && product.toLowerCase(Locale.ROOT).contains("postgresql") ? MetadataScope.POSTGRESQL : null;
-         if (index.identify(datasource, dialect, session.getOriginal(), true) == null) return;
+         // Identify even when nothing matched: saved names are read only for an identified scope.
+         if (index.identify(datasource, dialect, session.getOriginal(), true) == null || names.isEmpty()) return;
          index.loaded(datasource, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
       } catch (Exception | LinkageError ignored) {
          // The index is optional: completion continues from live metadata.

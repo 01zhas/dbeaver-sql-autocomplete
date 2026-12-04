@@ -543,8 +543,8 @@ public final class IsolatedAcceptanceProbe {
    }
 
    /**
-    * #86 (ADR-001), installed: an accepted table is saved; after it is dropped (and the in-memory pages are gone, as
-    * DDL invalidation will do) the explicit list shows it as "Saved name (check)"; accepting it checks it live, finds
+    * #86 (ADR-001), installed: an accepted table is saved; after it is dropped (the successful DROP drops the live
+    * pages, #85) the explicit list shows it as "Saved name (check)"; accepting it checks it live, finds
     * it missing and inserts nothing.
     */
    private static void savedNames() throws Exception {
@@ -562,8 +562,9 @@ public final class IsolatedAcceptanceProbe {
       step("accepted", saved().equalsIgnoreCase("SELECT * FROM sales.idx_saved_probe"), "");
       Thread.sleep(1000);
       execute("DROP TABLE sales.idx_saved_probe");
-      optIn(datasource, true); // drops the in-memory pages, as DDL invalidation will
+      // #85: the successful DROP itself drops the cached live names; no other refresh is needed.
       rows = list("SELECT * FROM sales.idx_saved", true, "Saved name");
+      step("dropped table no longer offered live", rows.stream().noneMatch(row -> row.contains("idx_saved_probe  ·  Table")), rows);
       step("saved row shown after drop", rows.stream().anyMatch(row -> row.contains("idx_saved_probe") && row.contains("Saved name (check)")), rows);
       pick(rows, "Saved name (check)");
       Thread.sleep(2500);
