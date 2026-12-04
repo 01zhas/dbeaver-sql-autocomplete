@@ -213,11 +213,17 @@ final class HistoryIndex {
       };
    }
 
-   /** Token positions preceded by a line break in the user's statement (#42); comments between tokens count as their line breaks. */
+   /**
+    * Token positions preceded by a line break in the user's statement (#42). The line break that only ends a line comment
+    * is not layout: comments are not replayed, so {@code x -- note\nWHERE} continues as {@code x WHERE}.
+    */
    static java.util.BitSet lineBreaks(String sql, List<Lexeme> lexemes) {
       var breaks = new java.util.BitSet();
-      for (int i = 1; i < lexemes.size(); i++)
-         if (sql.substring(lexemes.get(i-1).end(), lexemes.get(i).start()).indexOf('\n') >= 0) breaks.set(i);
+      for (int i = 1; i < lexemes.size(); i++) {
+         String gap = sql.substring(lexemes.get(i-1).end(), lexemes.get(i).start())
+            .replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*\\n?", " ");
+         if (gap.indexOf('\n') >= 0) breaks.set(i);
+      }
       return breaks;
    }
 

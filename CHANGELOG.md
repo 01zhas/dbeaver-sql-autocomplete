@@ -2,7 +2,7 @@
 
 ## 3.0.0-beta.5 — 2026-12-04 (pre-release)
 
-Plug-in version `3.0.0.v202612040602-beta5`. See [release notes](RELEASE-NOTES.md#300-beta5).
+Plug-in version `3.0.0.v202612040606-beta5`. See [release notes](RELEASE-NOTES.md#300-beta5).
 
 - A replayed suggestion stops where your earlier statement started a new line, instead of offering the rest flattened onto one line (#42).
 - After `UNION`, `INTERSECT` or `EXCEPT`, `ORDER BY` offers the first arm's output aliases (#34, part).

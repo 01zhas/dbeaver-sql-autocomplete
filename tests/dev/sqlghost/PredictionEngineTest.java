@@ -237,8 +237,10 @@ public class PredictionEngineTest {
       }
       // #42: replay stops where the user's statement broke the line instead of offering it flattened onto one line.
       String multiline = "SELECT a.Title FROM Album a\n  WHERE a.Title IS NULL\nORDER BY a.Title";
-      check(HistoryIndex.sanitizedStatement("SELECT 'x' -- note\n  FROM t").equals("SELECT ''\nFROM t"),
-         "Persisted statements keep bare line breaks only: " + HistoryIndex.sanitizedStatement("SELECT 'x' -- note\n  FROM t"));
+      check(HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t").equals("SELECT ''\nFROM t"),
+         "Persisted statements keep bare line breaks only: " + HistoryIndex.sanitizedStatement("SELECT 'x'\n  -- note\n  FROM t"));
+      check(HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE").equals("SELECT '' FROM t WHERE"),
+         "A line break that only ends a comment is not layout: " + HistoryIndex.sanitizedStatement("SELECT 'x' -- note\nFROM t /* a\nb */ WHERE"));
       java.util.function.BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> any = (state, token) -> {
          var target = state.parser().target();
          var type = target == null ? PredictionEngine.TokenType.KEYWORD

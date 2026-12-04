@@ -2,7 +2,7 @@
 
 ## 3.0.0-beta.5
 
-Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040602-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
+Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.0.0.v202612040606-beta5`; updates betas 1–4 in place through **Installed Software → Update…**.
 
 ### What's new
 
