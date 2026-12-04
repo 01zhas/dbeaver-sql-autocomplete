@@ -122,9 +122,55 @@ public class ColumnInspectorTest {
       check(split[0].equals("Examples: 1 uppercase") && split[1].equals("DE"), "marker split");
    }
 
+   private static String details(Connection db, String table, String column) throws SQLException {
+      return ColumnInspector.read(db.getMetaData(), new ColumnInspector.Ref(
+         new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name(table, false)), column)).text();
+   }
+
+   private static java.util.List<String> indexLines(String text) {
+      return text.lines().filter(line -> line.startsWith("Index ")).toList();
+   }
+
+   /** #32: index evidence per column; never inferred from a foreign key, never "unindexed" from missing metadata. */
+   private static void indexes(Connection db) throws Exception {
+      try (Statement s = db.createStatement()) {
+         s.execute("CREATE TABLE customers (id INTEGER PRIMARY KEY, email TEXT, region TEXT)");
+         s.execute("CREATE UNIQUE INDEX customers_email ON customers (email)");
+         s.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), "
+            + "billing_id INTEGER REFERENCES customers(id), created_at TEXT, status TEXT, note TEXT)");
+         s.execute("CREATE INDEX orders_customer_created ON orders (customer_id, created_at)");
+         s.execute("CREATE INDEX orders_open ON orders (status) WHERE status <> 'closed'");
+         s.execute("CREATE INDEX orders_lower_note ON orders (lower(note), created_at)");
+      }
+      var customer = indexLines(details(db, "orders", "customer_id"));
+      check(customer.equals(java.util.List.of("Index orders_customer_created (leading of 2)")), "composite leading: " + customer);
+      var created = indexLines(details(db, "orders", "created_at"));
+      check(created.equals(java.util.List.of("Index orders_customer_created (position 2 of 2)",
+         "Index orders_lower_note (position 2 of 2, contains expressions)")), "second position and expression: " + created);
+      check(indexLines(details(db, "customers", "email")).equals(java.util.List.of("Index customers_email (single column, unique)")), "unique");
+      var status = indexLines(details(db, "orders", "status"));
+      check(status.equals(java.util.List.of("Index orders_open (single column, partial: applies only where its condition holds)")), "partial: " + status);
+      // An FK without a referencing index shows the FK only; an unindexed column shows nothing rather than "unindexed".
+      String billing = details(db, "orders", "billing_id");
+      check(billing.contains("Foreign key → customers.id") && indexLines(billing).isEmpty() && !billing.toLowerCase().contains("unindexed")
+         && !billing.toLowerCase().contains("no index"), "FK without index: " + billing);
+      check(indexLines(details(db, "customers", "region")).isEmpty(), "unindexed column");
+      // A driver that fails getIndexInfo keeps the remaining details.
+      DatabaseMetaData actual = db.getMetaData();
+      DatabaseMetaData failing = (DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(DatabaseMetaData.class.getClassLoader(),
+         new Class<?>[]{DatabaseMetaData.class}, (proxy, method, args) -> {
+            if (method.getName().equals("getIndexInfo")) throw new SQLException("permission denied");
+            try { return method.invoke(actual, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+         });
+      String denied = ColumnInspector.read(failing, new ColumnInspector.Ref(
+         new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("orders", false)), "customer_id")).text();
+      check(denied.contains("Foreign key → customers.id") && indexLines(denied).isEmpty(), "missing privilege: " + denied);
+   }
+
    public static void main(String[] args) throws Exception {
       caseSummary();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
+      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
       System.out.println("Column details and examples passed");
    }
