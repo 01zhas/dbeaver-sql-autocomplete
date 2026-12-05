@@ -338,6 +338,10 @@ final class DatabaseCapabilities {
    }
 
    private static CompletionCache.Loaded load(DBCExecutionContext context, Lookup key) throws Exception {
+      return MetadataSuggestions.recovering(context, () -> loadOnce(context, key)); // #99: reconnect after a lost connection
+   }
+
+   private static CompletionCache.Loaded loadOnce(DBCExecutionContext context, Lookup key) throws Exception {
       if (!context.isConnected()) return new CompletionCache.Loaded(List.of(), false);
       var id = key.identity();
       try (var session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost function catalog")) {
