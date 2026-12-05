@@ -2,7 +2,9 @@
 
 python3 packaging/release.py build 3.0.0-beta.1
     Packages build/sql-ghost-text-experimental.jar and writes
-    build/release/3.0.0-beta.1/{sql-ghost-text-3.0.0-beta.1-p2.zip,SHA256SUMS.txt}.
+    build/release/3.0.0-beta.1/{sql-ghost-text-3.0.0-beta.1-p2.zip,sql-ghost-text-3.0.0-beta.1-portable.zip,SHA256SUMS.txt}.
+    The portable ZIP (#91) is the same verified offline P2 repository under the name users look for offline: identical
+    bytes, no repository references, no remote artifact mappings and no URLs in its metadata.
 
 python3 packaging/release.py site SITE_DIR ZIP LABEL
     Adds a verified release ZIP to a gh-pages checkout as update/releases/LABEL/
@@ -45,7 +47,7 @@ def check_label(label, version):
 
 def verify(path, label, *, offline=False):
     """Return the bundle version of a release ZIP after checking its contents against the label."""
-    if path.name != f"sql-ghost-text-{label}-p2.zip":
+    if path.name not in (f"sql-ghost-text-{label}-p2.zip", f"sql-ghost-text-{label}-portable.zip"):
         fail(f"{path.name} is not the asset name for {label}")
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
@@ -72,6 +74,14 @@ def verify(path, label, *, offline=False):
                     fail(f"{filename} contains repository references")
                 if any(not rule.attrib["output"].startswith("${repoUrl}/") for rule in repository.findall("./mappings/rule")):
                     fail("artifact mappings must resolve inside the archive")
+            feature = next(n for n in names if n.startswith("features/"))
+            with zipfile.ZipFile(archive.open(feature)) as jar:
+                texts = [jar.read("feature.xml").decode()]
+            for filename in ("content", "artifacts"):
+                with zipfile.ZipFile(archive.open(filename + ".jar")) as metadata:
+                    texts.append(metadata.read(filename + ".xml").decode())
+            if any(re.search(r"(?i)\b(?:https?|ftp)://", text) for text in texts):
+                fail("P2 or feature metadata refers to a remote location")
     return version
 
 
@@ -85,10 +95,14 @@ def build(label):
     out.mkdir(parents=True)
     asset = out / f"sql-ghost-text-{label}-p2.zip"
     shutil.copyfile(root / "build" / f"sql-ghost-text-{version}-p2.zip", asset)
-    verify(asset, label, offline=True)
-    digest = hashlib.sha256(asset.read_bytes()).hexdigest()
-    (out / "SHA256SUMS.txt").write_text(f"{digest}  {asset.name}\n")
-    print(f"{asset}\n{digest}  {asset.name}")
+    portable = out / f"sql-ghost-text-{label}-portable.zip"
+    shutil.copyfile(asset, portable)
+    lines = []
+    for path in (asset, portable):
+        verify(path, label, offline=True)
+        lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n")
+    (out / "SHA256SUMS.txt").write_text("".join(lines))
+    print(f"{asset}\n{portable}\n" + "".join(lines), end="")
 
 
 def composite(kind, name, children, stamp):

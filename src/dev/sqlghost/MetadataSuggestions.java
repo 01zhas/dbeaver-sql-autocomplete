@@ -34,6 +34,10 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    private static List<String> loadJoin(DBCExecutionContext context, JoinLookup lookup) throws Exception {
+      return recovering(context, () -> loadJoinOnce(context, lookup));
+   }
+
+   private static List<String> loadJoinOnce(DBCExecutionContext context, JoinLookup lookup) throws Exception {
       if (!context.isConnected()) return List.of();
       var monitor = new VoidProgressMonitor();
       var owner = context.getOwnerInstance();
@@ -218,7 +222,30 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
-   private static CompletionCache.Loaded load(MetadataSuggestions.Request var0) throws Exception {
+   /**
+    * One live lookup through DBeaver's own recovery (DBExecUtils.tryExecuteRecover): after a lost connection (network
+    * blip, server restart, failover) DBeaver reconnects the context and the lookup runs once more, as DBeaver's own
+    * metadata reads do, instead of failing on the closed JDBC connection until the user runs a statement.
+    */
+   private static CompletionCache.Loaded load(MetadataSuggestions.Request request) throws Exception {
+      return recovering(request.context(), () -> loadOnce(request));
+   }
+
+   static <T> T recovering(DBCExecutionContext context, java.util.concurrent.Callable<T> work) throws Exception {
+      var dataSource = context == null ? null : context.getDataSource();
+      if (dataSource == null) return work.call();
+      var result = new java.util.concurrent.atomic.AtomicReference<T>();
+      org.jkiss.dbeaver.model.exec.DBExecUtils.tryExecuteRecover(work, dataSource, task -> {
+         try {
+            result.set(task.call());
+         } catch (Exception failed) {
+            throw new java.lang.reflect.InvocationTargetException(failed);
+         }
+      });
+      return result.get();
+   }
+
+   private static CompletionCache.Loaded loadOnce(MetadataSuggestions.Request var0) throws Exception {
       DBCExecutionContext var1 = var0.context();
       if (!var1.isConnected()) {
          return new CompletionCache.Loaded(List.of(), false);
@@ -332,6 +359,12 @@ final class MetadataSuggestions implements AutoCloseable {
       var key = new SavedKey(datasource, catalog, schema, query.toLowerCase(Locale.ROOT));
       List<String> names = savedNames.get(key);
       if (names != null) return names;
+      if (!index.identified(datasource)) {
+         // #87: after a restart, verify the identity at once (one short non-catalog statement) instead of waiting for a
+         // live table load, which on a slow server is exactly what the saved names should not wait for.
+         identifyFor(index, datasource, context, ready);
+         return List.of();
+      }
       savedNames.put(key, List.of());
       index.saved(datasource, catalog, schema, null, MetadataStore.Kind.TABLE, key.query()).whenComplete((result, error) -> {
          if (result == null || result.names().isEmpty()) {
@@ -342,6 +375,28 @@ final class MetadataSuggestions implements AutoCloseable {
          ready.run();
       });
       return List.of();
+   }
+
+   private final java.util.Set<String> identifying = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   /** One budgeted identity check per datasource at a time, on the saved-name worker; {@code ready} runs when done. */
+   private void identifyFor(MetadataIndex index, String datasource, DBCExecutionContext context, Runnable ready) {
+      if (context == null || !context.isConnected() || !identifying.add(datasource)) return;
+      try {
+         CONFIRM.execute(() -> {
+            try (DBCSession session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost metadata index identity")) {
+               if (session instanceof JDBCSession jdbc && jdbc.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql")
+                     && index.identify(datasource, MetadataScope.POSTGRESQL, jdbc.getOriginal(), true) != null)
+                  ready.run();
+            } catch (Exception | LinkageError ignored) {
+               // optional: the live lookup identifies later
+            } finally {
+               identifying.remove(datasource);
+            }
+         });
+      } catch (java.util.concurrent.RejectedExecutionException busy) {
+         identifying.remove(datasource);
+      }
    }
 
    enum Confirmation { EXISTS, MISSING, UNKNOWN }

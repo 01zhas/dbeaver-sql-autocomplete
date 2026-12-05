@@ -9,6 +9,8 @@
 | Bundle | `3.2.5.v202612042304-beta2` |
 | P2 ZIP | `sql-ghost-text-3.2.5-beta.2-p2.zip`, SHA-256 `2fe5325a7808a9963d5418a09aa5b139d290c64f1368cef9aed43ec8a39f64d8` |
 | Plug-in JAR in the ZIP | SHA-256 `37cd81a0fe58f874ef5690ec4d059f1acbe62db2985f5cff954cee3f84f31051` |
+| Published | pre-release [v3.2.5-beta.2](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5-beta.2) (tag on merge `6390bd0`, PR #97; tree identical to `dev/3.0.0` `3608fd3`); five assets re-checked against both SHA256SUMS files |
+| Update site | gh-pages `149275f`: beta channel only (the stable channel changed only its timestamp). The hosted JAR is identical to the ZIP's. Install from the channel inside DBeaver was not run (isolated instances are offline). |
 | Portable Linux aarch64 | SHA-256 `6f6edf4f05ff731d5bde0069711b84622c2e25c000c9fb7f4e62c316d0d07038` |
 | Portable Linux x86_64 | SHA-256 `88303f9c123d2056519a1e35db27f7958369f514ba549de6c4a63255cd587302` |
 

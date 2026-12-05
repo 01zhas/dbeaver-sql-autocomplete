@@ -107,7 +107,7 @@ mkdir -p "$DATA/drivers" "$WS/General/.dbeaver" "$WS/General/Scripts" "$WS/.meta
 # means no download prompt and no network access when connecting.
 [[ -d /in/maven ]] && mkdir -p "$DATA/drivers/maven" && cp -R /in/maven/. "$DATA/drivers/maven/"
 printf '%s\n' eclipse.preferences.version=1 sample.database.canceled=true ui.show.tip.of.the.day.on.startup=false \
-  tipOfTheDayInitializer.notFirstRun=true ui.auto.update.check=false \
+  tipOfTheDayInitializer.notFirstRun=true "ui.auto.update.check=${ISOLATED_UPDATE_CHECK:-false}" \
   SQLEditor.ContentAssistant.insert.single.proposal=false >"$settings/org.jkiss.dbeaver.core.prefs"
 # (single-proposal auto-insert off: native SQL Assist then always shows its list, the endpoint measured for #27)
 cp "$settings/org.jkiss.dbeaver.core.prefs" "$settings/org.jkiss.dbeaver.ui.app.standalone.prefs"
@@ -120,20 +120,31 @@ case "${SQLGHOST_PROVIDER:-ghost}" in
     "completionProvider=${SQLGHOST_PROVIDER:-ghost}" >"$settings/dev.sqlghost.dbeaver.prefs" ;;
   *) log "unknown SQLGHOST_PROVIDER"; exit 1 ;;
 esac
-python3 -I - "$WS/General" "$PG_HOST" <<'PY'
+# ISOLATED_PG_PORT / ISOLATED_PG_DB (qa/slowdb): the connection goes through the slow-environment proxy of this arm
+# and to a synthetic catalog database instead of the fixture database.
+# ISOLATED_DB_KIND=starrocks: one StarRocks connection "Isolated-StarRocks" (DBeaver's StarRocks driver from the
+# pre-seeded Maven cache) at ISOLATED_PG_HOST:ISOLATED_PG_PORT, database ISOLATED_PG_DB, instead of PostgreSQL.
+python3 -I - "$WS/General" "$PG_HOST" "${ISOLATED_PG_PORT:-5432}" "${ISOLATED_PG_DB:-sqlghost_acceptance}" "${ISOLATED_DB_KIND:-postgresql}" <<'PY'
 import json, sys
-project, host = sys.argv[1:3]
+project, host, port, database, kind = sys.argv[1:6]
 connections = {"sqlghost-isolated-postgres": {
     "provider": "postgresql", "driver": "postgres-jdbc", "name": "Isolated PostgreSQL", "save-password": True,
-    "configuration": {"host": host, "port": "5432", "database": "sqlghost_acceptance",
-                      "url": f"jdbc:postgresql://{host}:5432/sqlghost_acceptance", "configurationType": "MANUAL",
+    "configuration": {"host": host, "port": port, "database": database,
+                      "url": f"jdbc:postgresql://{host}:{port}/{database}", "configurationType": "MANUAL",
                       "type": "dev", "auth-model": "native", "user": "sqlghost"}}}
 # VA-01 (#8): one DBeaver virtual foreign key, archive.orders.customer_id -> archive.customer, persisted exactly as
 # DBeaver's DBVModelSerializerModern writes it ("virtual-models", ":" entity keys, refEntityId = DBUtils.getObjectFullId).
 connections["sqlghost-isolated-postgres"]["virtual-model-id"] = "sqlghost-isolated-postgres"
-models = {"sqlghost-isolated-postgres": {"sqlghost_acceptance": {"archive": {":orders": {"foreign-keys": [{
-    "entity": "sqlghost-isolated-postgres/sqlghost_acceptance/archive/customer", "constraint": "customer_pkey",
+models = {"sqlghost-isolated-postgres": {database: {"archive": {":orders": {"foreign-keys": [{
+    "entity": f"sqlghost-isolated-postgres/{database}/archive/customer", "constraint": "customer_pkey",
     "attributes": {"customer_id": "customer_id"}}]}}}}}
+if kind == "starrocks":
+    connections = {"sqlghost-isolated-postgres": {
+        "provider": "starrocks", "driver": "starrocks", "name": "Isolated-StarRocks", "save-password": True,
+        "configuration": {"host": host, "port": port, "database": database,
+                          "url": f"jdbc:starrocks://{host}:{port}/{database}?useSSL=false", "configurationType": "MANUAL",
+                          "type": "dev", "auth-model": "native", "user": "root"}}}
+    models = {}
 json.dump({"folders": {}, "connections": connections, "virtual-models": models},
           open(f"{project}/.dbeaver/data-sources.json", "w"), indent=1)
 for name in ("acceptance.sql", "second.sql"):

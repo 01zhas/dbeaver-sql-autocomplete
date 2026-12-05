@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: SQL Ghost Text for DBeaver
 Bundle-SymbolicName: dev.sqlghost.dbeaver;singleton:=true
-Bundle-Version: 3.2.5.v202612042304-beta2
+Bundle-Version: 3.2.5.v202612050555
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Bundle-ClassPath: .,lib/commons-collections4-4.5.0.jar,
  lib/fastutil-8.5.16.jar,lib/jgrapht-core-1.5.2.jar,

@@ -8,7 +8,7 @@
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/01zhas/dbeaver-sql-autocomplete?sort=date&amp;style=flat-square&amp;color=5B45C2"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/01zhas/dbeaver-sql-autocomplete?style=flat-square"></a>
-  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases"><img alt="GitHub release downloads" src="https://img.shields.io/github/downloads/01zhas/dbeaver-sql-autocomplete/total?style=flat-square"></a>
+  <a href="#download-history"><img alt="Plug-in downloads from GitHub Releases" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_total&amp;label=downloads&amp;style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.1.1 is the stable release.** It restores automatic identifier lists while typing (on by default). The owner accepted it in installed DBeaver and authorized its publication. Some technical acceptance criteria are still open, such as installed latency, other platforms and the length target; see [Quality](#quality). Back up DBeaver before installing, as for any plug-in.
+> **3.2.5 is the stable release.** It runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
@@ -34,13 +34,20 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-**Offline or for rollback**, use the [release ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1) with **Add → Archive**. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Offline or for rollback**, download the portable offline ZIP `sql-ghost-text-3.2.5-portable.zip` from the [3.2.5 release](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) and add it with **Add → Archive**; it needs no network access. The P2 ZIP there is the same repository. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
 **History replay** · Complete a previously run statement, then choose a learned value.
 
 <p align="center"><a href="docs/media/history-replay.gif"><img src="docs/media/history-replay.gif" alt="DBeaver SQL editor: while typing SELECT c.FirstName, c.LastName the rest of a statement run before appears in grey; it is accepted and the learned value 'Canada' is offered after the equals sign" width="850"></a></p>
+
+## What's new in 3.2
+
+- **One completion provider at a time**: SQL Ghost Text or DBeaver's own SQL Assist, chosen on first start or in Preferences; switching back restores DBeaver exactly as it was.
+- **Context**: virtual foreign keys for JOINs, temporary tables of the session, schema-qualified column paths and large schema catalogs.
+- **Portable offline ZIP** in every release, and live lookups that **recover after a lost connection**.
+- **Experimental, off by default**: a persistent per-connection index of table names you used (PostgreSQL).
 
 ## What's new in 3.0
 
@@ -135,13 +142,15 @@ Not done for 3.0.0, and not claimed:
 
 The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with experimental multiline, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
 
+**3.2.5 performance status.** Installed four-arm measurements (native DBeaver, 3.1.1, 3.2.5 with and without the experimental index) on PostgreSQL and StarRocks with injected network and metadata delays are in progress ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)). Until they finish, no latency or request-reduction advantage on large or slow catalogs is claimed.
+
 ## Privacy
 
 Prediction, learning and storage run inside DBeaver. Learned history and values stay in your DBeaver workspace and can contain SQL and literal values from queries you executed. Values from statements that mention passwords, secrets, tokens or keys, and from user and grant commands, are not learned. Example rows are read from the active database only when you press Shift+Tab. Turn learning off or clear learned values in **Preferences → SQL Ghost Text**; clear a connection's history with **Clear SQL Ghost Text History for Current Connection**.
 
 ## Development Roadmap
 
-Latest stable release · [3.1.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1)
+Latest stable release · [3.2.5](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5)
 
 | Milestone | Issue progress |
 | --- | --- |
@@ -149,6 +158,8 @@ Latest stable release · [3.1.1](https://github.com/01zhas/dbeaver-sql-autocompl
 | [3.1.0 — Prediction Engine Improvements](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/3?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/3) |
 | [3.1.1 — Identifier Discovery Hotfix](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/10) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/10?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/10) |
 | [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/4?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) |
+| [3.2.5 — Exclusive Completion, Onboarding & Portable Distribution](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/12?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) |
+| [Persistent Metadata Index — Experimental](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/11?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) |
 | [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/5?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) |
 | [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/7?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) |
 | [3.5.0 — JOIN USING Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/8?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) |
@@ -164,6 +175,32 @@ for goals, dependencies and experimental features.
 - **Install and update** · [Installation, verification and rollback](INSTALL.md)
 - **Releases** · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [2.0.0 beta.1](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v2.0.0-beta.1)
 - **Project** · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [License](LICENSE.md)
+
+## Download History
+
+<p>
+  <img alt="Plug-in downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_total&amp;label=plug-in%20downloads&amp;style=flat-square&amp;color=5B45C2">
+  <img alt="Stable" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_stable&amp;label=stable&amp;style=flat-square&amp;color=2E8B74">
+  <img alt="Pre-release" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_prerelease&amp;label=pre-release&amp;style=flat-square&amp;color=9A6700">
+  <img alt="Last update" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.ts&amp;label=updated&amp;style=flat-square&amp;color=59636e">
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://01zhas.github.io/dbeaver-sql-autocomplete/stats/history-dark.svg">
+  <img src="https://01zhas.github.io/dbeaver-sql-autocomplete/stats/history.svg" alt="Plug-in package downloads from GitHub Releases over time, stable and pre-release" width="720">
+</picture>
+
+<details>
+<summary>Downloads by release</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://01zhas.github.io/dbeaver-sql-autocomplete/stats/by-version-dark.svg">
+  <img src="https://01zhas.github.io/dbeaver-sql-autocomplete/stats/by-version.svg" alt="Plug-in package downloads per GitHub release, stable and pre-release" width="720">
+</picture>
+
+</details>
+
+Source: the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) download counters, snapshotted daily into [`stats/`](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json) on GitHub Pages by [`download_stats.py`](packaging/download_stats.py). Only plug-in packages count (P2 ZIP, portable offline ZIP, the discontinued portable archives); checksum files and documents do not. A download is not an installation, and installs from the update site are not counted. History starts with the first snapshot on 2026-12-05; earlier days are not reconstructed. The plug-in itself sends nothing.
 
 ## Star History
 
