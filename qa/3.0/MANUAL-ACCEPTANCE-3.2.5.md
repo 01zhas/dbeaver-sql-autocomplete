@@ -58,8 +58,33 @@ In the SQL Ghost Text preference page, click **Installation diagnostics…**. Ex
 
 **Result:**
 
+### PV-05 · Offline install from the portable ZIP (#91)
+
+1. Download `sql-ghost-text-<candidate>-portable.zip` and `SHA256SUMS.txt` from the candidate's release page and run `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`. Expected: both ZIPs OK.
+2. Turn Wi-Fi off. In the acceptance copy: uninstall SQL Ghost Text, restart, then **Help → Install New Software… → Add… → Archive…** with the portable ZIP. Clear **Contact all update sites during install**. Finish, trust the Unsigned row, restart.
+3. Expected: no installer hang or network error dialog; **Installed Software** lists the candidate version once; completion works in a SQL editor against the acceptance database.
+4. Turn Wi-Fi on again.
+
+**Result:**
+
+### PV-06 · Force quit keeps native completion recoverable (#92)
+
+1. With SQL Ghost Text as the provider, force-quit DBeaver Acceptance (⌥⌘Esc → Force Quit).
+2. Start it again, uninstall SQL Ghost Text, restart.
+3. Expected: DBeaver's own automatic completion appears while typing `SELECT * FROM ` (it was not left off).
+4. Reinstall the candidate ZIP for the remaining checks.
+
+**Result:**
+
+### PV-07 · Connection override (#93)
+
+1. Edit the acceptance connection → **Editors → SQL Editor → Code Completion**: enable **Datasource settings** and tick **Enable auto activation**. Save, reopen the SQL editor.
+2. Expected: the status line says SQL Ghost Text is inactive in this editor because of the connection's own settings; only DBeaver's list opens. **Installation diagnostics…** names the connection.
+3. Turn the datasource settings off again. Expected: SQL Ghost Text works again in that editor.
+
+**Result:**
+
 ## Not covered here
 
-- Portable archives (#91): Linux only; verified in isolated Linux containers on aarch64 and x86_64. Windows and macOS portables are blocked (#94).
-- The metadata index beyond PV-04: role and search-path separation, budgets and corruption are covered by automated tests only.
-- Known limitations: a killed DBeaver can leave native auto-activation off (#92); a per-connection completion override is not handled (#93).
+- The portable offline ZIP is also verified automatically in isolated Linux containers with the Internet blocked (install, upgrade, rollback, restart). The standalone Linux "portable DBeaver" archives of Beta 1 and 2 are discontinued (#91 corrected scope; #94 closed).
+- The metadata index beyond PV-04: role and search-path separation, budgets, slow and failing servers, restart with a populated index and corruption are covered by automated and isolated tests only.

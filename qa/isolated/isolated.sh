@@ -56,7 +56,7 @@ up() {
   # ISOLATED_DOCKER_ARGS: extra docker run options, e.g. --add-host entries of the #91 Internet tarpit.
   # shellcheck disable=SC2086
   docker run -d --name "$container" --label "$LABEL" --network "$NET" --shm-size=512m ${DOCKER_CPUS:+--cpus "$DOCKER_CPUS"} \
-    ${ISOLATED_DOCKER_ARGS:-} -e DBEAVER_XMX -e SQLGHOST_PROVIDER -e ISOLATED_UPDATE_CHECK -e ISOLATED_PG_PORT -e ISOLATED_PG_DB "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "${ISOLATED_PG_HOST:-$PG}" >/dev/null
+    ${ISOLATED_DOCKER_ARGS:-} -e DBEAVER_XMX -e SQLGHOST_PROVIDER -e ISOLATED_UPDATE_CHECK -e ISOLATED_PG_PORT -e ISOLATED_PG_DB -e ISOLATED_DB_KIND "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "${ISOLATED_PG_HOST:-$PG}" >/dev/null
   ready "$name"
 }
 

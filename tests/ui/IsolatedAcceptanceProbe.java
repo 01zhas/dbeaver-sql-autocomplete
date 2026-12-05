@@ -21,6 +21,11 @@ import java.util.function.Supplier;
  * The latency mode (#27) appends one JSON row per case to /out/latency.jsonl for qa/installed-completion-report.py.
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 provider <ghost|native>   #89: only that provider answers
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 override   #93: a connection's own auto-activation setting
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 bind       bind the editor to the connection and exit
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 responsive <arm>   typing, cancellation, late popups
+ *                                                                              while metadata is slow (qa/slowdb)
+ *   java -cp /in/postgresql.jar --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 staleness <arm> <jdbc-url>
+ *       external DDL from another session: how long until a created table is offered, a dropped one withdrawn
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 choose <ghost|native>     #89: switch, as Preferences does
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 sqlite                    #84: bundled SQLite self-test
  */
@@ -42,9 +47,10 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override"))) {
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override") || args[1].equals("bind")
+            || args[1].equals("responsive") || args[1].equals("staleness"))) {
          try {
-            if (!title().contains("<Isolated PostgreSQL>")) bind();
+            if (!title().contains("<" + CONNECTION + ">")) bind();
             if (args[1].equals("sqlite")) sqlite();
             else if (args[1].equals("index")) index();
             else if (args[1].equals("prefs-index")) preferencesIndex();
@@ -52,6 +58,9 @@ public final class IsolatedAcceptanceProbe {
             else if (args[1].equals("saved")) savedNames();
             else if (args[1].equals("optin")) prototypeArm();
             else if (args[1].equals("override")) connectionOverride();
+            else if (args[1].equals("bind")) step("bound", true, title());
+            else if (args[1].equals("responsive")) responsive(args[2]);
+            else if (args[1].equals("staleness")) staleness(args[2], args[3]);
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -66,7 +75,7 @@ public final class IsolatedAcceptanceProbe {
       }
       if (args.length > 1 && args[1].equals("latency")) {
          try {
-            if (!title().contains("<Isolated PostgreSQL>")) bind();
+            if (!title().contains("<" + CONNECTION + ">")) bind();
             latency(args[2], Integer.parseInt(args[3]));
          } finally {
             vm.dispose();
@@ -213,7 +222,32 @@ public final class IsolatedAcceptanceProbe {
       new Case("select_list_column", "SELECT f.even FROM analytics.fact_order_events f", " FROM analytics.fact_order_events f".length(), "event_ts", 4),
       new Case("join_condition", "SELECT * FROM sales.orders o JOIN sales.customer c ON ", 0, "customer_id&=", 29),
       new Case("schema_fragment", "SELECT * FROM large_cat", 0, "zz_large_catalog_target", 14));
-   private static final long ATTEMPT_TIMEOUT = TimeUnit.SECONDS.toNanos(5);
+   /** -Dsqlghost.attemptTimeoutMs: 5 s by default; the slow-database runs (qa/slowdb) allow more. */
+   private static final long ATTEMPT_TIMEOUT = TimeUnit.MILLISECONDS.toNanos(Long.getLong("sqlghost.attemptTimeoutMs", 5000));
+   /** -Dsqlghost.catalog: the label of the catalog in the rows (qa/slowdb catalogs). */
+   private static final String CATALOG = System.getProperty("sqlghost.catalog", "fixture_140_schemas");
+
+   /** -Dsqlghost.connection: the harness connection (qa/isolated/inside.sh, ISOLATED_DB_KIND). */
+   private static final String CONNECTION = System.getProperty("sqlghost.connection", "Isolated PostgreSQL");
+
+   /**
+    * The five fixture cases, plus with -Dsqlghost.scaleSchema=gen_NNNNN the seeded needle of a synthetic catalog.
+    * -Dsqlghost.cases=generated uses only cases on the generated catalog (qa/slowdb/catalog.py), which exist on
+    * PostgreSQL and StarRocks alike (no fixture there).
+    */
+   private static List<Case> cases() {
+      String schema = System.getProperty("sqlghost.scaleSchema", "");
+      if (schema.isEmpty()) return CASES;
+      var all = new ArrayList<>(System.getProperty("sqlghost.cases", "").equals("generated") ? List.of(
+         new Case("gen_table_prefix", "SELECT * FROM gen_00000.invoi", 0, "invoices_00002", 8),
+         new Case("gen_alias_column", "SELECT * FROM gen_00000.orders_00000 o WHERE o.cust", 0, "customer_id", 7),
+         new Case("gen_join_condition", "SELECT * FROM gen_00000.orders_00000 o JOIN gen_00000.customers_00001 c ON o.", 0, "customer_id", 11))
+         : CASES);
+      all.add(new Case("scale_needle", "SELECT * FROM " + schema + ".zz_sca", 0, "zz_scale_needle_target", 16));
+      all.add(new Case("scale_column", "SELECT n.needle_am FROM " + schema + ".zz_scale_needle_target n",
+         (" FROM " + schema + ".zz_scale_needle_target n").length(), "needle_amount", 4));
+      return all;
+   }
 
    /**
     * One attempt per case. Input time is taken just before the trigger key is sent; the endpoint is the first poll
@@ -228,7 +262,8 @@ public final class IsolatedAcceptanceProbe {
       assistants.forEach(ObjectReference::disableCollection);
       addIns.forEach(ObjectReference::disableCollection);
       var rows = new StringBuilder();
-      for (Case c : CASES) {
+      boolean insert = Boolean.getBoolean("sqlghost.insert");
+      for (Case c : cases()) {
          xdo("key", "Escape", "Escape");
          clear();
          type(c.sql());
@@ -236,7 +271,7 @@ public final class IsolatedAcceptanceProbe {
          Thread.sleep(1500); // let automatic popups and metadata prefetch of the typed text settle
          xdo("key", "Escape");
          await(() -> nativeRows(assistants) == null && pluginRows(addIns) == null ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(2));
-         long input = System.nanoTime();
+         long input = System.nanoTime(), inputWall = System.currentTimeMillis();
          xdo("key", plugin ? "ctrl+alt+g" : "ctrl+space");
          long shown = 0, useful = 0;
          List<String> last = List.of();
@@ -256,18 +291,190 @@ public final class IsolatedAcceptanceProbe {
          int rank = -1;
          for (int i = 0; i < last.size() && rank < 0; i++) if (c.matches(last.get(i))) rank = i;
          String outcome = useful > 0 ? "useful" : shown == 0 ? "empty" : last.isEmpty() ? "empty" : "irrelevant";
+         if (useful == 0 && System.nanoTime() - input >= ATTEMPT_TIMEOUT && shown == 0) outcome = "timeout";
+         // Selection to insertion (-Dsqlghost.insert=true): move to the expected row, press Return, and wait for the
+         // document to change; for a saved name this includes the mandatory live check.
+         long inserted = 0, accept = 0;
+         boolean insertedRight = false, savedRow = rank >= 0 && last.get(rank).contains("Saved name");
+         if (insert && rank >= 0) {
+            var document = editorDocument();
+            String before = document == null ? null : documentText(document);
+            for (int i = 0; i < rank; i++) xdo("key", "Down");
+            accept = System.nanoTime();
+            xdo("key", "Return");
+            while (document != null && System.nanoTime() - accept < ATTEMPT_TIMEOUT + TimeUnit.SECONDS.toNanos(5)) {
+               String now = documentText(document);
+               if (now != null && !now.equals(before)) {
+                  inserted = System.nanoTime();
+                  insertedRight = now.contains(c.expected().split("&")[0]) && !before.contains(c.expected().split("&")[0])
+                     || now.length() > before.length() && now.contains(c.expected().split("&")[0]);
+                  break;
+               }
+               Thread.sleep(2);
+            }
+         }
          rows.append(String.format(java.util.Locale.ROOT,
             "{\"provider\":\"%s\",\"trigger\":\"manual_list\",\"endpoint\":\"list_contains_expected\",\"metadata\":\"%s\","
-               + "\"catalog\":\"fixture_140_schemas\",\"document\":\"one_statement\",\"case\":\"%s\",\"repeat\":%d,"
+               + "\"catalog\":\"" + CATALOG + "\",\"document\":\"one_statement\",\"case\":\"%s\",\"repeat\":%d,"
                + "\"outcome\":\"%s\",\"top1\":%b,\"top5\":%b,\"rank\":%d,\"rows\":%d,\"keystrokes_saved\":%d,"
-               + "\"input_ns\":%d,\"shown_ns\":%d,\"useful_paint_ns\":%d}%n",
+               + "\"input_ns\":%d,\"shown_ns\":%d,\"useful_paint_ns\":%d,\"accept_ns\":%d,\"inserted_ns\":%d,"
+               + "\"inserted_correct\":%b,\"saved_row\":%b,\"profile\":\"%s\",\"phase\":\"%s\",\"input_wall_ms\":%d}%n",
             provider, repeat == 0 ? "first" : "warm", c.name(), repeat, outcome, rank == 0, rank >= 0 && rank < 5, rank,
-            last.size(), useful > 0 ? c.saved() : 0, input, shown, useful));
+            last.size(), useful > 0 ? c.saved() : 0, input, shown, useful, accept, inserted, insertedRight, savedRow,
+            System.getProperty("sqlghost.profile", "local"), System.getProperty("sqlghost.phase", "steady"), inputWall));
          System.out.printf("%s %s r%d %s %.1f ms rank %d of %d %s%n", provider, c.name(), repeat, outcome,
             useful > 0 ? (useful - input) / 1e6 : -1.0, rank, last.size(), last.subList(0, Math.min(6, last.size())));
          xdo("key", "Escape", "Escape");
       }
       Files.writeString(Path.of("/out/latency.jsonl"), rows, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+   }
+
+   // ----- slow-database responsiveness (#27, #87) -----
+
+   /** The SQL editor's document (the text viewer's input document), found by its current text. */
+   private static ObjectReference editorDocument() {
+      ObjectReference best = null;
+      for (var type : vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.SQLEditor")) {
+         for (var editor : type.instances(0)) {
+            var viewer = (ObjectReference) get(editor, "fSourceViewer");
+            var document = viewer == null ? null : (ObjectReference) get(viewer, "fDocument");
+            if (document != null && documentText(document) != null) best = document;
+         }
+      }
+      return best;
+   }
+
+   /** The text of a JFace document read from its gap store over JDI, without invoking: the UI thread keeps running. */
+   private static String documentText(ObjectReference document) {
+      var store = (ObjectReference) get(document, "fStore");
+      if (store == null || store.referenceType().fieldByName("fContent") == null) return null;
+      var content = (ArrayReference) get(store, "fContent");
+      int gapStart = ((com.sun.jdi.IntegerValue) get(store, "fGapStart")).value(), gapEnd = ((com.sun.jdi.IntegerValue) get(store, "fGapEnd")).value();
+      var text = new StringBuilder();
+      var values = content.getValues();
+      for (int i = 0; i < values.size(); i++) if (i < gapStart || i >= gapEnd) text.append(((com.sun.jdi.CharValue) values.get(i)).value());
+      return text.toString();
+   }
+
+   /** Milliseconds from sending {@code key} until the document satisfies {@code done}; -1 after 10 s. */
+   private static double keyLatency(ObjectReference document, String key, java.util.function.Predicate<String> done) throws Exception {
+      long start = System.nanoTime();
+      xdo("key", key);
+      while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10)) {
+         String text = documentText(document);
+         if (text != null && done.test(text)) return (System.nanoTime() - start) / 1e6;
+         Thread.sleep(1);
+      }
+      return -1;
+   }
+
+   /**
+    * While metadata is slow or unavailable: every typed character of two statements must reach the document promptly
+    * (the time includes starting xdotool, a constant), so must a character typed right after the list is requested,
+    * and Escape must cancel the request: no list may appear afterwards (a late popup). One JSON row per case.
+    */
+   private static void responsive(String provider) throws Exception {
+      boolean plugin = !provider.equals("native");
+      var assistants = vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.syntax.SQLContentAssistant").stream()
+         .flatMap(type -> type.instances(0).stream()).toList();
+      var addIns = addIns();
+      var rows = new StringBuilder();
+      long watch = Long.getLong("sqlghost.lateWatchMs", 8000);
+      for (String sql : List.of("SELECT * FROM sales.orders o WHERE o.cust", "SELECT * FROM analytics.fact_order_ev")) {
+         clear();
+         var document = editorDocument();
+         if (document == null) throw new AssertionError("no editor document");
+         var typing = new ArrayList<Double>();
+         for (char ch : sql.toCharArray()) {
+            String expected = (documentText(document) == null ? "" : documentText(document)) + ch;
+            String key = ch == ' ' ? "space" : ch == '*' ? "asterisk" : ch == '.' ? "period" : ch == '_' ? "underscore" : String.valueOf(ch);
+            typing.add(keyLatency(document, key, text -> text.equals(expected)));
+         }
+         xdo("key", "Escape", "Escape");
+         Thread.sleep(200);
+         xdo("key", plugin ? "ctrl+alt+g" : "ctrl+space");
+         String before = documentText(document);
+         double afterRequest = keyLatency(document, "x", text -> text.equals(before + "x"));
+         double erase = keyLatency(document, "BackSpace", text -> text.equals(before));
+         long escape = System.nanoTime();
+         xdo("key", "Escape");
+         boolean late = false;
+         long closed = 0;
+         while (System.nanoTime() - escape < TimeUnit.MILLISECONDS.toNanos(watch)) {
+            boolean open = (plugin ? pluginRows(addIns) : nativeRows(assistants)) != null;
+            if (!open && closed == 0) closed = System.nanoTime();
+            if (open && closed != 0 && System.nanoTime() - closed > TimeUnit.MILLISECONDS.toNanos(300)) late = true;
+            Thread.sleep(20);
+         }
+         var sorted = typing.stream().filter(v -> v >= 0).sorted().toList();
+         long lost = typing.stream().filter(v -> v < 0).count();
+         rows.append(String.format(java.util.Locale.ROOT,
+            "{\"provider\":\"%s\",\"profile\":\"%s\",\"sql\":\"%s\",\"keys\":%d,\"lost\":%d,\"key_p50_ms\":%.1f,"
+               + "\"key_p95_ms\":%.1f,\"key_max_ms\":%.1f,\"key_after_request_ms\":%.1f,\"erase_ms\":%.1f,"
+               + "\"escape_closed_ms\":%.1f,\"late_popup\":%b}%n",
+            provider, System.getProperty("sqlghost.profile", "local"), sql, typing.size(), lost,
+            sorted.isEmpty() ? -1 : sorted.get(sorted.size() / 2), sorted.isEmpty() ? -1 : sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1),
+            sorted.isEmpty() ? -1 : sorted.getLast(), afterRequest, erase, closed == 0 ? -1 : (closed - escape) / 1e6, late));
+         System.out.print(rows.substring(rows.lastIndexOf("{")));
+         step(provider + " responsive: " + sql, lost == 0 && afterRequest >= 0 && !late, rows.substring(rows.lastIndexOf("{")).strip());
+         xdo("key", "Escape", "Escape");
+      }
+      Files.writeString(Path.of("/out/responsive.jsonl"), rows, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+   }
+
+   /**
+    * External schema changes (#85, #87): another session (this probe's own JDBC connection, not DBeaver) creates a
+    * table in a schema whose listing the editor already loaded, then drops one it offered. Measures how long until the
+    * explicit list offers the new table and stops offering the dropped one (60 s at most, polled every 2 s), and
+    * whether accepting the dropped name inserts it.
+    */
+   private static void staleness(String provider, String url) throws Exception {
+      boolean plugin = !provider.equals("native");
+      var assistants = vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.syntax.SQLContentAssistant").stream()
+         .flatMap(type -> type.instances(0).stream()).toList();
+      var addIns = addIns();
+      String schema = "stale_" + provider, created = "ext_new_" + Long.toHexString(System.nanoTime() & 0xfffff), dropped = "ext_old_table";
+      try (var external = java.sql.DriverManager.getConnection(url); var sql = external.createStatement()) {
+         sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+         sql.execute("CREATE SCHEMA " + schema);
+         sql.execute("CREATE TABLE " + schema + "." + dropped + " (id int)");
+         sql.execute("GRANT ALL ON SCHEMA " + schema + " TO PUBLIC");
+         String prefix = "SELECT * FROM " + schema + ".ext_";
+         var warm = rowsFor(prefix, plugin, assistants, addIns);
+         step(provider + " stale: dropped table offered before the change", warm.stream().anyMatch(r -> r.contains(dropped)), warm);
+         long change = System.nanoTime();
+         sql.execute("CREATE TABLE " + schema + "." + created + " (id int)");
+         sql.execute("DROP TABLE " + schema + "." + dropped);
+         double appeared = -1, withdrawn = -1;
+         while ((appeared < 0 || withdrawn < 0) && System.nanoTime() - change < TimeUnit.SECONDS.toNanos(60)) {
+            var rows = rowsFor(prefix, plugin, assistants, addIns);
+            double at = (System.nanoTime() - change) / 1e9;
+            if (appeared < 0 && rows.stream().anyMatch(r -> r.contains(created))) appeared = at;
+            if (withdrawn < 0 && rows.stream().noneMatch(r -> r.contains(dropped) && !r.contains("Saved name"))) withdrawn = at;
+            Thread.sleep(2000);
+         }
+         String row = String.format(java.util.Locale.ROOT, "{\"provider\":\"%s\",\"profile\":\"%s\",\"created_offered_s\":%.1f,"
+            + "\"dropped_withdrawn_s\":%.1f,\"window_s\":60}%n", provider, System.getProperty("sqlghost.profile", "local"), appeared, withdrawn);
+         System.out.print(row);
+         Files.writeString(Path.of("/out/staleness.jsonl"), row, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+         step(provider + " stale: measured", true, row.strip());
+         sql.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+      }
+      clear();
+   }
+
+   /** Types {@code sql} into a cleared editor, opens the explicit list and returns its rows after up to 5 s. */
+   private static List<String> rowsFor(String sql, boolean plugin, List<ObjectReference> assistants, List<ObjectReference> addIns) throws Exception {
+      clear();
+      type(sql);
+      Thread.sleep(300);
+      xdo("key", "Escape");
+      xdo("key", plugin ? "ctrl+alt+g" : "ctrl+space");
+      List<String> rows = await(() -> plugin ? pluginRows(addIns) : nativeRows(assistants), TimeUnit.SECONDS.toNanos(5));
+      Thread.sleep(500);
+      var settled = plugin ? pluginRows(addIns) : nativeRows(assistants);
+      xdo("key", "Escape", "Escape");
+      return settled != null ? settled : rows == null ? List.of() : rows;
    }
 
    /** Rows of the open native content-assist popup (JFace CompletionProposalPopup), or null when none is open. */
@@ -714,8 +921,8 @@ public final class IsolatedAcceptanceProbe {
       type("Isolated");
       Thread.sleep(500);
       xdo("key", "Down", "Return");
-      if (await(() -> title().contains("<Isolated PostgreSQL>") ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(30)) == null)
-         throw new AssertionError("editor not bound to Isolated PostgreSQL: " + title());
+      if (await(() -> title().contains("<" + CONNECTION + ">") ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(Long.getLong("sqlghost.bindSeconds", 30))) == null)
+         throw new AssertionError("editor not bound to " + CONNECTION + ": " + title());
       execute("SELECT 1");
       System.out.println("bound: " + title());
    }

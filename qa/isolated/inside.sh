@@ -122,9 +122,11 @@ case "${SQLGHOST_PROVIDER:-ghost}" in
 esac
 # ISOLATED_PG_PORT / ISOLATED_PG_DB (qa/slowdb): the connection goes through the slow-environment proxy of this arm
 # and to a synthetic catalog database instead of the fixture database.
-python3 -I - "$WS/General" "$PG_HOST" "${ISOLATED_PG_PORT:-5432}" "${ISOLATED_PG_DB:-sqlghost_acceptance}" <<'PY'
+# ISOLATED_DB_KIND=starrocks: one StarRocks connection "Isolated-StarRocks" (DBeaver's StarRocks driver from the
+# pre-seeded Maven cache) at ISOLATED_PG_HOST:ISOLATED_PG_PORT, database ISOLATED_PG_DB, instead of PostgreSQL.
+python3 -I - "$WS/General" "$PG_HOST" "${ISOLATED_PG_PORT:-5432}" "${ISOLATED_PG_DB:-sqlghost_acceptance}" "${ISOLATED_DB_KIND:-postgresql}" <<'PY'
 import json, sys
-project, host, port, database = sys.argv[1:5]
+project, host, port, database, kind = sys.argv[1:6]
 connections = {"sqlghost-isolated-postgres": {
     "provider": "postgresql", "driver": "postgres-jdbc", "name": "Isolated PostgreSQL", "save-password": True,
     "configuration": {"host": host, "port": port, "database": database,
@@ -136,6 +138,13 @@ connections["sqlghost-isolated-postgres"]["virtual-model-id"] = "sqlghost-isolat
 models = {"sqlghost-isolated-postgres": {database: {"archive": {":orders": {"foreign-keys": [{
     "entity": f"sqlghost-isolated-postgres/{database}/archive/customer", "constraint": "customer_pkey",
     "attributes": {"customer_id": "customer_id"}}]}}}}}
+if kind == "starrocks":
+    connections = {"sqlghost-isolated-postgres": {
+        "provider": "starrocks", "driver": "starrocks", "name": "Isolated-StarRocks", "save-password": True,
+        "configuration": {"host": host, "port": port, "database": database,
+                          "url": f"jdbc:starrocks://{host}:{port}/{database}?useSSL=false", "configurationType": "MANUAL",
+                          "type": "dev", "auth-model": "native", "user": "root"}}}
+    models = {}
 json.dump({"folders": {}, "connections": connections, "virtual-models": models},
           open(f"{project}/.dbeaver/data-sources.json", "w"), indent=1)
 for name in ("acceptance.sql", "second.sql"):

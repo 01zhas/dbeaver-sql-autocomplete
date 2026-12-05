@@ -49,20 +49,15 @@ After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Mi
    python3 packaging/release.py build 3.0.0-beta.1
    ```
 
-   This writes `build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip` and `SHA256SUMS.txt`. Run the offline release checklist below on that exact ZIP.
-
-   Then build the portable archives (#91) from that ZIP and verify each one:
-
-   ```bash
-   packaging/portable.sh 3.0.0-beta.1
-   ```
+   This writes `build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip`, the portable offline ZIP
+   `sql-ghost-text-3.0.0-beta.1-portable.zip` (#91: the same verified bytes under the offline name) and `SHA256SUMS.txt`
+   with both. Run the offline release checklist below on that exact ZIP, including the offline acceptance:
 
    ```bash
-   qa/isolated/portable-check.sh build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-portable-linux-aarch64.tar.gz <Bundle-Version> linux/arm64
+   qa/isolated/offline-check.sh build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-portable.zip <Bundle-Version> <last-stable-p2.zip> <last-stable-Bundle-Version>
    ```
 
-   Run the same check for `linux-x86_64` with `linux/amd64`. Also run the VA probes on the portable archive with `qa/isolated/isolated.sh up <name> portable:<archive>`. See the portable checklist below.
-4. Merge to `main`, tag, and create the GitHub release (pre-release for betas). Attach the P2 ZIP, `SHA256SUMS.txt`, every verified portable archive and `portable-SHA256SUMS.txt`.
+4. Merge to `main`, tag, and create the GitHub release (pre-release for betas). Attach the P2 ZIP, the portable ZIP and `SHA256SUMS.txt`. Both ZIPs are mandatory for every stable and beta release.
 5. Publish the update site from the attached files: run the **Publish update site** workflow with the tag. The workflow checks the tag, the pre-release flag, the checksum and the bundle version, adds the release, pushes `gh-pages` and verifies the hosted JAR against the ZIP. Configure required reviewers on the `release` environment for a manual approval step.
 
    Without GitHub Actions, run the same steps locally: download the two release assets, `shasum -a 256 -c SHA256SUMS.txt`, then
@@ -86,18 +81,17 @@ Never replace a published ZIP or release directory with different bytes; fix pro
 - [ ] Build with `--offline` from the prepared cache and package without network access. Verify a missing library reports its path.
 - [ ] Once connected, check that adding the desired online channel and updating still work.
 
-## Portable archives checklist (#91)
+## Portable offline ZIP checklist (#91)
 
-Publication is complete only when every platform in `packaging/portable.lock` has a verified archive attached, or the release notes state an explicit exception.
+Every stable and beta release attaches `sql-ghost-text-<label>-portable.zip`. Standalone DBeaver archives are not part
+of the release procedure any more (#91 corrected scope, #94 closed); those published with 3.2.5 Beta 1 and 2 stay as they are.
 
-- [ ] Each archive was built by `packaging/portable.sh` from the exact release ZIP. The upstream DBeaver CE archives must match the SHA-256 values pinned in `portable.lock`, which are the official release digests.
-- [ ] Each archive passes `qa/isolated/portable-check.sh` with 0 failures, in a clean container with no network and no DBeaver installed. The check covers:
-  - the exact plug-in version in `plugins/`;
-  - startup with the bundled runtime;
-  - a live editor add-in;
-  - the first-run prompt;
-  - restart persistence;
-  - nothing written outside the portable folder or to a personal DBeaver profile.
-- [ ] VA-01..05 and the `provider ghost` probe pass on the portable archive in the isolated harness. Where only one architecture can be probed, record which.
-- [ ] `portable-SHA256SUMS.txt` matches the attached archives. Each archive contains `README-PORTABLE.txt`, `dbeaver/licenses`, `dbeaver/jre/legal` and `licenses-sql-ghost-text`.
-- [ ] Platforms without a verified archive are named in the release notes with their blocker. Windows and macOS are blocked by #94.
+- [ ] `release.py build` verified both ZIPs offline: exactly the feature, the plug-in and the two P2 metadata files;
+  no repository references; artifact mappings inside the archive; no http/https/ftp location in feature.xml,
+  content.xml or artifacts.xml. `SHA256SUMS.txt` lists both, with identical digests.
+- [ ] `qa/isolated/offline-check.sh` passes with 0 failures on the exact portable ZIP in disposable DBeaver instances
+  with the Internet blocked and every public host routed to a tarpit that never answers: fresh install from the
+  local ZIP only, exact version, OSGi activation and editor add-in, completion against the synthetic database,
+  restart, uninstall/reinstall with preferences and learned history kept, rollback to the last stable, in-place upgrade
+  from it, and no Internet host contacted beyond those stock DBeaver contacts itself (the control phase).
+- [ ] Record start-up and installation times from that run next to the normal ones; a hang shows up as a timeout.
