@@ -17,7 +17,7 @@ You run every check here yourself, in one session, on the candidate below. The a
 Your own DBeaver is only read. Quit any open DBeaver Acceptance or DBeaver Upgrade window first. `full-reset` replaces the old acceptance folder, including the 3.1.1 copies, and loads the extended synthetic database.
 
 ```bash
-cd ~/Projects/dbeaver-sql-autocomplete && git switch dev/3.0.0 && git pull && qa/acceptance/setup-acceptance.sh full-reset
+cd ~/Projects/dbeaver-sql-autocomplete && git switch develop && git pull && qa/acceptance/setup-acceptance.sh full-reset
 ```
 
 ```bash

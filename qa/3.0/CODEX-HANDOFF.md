@@ -46,7 +46,7 @@ preserved here and in the linked issues and draft branches.
 ```bash
 git clone https://github.com/01zhas/dbeaver-sql-autocomplete.git
 cd dbeaver-sql-autocomplete
-git fetch origin dev/3.0.0
+git fetch origin develop
 # Substitute the remote head from the table.
 git switch --detach <package-sha>
 export DBEAVER_PLUGIN_DIR=/absolute/path/to/disposable/dbeaver/plugins

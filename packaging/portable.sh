@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# DISCONTINUED (#91 corrected scope, #100): standalone DBeaver archives are no longer built or published. Kept only to
+# reproduce the 3.2.5 Beta 1/2 evidence; never attach its output to a release.
 # #91 portable archives: the official DBeaver CE archive for a platform with the exact SQL Ghost Text P2 ZIP
 # preinstalled by DBeaver's own p2 director, a workspace inside the archive and a launcher.
 #   packaging/portable.sh <label> [platform ...]      (default: every platform in packaging/portable.lock)

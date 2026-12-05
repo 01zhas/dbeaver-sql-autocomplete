@@ -82,7 +82,7 @@ At 100k in one scope rare substring P95 was 12.61 ms SQLite or 1.01 ms FTS; broa
 
 A bounded frequency sketch such as TinyLFU can reduce cache pollution, and W-TinyLFU adds a recency window. The experiment tested a simpler score and **did not test Caffeine or TinyLFU**. Verified-use admission already excludes browsing pollution. Start with LRU. Bring a mature [Caffeine W-TinyLFU](https://github.com/ben-manes/caffeine/wiki/Efficiency) implementation into the comparison only if verified admission still produces harmful churn.
 
-[Reproduction, raw CSV and pinned digests](https://github.com/01zhas/dbeaver-sql-autocomplete/tree/72ddba6ecbdf4136dc73e8f84e063185615a4fff/qa/research/persistent-metadata)
+[Reproduction, raw CSV and pinned digests](../research/persistent-metadata/) (in the repository; originally published at [`72ddba6`](https://github.com/01zhas/dbeaver-sql-autocomplete/tree/72ddba6ecbdf4136dc73e8f84e063185615a4fff/qa/research/persistent-metadata), kept by tag `archive/research/persistent-metadata-probes`)
 
 ## Layers and editor contract
 

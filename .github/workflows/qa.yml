@@ -3,7 +3,7 @@ name: SQL Ghost QA
 on:
   pull_request:
   push:
-    branches: [ main ]
+    branches: [ main, develop ]
   schedule:
     - cron: '10 2 * * *'
   workflow_dispatch:
