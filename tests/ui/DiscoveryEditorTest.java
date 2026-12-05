@@ -63,7 +63,13 @@ public class DiscoveryEditorTest {
       @Override public org.jkiss.dbeaver.ui.editors.sql.suggestion.SQLSuggestionTextPainter getSuggestionTextPainter() { return null; }
       @Override public org.jkiss.dbeaver.model.sql.semantics.SQLDocumentSyntaxContext getSyntaxContext() { return null; }
       @Override public org.jkiss.dbeaver.model.sql.SQLSyntaxManager getSyntaxManager() { return syntaxManager; }
+      // #106: allocateInstance skips AbstractTextEditor's constructor (no action map); #89 routes Ctrl+Space through these.
+      @Override public org.eclipse.jface.action.IAction getAction(String id) { return ACTIONS.get(id); }
+      @Override public void setAction(String id, org.eclipse.jface.action.IAction action) {
+         if (action == null) ACTIONS.remove(id); else ACTIONS.put(id, action);
+      }
    }
+   static final java.util.Map<String, org.eclipse.jface.action.IAction> ACTIONS = new java.util.HashMap<>();
 
    /** A connected JDBC context whose metadata session reads the real SQLite connection. */
    public static class FakeContext extends JDBCExecutionContext {
@@ -565,6 +571,11 @@ public class DiscoveryEditorTest {
          addIn = new GhostTextAddIn();
          addIn.init((SQLEditor) unsafe.allocateInstance(FakeEditor.class));
          pump(() -> false, 200);
+         // #89/#106: with Ghost as the provider, Ctrl+Space (the content-assist action) opens the Ghost list.
+         var assist = ACTIONS.get(org.eclipse.ui.texteditor.ITextEditorActionConstants.CONTENT_ASSIST);
+         if (assist == null || !"Show SQL Ghost Text Suggestions".equals(assist.getText())
+             || !org.eclipse.ui.texteditor.ITextEditorActionDefinitionIds.CONTENT_ASSIST_PROPOSALS.equals(assist.getActionDefinitionId()))
+            throw new AssertionError("Ctrl+Space must be routed to the Ghost list: " + assist);
 
          if (postgresUrl != null) postgres();
          else {
