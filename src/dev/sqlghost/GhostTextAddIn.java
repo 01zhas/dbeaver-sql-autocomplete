@@ -54,6 +54,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    };
    /** #89: Ghost completion runs in this editor only while it is the chosen provider and native auto-activation is off here. */
    private boolean providerActive;
+   /** #93: the connection-override note was shown for the current state of this editor. */
+   private boolean overrideAnnounced;
    private org.eclipse.jface.action.IAction nativeAssistAction, ghostAssistAction;
    /** #89: native completion sessions that started while Ghost was the active provider (must stay 0; read by tests). */
    static final java.util.concurrent.atomic.AtomicInteger NATIVE_SESSIONS_WHILE_GHOST = new java.util.concurrent.atomic.AtomicInteger();
@@ -325,12 +327,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
     */
    boolean syncProvider() {
       if (!enabled || editor == null || widget == null || widget.isDisposed()) return false;
-      boolean active = CompletionProvider.ghostChosen() && CompletionProvider.nativeSuppressed(activeStore());
+      boolean chosen = CompletionProvider.ghostChosen();
+      // #92: DBeaver may reinitialize its defaults after start; put the in-memory suppression back.
+      if (chosen && org.eclipse.core.runtime.Platform.isRunning() && !CompletionProvider.nativeSuppressed(CompletionProvider.dbeaver()))
+         CompletionProvider.apply();
+      boolean active = chosen && CompletionProvider.nativeSuppressed(activeStore());
       if (active != providerActive) {
          providerActive = active;
          routeContentAssist(active);
          if (!active) clear();
       }
+      // #93: the chosen provider is Ghost, but this connection's own settings turn native auto-activation on.
+      boolean overridden = chosen && !active && CompletionProvider.nativeSuppressed(CompletionProvider.dbeaver());
+      if (overridden && !overrideAnnounced) status(CompletionProvider.OVERRIDE_MESSAGE);
+      overrideAnnounced = overridden;
       return active;
    }
 

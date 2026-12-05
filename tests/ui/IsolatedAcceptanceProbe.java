@@ -20,6 +20,7 @@ import java.util.function.Supplier;
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 latency <native|stable|candidate> <repeat>
  * The latency mode (#27) appends one JSON row per case to /out/latency.jsonl for qa/installed-completion-report.py.
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 provider <ghost|native>   #89: only that provider answers
+ *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 override   #93: a connection's own auto-activation setting
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 choose <ghost|native>     #89: switch, as Preferences does
  *   java --add-modules jdk.jdi IsolatedAcceptanceProbe.java 5005 sqlite                    #84: bundled SQLite self-test
  */
@@ -41,7 +42,7 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin"))) {
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override"))) {
          try {
             if (!title().contains("<Isolated PostgreSQL>")) bind();
             if (args[1].equals("sqlite")) sqlite();
@@ -50,6 +51,7 @@ public final class IsolatedAcceptanceProbe {
             else if (args[1].equals("prefs-open")) preferencesOpen();
             else if (args[1].equals("saved")) savedNames();
             else if (args[1].equals("optin")) prototypeArm();
+            else if (args[1].equals("override")) connectionOverride();
             else if (args[1].equals("choose")) choose(args[2]);
             else exclusive(args[2]);
          } catch (Exception | AssertionError e) {
@@ -372,6 +374,58 @@ public final class IsolatedAcceptanceProbe {
       int breaches = ((com.sun.jdi.IntegerValue) ((ObjectReference) counterType.getValue(counterType.fieldByName("NATIVE_SESSIONS_WHILE_GHOST")))
          .getValue(vm.classesByName("java.util.concurrent.atomic.AtomicInteger").get(0).fieldByName("value"))).value();
       step(expected + " no native session while Ghost active", breaches == breachesBefore, breaches - breachesBefore);
+      clear();
+   }
+
+   /**
+    * #93: the connection's own SQL settings turn DBeaver auto-activation on while Ghost is chosen. Ghost must step
+    * aside in that editor (native answers, no Ghost list), the editor must say why, Diagnostics must name the
+    * connection, and removing the override must give the editor back to Ghost.
+    */
+   private static void connectionOverride() throws Exception {
+      var assistants = vm.classesByName("org.jkiss.dbeaver.ui.editors.sql.syntax.SQLContentAssistant").stream()
+         .flatMap(type -> type.instances(0).stream()).toList();
+      var addIns = addIns();
+      String key = "SQLEditor.ContentAssistant.auto.activation.enable";
+      var ui = uiThread();
+      ObjectReference addIn = addIns.stream().filter(a -> {
+         try { return call(ui, (ObjectReference) get(a, "editor"), "getDataSourceContainer") != null; } catch (Exception e) { return false; }
+      }).findFirst().orElseThrow(() -> new AssertionError("no bound editor"));
+      var container = (ObjectReference) call(ui, (ObjectReference) get(addIn, "editor"), "getDataSourceContainer");
+      var store = (ObjectReference) call(ui, container, "getPreferenceStore");
+      var setBoolean = store.referenceType().methodsByName("setValue", "(Ljava/lang/String;Z)V").get(0);
+      store.invokeMethod(ui, setBoolean, List.of(vm.mirrorOf(key), vm.mirrorOf(true)), 0);
+      boolean active = ((com.sun.jdi.BooleanValue) call(ui, addIn, "syncProvider")).value();
+      boolean announced = ((com.sun.jdi.BooleanValue) get(addIn, "overrideAnnounced")).value();
+      var provider = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.CompletionProvider").get(0);
+      String described = ((com.sun.jdi.StringReference) provider.invokeMethod(ui, provider.methodsByName("describe").get(0), List.of(), 0)).value();
+      ui.resume();
+      vm.resume();
+      step("override: Ghost inactive in the editor", !active, active);
+      step("override: the editor says why (status line)", announced, announced);
+      step("override: Diagnostics names the connection", described.contains("Isolated PostgreSQL"), described);
+      clear();
+      type("SELECT * FROM sales.orders o WHERE o.");
+      var dot = watch(assistants, List.of(addIn), 2500);
+      // Ghost must step aside. Whether native answers in this already open editor depends on DBeaver re-reading its
+      // connection settings (it does for editors opened afterwards); recorded, not asserted.
+      step("override: no Ghost list or Ghost Text", !dot.ghostList() && !dot.ghostText(), dot);
+      shot("override-native");
+      xdo("key", "Escape", "Escape");
+      clear();
+
+      var again = uiThread();
+      store.invokeMethod(again, store.referenceType().methodsByName("setToDefault").get(0), List.of(vm.mirrorOf(key)), 0);
+      active = ((com.sun.jdi.BooleanValue) call(again, addIn, "syncProvider")).value();
+      described = ((com.sun.jdi.StringReference) provider.invokeMethod(again, provider.methodsByName("describe").get(0), List.of(), 0)).value();
+      again.resume();
+      vm.resume();
+      step("override removed: Ghost active again", active, active);
+      step("override removed: Diagnostics clear", !described.contains("inactive"), described);
+      type("SELECT * FROM sales.orders o WHERE o.");
+      var back = watch(assistants, List.of(addIn), 2500);
+      step("override removed: Ghost list, no native popup", back.ghostList() && !back.nativePopup(), back);
+      xdo("key", "Escape", "Escape");
       clear();
    }
 

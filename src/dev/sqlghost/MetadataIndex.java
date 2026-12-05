@@ -179,6 +179,11 @@ final class MetadataIndex implements AutoCloseable {
       }
    }
 
+   /** True when the datasource has a verified identity for its current epoch (saved names can be read). */
+   boolean identified(String datasource) {
+      return current(datasource) != null;
+   }
+
    private Known current(String datasource) {
       Known known = datasource == null ? null : identities.get(datasource);
       return known != null && control.current(known.ticket()) ? known : null;
