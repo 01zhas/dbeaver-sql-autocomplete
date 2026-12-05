@@ -64,7 +64,8 @@ After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Mi
    qa/isolated/offline-check.sh build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-portable.zip <Bundle-Version> <last-stable-p2.zip> <last-stable-Bundle-Version>
    ```
 
-4. Merge `develop` to `main` (squash PR; a beta may also be released from `develop`'s tip), tag, and create the GitHub
+4. Merge `develop` to `main` (squash PR passed through `qa/agents/merge-gate.sh <pr> --merge` after Codex's release audit,
+   [qa/agents/CODEX.md](qa/agents/CODEX.md); a beta may also be released from `develop`'s tip), tag, and create the GitHub
    release (pre-release for betas) with exactly the three files of step 3, nothing else (no portable DBeaver archives,
    dependency JARs, extra checksum files or QA artifacts; GitHub adds the source archives itself). Write the description
    from [packaging/release-description.md](packaging/release-description.md): Download & Install, What's New, Bug

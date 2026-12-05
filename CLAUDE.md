@@ -17,17 +17,17 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21 PATH="/opt/homebrew/opt/openjdk@21
 export DBEAVER_PLUGIN_DIR=/Applications/DBeaver.app/Contents/Eclipse/plugins SQLITE_JAR=$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar QA_PYTHON=/usr/bin/python3
 ```
 
-Use existing DBeaver, Eclipse, JFace, SWT and project APIs; avoid new frameworks, redundant wrappers, LLMs and external inference. Preserve semantic validation, privacy, responsiveness, user data, frozen baselines and release evidence. Do not force-close DBeaver with potentially unsaved work. Follow AGENTS.md "Mandatory GitHub checkpoints" after every completed task: targeted tests, commit, update CURRENT, push to `develop` and verify the remote ref; push marked WIP before running out of usage or context; never force-push. beta prereleases and their merges into `main` are pre-authorized per AGENTS.md "Continuous beta releases"; do not publish a stable release, make other merges, change the license or perform destructive operations without the owner's explicit approval. Issue #19 (GitHub Actions billing) is deferred: do not investigate or retry it.
+Use existing DBeaver, Eclipse, JFace, SWT and project APIs; avoid new frameworks, redundant wrappers, LLMs and external inference. Preserve semantic validation, privacy, responsiveness, user data, frozen baselines and release evidence. Do not force-close DBeaver with potentially unsaved work. Follow AGENTS.md "Mandatory GitHub checkpoints" after every completed task: targeted tests, commit, update CURRENT, push (code through an issue branch and pull request; checkpoints, evidence and documentation directly to `develop`) and verify the remote ref; push marked WIP before running out of usage or context; never force-push. beta prereleases and their merges into `main` are pre-authorized per AGENTS.md "Continuous beta releases"; do not publish a stable release, make other merges, change the license or perform destructive operations without the owner's explicit approval. Issue #19 (GitHub Actions billing) is deferred: do not investigate or retry it.
 
 Every defect, regression, limitation or reproducible unexpected behavior that is not fully resolved in the current task must become a GitHub Issue immediately (after a duplicate search), per AGENTS.md "Track every unresolved defect in GitHub Issues". Notes in chat, logs, PROGRESS or release notes do not count.
 
 ## Branches
 
-Per AGENTS.md "Branches and repository hygiene": permanent branches are only `main`, `develop` and `gh-pages`. Work on `develop`; temporary issue branches (`fix/<issue>-<description>` etc.) only when needed, reused per issue and deleted after integration. Durable research and audits go into `qa/research/`, `qa/audit/` and `qa/architecture/`, never into long-lived branches. Archive unique work as `archive/<branch>` tags before deleting a branch.
+Per AGENTS.md "Branches and repository hygiene": permanent branches are only `main`, `develop` and `gh-pages`. Code changes go through issue branches (`fix/<issue>-<description>` etc.) and pull requests to `develop`, reused per issue and deleted after merge. Durable research and audits go into `qa/research/`, `qa/audit/` and `qa/architecture/`, never into long-lived branches. Archive unique work as `archive/<branch>` tags before deleting a branch.
 
-## Ownership
+## Roles and review
 
-Per AGENTS.md "Ownership": Claude owns the whole backlog, including Codex's transferred PRs #49, #46, #48, #47 and issues #21, #22. Start from [CODEX-HANDOFF.md](qa/3.0/CODEX-HANDOFF.md); integrate one verified package at a time.
+Per AGENTS.md "Roles and review": Claude implements (backlog, regression tests, remediation of Codex findings, verified betas); Codex independently audits, reviews pull requests and records acceptance on the exact head SHA. Claim an issue with `claimed: claude`, open a PR to `develop` labeled `review: codex`, run `qa/agents/local-gate.sh <pr>`, and merge only with `qa/agents/merge-gate.sh <pr> --merge`; never record Codex's verdict or approve your own work (the hook `qa/agents/claude-guard.sh` blocks it). A missing review is not approval. Setup and cloud environment: [qa/agents/README.md](qa/agents/README.md), `bash qa/cloud/setup.sh`.
 
 ## Autonomous Execution Policy
 

@@ -37,6 +37,8 @@ Prediction changes must keep the golden expectations in `tests/golden` (format: 
 
 **Branches.** `main` holds stable releases, `develop` is where development and pre-releases happen, `gh-pages` serves the website and update sites. Open pull requests against `develop` from a short-lived branch named after its issue: `feat/`, `fix/`, `perf/`, `docs/`, `audit/`, `test/`, `refactor/` or `chore/` + `<issue>-<description>` (for example `fix/101-provider-probe-window`). Keep each pull request focused; merged branches are deleted automatically. Research, audits and decisions belong in `qa/research/`, `qa/audit/` and `qa/architecture/`, not in long-lived branches.
 
+**Review.** Link the issue (`Closes #N`), list its acceptance criteria with evidence, and expect an independent review: pull requests merge only after tests and an independent acceptance on the latest commit ([AGENTS.md](AGENTS.md) "Roles and review"; agents use [qa/agents](qa/agents/README.md)).
+
 Describe the expected and observed behavior and include the test evidence. Keep changes small and use the existing DBeaver, Eclipse and JFace APIs. The plug-in must stay local-only: no network services, no telemetry and no runtime language model.
 
 More: [QA evidence](qa/README.md) · [design](DESIGN.md) · [agent and delivery rules](AGENTS.md)
