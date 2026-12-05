@@ -7,8 +7,8 @@
 - **3.2.5 content:** #89 exclusive provider, #88 welcome/preferences, #91 portable offline ZIP (`release.py` writes it; standalone archives discontinued, #94 closed), #92 in-memory suppression, #93 override notice, #99 recovery after a lost connection, 3.2.0 context (#8 #30 #38 #55 #68), experimental index (#83 #85 #86, off by default).
 - **Owner checklist** [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) VA-00..06 + PV-01..07 on the released 3.2.5 (pending; #88 #89 and the 3.2.0 issues stay open until results).
 - **Running / next:**
-  - Benchmark Run A (PostgreSQL 10k, 8 profiles, 5 reps = screening only) in `build/slowdb/bench/sqlghost_scale_10k`; do not edit `qa/slowdb/*`, `qa/isolated/isolated.sh`, `inside.sh` or the probe while it runs.
-  - Then two-stage benchmarks (#27 #85 #87): screening (1k/100k/1M, StarRocks; 2 reps) → repeated runs (100k slow profile, 10 restarts; 5 s responsiveness ×10; drop-check ×3). bench.sh needs `BENCH_OUT` and an iteration tag first. No P95/P99 claims from 5 repetitions.
+  - Run A (PostgreSQL 10k, 8 profiles) done: screening only, [run-a-scale-10k-screening.md](evidence/bench/run-a-scale-10k-screening.md); found and fixed probe defects (`0edb988`), #103 request volume.
+  - Stage 2 screening running: `build/slowdb/bench/stage2-screen/<db>` (1k/100k/1M, StarRocks 10k; local+heavy; 2 reps; released 3.2.5). Do not edit `qa/slowdb/*`, `qa/isolated/*` or the probe while it runs. Then repeated runs (`BENCH_OUT`, repeated profile passes "slow slow …" = phases p1..pN): 100k slow ×10, critical ×10 (responsiveness), drop-check ×3. No P95 from < 20 samples (#27 #85 #87).
   - Release asset contract (#100): `release.py` Standard + Portable + SHA256SUMS from the next release; Standard channel-update check in a networked container after Run A.
   - Download history: `packaging/download_stats.py`, `packaging/update-download-stats.sh` (local, while #19 blocks Actions), `.github/workflows/download-stats.yml`; data in gh-pages `stats/`.
 - **Open defects:** #101 intermittent provider probe under load; #72 `-clean`; #65; #21 macOS focus.
