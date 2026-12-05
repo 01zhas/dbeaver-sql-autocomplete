@@ -22,10 +22,13 @@ version_is() { docker exec "sqlghost-iso-$1" bash -c "grep -h '^dev\.sqlghost\.d
   && [[ "$(docker exec "sqlghost-iso-$1" bash -c "grep -c '^dev\.sqlghost\.dbeaver,' /home/qa/dbeaver/configuration/org.eclipse.equinox.simpleconfigurator/bundles.info")" == 1 ]]; }
 probe() { "$ISO" probe "$1" /probes/IsolatedAcceptanceProbe.java 5005 "${@:2}"; }
 META=/home/qa/.local/share/DBeaverData/workspace6/.metadata
-# Preferences byte for byte; learned history (DBeaver may append when it stops) as a superset of the earlier lines.
-snapshot() { docker exec "sqlghost-iso-$1" cat $META/.plugins/org.eclipse.core.runtime/.settings/dev.sqlghost.dbeaver.prefs >"$OUT/prefs.before"
+# Preferences line for line, except savedNativeAutoActivation: the plug-in's own record of DBeaver's native value while
+# Ghost is the provider, removed again on every stop by design (#92). Learned history (DBeaver may append when it stops)
+# as a superset of the earlier lines.
+prefs() { docker exec "sqlghost-iso-$1" cat $META/.plugins/org.eclipse.core.runtime/.settings/dev.sqlghost.dbeaver.prefs | grep -v '^savedNativeAutoActivation='; }
+snapshot() { prefs "$1" >"$OUT/prefs.before"
   docker exec "sqlghost-iso-$1" bash -c "sort -u $META/.plugins/dev.sqlghost.dbeaver/learned-sql.tsv 2>/dev/null" >"$OUT/history.before"; }
-kept() { docker exec "sqlghost-iso-$1" cat $META/.plugins/org.eclipse.core.runtime/.settings/dev.sqlghost.dbeaver.prefs | cmp -s - "$OUT/prefs.before" \
+kept() { prefs "$1" | cmp -s - "$OUT/prefs.before" \
   && [[ -s "$OUT/history.before" ]] \
   && [[ -z "$(docker exec "sqlghost-iso-$1" bash -c "sort -u $META/.plugins/dev.sqlghost.dbeaver/learned-sql.tsv" | comm -23 "$OUT/history.before" -)" ]]; }
 timed() { local start; start=$(date +%s); "$@" >>"$OUT/steps.log" 2>&1; echo $(( $(date +%s) - start )); }

@@ -16,7 +16,9 @@ Stable release. Plug-in version `3.2.5.v202612050555`. Updates 3.1.1 and every 3
 
 ### Verification
 
-VERIFICATION
+- STANDARD on the exact ZIP (macOS arm64, with PostgreSQL): JUnit 492 passed, 0 failed; golden 0/254 incorrect offers, identical to Beta 2.
+- Isolated installed checks in DBeaver 26.2.4 on Linux GTK with the Internet blocked: fresh install from the portable ZIP, restart, reinstall and rollback with preferences and learned history kept, in-place upgrade from 3.1.1, no network access by the plug-in; VA-01..05, provider switch, crash safety (#92), connection override (#93), metadata index opt-in, saved names. Evidence: `qa/3.0/evidence/release-3.2.5.md`.
+- After a lost connection with cold caches, 3.2.5 offered the expected candidates in 5 of 5 cases where 3.1.1 offered none (#99).
 
 ### Known limitations
 

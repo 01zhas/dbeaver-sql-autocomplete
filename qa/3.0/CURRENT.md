@@ -1,28 +1,18 @@
 # Current checkpoint
 
-- Branch `dev/3.0.0`; verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/dev/3.0.0`.
-- **Stable baseline: SQL Ghost Text 3.1.1** (published 2026-12-04 after the owner accepted 3.1.1 Beta 1; Latest). Bundle `3.1.1.v202612041344`, ZIP SHA-256 `2b6bfe28…5211`, JAR `a6186df5…278d`. Evidence: [release-3.1.1.md](evidence/release-3.1.1.md). Regression comparisons use this artifact. 3.1.0 (`dd36c8f7…e8214`, [evidence](evidence/release-3.1.0.md)), 3.0.x and all betas stay immutable. Owner acceptance environment: `qa/acceptance/setup-acceptance.sh` (preconfigured copies, private PostgreSQL 17 with seven schemas, runtime load check; never `-clean`, #72). Update its candidate constants for every release.
-- **Backlog = GitHub milestones** ([ROADMAP.md](../../ROADMAP.md)): 3.0.1 (#43 → #17 → #7 → #24), 3.1.0 (#6, #23, #33, #34, #50, #54), 3.2.0 (#8, #30, #32, #38, #55), 3.3.0 (#44, #28), Continuous QA (#21, #22, #27; #19 deferred).
-- **Releases:** betas `3.0.1-beta.N`, `3.1.0-beta.N`, … (no more 3.0.0 betas), UTC qualifiers, STANDARD on the exact ZIP. Every stable needs a new owner approval. One batched owner GUI checklist per milestone candidate (`qa/acceptance/setup-acceptance.sh`, update its candidate constants).
-- **3.1.0 baseline numbers:** STANDARD JUnit 490/0, golden 0/254 incorrect, recall 218/219, useful 1496; public-v1 identical to Beta 4; analytical frozen S 0.1505 (G 0.088), values-on S 0.1438 (G 0.092, separate); Gate 10 not met (#23).
-- **3.1.0 content:** #54, #34, #33, #50 (value replay, default on, Preferences switch), #64 (CT-044 revised: contested replay stops at the shared part). Owner checklist [MANUAL-ACCEPTANCE-3.1.0.md](MANUAL-ACCEPTANCE-3.1.0.md) MC-01..05 pending on stable 3.1.0. #7, #24, #61, #65 stay open.
-- **3.1.1 (done):** hotfix #69 with #33 #35 #54 #68 released and closed (milestone 3.1.1 closed). Open follow-ups: #65 (duplicate bundle, no runtime harm), #72, #73, #74, #70.
-- **Active: milestone 3.2.0 — candidate 3.2.0 Beta 1** (`3.2.0.v202612041820-beta1`, ZIP `f5b7fc11…af43`): #8 virtual FKs (589f8a2), #38 temporary relations via QM events (1b4c56c), #30 P1 suffix fix (5a26760), #68 generic schema fragments (eb605a8), #55, #76 offline ZIP, #78 PostgreSQL scoped schemas. PostgreSQL scratch tests: `POSTGRES_URL` hook in test.sh (VirtualKeysTest, TempRelationsTest, PostgresSchemaDiscoveryTest, TemporalExpressionsTest). Owner checklist [MANUAL-ACCEPTANCE-3.2.0.md](MANUAL-ACCEPTANCE-3.2.0.md) VA-00..06; acceptance script points at 3.2.0 Beta 1 / stable 3.1.1. **Automated acceptance passed (isolated)** VA-01..06 on Linux GTK in Docker, offline, incl. upgrade from 3.1.1 and rollback ([evidence](evidence/isolated-acceptance-3.2.0-beta.1.md); harness `qa/isolated/isolated.sh`). Isolated measurements ([evidence](evidence/isolated-measurements-3.2.0-beta.1.md)): #27 explicit-list three-way (warm P95 77 ms, +17 ms vs native → #81), #24 retention is upstream, MySQL 8.4 + StarRocks 3.3 pass #30/#32/#68. Next: #7 F2, auto/inline latency, catalog scale. Stable 3.2.0 needs owner approval.
-- **Active: milestone 3.2.5** (owner order "3.2.5 Update", 2026-12-05; #88 #89 #91 #92 #93 #94). Done and isolated-verified on `dev/3.0.0`:
-  - #89 exclusive provider (6a95870; ghost 6/6, native 6/6, switch, restart, rollback restores native);
-  - #88 preferences and welcome (Apply/Cancel/Restore Defaults verified);
-  - #91 portable Linux archives (f7dd45f; `packaging/portable.sh`, `qa/isolated/portable-check.sh` 14/14 on aarch64 and x86_64, VA-01..05 5/5 on the portable).
-  - Probe fix: the VA-02 DROP had never run (#38 corrected).
-  - Open: #92/#93 limitations, #94 Windows/macOS blocked.
-  - **3.2.5 Beta 1 published** (pre-release, beta channel; `3.2.5.v202612042204-beta1`, ZIP `03b1d7f3…958a`, [evidence](evidence/release-3.2.5-beta.1.md)): STANDARD 492/1/0, golden 0/254, VA-01..05 + provider 6/6 + SQLite self-test installed, portables 13/13 both archs. Owner checklist [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) (replaces 3.2.0's); `setup-acceptance.sh` points at it.
-- **Persistent metadata index** (ADR-001 merged cf1b13b; milestone 11, experimental, default off):
-  - #83 part 1 (ebfd467): identity, opt-in, epochs, reset.
-  - #84 part 1 (8f21ced): bundled SQLite 3.49.1 (JAR 38 MB), store, admission; installed self-test passes on Linux aarch64.
-  - #85 parts 1–3 (4ef54a9, c8f70ad, dfd84e6): budget; `MetadataIndex` service (worker thread, budgeted identity, proof-based admission); wired into live table lookups and accepted completions; installed probe `index` 5/5.
-  - #83 Preferences opt-in + delete-all (6a3a88f; installed probe `prefs-index` 4/4).
-  - #86 saved names in the explicit list + exact live check (12b9686; probe `saved` 5/5); #85 DDL/session invalidation (27bdc9a).
-  - **3.2.5 Beta 2 published** (pre-release, beta channel; `3.2.5.v202612042304-beta2`, ZIP `2fe5325a…64d8`, [evidence](evidence/release-3.2.5-beta.2.md)): index usable (opt-in), DDL invalidation; owner checklist PV-01..04. #87 slice 1 ([evidence](evidence/four-arm-latency-slice1.md)).
-  - Next: #87 scale rows (1k–1M, restart/slow/churn), #85 StarRocks/failing fixtures.
+- Branch `dev/3.0.0` (to be renamed `develop` by the owner's branch-governance order, after 3.2.5 publication and the running benchmark); verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/dev/3.0.0`.
+- **Stable: SQL Ghost Text 3.2.5** (2026-12-05, owner-authorized publication before the extended performance research). Bundle `3.2.5.v202612050555`, P2 and portable ZIP SHA-256 `930be7d9…ab58`, JAR `95bf06a6…181e0f`. Evidence: [release-3.2.5.md](evidence/release-3.2.5.md). Previous stable 3.1.1 (`3.1.1.v202612041344`).
+- **Backlog = GitHub milestones** ([ROADMAP.md](../../ROADMAP.md)). Releases: betas `X.Y.Z-beta.N`, UTC qualifiers, STANDARD on the exact ZIP, offline-check + provider-crash-check on the exact ZIP. Every stable needs owner approval.
+- **Baseline numbers (3.2.5):** STANDARD JUnit 492/0 (1 skipped), golden 0/254 incorrect, recall 218/219, useful 1496; Gate 10 not met (#23).
+- **3.2.5 content:** #89 exclusive provider, #88 welcome/preferences, #91 portable offline ZIP (`release.py` writes it; standalone archives discontinued, #94 closed), #92 in-memory suppression, #93 override notice, #99 recovery after a lost connection, 3.2.0 context (#8 #30 #38 #55 #68), experimental index (#83 #85 #86, off by default).
+- **Owner checklist** [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) VA-00..06 + PV-01..07 on the released 3.2.5 (pending; #88 #89 and the 3.2.0 issues stay open until results).
+- **Running / next:**
+  - Benchmark Run A (PostgreSQL 10k, 8 profiles, 5 reps = screening only) in `build/slowdb/bench/sqlghost_scale_10k`; do not edit `qa/slowdb/*`, `qa/isolated/isolated.sh`, `inside.sh` or the probe while it runs.
+  - Then two-stage benchmarks (#27 #85 #87): screening (1k/100k/1M, StarRocks; 2 reps) → repeated runs (100k slow profile, 10 restarts; 5 s responsiveness ×10; drop-check ×3). bench.sh needs `BENCH_OUT` and an iteration tag first. No P95/P99 claims from 5 repetitions.
+  - Branch governance: inventory, preserve, delete redundant branches, rename `dev/3.0.0` → `develop`, settings, AGENTS/CLAUDE/CONTRIBUTING.
+  - Download history: `packaging/download_stats.py`, `packaging/update-download-stats.sh` (local, while #19 blocks Actions), `.github/workflows/download-stats.yml`; data in gh-pages `stats/`.
+- **Open defects:** #101 intermittent provider probe under load; #72 `-clean`; #65; #21 macOS focus.
+- **Slow-database environment:** `qa/slowdb/slowdb.sh` (Toxiproxy + metaproxy + PostgreSQL/StarRocks, profiles local…unavailable), `bench.sh`, `report.py`, `drop-check.sh`; catalogs `sqlghost_scale_{1k,10k,100k,1m}`.
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
-- Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> ./test.sh standard`; `./test.sh editor`.
+- Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> POSTGRES_URL=jdbc:postgresql://…/acceptance?user=agent ./test.sh standard`; `./test.sh editor`.
