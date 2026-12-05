@@ -81,6 +81,23 @@ Catalog hints stay advisory.
 **Dependencies** · DBeaver virtual-key APIs, driver metadata and real JDBC
 fixtures, including separate execution sessions for temporary relations.
 
+### [3.2.5 — Exclusive Completion, Onboarding & Portable Distribution](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12)
+
+Verify exclusive completion-provider selection, preferences and first-run
+onboarding, and ready-to-run portable archives.
+
+- [#88](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/88) · Preferences and first-run experience.
+- [#89](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/89) · One completion provider at a time.
+- [#91](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/91) · Portable DBeaver distributions.
+- [#92](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/92) and [#93](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/93) · Native settings recovery and connection-level overrides.
+- [#94](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/94) · Disposable verification of portable Windows and macOS builds.
+
+**Acceptance** · Verify provider switching, persistence, rollback, first-run
+behavior and offline startup on the platforms claimed by each archive.
+[3.2.5 Beta 2](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5-beta.2)
+has isolated Linux evidence. See the live milestone for issue progress and
+the release notes for verification limits.
+
 ### [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5)
 
 Evaluate two opt-in experiments before considering default enablement.
