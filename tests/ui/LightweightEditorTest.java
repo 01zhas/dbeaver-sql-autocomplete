@@ -240,6 +240,35 @@ public final class LightweightEditorTest {
       return event.doit;
    }
 
+   /**
+    * #70: true when the editor kept focus across opening the automatic picker; false when the desktop deactivated the whole
+    * process meanwhile (no focus control and no active shell), which removes the precondition without implicating the picker.
+    * Throws when focus moved to any control or the picker became the active shell.
+    */
+   static boolean pickerFocusKept(String step, Object before, Object after, Object activeShell, Object popupShell, List<?> popupControls) {
+      if (activeShell != null && activeShell == popupShell) throw new AssertionError("Automatic picker must not activate its shell");
+      if (after == before) return true;
+      if (after == null && activeShell == null && before != null) return false;
+      throw new AssertionError(step + " must not take editor focus: before=" + before + " after=" + after
+         + (after != null && popupControls.contains(after) ? " (a picker control)" : ""));
+   }
+
+   static void pickerFocusSelfCheck() {
+      Object editor = "editor", popupShell = "popup", appShell = "app", filter = "filter";
+      if (!pickerFocusKept("check", editor, editor, appShell, popupShell, List.of(filter))) throw new AssertionError("kept focus must pass");
+      if (pickerFocusKept("check", editor, null, null, popupShell, List.of(filter))) throw new AssertionError("desktop deactivation must report a lost precondition");
+      for (Object[] bad : new Object[][] {{filter, appShell}, {filter, null}, {null, appShell}, {editor, popupShell}}) {
+         try { pickerFocusKept("check", editor, bad[0], bad[1], popupShell, List.of(filter)); }
+         catch (AssertionError expected) { continue; }
+         throw new AssertionError("picker focus or activation must fail: after=" + bad[0] + " active=" + bad[1]);
+      }
+      // Refresh after an earlier deactivation: still unfocused passes, focus on a picker control fails.
+      if (!pickerFocusKept("check", null, null, null, popupShell, List.of(filter))) throw new AssertionError("still deactivated must pass");
+      try { pickerFocusKept("check", null, filter, null, popupShell, List.of(filter)); }
+      catch (AssertionError expected) { return; }
+      throw new AssertionError("focus moving to the picker after a deactivation must fail");
+   }
+
    private static void collectControls(org.eclipse.swt.widgets.Composite root, List<org.eclipse.swt.widgets.Control> controls) {
       for (var control : root.getChildren()) {
          controls.add(control);
@@ -282,9 +311,13 @@ public final class LightweightEditorTest {
          if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
          popup.open();
          while (display.readAndDispatch()) { }
-         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus: before=" + focusBefore + " after=" + display.getFocusControl());
-         if (display.getActiveShell() == popup.getShell()) throw new AssertionError("Automatic picker must not activate its shell");
-         if (!editorFocused) System.out.println("LIGHTWEIGHT EDITOR: process not activatable; editor-focus precondition unavailable, picker non-activation verified");
+         var focusAfter = display.getFocusControl();
+         var popupControls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
+         collectControls(popup.getShell(), popupControls);
+         boolean deactivated = !pickerFocusKept("Automatic picker", focusBefore, focusAfter, display.getActiveShell(), popup.getShell(), popupControls);
+         if (!editorFocused || deactivated)
+            System.out.println("LIGHTWEIGHT EDITOR: " + (deactivated ? "process deactivated by the desktop during the check (#70)" : "process not activatable")
+               + "; editor-focus precondition unavailable, picker non-activation verified");
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), controls);
          var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
@@ -313,7 +346,10 @@ public final class LightweightEditorTest {
             new CompletionChoices.Choice("ame", "Name", null, false)), false);
          if (popup.getShell() != originalShell || list.getSelectionIndex() != 1)
             throw new AssertionError("Refreshing must preserve the popup and selected candidate");
-         if (display.getFocusControl() != focusBefore) throw new AssertionError("Refresh must preserve editor focus");
+         // #70 (Codex on #108): after a desktop deactivation the editor stays unfocused; still no picker control may take focus.
+         if (!pickerFocusKept("Refresh", deactivated ? null : focusBefore, display.getFocusControl(), display.getActiveShell(), popup.getShell(), popupControls)) {
+            System.out.println("LIGHTWEIGHT EDITOR: process deactivated by the desktop during refresh (#70); editor-focus precondition unavailable");
+         }
          display.asyncExec(() -> {
             if (PredictionEngine.current(1, 2, "old", "new", null)) popup.update(List.of(first), false);
          });
@@ -509,6 +545,7 @@ public final class LightweightEditorTest {
    }
 
    public static void main(String[] args) throws Exception {
+      pickerFocusSelfCheck();
       var editor = new LightweightEditorTest();
       try { editor.warmUp(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
