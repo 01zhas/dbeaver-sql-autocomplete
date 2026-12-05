@@ -1,8 +1,10 @@
 # Changelog
 
-## 3.2.5-rc.1 — 2026-12-05 (pre-release)
+## 3.2.5 — 2026-12-05
 
-Plug-in version `3.2.5.v202612050546-rc1`. Release candidate for 3.2.5. See [release notes](RELEASE-NOTES.md#325-rc1).
+Plug-in version `3.2.5.v202612050555`. Stable release; contains 3.2.0 Beta 1 and 3.2.5 Beta 1 and 2. See [release notes](RELEASE-NOTES.md#325).
+
+Since 3.2.5 Beta 2:
 
 - Every release has a portable offline ZIP, `sql-ghost-text-<version>-portable.zip`. It is the self-contained plug-in repository and installs with **Archive…** without network access. The standalone Linux "portable DBeaver" archives of Beta 1 and 2 are discontinued (#91).
 - DBeaver's automatic completion is now switched off in memory only while SQL Ghost Text is the provider. A crash or force quit can no longer leave it off after uninstalling. The setting left behind by Beta 1 or 2 is repaired at the next start (#92).

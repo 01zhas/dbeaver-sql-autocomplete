@@ -1,0 +1,38 @@
+name: Download statistics
+
+# Daily snapshot of the public GitHub Releases download counters into gh-pages/stats/ (README "Download History").
+# No plug-in telemetry: only the Releases API. Local equivalent while Actions is unavailable (#19):
+# packaging/update-download-stats.sh
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-site
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: gh-pages
+          path: site
+      - name: Snapshot and charts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 packaging/download_stats.py site
+      - name: Push
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stats
+          git commit -m "Download statistics snapshot"
+          git push origin gh-pages

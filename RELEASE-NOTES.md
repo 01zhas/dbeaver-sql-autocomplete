@@ -1,25 +1,29 @@
 # Release Notes
 
-## 3.2.5-rc.1
+## 3.2.5
 
-Release candidate. Pre-release for evaluation on a backed-up DBeaver installation; the stable 3.2.5 follows only after the owner's acceptance. Plug-in version `3.2.5.v202612050546-rc1`. Contains everything from [3.2.5 Beta 2](#325-beta2) and updates it, any 3.2.5 beta, 3.2.0 Beta 1 or 3.1.1 in place.
+Stable release. Plug-in version `3.2.5.v202612050555`. Updates 3.1.1 and every 3.2 pre-release in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.
 
-### What's new
+### What's new since 3.1.1
 
-- **Portable offline ZIP** (#91). Every release now has `sql-ghost-text-<version>-portable.zip` next to the P2 ZIP. It is the same self-contained plug-in repository: **Help → Install New Software… → Add… → Archive…**, clear **Contact all update sites during install**, and it installs, updates and rolls back without network access. It contains no references to remote sites. The standalone Linux "portable DBeaver" archives are discontinued.
-- **Crash-safe provider switch** (#92). SQL Ghost Text turns DBeaver's automatic completion off only in memory, never in your saved settings. A crash, force quit or uninstall leaves DBeaver's own setting as you had it. A setting left off by Beta 1 or 2 is repaired at the next start.
-- **Connection override notice** (#93). If a connection's own SQL editor settings turn automatic completion on, SQL Ghost Text steps aside in that editor, says so once in the status line, and **Installation diagnostics…** names the connection.
-- **Recovery after a lost connection** (#99). Live table, column and function lookups reconnect the way DBeaver's own lookups do. Before this, suggestions could stay empty after a server restart or network drop until the connection was reopened.
+- **Exactly one completion provider** (#89). SQL Ghost Text (recommended) or DBeaver's native SQL Assist, chosen on first start or in **Preferences → SQL Ghost Text → Completion provider**. With SQL Ghost Text, DBeaver's automatic list is switched off in memory only; your own DBeaver setting is never overwritten, so a crash, force quit or uninstall leaves DBeaver as it was (#92). If a connection's own SQL editor settings turn automatic completion on, SQL Ghost Text steps aside in that editor and says so (#93).
+- **First-run welcome and regrouped preferences** (#88).
+- **Context** (3.2.0): JOIN conditions from virtual foreign keys (#8); temporary tables of the editor's session (#38); columns after `schema.table.` (#55); schemas beyond the first 96 names with a typed fragment (#68); the "any time today" range no longer absorbs a following `+ INTERVAL` (#30).
+- **Fresher names after DDL** (#85): a successful CREATE, ALTER, DROP, GRANT, REVOKE, SET ROLE or search_path change refreshes the connection's cached names.
+- **Recovery after a lost connection** (#99): live table, column and function lookups reconnect the way DBeaver's own lookups do.
+- **Portable offline ZIP** (#91): `sql-ghost-text-3.2.5-portable.zip` installs with **Add → Archive** (clear **Contact all update sites during install**) without network access. It is byte-identical to the P2 ZIP and contains no remote references.
+- **Experimental, off by default: persistent metadata index** (#83, #85, #86). PostgreSQL only; enable per connection in **Preferences → SQL Ghost Text → Experimental**. Table names you accept are saved locally per verified server, database, user, role and search path, and shown as **Saved name (check)** in a list you open yourself; choosing one checks it live first. Database load is bounded (12 requests per minute per connection, one at a time, 2 s each).
 
 ### Verification
 
-BENCHMARK_AND_VERIFICATION
+VERIFICATION
 
 ### Known limitations
 
-- The metadata index is experimental and off by default: PostgreSQL only, table names only, and saved names appear only in a list you open yourself.
-- DDL run outside DBeaver is noticed in the experimental index only when a saved name is chosen (its live check).
-- #72 (`-clean`) as before. Not verified on the installed UI: macOS and Windows (owner checklist).
+- **Enterprise-scale performance is not yet validated.** The four-arm installed benchmark on slow and large catalogs (#27, #87) started before publication and continues; no latency or request-reduction advantage on large or slow catalogs is claimed until it is published.
+- The metadata index is experimental: PostgreSQL only, table names only, saved names only in a list you open yourself, and DDL run outside DBeaver is noticed only when a saved name is chosen.
+- Installed-UI acceptance on macOS of the 3.2.5 additions (welcome, provider switch, diagnostics, offline ZIP, force quit, connection override) is pending the owner's checklist; they pass in isolated Linux GTK instances. Windows is not verified.
+- `-clean` resets DBeaver's plug-in state (#72). The standalone portable DBeaver archives of Beta 1 and 2 stay published but are not continued (#94 closed).
 
 ## 3.2.5-beta.2
 

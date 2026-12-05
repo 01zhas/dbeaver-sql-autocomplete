@@ -1,20 +1,20 @@
 # Manual GUI acceptance — 3.2.5 (owner)
 
-You run every check here yourself, in one session, on the candidate below. The agent never runs these checks, never controls the screen and never marks a check passed. For each **Result**, enter PASS, FAIL or BLOCKED with a short note. For a FAIL, record the exact SQL, the keys you pressed and what appeared. 3.2.5 contains all of 3.2.0, so this checklist replaces [MANUAL-ACCEPTANCE-3.2.0.md](MANUAL-ACCEPTANCE-3.2.0.md): run its VA-00..06 on this candidate, then the PV checks below. Issues #8, #30, #32, #38, #55, #68, #83, #86, #88 and #89 stay open until your results are in. A stable release needs your separate approval.
+You run every check here yourself, in one session, on the release below. The agent never runs these checks, never controls the screen and never marks a check passed. For each **Result**, enter PASS, FAIL or BLOCKED with a short note. For a FAIL, record the exact SQL, the keys you pressed and what appeared. 3.2.5 contains all of 3.2.0, so this checklist replaces [MANUAL-ACCEPTANCE-3.2.0.md](MANUAL-ACCEPTANCE-3.2.0.md): run its VA-00..06 on this candidate, then the PV checks below. Issues #8, #30, #32, #38, #55, #68, #83, #86, #88 and #89 stay open until your results are in. You authorized publishing 3.2.5 as stable before this checklist; any FAIL becomes an issue and is fixed in a new version, never by replacing the published files.
 
-**Status:** Implementation complete → Automated tests passed → **Automated acceptance passed (isolated)**, Linux GTK ([evidence](evidence/release-3.2.5-rc.1.md)) → **Pending owner GUI acceptance** (macOS).
+**Status:** Implementation complete → Automated tests passed → **Automated acceptance passed (isolated)**, Linux GTK ([evidence](evidence/release-3.2.5.md)) → **Released** (stable `v3.2.5`, owner-authorized) → **Pending owner GUI acceptance** (macOS).
 
-## Candidate
+## Release
 
 | Item | Value |
 |---|---|
-| Version | `3.2.5.v202612050546-rc1` (pre-release `v3.2.5-rc.1`) |
-| ZIP SHA-256 | `b835fb789e3ab0c8734beba8c6af41db7a7ad9c1c8cbd4f9828bf0e233baad6d` (P2 and portable ZIP are identical; the script downloads and checks it) |
+| Version | `3.2.5.v202612050555` (stable release `v3.2.5`) |
+| ZIP SHA-256 | `930be7d95c565f93db32c6e1d2547ee96506f51cdbb142f8c041b43d024eab58` (P2 and portable ZIP are identical; the script downloads and checks it) |
 | Upgrade baseline | published stable `3.1.1.v202612041344` (the upgrade copy) |
 
 ## Environment
 
-Same commands as in the 3.2.0 checklist (`full-reset`, then `start`); the script now downloads 3.2.5 RC 1. **Never add `-clean`** (#72). In VA-00 and VA-06 read `3.2.5.v202612050546-rc1` and `sql-ghost-text-3.2.5-rc.1-p2.zip` instead of the 3.2.0 names.
+Same commands as in the 3.2.0 checklist (`full-reset`, then `start`); the script now downloads the stable 3.2.5. **Never add `-clean`** (#72). In VA-00 and VA-06 read `3.2.5.v202612050555` and `sql-ghost-text-3.2.5-p2.zip` instead of the 3.2.0 names.
 
 ## VA-00..06
 
