@@ -400,9 +400,9 @@ public final class IsolatedAcceptanceProbe {
          String before = documentText(document);
          // SQL Ghost's explicit list takes the keyboard into its filter field once it is shown (by design); while
          // metadata is still loading the list is not shown yet and the key must reach the editor promptly.
-         boolean listOpen = plugin && pluginRows(addIns) != null;
+         boolean listOpen = plugin && pickerOpen(addIns);
          double afterRequest = listOpen ? -1 : keyLatency(document, "x", text -> text.equals(before + "x"));
-         if (!listOpen && afterRequest < 0 && plugin && pluginRows(addIns) != null) listOpen = true; // opened meanwhile
+         if (!listOpen && afterRequest < 0 && plugin && pickerOpen(addIns)) listOpen = true; // opened meanwhile (also while loading)
          double erase = listOpen ? -1 : keyLatency(document, "BackSpace", text -> text.equals(before));
          long escape = System.nanoTime();
          xdo("key", "Escape");
@@ -506,6 +506,11 @@ public final class IsolatedAcceptanceProbe {
    }
 
    /** Rows of the add-in's visible list, or null when it is not shown. */
+   /** Whether a SQL Ghost list exists, including one still loading (no rows yet); it holds the keyboard focus. */
+   private static boolean pickerOpen(List<ObjectReference> addIns) {
+      return addIns.stream().anyMatch(addIn -> get(addIn, "picker") != null);
+   }
+
    private static List<String> pluginRows(List<ObjectReference> addIns) {
       for (var addIn : addIns) {
          var picker = (ObjectReference) get(addIn, "picker");
