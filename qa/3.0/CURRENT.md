@@ -8,7 +8,9 @@
 - **Owner checklist** [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) VA-00..06 + PV-01..07 on the released 3.2.5 (pending; #88 #89 and the 3.2.0 issues stay open until results).
 - **Running / next:**
   - Run A (PostgreSQL 10k, 8 profiles) done: screening only, [run-a-scale-10k-screening.md](evidence/bench/run-a-scale-10k-screening.md); found and fixed probe defects (`0edb988`), #103 request volume.
-  - Stage 2 screening running: `build/slowdb/bench/stage2-screen/<db>` (1k/100k/1M, StarRocks 10k; local+heavy; 2 reps; released 3.2.5). Do not edit `qa/slowdb/*`, `qa/isolated/*` or the probe while it runs. Then repeated runs (`BENCH_OUT`, repeated profile passes "slow slow …" = phases p1..pN): 100k slow ×10, critical ×10 (responsiveness), drop-check ×3. No P95 from < 20 samples (#27 #85 #87).
+  - Stage 2 screening done (PostgreSQL 1k/100k/1M; StarRocks blocked #104): [stage2-screening.md](evidence/bench/stage2-screening.md).
+  - Stage 2 repeated runs running: `build/slowdb/bench/stage2-repeat/sqlghost_scale_100k` (slow ×10, critical ×10 passes, then drop-check ×3; log `$S/stage2-repeat.log`). Keep the machine otherwise idle; do not edit `qa/slowdb/*`, `qa/isolated/*` or the probe. No P95 from < 20 samples.
+  - #103 fix on develop (3543727): installed check with `tests/ui/MetadataCallTrace.java` after the runs.
   - Release asset contract (#100): `release.py` Standard + Portable + SHA256SUMS from the next release; Standard channel-update check in a networked container after Run A.
   - Download history: `packaging/download_stats.py`, `packaging/update-download-stats.sh` (local, while #19 blocks Actions), `.github/workflows/download-stats.yml`; data in gh-pages `stats/`.
 - **Open defects:** #101 intermittent provider probe under load; #72 `-clean`; #65; #21 macOS focus.
