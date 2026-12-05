@@ -240,6 +240,30 @@ public final class LightweightEditorTest {
       return event.doit;
    }
 
+   /**
+    * #70: true when the editor kept focus across opening the automatic picker; false when the desktop deactivated the whole
+    * process meanwhile (no focus control and no active shell), which removes the precondition without implicating the picker.
+    * Throws when focus moved to any control or the picker became the active shell.
+    */
+   static boolean pickerFocusKept(Object before, Object after, Object activeShell, Object popupShell, List<?> popupControls) {
+      if (activeShell != null && activeShell == popupShell) throw new AssertionError("Automatic picker must not activate its shell");
+      if (after == before) return true;
+      if (after == null && activeShell == null && before != null) return false;
+      throw new AssertionError("Automatic picker must not take editor focus: before=" + before + " after=" + after
+         + (after != null && popupControls.contains(after) ? " (a picker control)" : ""));
+   }
+
+   static void pickerFocusSelfCheck() {
+      Object editor = "editor", popupShell = "popup", appShell = "app", filter = "filter";
+      if (!pickerFocusKept(editor, editor, appShell, popupShell, List.of(filter))) throw new AssertionError("kept focus must pass");
+      if (pickerFocusKept(editor, null, null, popupShell, List.of(filter))) throw new AssertionError("desktop deactivation must report a lost precondition");
+      for (Object[] bad : new Object[][] {{filter, appShell}, {filter, null}, {null, appShell}, {editor, popupShell}}) {
+         try { pickerFocusKept(editor, bad[0], bad[1], popupShell, List.of(filter)); }
+         catch (AssertionError expected) { continue; }
+         throw new AssertionError("picker focus or activation must fail: after=" + bad[0] + " active=" + bad[1]);
+      }
+   }
+
    private static void collectControls(org.eclipse.swt.widgets.Composite root, List<org.eclipse.swt.widgets.Control> controls) {
       for (var control : root.getChildren()) {
          controls.add(control);
@@ -282,9 +306,13 @@ public final class LightweightEditorTest {
          if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
          popup.open();
          while (display.readAndDispatch()) { }
-         if (display.getFocusControl() != focusBefore) throw new AssertionError("Automatic picker must not take editor focus: before=" + focusBefore + " after=" + display.getFocusControl());
-         if (display.getActiveShell() == popup.getShell()) throw new AssertionError("Automatic picker must not activate its shell");
-         if (!editorFocused) System.out.println("LIGHTWEIGHT EDITOR: process not activatable; editor-focus precondition unavailable, picker non-activation verified");
+         var focusAfter = display.getFocusControl();
+         var popupControls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
+         collectControls(popup.getShell(), popupControls);
+         boolean deactivated = !pickerFocusKept(focusBefore, focusAfter, display.getActiveShell(), popup.getShell(), popupControls);
+         if (!editorFocused || deactivated)
+            System.out.println("LIGHTWEIGHT EDITOR: " + (deactivated ? "process deactivated by the desktop during the check (#70)" : "process not activatable")
+               + "; editor-focus precondition unavailable, picker non-activation verified");
          var controls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), controls);
          var filters = controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).toList();
@@ -509,6 +537,7 @@ public final class LightweightEditorTest {
    }
 
    public static void main(String[] args) throws Exception {
+      pickerFocusSelfCheck();
       var editor = new LightweightEditorTest();
       try { editor.warmUp(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
