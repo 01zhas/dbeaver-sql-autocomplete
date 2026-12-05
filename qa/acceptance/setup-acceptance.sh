@@ -22,10 +22,10 @@ ACC=${SQLGHOST_ACCEPTANCE_DIR:-$HOME/SQLGhostAcceptance}
 [[ -n "$ACC" && "$ACC" != / ]] || { echo "ERROR: bad acceptance directory" >&2; exit 1; }
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SOURCE_APP=${SQLGHOST_SOURCE_APP:-/Applications/DBeaver.app}
-# Candidate: the published 3.2.5-beta.2 (downloaded); upgrade copy and rollback: the published stable 3.1.1.
+# Candidate: the published 3.2.5-rc.1 (downloaded); upgrade copy and rollback: the published stable 3.1.1.
 RELEASES=https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download
-CANDIDATE_URL=$RELEASES/v3.2.5-beta.2/sql-ghost-text-3.2.5-beta.2-p2.zip
-CANDIDATE_SHA=2fe5325a7808a9963d5418a09aa5b139d290c64f1368cef9aed43ec8a39f64d8
+CANDIDATE_URL=$RELEASES/v3.2.5-rc.1/sql-ghost-text-3.2.5-rc.1-p2.zip
+CANDIDATE_SHA=b835fb789e3ab0c8734beba8c6af41db7a7ad9c1c8cbd4f9828bf0e233baad6d
 BASE_URL=$RELEASES/v3.1.1/sql-ghost-text-3.1.1-p2.zip
 BASE_SHA=2b6bfe28a4c1af1e765559475d1c05b0ad87cf50aa7a3f2ff922691667b25211
 BASE_VERSION=3.1.1.v202612041344

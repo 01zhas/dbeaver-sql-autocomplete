@@ -1,5 +1,26 @@
 # Release Notes
 
+## 3.2.5-rc.1
+
+Release candidate. Pre-release for evaluation on a backed-up DBeaver installation; the stable 3.2.5 follows only after the owner's acceptance. Plug-in version `3.2.5.v202612050546-rc1`. Contains everything from [3.2.5 Beta 2](#325-beta2) and updates it, any 3.2.5 beta, 3.2.0 Beta 1 or 3.1.1 in place.
+
+### What's new
+
+- **Portable offline ZIP** (#91). Every release now has `sql-ghost-text-<version>-portable.zip` next to the P2 ZIP. It is the same self-contained plug-in repository: **Help → Install New Software… → Add… → Archive…**, clear **Contact all update sites during install**, and it installs, updates and rolls back without network access. It contains no references to remote sites. The standalone Linux "portable DBeaver" archives are discontinued.
+- **Crash-safe provider switch** (#92). SQL Ghost Text turns DBeaver's automatic completion off only in memory, never in your saved settings. A crash, force quit or uninstall leaves DBeaver's own setting as you had it. A setting left off by Beta 1 or 2 is repaired at the next start.
+- **Connection override notice** (#93). If a connection's own SQL editor settings turn automatic completion on, SQL Ghost Text steps aside in that editor, says so once in the status line, and **Installation diagnostics…** names the connection.
+- **Recovery after a lost connection** (#99). Live table, column and function lookups reconnect the way DBeaver's own lookups do. Before this, suggestions could stay empty after a server restart or network drop until the connection was reopened.
+
+### Verification
+
+BENCHMARK_AND_VERIFICATION
+
+### Known limitations
+
+- The metadata index is experimental and off by default: PostgreSQL only, table names only, and saved names appear only in a list you open yourself.
+- DDL run outside DBeaver is noticed in the experimental index only when a saved name is chosen (its live check).
+- #72 (`-clean`) as before. Not verified on the installed UI: macOS and Windows (owner checklist).
+
 ## 3.2.5-beta.2
 
 Pre-release for evaluation on a backed-up DBeaver installation. Not a stable release. Plug-in version `3.2.5.v202612042304-beta2`. Contains everything from [3.2.5 Beta 1](#325-beta1) and updates it, 3.2.0 Beta 1 or 3.1.1 in place.

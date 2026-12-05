@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.2.5-rc.1 — 2026-12-05 (pre-release)
+
+Plug-in version `3.2.5.v202612050546-rc1`. Release candidate for 3.2.5. See [release notes](RELEASE-NOTES.md#325-rc1).
+
+- Every release has a portable offline ZIP, `sql-ghost-text-<version>-portable.zip`. It is the self-contained plug-in repository and installs with **Archive…** without network access. The standalone Linux "portable DBeaver" archives of Beta 1 and 2 are discontinued (#91).
+- DBeaver's automatic completion is now switched off in memory only while SQL Ghost Text is the provider. A crash or force quit can no longer leave it off after uninstalling. The setting left behind by Beta 1 or 2 is repaired at the next start (#92).
+- When a connection's own SQL editor settings turn automatic completion on, SQL Ghost Text steps aside in that editor, says so once in the status line and names the connection in **Installation diagnostics…** (#93).
+- Live metadata lookups recover after the connection was lost (server restart, network drop), like DBeaver's own. Before this, suggestions could stay empty until the connection was reopened (#99).
+- Experimental index: saved names also appear before the first live lookup has identified the connection.
+
 ## 3.2.5-beta.2 — 2026-12-05 (pre-release)
 
 Plug-in version `3.2.5.v202612042304-beta2`. Experimental persistent metadata index, first usable version (off by default). See [release notes](RELEASE-NOTES.md#325-beta2).

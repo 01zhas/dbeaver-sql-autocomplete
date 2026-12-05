@@ -2,19 +2,19 @@
 
 You run every check here yourself, in one session, on the candidate below. The agent never runs these checks, never controls the screen and never marks a check passed. For each **Result**, enter PASS, FAIL or BLOCKED with a short note. For a FAIL, record the exact SQL, the keys you pressed and what appeared. 3.2.5 contains all of 3.2.0, so this checklist replaces [MANUAL-ACCEPTANCE-3.2.0.md](MANUAL-ACCEPTANCE-3.2.0.md): run its VA-00..06 on this candidate, then the PV checks below. Issues #8, #30, #32, #38, #55, #68, #83, #86, #88 and #89 stay open until your results are in. A stable release needs your separate approval.
 
-**Status:** Implementation complete → Automated tests passed → **Automated acceptance passed (isolated)**, Linux GTK ([evidence](evidence/release-3.2.5-beta.2.md)) → **Pending owner GUI acceptance** (macOS).
+**Status:** Implementation complete → Automated tests passed → **Automated acceptance passed (isolated)**, Linux GTK ([evidence](evidence/release-3.2.5-rc.1.md)) → **Pending owner GUI acceptance** (macOS).
 
 ## Candidate
 
 | Item | Value |
 |---|---|
-| Version | `3.2.5.v202612042304-beta2` (pre-release `v3.2.5-beta.2`) |
-| ZIP SHA-256 | `2fe5325a7808a9963d5418a09aa5b139d290c64f1368cef9aed43ec8a39f64d8` (the script downloads and checks it) |
+| Version | `3.2.5.v202612050546-rc1` (pre-release `v3.2.5-rc.1`) |
+| ZIP SHA-256 | `b835fb789e3ab0c8734beba8c6af41db7a7ad9c1c8cbd4f9828bf0e233baad6d` (P2 and portable ZIP are identical; the script downloads and checks it) |
 | Upgrade baseline | published stable `3.1.1.v202612041344` (the upgrade copy) |
 
 ## Environment
 
-Same commands as in the 3.2.0 checklist (`full-reset`, then `start`); the script now downloads 3.2.5 Beta 2. **Never add `-clean`** (#72). In VA-00 and VA-06 read `3.2.5.v202612042304-beta2` and `sql-ghost-text-3.2.5-beta.2-p2.zip` instead of the 3.2.0 names.
+Same commands as in the 3.2.0 checklist (`full-reset`, then `start`); the script now downloads 3.2.5 RC 1. **Never add `-clean`** (#72). In VA-00 and VA-06 read `3.2.5.v202612050546-rc1` and `sql-ghost-text-3.2.5-rc.1-p2.zip` instead of the 3.2.0 names.
 
 ## VA-00..06
 
