@@ -1,0 +1,55 @@
+name: Release install smoke
+
+# Cross-platform check of a published release (#100): downloads its assets, verifies the asset contract
+# (release.py assets) and installs, uninstalls and reinstalls each plug-in ZIP into the pinned DBeaver CE on Linux,
+# macOS and Windows runners. Read-only: it publishes nothing. Replaces the 2.0.0-only release-candidate workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check, e.g. v3.3.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, macos-14, windows-2025 ]  # pinned DBeaver checksums exist for these (test-runtime)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - name: Download the release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+      - name: Asset contract
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: python3 packaging/release.py assets assets "${TAG#v}"
+      - name: Install, uninstall and reinstall each ZIP
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          for zip in assets/*.zip; do
+            python3 .github/actions/test-runtime/p2-smoke.py "$zip" 2>&1 | tee -a test-results/p2-smoke.log
+          done
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: p2-smoke-${{ matrix.runner }}
+          path: test-results/
+          if-no-files-found: warn

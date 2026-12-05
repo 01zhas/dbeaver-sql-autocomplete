@@ -25,9 +25,9 @@ Runtime: Java 21, DBeaver, Eclipse SWT, OSGi.
 - qa/release-manifest.json
 - qa/requirements-traceability.json
 - qa/release-gate.py
-- ROADMAP-2.0.0.md
-- USERFLOW-TEST-PLAN.md
-- PREDICTION-2.0.md
+- docs/history/ROADMAP-2.0.0.md
+- docs/history/USERFLOW-TEST-PLAN.md
+- docs/history/PREDICTION-2.0.md
 - DESIGN.md
 - RELEASE-NOTES.md
 

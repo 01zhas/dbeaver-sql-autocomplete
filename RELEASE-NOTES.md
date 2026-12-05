@@ -493,7 +493,7 @@ See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the rele
 
 ## 2.0.0.preview
 
-- Preview использует PatriciaTrie, fastutil и JGraphT. Точная история обрабатывается перед Greedy Decoding. Смесь 0,70 / 0,20 / 0,10 учитывает массу OTHER. Проверены JDBC на SQLite, PostgreSQL и MySQL, чистая установка p2 и обновление 1.6.2 на отдельной копии macOS. Сравнение с 1.6.3 и незакрытые критерии приёмки описаны в [PREDICTION-2.0.md](PREDICTION-2.0.md).
+- Preview использует PatriciaTrie, fastutil и JGraphT. Точная история обрабатывается перед Greedy Decoding. Смесь 0,70 / 0,20 / 0,10 учитывает массу OTHER. Проверены JDBC на SQLite, PostgreSQL и MySQL, чистая установка p2 и обновление 1.6.2 на отдельной копии macOS. Сравнение с 1.6.3 и незакрытые критерии приёмки описаны в [PREDICTION-2.0.md](docs/history/PREDICTION-2.0.md).
 
 ## 1.6.3 — границы запросов и частота команд
 
