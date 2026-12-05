@@ -39,7 +39,7 @@ resources() { # arm profile
     read -r rss cpu < <(ps -o rss=,times= -p "$pid")
     heap=$(/jdk/bin/jcmd "$pid" GC.heap_info 2>/dev/null | sed -n "s/.*total \([0-9]*\)K, used \([0-9]*\)K.*/\2/p" | head -1)
     index=$(du -sk /home/qa/.local/share/DBeaverData/workspace6/.metadata/.plugins/dev.sqlghost.dbeaver/metadata-index 2>/dev/null | cut -f1)
-    printf "{\"rss_kb\":%s,\"cpu_s\":%s,\"heap_used_kb\":%s,\"index_kb\":%s" "${rss:-0}" "${cpu:-0}" "${heap:-0}" "${index:-0}"' \
+    printf "{\"rss_kb\":%s,\"cpu_s\":%s,\"heap_used_kb\":%s,\"index_kb\":%s\n" "${rss:-0}" "${cpu:-0}" "${heap:-0}" "${index:-0}"' \
     | sed "s/\$/,\"arm\":\"$1\",\"profile\":\"$2\",\"catalog\":\"$DB\",\"ts\":$(date +%s)}/" >>"$OUT/resources.jsonl"
 }
 

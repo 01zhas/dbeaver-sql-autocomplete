@@ -34,6 +34,10 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    private static List<String> loadJoin(DBCExecutionContext context, JoinLookup lookup) throws Exception {
+      return recovering(context, () -> loadJoinOnce(context, lookup));
+   }
+
+   private static List<String> loadJoinOnce(DBCExecutionContext context, JoinLookup lookup) throws Exception {
       if (!context.isConnected()) return List.of();
       var monitor = new VoidProgressMonitor();
       var owner = context.getOwnerInstance();
@@ -218,7 +222,30 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
-   private static CompletionCache.Loaded load(MetadataSuggestions.Request var0) throws Exception {
+   /**
+    * One live lookup through DBeaver's own recovery (DBExecUtils.tryExecuteRecover): after a lost connection (network
+    * blip, server restart, failover) DBeaver reconnects the context and the lookup runs once more, as DBeaver's own
+    * metadata reads do, instead of failing on the closed JDBC connection until the user runs a statement.
+    */
+   private static CompletionCache.Loaded load(MetadataSuggestions.Request request) throws Exception {
+      return recovering(request.context(), () -> loadOnce(request));
+   }
+
+   static <T> T recovering(DBCExecutionContext context, java.util.concurrent.Callable<T> work) throws Exception {
+      var dataSource = context == null ? null : context.getDataSource();
+      if (dataSource == null) return work.call();
+      var result = new java.util.concurrent.atomic.AtomicReference<T>();
+      org.jkiss.dbeaver.model.exec.DBExecUtils.tryExecuteRecover(work, dataSource, task -> {
+         try {
+            result.set(task.call());
+         } catch (Exception failed) {
+            throw new java.lang.reflect.InvocationTargetException(failed);
+         }
+      });
+      return result.get();
+   }
+
+   private static CompletionCache.Loaded loadOnce(MetadataSuggestions.Request var0) throws Exception {
       DBCExecutionContext var1 = var0.context();
       if (!var1.isConnected()) {
          return new CompletionCache.Loaded(List.of(), false);

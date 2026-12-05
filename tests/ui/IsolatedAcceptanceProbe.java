@@ -1005,7 +1005,7 @@ public final class IsolatedAcceptanceProbe {
          .filter(addIn -> get(addIn, "editor") != null && get(addIn, "widget") != null).toList();
    }
 
-   /** ArrayList, List.of/toList (ListN, List12) and Arrays.asList. */
+   /** ArrayList, List.of/toList (ListN, List12), Arrays.asList and Collections.singletonList. */
    private static List<Value> values(ObjectReference list) {
       var type = list.referenceType();
       if (type.fieldByName("elementData") != null) {
@@ -1021,6 +1021,7 @@ public final class IsolatedAcceptanceProbe {
          return result;
       }
       if (type.fieldByName("a") != null) return ((ArrayReference) get(list, "a")).getValues();
+      if (type.fieldByName("element") != null) return List.of(get(list, "element")); // Collections.singletonList
       throw new IllegalStateException("unsupported list " + type.name());
    }
 

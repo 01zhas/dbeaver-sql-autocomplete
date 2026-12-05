@@ -18,10 +18,11 @@
 #   slowdb.sh starrocks                  also start StarRocks 3.3 (allin1) and its listeners
 #   slowdb.sh profile <name>             local|remote|moderate|slow|heavy|critical|unavailable|flaky
 #   slowdb.sh profile custom RTT JITTER DELAY [META_JITTER] [FAIL_RATE]   (ms, ms, ms, ms, 0..1)
-#   slowdb.sh verify [label]             measure the injected delays (network and metadata separately) -> JSON line
+#   slowdb.sh verify [label] [port]           measure the injected delays (network and metadata separately) -> JSON line
 #   slowdb.sh catalog <db> S T V C [pg|starrocks]   synthetic catalog (catalog.py) plus, for pg, the acceptance fixture
 #   slowdb.sh workload start|stop        concurrent load (pgbench; StarRocks scan loop when it runs)
 #   slowdb.sh churn start|stop <db>      external DDL and GRANT/REVOKE every 2 s in schema churn
+#   slowdb.sh drop                       close every proxied connection once (connection loss)
 #   slowdb.sh down                       remove the slow-environment containers (PostgreSQL stays with the harness)
 # UNAVAILABLE=hang (default: connections accepted, never answered) or refuse (connection refused) for "unavailable".
 # Output: build/slowdb/{config.json,metaproxy.jsonl,verify.jsonl}.
@@ -98,7 +99,7 @@ starrocks() {
   echo "StarRocks ready"
 }
 
-proxies() { cli list | awk 'NR > 2 && $1 ~ /^(pg|sr)_/ {print $1}'; }
+proxies() { cli list | awk '$1 ~ /^(pg|sr)_/ {print $1}'; }
 
 profile() {
   local name=$1 row rtt jitter delay mjitter fail
@@ -112,7 +113,8 @@ profile() {
     for toxic in latency_upstream latency_downstream timeout_downstream timeout_upstream; do
       cli toxic remove -n "$toxic" "$proxy" >/dev/null 2>&1 || true
     done
-    cli toggle "$proxy" 2>/dev/null | grep -q disabled && cli toggle "$proxy" >/dev/null  # re-enable a refused proxy
+    # Re-enable a proxy the "refuse" mode disabled (never toggle an enabled one: that drops its connections).
+    cli list | awk -v p="$proxy" '$1 == p && $4 == "disabled" {found = 1} END {exit !found}' && cli toggle "$proxy" >/dev/null
     if ((rtt > 0)); then
       # The round trip is split evenly over both directions; jitter likewise.
       cli toxic add -n latency_upstream -t latency -u -a latency=$((rtt / 2)) -a jitter=$((jitter / 2)) "$proxy" >/dev/null
@@ -135,7 +137,7 @@ verify() {
   for i in $(seq 15); do script+=$'SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 2200;\n'; done
   local direct proxied
   direct=$(docker exec -i "$PG" psql -X -q -At -h 127.0.0.1 -U sqlghost -d sqlghost_acceptance <<<"$script" 2>&1 | sed -n 's/^Time: \([0-9.]*\) ms.*/\1/p' | tr '\n' ' ')
-  proxied=$(PGCONNECT_TIMEOUT=10 timeout 90 docker exec -i -e PGCONNECT_TIMEOUT "$PG" psql -X -q -At -h "$TOXI" -p 15409 -U sqlghost \
+  proxied=$(PGCONNECT_TIMEOUT=10 timeout 90 docker exec -i -e PGCONNECT_TIMEOUT "$PG" psql -X -q -At -h "$TOXI" -p "${2:-15409}" -U sqlghost \
     -d sqlghost_acceptance <<<"$script" 2>&1 | sed -n 's/^Time: \([0-9.]*\) ms.*/\1/p' | tr '\n' ' ' || true)
   "${QA_PYTHON:-python3}" -I - "$label" "$OUT/config.json" "$direct" "$proxied" <<'PY' | tee -a "$OUT/verify.jsonl"
 import json, statistics, sys
@@ -203,6 +205,13 @@ churn() {
   fi
 }
 
+# Connection loss: every open connection through the proxies is closed once (Toxiproxy disable, then enable).
+drop() {
+  local proxy
+  for proxy in $(proxies); do cli toggle "$proxy" >/dev/null; cli toggle "$proxy" >/dev/null; done
+  echo "dropped all proxied connections"
+}
+
 down() {
   docker rm -f "$META" "$TOXI" "$SR" >/dev/null 2>&1 || true
   echo "slow environment removed"
@@ -212,10 +221,11 @@ case "${1:-}" in
   up) up ;;
   starrocks) starrocks ;;
   profile) shift; profile "$@" ;;
-  verify) verify "${2:-}" ;;
+  verify) verify "${2:-}" "${3:-15409}" ;;
   catalog) shift; catalog "$@" ;;
   workload) workload "$2" ;;
   churn) churn "$2" "${3:-sqlghost_acceptance}" ;;
+  drop) drop ;;
   down) down ;;
   *) sed -n '2,30p' "$0"; exit 2 ;;
 esac
