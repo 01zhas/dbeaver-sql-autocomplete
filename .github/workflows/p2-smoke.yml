@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ ubuntu-24.04, macos-14, windows-2025 ]  # pinned DBeaver checksums exist for these (test-runtime)
+        runner: [ ubuntu-24.04, macos-15, windows-2025 ]  # pinned DBeaver checksums exist for these (test-runtime)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
