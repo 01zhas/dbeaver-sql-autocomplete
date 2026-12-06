@@ -22,7 +22,7 @@ public class SqlSnippetsTest {
       check(SqlCompletionContext.scopeSources("SELECT 1", 8) == null || true, "no exception outside a column slot");
       var list = new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST);
       var all = bodies(list, "postgresql", " FROM orders");
-      check(all.size() == 3, "ROW_NUMBER, RANK and CASE in a select list: " + all);
+      check(all.size() == 5, "Ranking, conditional and conversion structures: " + all);
       check(all.get(0).equals("ROW_NUMBER() OVER (PARTITION BY group_expression ORDER BY sort_expression)"), all.get(0));
       check(all.get(2).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(2));
 
@@ -43,13 +43,37 @@ public class SqlSnippetsTest {
       check(bodies(new SqlSyntax.Site("zzz", SqlSyntax.Slot.SELECT_LIST), "mysql", "").isEmpty(), "no match, no row");
 
       check(bodies(new SqlSyntax.Site("", SqlSyntax.Slot.RELATION), "postgresql", "").isEmpty(), "not in a relation slot");
-      check(bodies(new SqlSyntax.Site("", SqlSyntax.Slot.START), "postgresql", "").isEmpty(), "not at a statement start");
+      var start = new SqlSyntax.Site("", SqlSyntax.Slot.START);
+      check(bodies(start, "postgresql", "").size() == 2, "Grouped and JOIN templates do not require a minimum version");
+      var modern = new org.osgi.framework.Version(8, 0, 11);
+      var legacy = new org.osgi.framework.Version(5, 7, 44);
+      var with = new SqlSyntax.Site("wi", SqlSyntax.Slot.START);
+      check(SqlSnippets.choices(with, "mysql", legacy, "", false).isEmpty(), "MySQL 5.7 cannot use WITH");
+      var cte = SqlSnippets.choices(with, "mysql", modern, ";", true).getFirst();
+      check(SqlSnippets.is(cte) && cte.replace() == 2 && cte.suffix().startsWith("with cte_name as ("),
+         "CTE template respects casing and replaces the typed prefix");
+      check(SqlSnippets.choices(with, "mysql", modern, " existing", false).isEmpty(), "Preserve existing statement to the right");
+      check(SqlSnippets.expand(cte.suffix()).fields().stream().filter(f -> f.name().equals("cte_name")).count() == 2,
+         "CTE definition and reference both have linked positions");
+      check(SqlSnippets.choices(with, "mysql", modern, "", false).size() == 2, "Modern MySQL basic and recursive WITH");
+      check(SqlSnippets.choices(with, "starrocks", new org.osgi.framework.Version(3, 3, 22), "", false).size() == 1,
+         "No recursive StarRocks template without verified capability");
+      var sum = new SqlSyntax.Site("sum", SqlSyntax.Slot.SELECT_LIST);
+      check(SqlSnippets.choices(sum, "sqlite", new org.osgi.framework.Version(3, 24, 0), "", false).size() == 1,
+         "Old SQLite has conditional aggregation only");
+      check(SqlSnippets.choices(sum, "sqlite", new org.osgi.framework.Version(3, 25, 0), "", false).size() == 2,
+         "SQLite 3.25 supports the window frame");
+      var group = SqlSnippets.expand(bodies(start, "postgresql", "").getFirst());
+      check(group.fields().stream().filter(f -> f.name().equals("group_expression")).count() == 2,
+         "Projection and GROUP BY share a field");
+      check(bodies(list, "postgresql", " FROMAGE").isEmpty(), "A longer identifier is not FROM");
+      check(bodies(list, "postgresql", "\nFROM orders").size() == 5, "A FROM clause on the next line remains in place");
       check(bodies(list, "", "").isEmpty() && bodies(list, null, "").isEmpty(), "unknown dialect: nothing");
       check(bodies(list, "access", "").size() == 1 && bodies(list, "access", "").get(0).startsWith("CASE"),
          "a dialect without verified window support still gets CASE only: " + bodies(list, "access", ""));
       check(bodies(list, "postgresql", " OVER (PARTITION BY x)").isEmpty(), "an existing OVER to the right: nothing");
       check(bodies(list, "postgresql", " END").isEmpty(), "text to the right that is not a boundary: nothing");
-      check(bodies(list, "postgresql", ", b FROM t").size() == 3 && bodies(list, "postgresql", ")").size() == 3, "a comma or closing parenthesis to the right is a boundary");
+      check(bodies(list, "postgresql", ", b FROM t").size() == 5 && bodies(list, "postgresql", ")").size() == 5, "a comma or closing parenthesis to the right is a boundary");
 
       var lower = SqlSnippets.choices(list, "postgresql", "", true).get(2).suffix();
       check(lower.equals("case when condition then result else fallback end"), "lower-case style: " + lower);

@@ -477,7 +477,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             automaticPickerRevision = -1L;
             continuationContext = null;
             cancelMetadata();
-            present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
+            present(var1, var3, var2 ? withSnippets(opening, var20 == null ? null : var20.syntax(), statement) :
+               validatedRule(statement, opening), var2, false);
             return;
          }
          boolean continuingPicker = var20 != null && (var20.target() != null && (!var20.target().tableSearch() || automaticPicker)
@@ -651,14 +652,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var13 != null && var13.slot() == SqlSyntax.Slot.START ? this.editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
             var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && !var13.prefix().isEmpty()
                ? this.editor.getSQLDialect().getMatchedKeywords(var13.prefix()) : List.of());
-         // #28: snippets, in an explicitly opened list only.
-         if (var2 && !automaticPicker && var13 != null) {
-            int lineEnd = widget.getOffsetAtLine(widget.getLineAtOffset(var1.offset())) + widget.getLine(widget.getLineAtOffset(var1.offset())).length();
-            var withSnippets = new java.util.ArrayList<Object>(var15);
-            withSnippets.addAll(SqlSnippets.choices(var13, this.editor.getSQLDialect().getDialectId(),
-               widget.getTextRange(var1.offset(), Math.max(0, lineEnd - var1.offset())), "lower".equals(SqlHistory.keywordStyle(syntaxContext)), syntaxContext));
-            var15 = withSnippets;
-         }
+         if (var2) var15 = withSnippets(var15, var13, statement);
          int var16 = var2 ? 96 : 8;
          List var17 = var8 == null ? List.of() : (var2 && !var8.names().isEmpty() ? JdbcNames.suffixes(var8.names(), var10, var7, var16) : var8.suffixes());
          List var18 = CompletionChoices.withSyntax(CompletionChoices.combine(var17, var10, var11, var12, var16), var15, var16);
@@ -953,6 +947,21 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          .map(offer -> new CompletionChoices.Choice(offer.insertion(),
             offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
          .toList();
+   }
+
+   private List<CompletionChoices.Choice> withSnippets(List<CompletionChoices.Choice> choices, SqlSyntax.Site site,
+         EditorStatement statement) {
+      if (automaticPicker || site == null || statement == null) return choices;
+      var source = editor.getDataSource();
+      var info = source == null ? null : source.getInfo();
+      var version = info == null ? null : info.getDatabaseVersion();
+      String left = statement.sql().substring(0, statement.cursor());
+      var snippets = SqlSnippets.choices(site, editor.getSQLDialect().getDialectId(), version,
+         statement.sql().substring(statement.cursor()), "lower".equals(SqlHistory.keywordStyle(left)), left);
+      if (snippets.isEmpty()) return choices;
+      var result = new java.util.ArrayList<>(choices);
+      result.addAll(snippets);
+      return result;
    }
 
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
@@ -1416,15 +1425,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int base = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(start) : start;
          var document = viewer.getDocument();
          var model = new org.eclipse.jface.text.link.LinkedModeModel();
+         var groups = new java.util.LinkedHashMap<String, org.eclipse.jface.text.link.LinkedPositionGroup>();
          for (var field : expansion.fields()) {
             var proposals = SqlSnippets.fieldColumns(field.name(), columns).stream()
                .map(column -> (org.eclipse.jface.text.contentassist.ICompletionProposal) new org.eclipse.jface.text.contentassist.CompletionProposal(
                   column, base + field.start(), field.length(), column.length()))
                .toArray(org.eclipse.jface.text.contentassist.ICompletionProposal[]::new);
-            var group = new org.eclipse.jface.text.link.LinkedPositionGroup();
-            group.addPosition(new org.eclipse.jface.text.link.ProposalPosition(document, base + field.start(), field.length(), 0, proposals));
-            model.addGroup(group);
+            var group = groups.computeIfAbsent(field.name(), ignored -> new org.eclipse.jface.text.link.LinkedPositionGroup());
+            int sequence = group.getPositions().length == 0 ? groups.size() - 1 : org.eclipse.jface.text.link.LinkedPositionGroup.NO_STOP;
+            group.addPosition(new org.eclipse.jface.text.link.ProposalPosition(document, base + field.start(), field.length(), sequence, proposals));
          }
+         for (var group : groups.values()) model.addGroup(group);
          if (!expansion.fields().isEmpty()) {
             model.forceInstall();
             model.addLinkingListener(new org.eclipse.jface.text.link.ILinkedModeListener() {

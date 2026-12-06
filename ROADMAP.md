@@ -161,14 +161,23 @@ suggestions after editor or context changes.
 a measured baseline. Multiline promotion depends on passing its acceptance
 checks.
 
-### [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7)
+### [Advanced SQL Snippets & Analytical Templates](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/15)
 
-[Choose a subset of columns from one qualified wildcard](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/56).
-Stock DBeaver already expands a wildcard into all columns. Compare selecting
-three nonadjacent columns of a 30-column relation with expanding and trimming
-the list. Prefer the native command if it satisfies the task. An additional
-action must save editing steps, preserve quoting and adjacent SQL, and undo
-in one step. Depends on ordered metadata and current source resolution.
+The next package after 3.3.0 extends deterministic SQL continuation,
+linked snippets, and explicit analytical query templates. Start with CTEs,
+window frames, conditional aggregates, guarded conversions, and grouped
+and joined queries. Stage dialect-specific date/time, JSON and predicate work
+based on documented capabilities and database tests.
+
+- [#123](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/123) · Context-aware analytical templates and linked fields.
+- [#124](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/124) · Dialect-aware expression and window support.
+- [#125](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/125) · Independent verification on the completed 3.3.0 baseline.
+
+Use an empty history, verified metadata, right-context checks and one-step
+Undo. Measure useful completions, editing actions, latency and correctness
+against matched stock DBeaver and the 3.3.0 baseline. The retired
+[Selective Column Lists milestone](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) preserves the original
+decision and evidence for [#56](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/56).
 
 ### [3.5.0 — JOIN USING Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8)
 

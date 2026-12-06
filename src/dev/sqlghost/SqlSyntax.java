@@ -246,7 +246,7 @@ final class SqlSyntax {
       "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
 
    private static final List<String> TEMPLATE_TOKENS = List.of(
-      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM");
+      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
 
    static boolean dialectTemplatePrefix(String prefix) {
       return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()
@@ -284,6 +284,10 @@ final class SqlSyntax {
                && words.size() >= 3 && words.get(words.size() - 3).equals("GROUP")) keyword = "SETS (";
          else if (last.equals("CASE")) keyword = "WHEN";
          else if (last.equals(")") && windowCall(words) && java.util.Set.of("SELECT", "ORDER").contains(activeClause(words))) keyword = "OVER (";
+         else if (last.equals("NOT") && previous.matches("[A-Z_][A-Z0-9_]*")
+               && java.util.Set.of("WHERE", "ON", "HAVING").contains(activeClause(words))
+               && !java.util.Set.of("WHERE", "ON", "HAVING", "AND", "OR", "WHEN", "THEN", "ELSE").contains(previous)
+               && "IN".regionMatches(true, 0, prefix, 0, prefix.length())) keyword = "IN (";
          else if (slot == Slot.EXPRESSION && java.util.Set.of("SELECT", "DISTINCT", "ALL", "WHERE", "HAVING",
                   "ON", "AND", "OR", "NOT", "THEN", "ELSE", ",", "(", "=").contains(last)) {
             var matches = List.of("CASE WHEN ", "CAST(", "EXISTS (").stream()
