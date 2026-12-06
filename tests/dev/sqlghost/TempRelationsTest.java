@@ -232,6 +232,29 @@ public class TempRelationsTest {
       check(temp.createdColumns(a, "audit_log", null, "public", now) == null, "IF NOT EXISTS: columns unknown");
       temp.executed(a, "CREATE TABLE plain_tbl (real_col int)", auto, "public");
       check(List.of("real_col").equals(temp.createdColumns(a, "plain_tbl", null, "public", now)), "a plain CREATE keeps its columns");
+      // Round 2: schema-qualified identity.
+      temp.executed(a, "CREATE TABLE sales.orders2 (s_col int)", auto, "public");
+      temp.executed(a, "CREATE TABLE archive.orders2 (a_col int)", auto, "public");
+      check(List.of("s_col").equals(temp.createdColumns(a, "orders2", "sales", "public", now)), "sales.orders2 keeps its own columns");
+      check(List.of("a_col").equals(temp.createdColumns(a, "orders2", "archive", "public", now)), "archive.orders2 keeps its own columns");
+      temp.executed(a, "ALTER TABLE sales.orders2 RENAME TO old_orders", auto, "public");
+      check(temp.createdNames(a, "old", "sales", "public", now).contains("old_orders"), "sales.orders2 renamed");
+      check(List.of("a_col").equals(temp.createdColumns(a, "orders2", "archive", "public", now)), "archive.orders2 untouched by the rename");
+      temp.executed(a, "DROP TABLE sales.old_orders", auto, "public");
+      check(temp.createdNames(a, "old", "sales", "public", now).isEmpty(), "dropped by qualified name");
+      check(temp.createdNames(a, "orders2", "archive", "public", now).contains("orders2"), "archive.orders2 survives DROP of sales.old_orders");
+      // SET SCHEMA moves the hint.
+      temp.executed(a, "CREATE TABLE sales.moved (m int)", auto, "public");
+      temp.executed(a, "ALTER TABLE sales.moved SET SCHEMA archive", auto, "public");
+      check(temp.createdNames(a, "moved", "sales", "public", now).isEmpty(), "gone from the old schema");
+      check(temp.createdNames(a, "moved", "archive", "public", now).contains("moved"), "now in the new schema");
+      // Repeated IF NOT EXISTS keeps what the session knows (temporary and permanent).
+      temp.executed(a, "CREATE TEMP TABLE keep_me (real_col int)", auto, "public");
+      temp.executed(a, "CREATE TEMP TABLE IF NOT EXISTS keep_me (imaginary int)", auto, "public");
+      check(List.of("real_col").equals(temp.columns(a, "keep_me")), "temp IF NOT EXISTS must not overwrite columns: " + temp.columns(a, "keep_me"));
+      temp.executed(a, "CREATE TABLE keep_perm (real_col int)", auto, "public");
+      temp.executed(a, "CREATE TABLE IF NOT EXISTS keep_perm (imaginary int)", auto, "public");
+      check(List.of("real_col").equals(temp.createdColumns(a, "keep_perm", null, "public", now)), "permanent IF NOT EXISTS must not overwrite columns");
    }
 
    private static void created() {

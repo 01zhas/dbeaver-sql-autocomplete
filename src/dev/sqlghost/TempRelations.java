@@ -42,7 +42,8 @@ final class TempRelations {
       + "(TABLE|VIEW)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")(?=[\\s(;]|$)");
    private static final Pattern IF_NOT_EXISTS = Pattern.compile("(?is)\\bIF\\s+NOT\\s+EXISTS\\b");
    private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(.+?)\\s*(?:\\b(?:CASCADE|RESTRICT)\\b\\s*)?;?\\s*$");
-   private static final Pattern ALTER = Pattern.compile("(?is)ALTER\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(?:(?:pg_temp|temp|" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
+   private static final Pattern ALTER = Pattern.compile("(?is)ALTER\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
+   private static final Pattern SET_SCHEMA = Pattern.compile("(?is).*\\bSET\\s+SCHEMA\\s+(" + IDENT + ")\\s*;?\\s*");
    private static final Pattern RENAME = Pattern.compile("(?is).*\\bRENAME\\s+TO\\s+(" + IDENT + ")\\s*;?\\s*");
    private static final Pattern ON_COMMIT_DROP = Pattern.compile("(?is)\\bON\\s+COMMIT\\s+DROP\\b");
    private static final Pattern CONSTRAINT = Pattern.compile("(?i)(CONSTRAINT|PRIMARY|FOREIGN|UNIQUE|CHECK|EXCLUDE|LIKE|PERIOD)\\b.*");
@@ -79,7 +80,9 @@ final class TempRelations {
             boolean autoCommit = autoCommitState.getAsBoolean();
             if (autoCommit && created.dropOnCommit()) return;
             Session session = sessions.computeIfAbsent(context, ignored -> new Session());
-            String key = key(created.name());
+            String key = storageKey(created);
+            // IF NOT EXISTS may be a no-op: it never replaces what this session already knows about the relation (Codex on #122).
+            if (IF_NOT_EXISTS.matcher(header(text)).find() && (session.pending.containsKey(key) || session.committed.containsKey(key))) return;
             session.committed.remove(key);
             session.pending.remove(key);
             (autoCommit ? session.committed : session.pending).put(key, created);
@@ -87,22 +90,53 @@ final class TempRelations {
          }
          Session session = sessions.get(context);
          if (session == null) return;
-         for (String name : parseDrop(text)) {
-            session.committed.remove(key(name));
-            session.pending.remove(key(name));
-         }
-         // ALTER keeps the relation (under its new name after RENAME TO) but its columns are no longer known.
+         for (String[] ref : parseDropRefs(text))
+            for (var map : List.of(session.committed, session.pending)) {
+               String found = locate(map, ref[0], ref[1], activeSchema);
+               if (found != null) map.remove(found);
+            }
+         // ALTER keeps the relation (under its new name after RENAME TO, in its new schema after SET SCHEMA) but its columns are no longer known.
          Matcher alter = ALTER.matcher(text);
          if (!alter.lookingAt()) return;
          Matcher rename = RENAME.matcher(text);
          String renamed = rename.matches() ? unquote(rename.group(1)) : null;
+         Matcher move = SET_SCHEMA.matcher(text);
+         String moved = move.matches() ? unquote(move.group(1)) : null;
+         String schema = alter.group(1) == null ? null : unquote(alter.group(1));
          for (var map : List.of(session.committed, session.pending)) {
-            Relation old = map.remove(key(alter.group(1)));
-            if (old == null) continue;
+            String found = locate(map, schema, unquote(alter.group(2)), activeSchema);
+            if (found == null) continue;
+            Relation old = map.remove(found);
             String name = renamed != null ? renamed : old.name();
-            map.put(key(name), new Relation(name, null, old.dropOnCommit(), old.schema(), old.permanent(), old.at()));
+            Relation next = new Relation(name, null, old.dropOnCommit(), moved != null && old.permanent() ? moved : old.schema(), old.permanent(), old.at());
+            map.put(storageKey(next), next);
          }
       }
+   }
+
+   private static String header(String text) {
+      int open = text.indexOf('(');
+      return open < 0 ? text : text.substring(0, open);
+   }
+
+   /** Temporary relations are keyed by bare name, permanent ones by schema and name (sales.orders is not archive.orders). */
+   private static String storageKey(Relation relation) {
+      return relation.permanent() ? permanentKey(relation.schema(), relation.name()) : key(relation.name());
+   }
+
+   private static String permanentKey(String schema, String name) {
+      return "perm:" + (schema == null ? "?" : schema.toLowerCase(Locale.ROOT)) + "." + key(name);
+   }
+
+   /** The key of the relation a statement names: unqualified prefers the session's temporary one, then the active schema's. */
+   private static String locate(Map<String, Relation> map, String schema, String name, String activeSchema) {
+      boolean temp = schema == null || schema.equalsIgnoreCase("pg_temp") || schema.equalsIgnoreCase("temp");
+      if (temp && map.containsKey(key(name))) return key(name);
+      if (schema != null && temp) return null;
+      String wanted = schema != null ? schema : activeSchema;
+      String permanent = permanentKey(wanted, name);
+      if (map.containsKey(permanent)) return permanent;
+      return schema == null && map.containsKey(permanentKey(null, name)) ? permanentKey(null, name) : null;
    }
 
    void committed(Object context) {
@@ -183,8 +217,9 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = sessions.get(context);
          if (session == null) return null;
-         Relation found = session.pending.get(key(table));
-         if (found == null) found = session.committed.get(key(table));
+         String at = locate(session.pending, schema, table, activeSchema);
+         Relation found = at != null ? session.pending.get(at) : null;
+         if (found == null && (at = locate(session.committed, schema, table, activeSchema)) != null) found = session.committed.get(at);
          return found != null && visible(found, schema, activeSchema, now) ? found.columns() : null;
       }
    }
@@ -221,16 +256,22 @@ final class TempRelations {
    }
 
    static List<String> parseDrop(String text) {
+      List<String> names = new ArrayList<>();
+      for (String[] ref : parseDropRefs(text)) names.add(ref[1]);
+      return names;
+   }
+
+   /** {schema or null, name} of each relation a DROP names. */
+   static List<String[]> parseDropRefs(String text) {
       Matcher drop = DROP.matcher(text);
       if (!drop.lookingAt()) return List.of();
-      List<String> names = new ArrayList<>();
+      List<String[]> refs = new ArrayList<>();
+      Pattern qualified = Pattern.compile("(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
       for (String part : drop.group(1).split(",")) {
-         String name = part.strip().replaceFirst("(?i)^(?:pg_temp|temp)\\s*\\.\\s*", "");
-         // #112: a dropped schema-qualified relation is forgotten by its table name too.
-         name = name.replaceFirst("^(?:" + IDENT + ")\\s*\\.\\s*(?=" + IDENT + "$)", "");
-         if (name.matches(IDENT)) names.add(unquote(name));
+         Matcher m = qualified.matcher(part.strip());
+         if (m.matches()) refs.add(new String[] {m.group(1) == null ? null : unquote(m.group(1)), unquote(m.group(2))});
       }
-      return names;
+      return refs;
    }
 
    private static List<String> columns(String list) {

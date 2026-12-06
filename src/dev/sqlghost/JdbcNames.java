@@ -248,8 +248,10 @@ final class JdbcNames {
       matches.sort(java.util.Comparator.<String>comparingInt(name -> name.equalsIgnoreCase(fragment) ? 0
             : name.toLowerCase(Locale.ROOT).startsWith(typed) ? 1 : 2).thenComparing(String.CASE_INSENSITIVE_ORDER));
       var names = new ArrayList<String>();
-      for (String name : matches.subList(0, Math.min(matches.size(), CompletionCache.MAX_NAMES)))
-         names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
+      for (String name : matches.subList(0, Math.min(matches.size(), CompletionCache.MAX_NAMES))) {
+         String shown = canInsert(metadata, name, false) ? name : doubleQuoted(metadata, name);
+         if (shown != null) names.add(shown);
+      }
       return new CompletionCache.Loaded(names, scanned && matches.size() <= CompletionCache.MAX_NAMES);
    }
 
@@ -259,7 +261,17 @@ final class JdbcNames {
     */
    static String spelling(DatabaseMetaData metadata, String name, boolean quoted) throws SQLException {
       if (canInsert(metadata, name, quoted)) return name;
-      return name == null || name.length() > 128 || name.isEmpty() ? null : "\"" + name.replace("\"", "\"\"") + "\"";
+      return name == null || name.length() > 128 || name.isEmpty() ? null : doubleQuoted(metadata, name);
+   }
+
+   /**
+    * The double-quoted spelling of a name, only where the driver quotes identifiers with double quotes. Where it uses a
+    * backtick (MySQL without ANSI_QUOTES) or nothing, a double-quoted name would be a string literal or invalid, so the
+    * name is not offered (Codex P1 on #122).
+    */
+   static String doubleQuoted(DatabaseMetaData metadata, String name) throws SQLException {
+      if (!"\"".equals(metadata.getIdentifierQuoteString())) return null;
+      return "\"" + name.replace("\"", "\"\"") + "\"";
    }
 
    private static boolean canInsert(DatabaseMetaData var0, String var1, boolean quoted) throws SQLException {
