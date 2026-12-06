@@ -89,9 +89,22 @@ public final class HistoryCapture implements BundleActivator {
       }
    );
 
+   /**
+    * #72: true when the plug-in JAR sits in DBeaver's OSGi cache (configuration/org.eclipse.osgi/...), where P2 puts it when
+    * the install target has no bundle-pool index. Starting DBeaver with -clean deletes that cache, so the plug-in vanishes.
+    */
+   static boolean runsFromOsgiCache(String bundleLocation) {
+      return bundleLocation != null && bundleLocation.replace('\\', '/').matches("(?s).*/org\\.eclipse\\.osgi/\\d+/data/.*");
+   }
+
+   /** Whether this installation lives in the OSGi cache (see {@link #runsFromOsgiCache}); false when unknown. */
+   static volatile boolean cacheInstall;
+
    public void start(BundleContext var1) {
       active = this;
       this.log = Platform.getLog(var1.getBundle());
+      cacheInstall = runsFromOsgiCache(var1.getBundle().getLocation());
+      if (cacheInstall) this.log.warn("SQL Ghost Text is installed in DBeaver's OSGi cache; starting DBeaver with -clean removes it (#72). Reinstall it from the portable ZIP.");
 
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
