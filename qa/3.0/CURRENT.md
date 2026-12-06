@@ -6,10 +6,11 @@
 - **Baseline numbers (3.2.5):** STANDARD JUnit 492/0 (1 skipped), golden 0/254 incorrect, recall 218/219, useful 1496; Gate 10 not met (#23).
 - **3.2.5 content:** #89 exclusive provider, #88 welcome/preferences, #91 portable offline ZIP (`release.py` writes it; standalone archives discontinued, #94 closed), #92 in-memory suppression, #93 override notice, #99 recovery after a lost connection, 3.2.0 context (#8 #30 #38 #55 #68), experimental index (#83 #85 #86, off by default).
 - **Owner checklist** [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) VA-00..06 + PV-01..07 on the released 3.2.5 (pending; #88 #89 and the 3.2.0 issues stay open until results).
+- **3.3.0 consolidation (owner order 2026-12-07, tracking #121):** one branch `integration/3.3.0` (develop + issue branches #73 #112 #68 #44 #28 #72 #86 #85 #103 #106 #70 #109 + #120, #87 report fix, CI Xvfb fix, docs #114) and ONE acceptance PR; #116 archived (`archive/fix/115-execution-leases`). Pending: isolated STANDARD (`qa/isolated/standard.sh <ref>`), benchmark recovery (stage2-repeat interrupted at ~17/20 slow/critical passes, rerun only missing), installed checks, Codex acceptance, beta. Not run on the owner's Mac: GUI tiers.
 - **Running / next:**
   - Run A (PostgreSQL 10k, 8 profiles) done: screening only, [run-a-scale-10k-screening.md](evidence/bench/run-a-scale-10k-screening.md); found and fixed probe defects (`0edb988`), #103 request volume.
   - Stage 2 screening done (PostgreSQL 1k/100k/1M; StarRocks blocked #104): [stage2-screening.md](evidence/bench/stage2-screening.md).
-  - Stage 2 repeated runs running: `build/slowdb/bench/stage2-repeat/sqlghost_scale_100k` (slow ×10, critical ×10 passes, then drop-check ×3; log `$S/stage2-repeat.log`). Keep the machine otherwise idle; do not edit `qa/slowdb/*`, `qa/isolated/*` or the probe. No P95 from < 20 samples.
+  - Stage 2 repeated runs were killed externally mid-run (`build/slowdb/bench/stage2-repeat/sqlghost_scale_100k`); recover valid passes with the fixed `report.py` (#87), rerun only the missing. No P95 from < 20 samples.
   - #103 fix on develop (3543727): installed check with `tests/ui/MetadataCallTrace.java` after the runs.
   - Release asset contract (#100): `release.py` Standard + Portable + SHA256SUMS from the next release; Standard channel-update check in a networked container after Run A.
   - Download history: `packaging/download_stats.py`, `packaging/update-download-stats.sh` (local, while #19 blocks Actions), `.github/workflows/download-stats.yml`; data in gh-pages `stats/`.
