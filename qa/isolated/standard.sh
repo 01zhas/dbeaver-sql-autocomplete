@@ -11,11 +11,14 @@ DBEAVER_TGZ=${DBEAVER_TGZ:-$REPO/build/qa-tools/dbeaver-ce-26.2.4-linux-aarch64.
 JDK=${QA_LINUX_JDK:-$REPO/build/qa-linux-jdk21}
 SQLITE_JAR=${SQLITE_JAR:-$HOME/.cache/sqlghost/sqlite-jdbc-3.49.1.0.jar}
 ref=${1:-HEAD}; sha=$(git -C "$REPO" rev-parse --verify "$ref^{commit}")
+[[ -d "$REPO/build/qa-dependencies" ]] || echo "warning: build/qa-dependencies missing; JUnit needs network" >&2
 [[ -f "$DBEAVER_TGZ" && -d "$JDK" && -f "$SQLITE_JAR" && -d "$REPO/build/dependencies" ]] || { echo "missing DBeaver tarball, JDK, SQLite jar or build/dependencies" >&2; exit 2; }
 work=$REPO/build/isolated-standard/$sha; log=$REPO/build/isolated-standard/$sha.log
 rm -rf "$work"; mkdir -p "$work/build"
 git -C "$REPO" archive "$sha" | tar -x -C "$work"
 cp -R "$REPO/build/dependencies" "$work/build/dependencies"
+# JUnit libraries come from the host cache: the container has no network (qa/junit.sh would curl them).
+[[ -d "$REPO/build/qa-dependencies" ]] && cp -R "$REPO/build/qa-dependencies" "$work/build/qa-dependencies"
 # The slim image has sha256sum but not shasum (build.sh checks dependencies with shasum -a 256 -c).
 mkdir -p "$work/.shim"; printf '#!/bin/sh\nshift 2\nexec sha256sum "$@"\n' >"$work/.shim/shasum"; chmod +x "$work/.shim/shasum"
 set +e
