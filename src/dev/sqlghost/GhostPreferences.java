@@ -126,8 +126,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
 
-      Group experimental = group("Experimental: persistent metadata index");
-      note(experimental, "Off by default. For a checked connection, table names you accept in the list are saved on this computer "
+      Group experimental = group("Persistent metadata index");
+      note(experimental, "On by default. For a checked connection, table names you accept in the list are saved on this computer "
          + "(names only, never data or credentials), separately for each verified server, database, user, role and search path. "
          + "PostgreSQL only. Saved names are hints: they are always checked against the database before use.");
       indexed = row(new Table(experimental, SWT.CHECK | SWT.BORDER | SWT.V_SCROLL));
@@ -227,7 +227,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    @Override protected void performDefaults() {
       super.performDefaults();
       showProvider(CompletionProvider.GHOST);
-      if (indexed != null) for (TableItem item : indexed.getItems()) item.setChecked(false);
+      if (indexed != null) for (TableItem item : indexed.getItems()) item.setChecked(true);
    }
    @Override protected void initialize() {
       super.initialize();

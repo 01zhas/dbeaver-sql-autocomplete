@@ -38,7 +38,8 @@ public class MetadataIndexTest {
       var index = new MetadataIndex(control, budget, now::get);
       AtomicInteger identityRequests = new AtomicInteger();
       try {
-         // Off by default: no identity request, no store, nothing saved.
+         // Opted out: no identity request, no store, nothing saved.
+         control.optIn("pg", false);
          check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null,
             "identified a datasource that is not opted in");
          check(identityRequests.get() == 0, "identity request without opt-in");

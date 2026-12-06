@@ -28,7 +28,7 @@ final class Diagnostics {
          "Active plugin: " + (bundle == null ? "unavailable" : bundle.getVersion()) +
          "\nDBeaver: " + System.getProperty("eclipse.buildId", "unavailable") +
          "\nConfiguration area: " + configuration +
-         "\nMetadata index (experimental, off by default): " + index +
+         "\nMetadata index (on by default for PostgreSQL; per-connection opt-out): " + index +
          "\n" + CompletionProvider.describe() +
          "\n\nIf the plugin is listed as installed but its preferences are missing, compare this configuration area with the p2 profile in Installation Details. See DIAGNOSTICS-WINDOWS.md alongside the installation archive. Never replace bundles.info with a partial list." + predictions);
    }

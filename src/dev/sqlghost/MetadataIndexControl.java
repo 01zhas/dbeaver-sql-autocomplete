@@ -18,13 +18,14 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.eclipse.jface.preference.IPreferenceStore;
 
 /**
- * #83 (ADR-001): controls of the experimental persistent metadata index. Off by default and opt-in per datasource;
+ * #83 (ADR-001): controls of the persistent metadata index. On by default for every datasource whose identity can be verified
+ * (PostgreSQL), with a per-datasource opt-out;
  * per-connection and global reset; cache epochs so that work started before a reset, opt-out or identity change can
  * never write or show its result afterwards; a workspace-private directory (POSIX 0700, no symbolic links, owned by
  * this user) or no index at all.
  */
 final class MetadataIndexControl {
-   static final String OPT_IN = "metadataIndex.optIn";
+   static final String OPT_OUT = "metadataIndex.optOut";
    static final String SALT = "metadataIndex.salt";
    private static final Set<PosixFilePermission> PRIVATE_DIRECTORY = PosixFilePermissions.fromString("rwx------");
 
@@ -41,19 +42,20 @@ final class MetadataIndexControl {
       this.root = root;
    }
 
+   /** True unless the user turned the index off for this datasource. */
    boolean optedIn(String datasource) {
-      return datasource != null && optedIn().contains(datasource);
+      return datasource != null && !optedOut().contains(datasource);
    }
 
    synchronized void optIn(String datasource, boolean enabled) {
-      Set<String> all = optedIn();
-      if (enabled ? all.add(datasource) : all.remove(datasource)) settings.setValue(OPT_IN, String.join(" ", all));
+      Set<String> all = optedOut();
+      if (enabled ? all.remove(datasource) : all.add(datasource)) settings.setValue(OPT_OUT, String.join(" ", all));
       if (!enabled) reset(datasource);
    }
 
-   private Set<String> optedIn() {
+   private Set<String> optedOut() {
       Set<String> all = new LinkedHashSet<>();
-      for (String id : settings.getString(OPT_IN).split(" ")) if (!id.isBlank()) all.add(id);
+      for (String id : settings.getString(OPT_OUT).split(" ")) if (!id.isBlank()) all.add(id);
       return all;
    }
 

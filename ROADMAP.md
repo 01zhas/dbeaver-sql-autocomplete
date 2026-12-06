@@ -11,6 +11,7 @@ release.
 
 ## Released versions
 
+- [3.3.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.3.0)
 - [3.2.5 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5)
   is the latest stable release. It includes opt-in saved table names in the
   explicit picker.
@@ -135,8 +136,10 @@ tracked in [#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87).
 
 ### [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5)
 
-Verify multiline and combined completion in the installed editor. Keep the
-snippets experiment opt-in.
+Released as stable [3.3.0](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.3.0):
+multiline Ghost Text, SQL snippets, inline Ghost Text beside the dropdown and
+the persistent metadata index are on by default. Accepted limitations are listed
+in the [release notes](RELEASE-NOTES.md#330) and `qa/3.0/DECISIONS.md`.
 
 - [#28](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/28) · Trial
   CASE and ROW_NUMBER snippets with native linked editing, verified column

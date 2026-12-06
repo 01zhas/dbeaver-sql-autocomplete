@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.2.5 is the stable release.** It runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
+> **3.3.0 is the stable release.** It adds multiline Ghost Text, SQL snippets, inline Ghost Text beside the dropdown and a persistent metadata index that is on by default for PostgreSQL. Earlier: 3.2.5 runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
@@ -47,7 +47,7 @@ Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm th
 - **One completion provider at a time**: SQL Ghost Text or DBeaver's own SQL Assist, chosen on first start or in Preferences; switching back restores DBeaver exactly as it was.
 - **Context**: virtual foreign keys for JOINs, temporary tables of the session, schema-qualified column paths and large schema catalogs.
 - **Portable offline ZIP** in every release, and live lookups that **recover after a lost connection**.
-- **Experimental, off by default**: a persistent per-connection index of table names you used (PostgreSQL).
+- **Persistent metadata index, on by default** (PostgreSQL): table names you used, saved per verified connection and revalidated before use; opt out per connection.
 
 ## What's new in 3.0
 
@@ -140,9 +140,9 @@ Not done for 3.0.0, and not claimed:
 - Windows and Linux;
 - five independent users and an independent audit.
 
-The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with experimental multiline, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
+The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with multiline, now the default, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
 
-**3.2.5 performance status.** Installed four-arm measurements (native DBeaver, 3.1.1, 3.2.5 with and without the experimental index) on PostgreSQL and StarRocks with injected network and metadata delays are in progress ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)). Until they finish, no latency or request-reduction advantage on large or slow catalogs is claimed.
+**3.2.5 performance status.** Installed four-arm measurements (native DBeaver, 3.1.1, 3.2.5 with and without the persistent index) on PostgreSQL and StarRocks with injected network and metadata delays are only partly available ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)). Until they finish, no latency or request-reduction advantage on large or slow catalogs is claimed.
 
 ## Privacy
 
