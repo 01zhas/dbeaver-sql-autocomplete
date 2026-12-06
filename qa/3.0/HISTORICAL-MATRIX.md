@@ -19,7 +19,7 @@ Live GitHub state, 2026-12-07, on `integration/3.3.0` (PR #122, tracking #121). 
 | #19 | AWAIT | billing resolved; first Actions run of the Xvfb workflow is PR #122 |
 | #21 | AWAIT | Linux editor tier now passes in the isolated image; MUT-13/16 mutation run in the container remains |
 | #22 | BLOCKED | independent semantic review of WIN-003/WIN-004 is Codex's role (final audit) |
-| #104 | IMPL | StarRocks driver cannot load offline; seed the Maven cache once online, snapshot it |
+| #104 | PART | driver class-load cause fixed (POM closure seeded by `qa/isolated/seed-pom-closure.py`); the native probe on StarRocks still gets no proposals (connection context closes at once); needs a targeted look before the StarRocks arm |
 | #101 #74 #61 #65 | not reproduced | evidence on the issues; close only with the owner or after the final repeat counts |
 | #81 | PART | +17 ms fixed per-invocation overhead vs native; investigate cost, no gate failure |
 | #27 | AWAIT | three-way benchmark exists; four-arm rerun is #87 |
