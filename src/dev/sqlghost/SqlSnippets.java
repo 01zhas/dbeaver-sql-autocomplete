@@ -3,10 +3,11 @@ package dev.sqlghost;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.osgi.framework.Version;
 
 /**
- * #28: explicit multi-field SQL snippets for a new user with no history: a ranking window and a conditional expression.
- * They are offered only in an explicitly opened list at a verified expression site, never automatically and never as
+ * Explicit SQL structures for an editor with no learning history.
+ * They are offered only in an explicitly opened list at a compatible SQL site and never as
  * inline Ghost Text. Accepting one inserts the skeleton and starts linked editing (Tab and Shift+Tab move between the
  * fields, Esc leaves it, one Undo restores the original SQL); each field offers the verified columns in scope. The text
  * contains no business logic, literal value or default choice: a field is a plain word the user replaces.
@@ -14,19 +15,35 @@ import java.util.Locale;
 final class SqlSnippets {
    static final String MARK = "  ·  Snippet";
    static final String GROUP = "group_expression", SORT = "sort_expression", CONDITION = "condition", RESULT = "result", FALLBACK = "fallback";
-   private static final List<String> FIELD_NAMES = List.of(GROUP, SORT, CONDITION, RESULT, FALLBACK);
+   private static final String TYPE = "target_type", NAME = "cte_name", QUERY = "query_expression", RELATION = "source_relation";
+   private static final String ANCHOR = "anchor_query", STEP = "recursive_query", JOINED = "joined_relation";
+   private static final List<String> FIELD_NAMES = List.of(GROUP, SORT, CONDITION, RESULT, FALLBACK,
+      TYPE, NAME, QUERY, RELATION, ANCHOR, STEP, JOINED);
+   private static final String QUERY_MARK = "  ·  Query template";
 
    /** One field of an expanded snippet: its placeholder word and where it sits in the expansion text. */
    record Field(String name, int start, int length) {}
 
    record Expansion(String text, List<Field> fields) {}
 
-   private record Template(String keyword, String body) {}
+   private enum Feature { NONE, CTE, RECURSIVE_CTE, WINDOW_FRAME }
+   private record Template(String keyword, String body, boolean query, Feature feature) {
+      Template(String keyword, String body) { this(keyword, body, false, Feature.NONE); }
+   }
 
    private static final List<Template> TEMPLATES = List.of(
       new Template("ROW_NUMBER", "ROW_NUMBER() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
       new Template("RANK", "RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)"),
-      new Template("CASE", "CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END"));
+      new Template("CASE", "CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END"),
+      new Template("SUM", "SUM(CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END)"),
+      new Template("CAST", "CAST(" + RESULT + " AS " + TYPE + ")"),
+      new Template("WITH", "WITH " + NAME + " AS (" + QUERY + ") SELECT " + RESULT + " FROM " + NAME, true, Feature.CTE),
+      new Template("WITH", "WITH RECURSIVE " + NAME + " AS (" + ANCHOR + " UNION ALL " + STEP
+         + ") SELECT " + RESULT + " FROM " + NAME, true, Feature.RECURSIVE_CTE),
+      new Template("SELECT", "SELECT " + GROUP + ", SUM(" + RESULT + ") FROM " + RELATION + " GROUP BY " + GROUP, true, Feature.NONE),
+      new Template("SELECT", "SELECT " + RESULT + " FROM " + RELATION + " JOIN " + JOINED + " ON " + CONDITION, true, Feature.NONE),
+      new Template("SUM", "SUM(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
+         + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)", false, Feature.WINDOW_FRAME));
 
    /** Window functions need these engines (an unknown dialect gets no snippet rather than a guess). */
    static boolean supported(String dialect, boolean window) {
@@ -40,34 +57,61 @@ final class SqlSnippets {
    /**
     * Snippet rows for {@code site}: an empty prefix or the start of the snippet's keyword, in a select list or another
     * expression site, with nothing but whitespace before and after on the caret's token (no existing OVER or CASE to the
-    * right). {@code right} is the text after the caret on its line.
+    * right). {@code right} is the remaining text of the active statement.
     */
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, String right, boolean lower) {
-      if (site == null || site.slot() != SqlSyntax.Slot.SELECT_LIST && site.slot() != SqlSyntax.Slot.EXPRESSION) return List.of();
+      return choices(site, dialect, Version.emptyVersion, right, lower);
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, Version version, String right, boolean lower) {
+      if (site == null) return List.of();
+      boolean start = site.slot() == SqlSyntax.Slot.START;
+      if (!start && site.slot() != SqlSyntax.Slot.SELECT_LIST && site.slot() != SqlSyntax.Slot.EXPRESSION) return List.of();
       String rest = right == null ? "" : right.stripLeading();
-      if (!rest.isEmpty() && !rest.startsWith(",") && !rest.regionMatches(true, 0, "FROM", 0, 4) && !rest.startsWith(")")) return List.of();
+      if (start ? !rest.isEmpty() && !rest.equals(";")
+            : !rest.isEmpty() && !rest.startsWith(",") && !rest.matches("(?is)FROM\\b.*") && !rest.startsWith(")"))
+         return List.of();
       String prefix = site.prefix();
       List<CompletionChoices.Choice> rows = new ArrayList<>();
       for (Template template : TEMPLATES) {
-         boolean window = !template.keyword().equals("CASE");
-         if (!supported(dialect, window)) continue;
+         if (start != template.query()) continue;
+         boolean window = template.keyword().equals("ROW_NUMBER") || template.keyword().equals("RANK");
+         boolean original = window || template.keyword().equals("CASE");
+         if (original ? !supported(dialect, window) : !analyticalDialect(dialect)) continue;
+         if (!supportsFeature(dialect, version, template.feature())) continue;
          if (!prefix.isEmpty() && !template.keyword().regionMatches(true, 0, prefix, 0, prefix.length())) continue;
          String body = lower ? lowerKeywords(template.body()) : template.body();
-         rows.add(new CompletionChoices.Choice(body, body + MARK, null, false, null, 0, null, null, prefix.length()));
+         rows.add(new CompletionChoices.Choice(body, body + (start ? QUERY_MARK : MARK), null, false, null, 0, null, null, prefix.length()));
       }
       return rows;
    }
 
+   private static boolean analyticalDialect(String dialect) {
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      return id.contains("postgres") || id.contains("mysql") || id.contains("starrocks") || id.contains("sqlite");
+   }
+
+   private static boolean supportsFeature(String dialect, Version version, Feature feature) {
+      if (feature == Feature.NONE) return true;
+      if (version == null) return false;
+      String id = dialect.toLowerCase(Locale.ROOT);
+      if (id.contains("starrocks") && feature == Feature.RECURSIVE_CTE) return false;
+      Version minimum = id.contains("mysql") ? new Version(8, 0, 11)
+         : id.contains("sqlite") ? (feature == Feature.WINDOW_FRAME ? new Version(3, 25, 0) : new Version(3, 8, 3))
+         : id.contains("postgres") ? new Version(8, 4, 0) : new Version(3, 3, 0);
+      return version.compareTo(minimum) >= 0;
+   }
+
    static boolean is(CompletionChoices.Choice choice) {
-      return choice != null && choice.label().endsWith(MARK) && choice.learned() == null && !choice.identifier();
+      return choice != null && (choice.label().endsWith(MARK) || choice.label().endsWith(QUERY_MARK)) && choice.learned() == null && !choice.identifier();
    }
 
    /** The text to insert and its fields in order, found by their placeholder words. */
    static Expansion expand(String body) {
       List<Field> fields = new ArrayList<>();
       for (String name : FIELD_NAMES) {
-         int at = body.indexOf(name);
-         if (at >= 0) fields.add(new Field(name, at, name.length()));
+         var matcher = java.util.regex.Pattern.compile("\\b" + name + "\\b").matcher(body);
+         while (matcher.find()) fields.add(new Field(name, matcher.start(), name.length()));
       }
       fields.sort(java.util.Comparator.comparingInt(Field::start));
       return new Expansion(body, List.copyOf(fields));
@@ -82,7 +126,7 @@ final class SqlSnippets {
 
    private static String lowerKeywords(String body) {
       String result = body;
-      for (String word : List.of("ROW_NUMBER", "RANK", "OVER", "PARTITION BY", "ORDER BY", "DESC", "CASE WHEN", "THEN", "ELSE", "END"))
+      for (String word : List.of("ROW_NUMBER", "RANK", "OVER", "PARTITION BY", "ORDER BY", "DESC", "CASE WHEN", "THEN", "ELSE", "END", "SUM", "CAST", " AS ", "WITH", "RECURSIVE", "UNION ALL", "SELECT", "FROM", "GROUP BY", " JOIN ", " ON ", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"))
          result = result.replace(word, word.toLowerCase(Locale.ROOT));
       return result;
    }
