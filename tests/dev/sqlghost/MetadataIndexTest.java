@@ -152,8 +152,8 @@ public class MetadataIndexTest {
          get(held);
          get(reset);
          for (var read : reads) get(read);
-         check(index.saved("q", "shop", "public", null, TABLE, "p").isDone() || get(index.saved("q", "shop", "public", null, TABLE, "p")) == null,
-            "reads after reset must find the reset identity gone");
+         // One read, awaited: a completed future of any kind (including stale names) must not satisfy this check.
+         check(get(index.saved("q", "shop", "public", null, TABLE, "p")) == null, "reads after reset must find the reset identity gone");
 
          // Production jitter: within [b, 1.2 b], never over the cap.
          for (long b : new long[] {10_000, 160_000, 300_000})
