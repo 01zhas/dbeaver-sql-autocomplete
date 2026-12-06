@@ -4,8 +4,10 @@
 are the primary source for scope and issue progress. This page describes the
 product goals and how to verify them. The roadmap can change with user feedback,
 engineering evidence and product research. Planned versions carry no release
-dates. A milestone percentage counts closed issues. Release readiness also
-requires the relevant verification and an approved release.
+dates. A milestone percentage counts all closed issues, including work marked “not
+planned.” Implemented or shipped work can stay open while verification is
+pending. Release readiness requires the applicable checks and an approved
+release.
 
 ## Released versions
 
@@ -68,7 +70,10 @@ baseline and installed picker testing.
 
 ### [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4)
 
-Use trustworthy catalog and session evidence in everyday SQL authoring.
+Use trustworthy catalog and session evidence in everyday SQL authoring. Core
+paths shipped by 3.2.5. Keep outstanding verification in this milestone and use
+the [3.2.5 acceptance checklist](qa/3.0/MANUAL-ACCEPTANCE-3.2.5.md) for the
+remaining installed-editor checks.
 
 - [#8](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/8) · Investigate DBeaver virtual foreign keys as scoped JOIN evidence.
 - [#30](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/30) · Complete dialect-aware temporal expressions and predicates.
@@ -130,22 +135,28 @@ tracked in [#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87).
 
 ### [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5)
 
-Evaluate two opt-in experiments before considering default enablement.
+Verify multiline and combined completion in the installed editor. Keep the
+snippets experiment opt-in.
 
 - [#28](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/28) · Trial
   CASE and ROW_NUMBER snippets with native linked editing, verified column
   choices and empty learning history.
 - [#44](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/44) · Verify
   multiline inline previews with reserved space and preserved indentation.
+- [#120](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/120) · Show inline Ghost Text
+  alongside the plug-in's dropdown when both have valid candidates.
 
 **Acceptance** · Compare snippets with stock templates on equivalent tasks.
 Verify Tab, Shift+Tab, Escape and compound Undo. For multiline previews verify
 no overlap with SQL below the caret, layout restoration after cancellation,
 wrap, fold and scroll behavior, token-wise acceptance and render latency
-against the single-line baseline.
+against the single-line baseline. With inline and dropdown visible together,
+verify focus, single insertion per key, one-step Undo and cancellation of stale
+suggestions after editor or context changes.
 
-**Dependencies** · Installed SWT/JFace editor tests, native linked-editing
-integration and a measured baseline. Experiments remain opt-in while under review.
+**Dependencies** · Installed SWT/JFace editor tests, native linked editing and
+a measured baseline. Multiline promotion depends on passing its acceptance
+checks.
 
 ### [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7)
 
@@ -191,6 +202,10 @@ gates. The version numbers describe planning horizons and carry no dates.
   installed DBeaver SQL Assist and SQL Ghost Text using equivalent triggers and
   input-to-useful-paint endpoints.
 - [#61](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/61) · Investigate the editor test's first-preview timeout under CPU load.
+- [#115](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/115) and
+  [#117](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/117) · Deferred cloud
+  coordination and setup follow-ups. Track these with infrastructure maintenance
+  while local Claude Code remains the primary implementation workflow.
 
 Use targeted checks for changes and STANDARD for functional packages. Before
 a release, track the applicable [acceptance gates](qa/3.0/ACCEPTANCE-MATRIX.md),
