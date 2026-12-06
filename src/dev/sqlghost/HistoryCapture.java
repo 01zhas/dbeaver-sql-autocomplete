@@ -101,6 +101,7 @@ public final class HistoryCapture implements BundleActivator {
          METADATA_INDEX.livePagesChanged = METADATA::clear;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
+         PredictionEngine.multiline = () -> PredictionEngine.MULTILINE_SPIKE || GhostPreferences.STORE.getBoolean(GhostPreferences.MULTILINE);
          ENGINE.replayValues = () -> FEEDBACK.learnValues && GhostPreferences.STORE.getBoolean(GhostPreferences.REPLAY_VALUES);
          FEEDBACK.open(state.resolve("prediction-history.tsv"), error -> this.log.warn("Could not access SQL Ghost prediction history", error));
          HISTORY.restore(this.historyFile.read());

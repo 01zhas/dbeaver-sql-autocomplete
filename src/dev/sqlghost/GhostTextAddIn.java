@@ -206,10 +206,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                this.widget.addModifyListener(this.onModify);
                this.widget.addCaretListener(this.onCaret);
                this.widget.addPaintListener(this.painter);
-               if (PredictionEngine.MULTILINE_SPIKE) {
-                  this.widget.addVerifyListener(beforeTextChange);
-                  this.viewer.addViewportListener(viewportChanged);
-               }
+               this.widget.addVerifyListener(beforeTextChange);
+               this.viewer.addViewportListener(viewportChanged);
                this.widget.addListener(15, this.onFocusIn);
                this.widget.addListener(16, this.onFocusOut);
                this.viewer.prependVerifyKeyListener(this.onKey);
@@ -270,10 +268,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          this.widget.removeModifyListener(this.onModify);
          this.widget.removeCaretListener(this.onCaret);
          this.widget.removePaintListener(this.painter);
-         if (PredictionEngine.MULTILINE_SPIKE) {
-            this.widget.removeVerifyListener(beforeTextChange);
-            this.viewer.removeViewportListener(viewportChanged);
-         }
+         this.widget.removeVerifyListener(beforeTextChange);
+         this.viewer.removeViewportListener(viewportChanged);
          this.widget.removeListener(15, this.onFocusIn);
          this.widget.removeListener(16, this.onFocusOut);
       }
