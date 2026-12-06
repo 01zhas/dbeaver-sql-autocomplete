@@ -88,3 +88,14 @@ The owner explicitly authorized publishing stable 3.0.1 from the exact verified 
 ## 2026-12-04 — 3.1.0: value replay on by default, CT-044 revised, stable publication authorized
 
 The owner authorized: (1) #50 literal replay on by default in the standard build, with a Preferences option to turn it off and all privacy, validation, scope and learned-value restrictions kept; implemented as preference `replayLearnedValues` (default on, effective only while value learning is on), replacing the JVM flag. (2) Finishing #64 with a CT-044 revision: exact and template replay follow the most recent statement only while its continuation holds at least 65% (the #43 threshold) of the decayed weight of the matching statements; they stop before a contested token, and older statements stand in only on the same path. Golden HIS-003 and HIS-015 changed from MUST (recent minority) to MUST_NOT; mandatory recall denominators change from 221 to 219 accordingly. (3) Publishing stable 3.1.0 once the release requirements are met, without another routine approval. Gate 10 is not lowered.
+
+## 2026-12-07 — Owner acceptance of historical limitations; milestone closure (#121)
+
+The owner explicitly accepted the documented historical limitations and waived further historical owner-side acceptance sessions. These are accepted limitations or waivers, **not passed original gates**:
+
+- **#23 Gate 10:** original criterion 6 was warm gap closure G ≥ 0.25 on analytical-v1; achieved G = 0.135 (displayed S 0.1842, multiline on; 0.088 with it off). The owner accepted the achieved value and retired the original G ≥ 0.25 obligation. Closed as an accepted limitation. No further multiline research.
+- **#24:** editor retention reproduces in stock DBeaver without the plug-in (SQLEditor 1 to 21 after 20 open/close cycles; plug-in objects about 139 KB). Closed as upstream.
+- **#72:** P2 installations that store the JAR in DBeaver's OSGi cache lose it on `-clean` (DBeaver's own profile cache path). Existing warning, portable distribution and the INSTALL.md recovery procedure accepted; no self-healing. Closed as an accepted upstream limitation.
+- **StarRocks:** the current benchmark coverage is accepted. StarRocks latency and request results are unavailable (#104: driver class-load cause fixed, probe still gets no proposals) and are disclosed as unavailable, never estimated.
+- **Historical manual acceptance:** the owner's checklists for historical versions (MANUAL-ACCEPTANCE-3.2.0, 3.2.5 and earlier) are waived. Existing automated and installed (isolated) evidence is used; scenarios without it are listed as unverified in the closing comment of each issue.
+- **Sequencing:** the verified beta is published when the mandatory release gates pass; issues close after publication, with commit, evidence and release references.
