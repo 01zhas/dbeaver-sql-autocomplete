@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The only way an agent merges a pull request into develop. Checks, for the PR's current head SHA:
-#   - target develop, issue-scoped branch name, linked issue ("Closes #N" or "Refs #N") that is still open; or a
-#     release PR develop -> main (RELEASING.md), which needs no issue link;
+#   - target develop, issue-scoped branch name, linked issue ("Closes #N" or "Refs #N") that is still open; or the one
+#     consolidated integration PR integration/<x.y.z> -> develop (AGENTS.md "Integration branch"), whose tracking
+#     issue ("Refs #N") is still open and which is merged with a merge commit so the branches' history survives;
+#     or a release PR develop -> main (RELEASING.md), which needs no issue link;
 #   - tests: GitHub Actions "SQL Ghost QA" checks succeeded, or commit status local/standard is success
 #     (qa/agents/local-gate.sh) while Actions is unavailable (#19);
 #   - independent acceptance: commit status codex/acceptance is success on this SHA (qa/agents/codex-accept.sh), or an
@@ -31,7 +33,7 @@ if [[ "$base" == main && "$head" == develop ]]; then
   : # release PR (RELEASING.md step 4): no issue link; tests and Codex acceptance of the release evidence still required
 else
   [[ "$base" == develop ]] || fail "target is not develop (only develop -> main release PRs may target main)"
-  [[ "$head" =~ ^(feat|fix|perf|docs|audit|test|refactor|chore)/[0-9]+-[a-z0-9-]+$ ]] || fail "branch is not <type>/<issue>-<description>"
+  [[ "$head" =~ ^(feat|fix|perf|docs|audit|test|refactor|chore)/[0-9]+-[a-z0-9-]+$ || "$head" =~ ^integration/[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "branch is not <type>/<issue>-<description> or integration/<x.y.z>"
   issue=$(jq -r .body <<<"$pr" | grep -oiE '(closes|fixes|resolves|refs) #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
   if [[ -z "$issue" ]]; then fail "no linked issue (Closes #N or Refs #N)"
   elif [[ $(gh issue view "$issue" --json state --jq .state 2>/dev/null) != OPEN ]]; then fail "linked issue #$issue is not open"; fi
@@ -67,7 +69,8 @@ if (( ${#problems[@]} )); then
 fi
 echo "MERGE GATE PASSED for PR #$PR at $sha (issue #$issue)"
 if [[ "$MERGE" == --merge ]]; then
-  if [[ "$issue" == release ]]; then gh pr merge "$PR" --squash --match-head-commit "$sha"  # never delete develop
+  if [[ "$head" == integration/* ]]; then gh pr merge "$PR" --merge --match-head-commit "$sha"  # keeps the branches' commits; the branch is deleted after the issues are verified
+  elif [[ "$issue" == release ]]; then gh pr merge "$PR" --squash --match-head-commit "$sha"  # never delete develop
   else gh pr merge "$PR" --squash --delete-branch --match-head-commit "$sha"; fi
   echo "merged $sha"
 fi
