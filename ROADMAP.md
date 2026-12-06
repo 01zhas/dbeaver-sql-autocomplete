@@ -9,8 +9,11 @@ requires the relevant verification and an approved release.
 
 ## Released versions
 
+- [3.2.5 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5)
+  is the latest stable release. It includes opt-in saved table names in the
+  explicit picker.
 - [3.1.1 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1)
-  is the latest stable release (identifier discovery hotfix).
+  delivered the identifier discovery hotfix.
 - [3.1.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.0)
   delivered prediction engine improvements. See the
   [release notes](RELEASE-NOTES.md) for evidence and known limitations; the
@@ -72,6 +75,7 @@ Use trustworthy catalog and session evidence in everyday SQL authoring.
 - [#32](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/32) · Show verified key and index evidence for JOIN and WHERE columns.
 - [#38](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/38) · Discover temporary tables within their actual session lifetime.
 - [#55](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/55) · Offer columns of a visible schema-qualified table while respecting aliases.
+- [#73](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/73) · Discover names requiring quotes and insert the correctly quoted spelling.
 
 **Acceptance** · Test real JDBC behavior by supported dialect and version.
 Distinguish unknown metadata from a negative result. Verify qualified names, key
@@ -94,6 +98,35 @@ Released as stable [3.2.5](https://github.com/01zhas/dbeaver-sql-autocomplete/re
 **Acceptance** · Isolated Linux evidence with the Internet blocked; the owner's
 macOS checklist (#88, #89) is pending. Enterprise-scale performance is measured
 separately in [#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87).
+
+### [Before 3.3.0 — Slow-Network Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/13)
+
+Prioritize the earliest verified opt-in beta for slow database connections
+before the 3.3.0 multiline and snippets milestone.
+
+- [#68](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/68) · Search
+  the active schema for unqualified relation names. Load other scopes when
+  the user qualifies a name or selects a schema.
+- [#85](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/85),
+  [#86](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/86) and
+  [#103](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/103) ·
+  Show eligible cached names promptly, bound database work, and reduce
+  repeated requests for warm metadata. Revalidate saved-only names before
+  insertion.
+- [#112](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/112) · Offer
+  newly created tables from successful SQL execution as soon as their scope
+  and transaction visibility are known.
+- [#113](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/113) ·
+  Reproduce delayed native parameter highlighting or argument hints and
+  resolve any confirmed plug-in regression.
+
+**Acceptance** · Compare the installed beta with stock DBeaver and stable
+SQL Ghost Text under equivalent conditions. Record cold and warm
+input-to-useful-paint P50/P95/P99, coverage, and JDBC request counts with and
+without injected delay. Check cancellation, stale results, schema switching
+and transaction visibility. Preserve warm dropdown P95 below 100 ms and
+engine P95 below 30 ms. The full working-set promotion benchmark remains
+tracked in [#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87).
 
 ### [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5)
 
@@ -165,6 +198,14 @@ including installed behavior, real JDBC, performance, memory and soak,
 mutation coverage and independent review. Record commits, artifact checksums,
 platforms, sample counts and blocked checks. Separate headless, lightweight
 and installed results. Report coverage and accuracy alongside latency.
+
+## [Distribution & Installation — Follow-ups](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/14)
+
+Track [the P2 and `-clean` interaction](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/72)
+and [the Standard and Portable release asset contract](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/100).
+Verify both ZIPs against their checksums, use disposable installation and
+upgrade checks, and verify Portable installation offline. GitHub Milestones
+tracks the full distribution and Continuous QA backlogs.
 
 ## Architecture experiments
 
