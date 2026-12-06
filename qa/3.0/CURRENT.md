@@ -13,6 +13,7 @@
   - #103 fix on develop (3543727): installed check with `tests/ui/MetadataCallTrace.java` after the runs.
   - Release asset contract (#100): `release.py` Standard + Portable + SHA256SUMS from the next release; Standard channel-update check in a networked container after Run A.
   - Download history: `packaging/download_stats.py`, `packaging/update-download-stats.sh` (local, while #19 blocks Actions), `.github/workflows/download-stats.yml`; data in gh-pages `stats/`.
+- **WIP checkpoint 2026-12-06 (cloud, unverified):** #103 Codex addendum (shared table facts never recover after a transient JDBC failure): `ColumnInspector.sharedFacts` keeps a complete record 10 min, a record with a failed section 30 s; test `factsRecovery` in ColumnInspectorTest. Not run: cloud setup hit 429 (#117); javac showed no errors in the two touched files. Next: `. build/cloud-env.sh`, `./test.sh fast ColumnInspector`, then PR `fix/103-facts-recovery`, `@codex review`. Merge gate still blocked by #110 (owner); open PRs #107 #108 #111 #114 #116 have clean Codex reviews.
 - **Open defects:** #101 intermittent provider probe under load; #72 `-clean`; #65; #21 macOS focus.
 - **Slow-database environment:** `qa/slowdb/slowdb.sh` (Toxiproxy + metaproxy + PostgreSQL/StarRocks, profiles local…unavailable), `bench.sh`, `report.py`, `drop-check.sh`; catalogs `sqlghost_scale_{1k,10k,100k,1m}`.
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
