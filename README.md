@@ -160,15 +160,18 @@ Latest stable release · [3.2.5](https://github.com/01zhas/dbeaver-sql-autocompl
 | [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/4?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) |
 | [3.2.5 — Exclusive Completion, Onboarding & Portable Distribution](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/12?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) |
 | [Persistent Metadata Index — Experimental](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/11?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) |
+| [Pre-3.3.0 — Slow-Network Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/13) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/13?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/13) |
 | [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/5?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) |
 | [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/7?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) |
 | [3.5.0 — JOIN USING Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/8?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) |
 | [4.0.0 — Compound Query Assistance](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/9) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/9?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/9) |
+| [Distribution & Installation — Follow-ups](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/14) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/14?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/14) |
 | [Continuous QA — Quality & Infrastructure](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/6?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) |
 
-Percentages track closed issues in GitHub Milestones. Release readiness also
-depends on the applicable acceptance checks. See the [public roadmap](ROADMAP.md)
-for goals, dependencies and experimental features.
+Badges count GitHub issues that are closed, including work marked “not planned.”
+Shipped or implemented work can stay open while verification is pending.
+Release readiness requires the applicable acceptance checks. See the
+[public roadmap](ROADMAP.md) for goals, dependencies and experimental features.
 
 ## Documentation
 
