@@ -215,6 +215,25 @@ public class TempRelationsTest {
    }
 
    /** #112: a table or view the session created is offered at once, in its schema, for a limited time. */
+   /** Codex on #122: ALTER keeps a permanent relation's schema and expiry; a no-op IF NOT EXISTS proves no columns. */
+   private static void codexFindings() {
+      long now = 1_000_000;
+      var temp = new TempRelations(() -> now);
+      Object a = new Object();
+      java.util.function.BooleanSupplier auto = () -> true;
+      temp.executed(a, "CREATE TABLE sales.orders (id int)", auto, "public");
+      temp.executed(a, "ALTER TABLE sales.orders ADD COLUMN total int", auto, "public");
+      check(temp.names(a, "ord").isEmpty(), "an altered permanent relation must not become a temporary name: " + temp.names(a, "ord"));
+      check(temp.createdNames(a, "ord", "sales", "public", now).contains("orders"), "schema survives ALTER");
+      check(temp.createdNames(a, "ord", "sales", "public", now + TempRelations.PERMANENT_TTL_MS + 1).isEmpty(), "expiry survives ALTER");
+      check(temp.createdColumns(a, "orders", "sales", "public", now) == null, "columns are unknown after ALTER");
+      temp.executed(a, "CREATE TABLE IF NOT EXISTS audit_log (imaginary int)", auto, "public");
+      check(temp.createdNames(a, "audit", null, "public", now).contains("audit_log"), "the relation itself is still offered");
+      check(temp.createdColumns(a, "audit_log", null, "public", now) == null, "IF NOT EXISTS: columns unknown");
+      temp.executed(a, "CREATE TABLE plain_tbl (real_col int)", auto, "public");
+      check(List.of("real_col").equals(temp.createdColumns(a, "plain_tbl", null, "public", now)), "a plain CREATE keeps its columns");
+   }
+
    private static void created() {
       long t0 = 1_000_000;
       var temp = new TempRelations(() -> t0);
@@ -222,7 +241,7 @@ public class TempRelationsTest {
       var none = new MetadataSuggestions.Result(List.of(), List.of("orders_archive"), null, true);
       var unqualified = new SqlCompletionContext.Target(null, null, "ord", null);
       var inSales = new SqlCompletionContext.Target(null, new SqlCompletionContext.Name("sales", false), "ord", null);
-      temp.executed(a, "CREATE TABLE IF NOT EXISTS sales.orders_new (id int, total numeric)", true);
+      temp.executed(a, "CREATE TABLE sales.orders_new (id int, total numeric)", true);
       temp.executed(a, "CREATE TABLE orders_local (id int)", () -> true, "sales");
       var inActive = MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "sales", t0);
       check(inActive.names().containsAll(List.of("orders_new", "orders_local", "orders_archive")), "created names in the active schema: " + inActive.names());
@@ -256,6 +275,7 @@ public class TempRelationsTest {
 
    public static void main(String[] args) throws Exception {
       units();
+      codexFindings();
       created();
       var file = java.nio.file.Files.createTempFile("sgt", ".db");
       try {

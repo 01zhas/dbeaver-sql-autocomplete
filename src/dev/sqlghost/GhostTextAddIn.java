@@ -1385,8 +1385,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       int modelOffset = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(context.offset()) : context.offset();
       EditorStatement statement = editorStatement(modelOffset);
       if (statement == null) return List.of();
-      var sources = java.util.Objects.requireNonNullElse(SqlCompletionContext.columnSources(statement.sql(), statement.cursor()),
-         SqlCompletionContext.quotedColumnSources(statement.sql(), statement.cursor()));
+      var sources = SqlCompletionContext.scopeSources(statement.sql(), statement.cursor());
       if (sources == null) return List.of();
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
       if (scope == null) return List.of();

@@ -40,6 +40,7 @@ final class TempRelations {
       + "(TABLE|VIEW)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:(?:pg_temp|temp)\\s*\\.\\s*)?(" + IDENT + ")(?=[\\s(;]|$)");
    private static final Pattern CREATE_PERMANENT = Pattern.compile("(?is)CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:UNLOGGED\\s+)?"
       + "(TABLE|VIEW)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")(?=[\\s(;]|$)");
+   private static final Pattern IF_NOT_EXISTS = Pattern.compile("(?is)\\bIF\\s+NOT\\s+EXISTS\\b");
    private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(.+?)\\s*(?:\\b(?:CASCADE|RESTRICT)\\b\\s*)?;?\\s*$");
    private static final Pattern ALTER = Pattern.compile("(?is)ALTER\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(?:(?:pg_temp|temp|" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
    private static final Pattern RENAME = Pattern.compile("(?is).*\\bRENAME\\s+TO\\s+(" + IDENT + ")\\s*;?\\s*");
@@ -99,7 +100,7 @@ final class TempRelations {
             Relation old = map.remove(key(alter.group(1)));
             if (old == null) continue;
             String name = renamed != null ? renamed : old.name();
-            map.put(key(name), new Relation(name, null, old.dropOnCommit()));
+            map.put(key(name), new Relation(name, null, old.dropOnCommit(), old.schema(), old.permanent(), old.at()));
          }
       }
    }
@@ -196,7 +197,8 @@ final class TempRelations {
       String name = unquote(create.group(3));
       String rest = text.substring(create.end()).stripLeading();
       List<String> columns = null;
-      if (kind.equalsIgnoreCase("TABLE") && rest.startsWith("(")) {
+      // IF NOT EXISTS may be a no-op on an existing table: its column list proves nothing (Codex P1 on #122).
+      if (kind.equalsIgnoreCase("TABLE") && rest.startsWith("(") && !IF_NOT_EXISTS.matcher(create.group()).find()) {
          int end = closing(rest);
          if (end > 0) columns = columns(rest.substring(1, end));
       }

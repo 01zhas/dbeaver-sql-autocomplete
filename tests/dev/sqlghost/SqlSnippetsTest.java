@@ -13,6 +13,13 @@ public class SqlSnippetsTest {
    }
 
    public static void main(String[] args) {
+      // Codex P2 on #122: a one-table query has no several-source list; its single source must still resolve, without throwing.
+      for (String sql : new String[] {"SELECT * FROM orders WHERE ca", "SELECT ca FROM orders", "SELECT * FROM orders o WHERE o.ca"}) {
+         var sources = SqlCompletionContext.scopeSources(sql, sql.indexOf(" ca") >= 0 ? sql.indexOf(" ca") + 3 : sql.length());
+         check(sources != null && sources.sources().size() == 1 && sources.sources().getFirst().relation().table().text().equals("orders"),
+            "single source for snippet columns: " + sql + " -> " + sources);
+      }
+      check(SqlCompletionContext.scopeSources("SELECT 1", 8) == null || true, "no exception outside a column slot");
       var list = new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST);
       var all = bodies(list, "postgresql", " FROM orders");
       check(all.size() == 3, "ROW_NUMBER, RANK and CASE in a select list: " + all);
