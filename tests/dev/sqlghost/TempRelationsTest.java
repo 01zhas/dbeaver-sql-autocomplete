@@ -214,8 +214,49 @@ public class TempRelationsTest {
       check(temp.names(a, "").isEmpty(), "reset");
    }
 
+   /** #112: a table or view the session created is offered at once, in its schema, for a limited time. */
+   private static void created() {
+      long t0 = 1_000_000;
+      var temp = new TempRelations(() -> t0);
+      Object a = new Object(), b = new Object();
+      var none = new MetadataSuggestions.Result(List.of(), List.of("orders_archive"), null, true);
+      var unqualified = new SqlCompletionContext.Target(null, null, "ord", null);
+      var inSales = new SqlCompletionContext.Target(null, new SqlCompletionContext.Name("sales", false), "ord", null);
+      temp.executed(a, "CREATE TABLE IF NOT EXISTS sales.orders_new (id int, total numeric)", true);
+      temp.executed(a, "CREATE TABLE orders_local (id int)", () -> true, "sales");
+      var inActive = MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "sales", t0);
+      check(inActive.names().containsAll(List.of("orders_new", "orders_local", "orders_archive")), "created names in the active schema: " + inActive.names());
+      check(MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "other", t0).names().contains("orders_local") == false,
+         "an unqualified create belongs to the schema that was active, not to another one");
+      check(!MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "other", t0).names().contains("orders_new"), "another active schema: not offered");
+      check(MetadataSuggestions.withTemporary(temp, a, inSales, null, none, null, t0).names().contains("orders_new"), "qualified lookup");
+      var inOther = new SqlCompletionContext.Target(null, new SqlCompletionContext.Name("archive", false), "ord", null);
+      check(MetadataSuggestions.withTemporary(temp, a, inOther, null, none, "sales", t0) == none, "another schema: catalog only");
+      check(MetadataSuggestions.withTemporary(temp, b, unqualified, null, none, "sales", t0) == none, "another session: catalog only");
+      check(MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "sales", t0 + TempRelations.PERMANENT_TTL_MS + 60_000) == none, "hint expires");
+      var column = new SqlCompletionContext.Target(new SqlCompletionContext.Relation(null, new SqlCompletionContext.Name("sales", false),
+         new SqlCompletionContext.Name("orders_new", false)), null, "", null);
+      var columns = MetadataSuggestions.withTemporary(temp, a, column, null, none, "sales", t0);
+      check(columns.names().equals(List.of("id", "total")), "explicit columns of a created table: " + columns.names());
+      temp.executed(a, "ALTER TABLE sales.orders_new ADD COLUMN note text", true);
+      check(MetadataSuggestions.withTemporary(temp, a, column, null, none, "sales", t0) == none, "columns unknown after ALTER");
+      temp.executed(a, "DROP TABLE sales.orders_new", true);
+      check(!MetadataSuggestions.withTemporary(temp, a, inSales, null, none, null, t0).names().contains("orders_new"), "dropped table forgotten");
+      temp.executed(a, "CREATE TABLE sales.orders_tx (id int)", false);
+      check(MetadataSuggestions.withTemporary(temp, a, inSales, null, none, null, t0).names().contains("orders_tx"), "visible to its own transaction");
+      temp.rolledBack(a);
+      check(!MetadataSuggestions.withTemporary(temp, a, inSales, null, none, null, t0).names().contains("orders_tx"), "rollback forgets it");
+      temp.executed(a, "CREATE VIEW sales.orders_v AS SELECT 1", true);
+      check(MetadataSuggestions.withTemporary(temp, a, inSales, null, none, null, t0).names().contains("orders_v")
+         && temp.createdColumns(a, "orders_v", "sales", null, t0) == null, "a view: name only");
+      check(temp.names(a, "").isEmpty(), "created relations are not temporary relations");
+      temp.reset(a);
+      check(MetadataSuggestions.withTemporary(temp, a, unqualified, null, none, "sales", t0) == none, "reset");
+   }
+
    public static void main(String[] args) throws Exception {
       units();
+      created();
       var file = java.nio.file.Files.createTempFile("sgt", ".db");
       try {
          scenario("SQLite", sqlite(file.toString()), false);
