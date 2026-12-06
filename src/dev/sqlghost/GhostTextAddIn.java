@@ -618,6 +618,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             // The list chooses identifiers; Ghost Text continues the SQL elsewhere (and again after acceptance).
             if (offerNameList) {
                openAutomaticColumnPicker(var1, var3, statement);
+               // #120: the list does not hide a valid inline continuation; both are shown and each may be accepted.
+               if (var1.endsLine() && !nativeAssistActive) {
+                  predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline,
+                     semantic, false, foreignKeyGhost);
+               }
                return;
             }
             if (var1.endsLine()) {
