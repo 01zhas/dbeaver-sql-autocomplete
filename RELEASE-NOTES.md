@@ -1,5 +1,24 @@
 # Release Notes
 
+## 3.3.0-beta.1
+
+Pre-release. Plug-in version `3.3.0.v202612062006-beta1`. Updates 3.2.5 in place.
+
+### What's new since 3.2.5
+
+- **Multiline Ghost Text** (#44) and **SQL snippets** (#28), **inline Ghost Text beside the dropdown** (#120), **quoted names** (#73), **new tables at once** (#112), **schema discovery** (#68), **saved names in automatic lists** (#86), bounded and adaptive metadata work (#85, #103).
+
+### Known limitations (accepted by the owner, 2026-12-07)
+
+- Starting DBeaver with `-clean` after an ordinary P2 installation removes the plug-in (DBeaver's own profile setting); use the portable archive, see INSTALL.md (#72).
+- Closed SQL editors are retained in stock DBeaver without the plug-in (#24).
+- Gate 10 warm length: G = 0.135 against the original 0.25 target (#23, accepted).
+- StarRocks benchmark results are unavailable (#104); none are claimed.
+
+### Verification
+
+See qa/3.0/evidence/release-3.3.0-beta.1.md.
+
 ## 3.2.5
 
 Stable release. Plug-in version `3.2.5.v202612050555`. Updates 3.1.1 and every 3.2 pre-release in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.

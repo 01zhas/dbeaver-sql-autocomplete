@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.3.0-beta.1 — 2026-12-07 (pre-release)
+
+Plug-in version `3.3.0.v202612062006-beta1`. See [release notes](RELEASE-NOTES.md#330-beta1).
+
+- Multiline Ghost Text (#44, preference on by default) and dialect-aware SQL snippets with editable fields (#28, explicit list only).
+- Inline Ghost Text and the dropdown are shown together; Tab accepts the inline continuation (#120).
+- Names that need quoting are offered before a quote is typed (#73); tables created in a successful execution appear immediately (#112); schemas and relations inside a chosen schema (#68); saved names in automatic lists (#86).
+- Metadata: bounded optional work queue, adaptive soft TTL of 2-60 minutes, retry of failed key/index lookups after 30 s (#85, #103).
+- The Installation preferences page and INSTALL.md describe the `-clean` limitation of ordinary P2 installs (#72).
+- Test and QA infrastructure: Xvfb editor tier in CI, isolated STANDARD, corrected benchmark aggregation (#87, #106, #70, #109).
+
 ## 3.2.5 — 2026-12-05
 
 Plug-in version `3.2.5.v202612050555`. Stable release; contains 3.2.0 Beta 1 and 3.2.5 Beta 1 and 2. See [release notes](RELEASE-NOTES.md#325).
