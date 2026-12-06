@@ -366,7 +366,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
+   /** #28: true while a snippet's linked fields are being edited; Ghost Text stays out of the way (Tab belongs to the fields). */
+   private boolean snippetSession;
+
    private void refresh() {
+      if (snippetSession) return;
       if (!syncProvider()) return;
       GhostTextAddIn.Context var1 = this.currentContext();
       String mode = GhostPreferences.STORE.getString(GhostPreferences.MODE);
@@ -642,6 +646,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var13 != null && var13.slot() == SqlSyntax.Slot.START ? this.editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
             var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && !var13.prefix().isEmpty()
                ? this.editor.getSQLDialect().getMatchedKeywords(var13.prefix()) : List.of());
+         // #28: snippets, in an explicitly opened list only.
+         if (var2 && !automaticPicker && var13 != null) {
+            int lineEnd = widget.getOffsetAtLine(widget.getLineAtOffset(var1.offset())) + widget.getLine(widget.getLineAtOffset(var1.offset())).length();
+            var withSnippets = new java.util.ArrayList<Object>(var15);
+            withSnippets.addAll(SqlSnippets.choices(var13, this.editor.getSQLDialect().getDialectId(),
+               widget.getTextRange(var1.offset(), Math.max(0, lineEnd - var1.offset())), "lower".equals(SqlHistory.keywordStyle(syntaxContext))));
+            var15 = withSnippets;
+         }
          int var16 = var2 ? 96 : 8;
          List var17 = var8 == null ? List.of() : (var2 && !var8.names().isEmpty() ? JdbcNames.suffixes(var8.names(), var10, var7, var16) : var8.suffixes());
          List var18 = CompletionChoices.withSyntax(CompletionChoices.combine(var17, var10, var11, var12, var16), var15, var16);
@@ -1189,7 +1201,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void keyPressed(VerifyEvent event) {
-      if (!event.doit || widget == null || widget.isDisposed()) return;
+      if (!event.doit || widget == null || widget.isDisposed() || snippetSession) return;
       if (pendingSaved != null) { // #86: typing, Escape or any other key cancels a pending saved-name check
          pendingSaved = null;
          status("");
@@ -1358,7 +1370,80 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.valuePicker = false;
    }
 
+   /** The verified columns of the relations visible at the caret, from cached metadata only (empty while it is cold). */
+   private List<String> scopeColumns(Context context) {
+      int modelOffset = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(context.offset()) : context.offset();
+      EditorStatement statement = editorStatement(modelOffset);
+      if (statement == null) return List.of();
+      var sources = java.util.Objects.requireNonNullElse(SqlCompletionContext.columnSources(statement.sql(), statement.cursor()),
+         SqlCompletionContext.quotedColumnSources(statement.sql(), statement.cursor()));
+      if (sources == null) return List.of();
+      var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
+      if (scope == null) return List.of();
+      var columns = new java.util.ArrayList<String>();
+      boolean several = sources.sources().size() > 1;
+      for (var source : sources.sources()) {
+         var cached = HistoryCapture.METADATA.cached(scope, new SqlCompletionContext.Target(source.relation(), null, "", source.localColumns()));
+         for (String name : cached.names()) columns.add(several ? source.qualifier() + "." + name : name);
+      }
+      return columns;
+   }
+
+   /** #28: inserts the snippet's skeleton and starts linked editing over its fields; one Undo reverts the whole session. */
+   private boolean expandSnippet(Context context, CompletionChoices.Choice choice) {
+      if (!viewer.isEditable() || !widget.getEditable()) return false;
+      int replace = choice.replace();
+      if (replace > context.prefix().length()) return false;
+      var expansion = SqlSnippets.expand(choice.suffix());
+      List<String> columns = scopeColumns(context);
+      int start = context.offset() - replace;
+      clear();
+      var undo = viewer.getUndoManager();
+      if (undo != null) undo.beginCompoundChange();
+      boolean linked = false;
+      try {
+         widget.replaceTextRange(start, replace, expansion.text());
+         widget.setSelection(start + expansion.text().length());
+         int base = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(start) : start;
+         var document = viewer.getDocument();
+         var model = new org.eclipse.jface.text.link.LinkedModeModel();
+         for (var field : expansion.fields()) {
+            var proposals = SqlSnippets.fieldColumns(field.name(), columns).stream()
+               .map(column -> (org.eclipse.jface.text.contentassist.ICompletionProposal) new org.eclipse.jface.text.contentassist.CompletionProposal(
+                  column, base + field.start(), field.length(), column.length()))
+               .toArray(org.eclipse.jface.text.contentassist.ICompletionProposal[]::new);
+            var group = new org.eclipse.jface.text.link.LinkedPositionGroup();
+            group.addPosition(new org.eclipse.jface.text.link.ProposalPosition(document, base + field.start(), field.length(), 0, proposals));
+            model.addGroup(group);
+         }
+         if (!expansion.fields().isEmpty()) {
+            model.forceInstall();
+            model.addLinkingListener(new org.eclipse.jface.text.link.ILinkedModeListener() {
+               @Override public void left(org.eclipse.jface.text.link.LinkedModeModel left, int flags) {
+                  snippetSession = false;
+                  var manager = viewer == null ? null : viewer.getUndoManager();
+                  if (manager != null) manager.endCompoundChange();
+                  if (widget != null && !widget.isDisposed()) scheduleRefresh();
+               }
+               @Override public void suspend(org.eclipse.jface.text.link.LinkedModeModel suspended) { }
+               @Override public void resume(org.eclipse.jface.text.link.LinkedModeModel resumed, int flags) { }
+            });
+            var ui = new org.eclipse.jface.text.link.LinkedModeUI(model, viewer);
+            ui.setExitPosition(viewer, base + expansion.text().length(), 0, Integer.MAX_VALUE);
+            snippetSession = true;
+            ui.enter();
+            linked = true;
+         }
+      } catch (Exception | LinkageError failed) {
+         snippetSession = false; // the skeleton stays as plain text; editing continues normally
+      } finally {
+         if (!linked && undo != null) undo.endCompoundChange();
+      }
+      return true;
+   }
+
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {
+      if (SqlSnippets.is(choice)) return !partial && expandSnippet(context, choice);
       if (CompletionChoices.saved(choice)) {
          if (partial || choice.column() == null || choice.column().relation() == null) return false;
          confirmSaved(context, choice);
