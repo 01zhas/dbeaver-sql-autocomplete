@@ -963,7 +963,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
       if (pickerOpen) {
-         clearPreview();
+         // #120: the list and the inline continuation are shown together; an inline one that is still current is not hidden by the list.
+         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates);
+         if (inline != null) show(context, inline, modelOffset);
+         else if (preview == null || !preview.context().equals(context)) clearPreview();
          // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
          if (automaticPicker && !loading && candidates.stream().noneMatch(CompletionChoices.Choice::identifier)) {
             closePicker();
@@ -1216,6 +1219,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       boolean popupFocused = focus != null && focus.getShell() == picker.getShell();
       boolean writable = viewer.isEditable() && widget.getEditable() && !widget.getBlockSelection()
          && widget.getSelectionRanges().length == 2 && widget.getSelectionCount() == 0;
+      boolean inlineBesideList = preview != null && preview.context().equals(currentContext()) && modifiers == 0 && key == SWT.TAB;
       if (writable && !popupFocused && automaticPicker && picker != null) {
          if (modifiers == SWT.SHIFT && key == SWT.TAB && picker.loadSamples()) {
             event.doit = false;
@@ -1238,7 +1242,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   event.doit = false;
                   return;
                }
-            } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB) && picker.acceptSelection()) {
+            } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList) && picker.acceptSelection()) {
                event.doit = false;
                return;
             }

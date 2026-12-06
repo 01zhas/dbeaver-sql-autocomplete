@@ -333,6 +333,13 @@ final class CompletionChoices {
       return candidates.stream().limit(limit).map(Candidate::choice).toList();
    }
 
+   /** #120: the learned continuation of a list that may also be drawn inline beside it, or null when there is none. */
+   static Choice inlineBesideList(List<Choice> list) {
+      for (Choice choice : list)
+         if (choice.learned() != null && !choice.identifier() && choice.replace() == 0 && !choice.suffix().isEmpty()) return choice;
+      return null;
+   }
+
    record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,
          int cursorBack, DatabaseCapabilities.FunctionInfo function, String columnAlias, int replace) {
       /** {@code replace}: characters left of the caret that the insertion replaces (a typed prefix, #33); list only, never inline. */
