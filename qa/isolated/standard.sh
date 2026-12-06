@@ -28,7 +28,7 @@ docker run --rm --init --label "$LABEL" --network none --shm-size=1g ${DOCKER_CP
     mkdir -p /tmp/db && tar -xzf /in/dbeaver.tar.gz -C /tmp/db
     export JAVA_HOME=/jdk PATH=/jdk/bin:$PATH DBEAVER_PLUGIN_DIR=$(dirname "$(find /tmp/db -maxdepth 4 -type d -name plugins | head -1)")/plugins
     export SQLITE_JAR=/in/sqlite.jar QA_PYTHON=python3
-    export PATH=/work/.shim:$PATH
+    export PATH=/work/.shim:$PATH QA_REQUIRE_GIT=1
     cd /work && ./build.sh && xvfb-run -a -s "-screen 0 1600x1000x24" bash ${QA_TRACE:+-x} ./test.sh standard' >"$log" 2>&1
 rc=$?
 set -e

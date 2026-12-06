@@ -9,7 +9,7 @@ GATE = pathlib.Path(__file__).parents[2] / "qa" / "agents" / "local-gate.sh"
 ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 
-@unittest.skipUnless(shutil.which("git"), "git is not installed (the isolated STANDARD image has none)")
+@unittest.skipUnless(shutil.which("git") or os.environ.get("QA_REQUIRE_GIT"), "git is not installed")
 class LocalGateTest(unittest.TestCase):
     """Runs local-gate.sh against a throw-away repository with stub gh, build.sh and test.sh."""
 
