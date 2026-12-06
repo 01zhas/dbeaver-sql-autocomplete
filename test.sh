@@ -213,5 +213,10 @@ fi
 if [[ "$mode" == standard ]]; then
   "${QA_PYTHON:-python3}" -m unittest discover -s tests/unit -p 'test_*.py'
   run_junit "$@"
+  # The GUI editor tier takes keyboard focus; hosts that must not run it on a desktop set QA_SKIP_EDITOR=1 (#109).
+  if [[ "${QA_SKIP_EDITOR:-0}" == 1 ]]; then
+    printf '%s\n' 'EDITOR TIER: SKIPPED (QA_SKIP_EDITOR=1); not verified on this run'
+    exit 3
+  fi
   run_editor
 fi
