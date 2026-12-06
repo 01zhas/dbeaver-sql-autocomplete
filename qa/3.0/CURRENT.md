@@ -18,3 +18,4 @@
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
 - Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> POSTGRES_URL=jdbc:postgresql://…/acceptance?user=agent ./test.sh standard`; `./test.sh editor`.
+- **Cloud run 2026-12-06 14:15 UTC:** no other active session found (last GitHub activity 10:26 UTC). `qa/cloud/setup.sh` still fails with HTTP 429 (#117), so no build or gate ran and no code changed. Next: when #117 clears, run PRs #116, #111, #108, #107 through `local-gate.sh` (Codex found no major issues on their head SHAs), merge, then #112/#103/#113 (Pre-3.3.0).
