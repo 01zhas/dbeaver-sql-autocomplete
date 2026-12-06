@@ -8,11 +8,12 @@ Claude Code implements; Codex audits and accepts; GitHub (issues, labels, pull r
 | Capability check | [qa/cloud/verify.sh](../cloud/verify.sh) `[--isolated] [--slowdb]` | both |
 | Test evidence on a PR's head SHA | [local-gate.sh](local-gate.sh) `<pr>` → status `local/standard` | Claude |
 | Independent verdict on a PR's head SHA | [codex-accept.sh](codex-accept.sh) `<pr> accept\|reject "<summary>"` → status `codex/acceptance` | Codex only |
+| Execution lease, heartbeat, handoff, stale-branch pruning | [lease.sh](lease.sh) `acquire\|heartbeat\|release\|status\|prune-branches\|bench-active` | Claude, every session |
 | Merge | [merge-gate.sh](merge-gate.sh) `<pr> [--merge]` | Claude |
 | Role guard | [claude-guard.sh](claude-guard.sh) via [.claude/settings.json](../../.claude/settings.json) | Claude Code hook |
 | CI (once Actions works, #19) | [.github/workflows/qa.yml](../../.github/workflows/qa.yml) job `regression`; [p2-smoke.yml](../../.github/workflows/p2-smoke.yml) per release | GitHub |
 
-Labels: `claimed: claude` (an implementation session owns the issue), `review: codex` (PR awaits audit), `audit finding` (found by Codex), `blocking` (must be fixed before merge or release).
+Labels: `claimed: claude` (informational; the execution lease below is the lock), `review: codex` (PR awaits audit), `audit finding` (found by Codex), `blocking` (must be fixed before merge or release).
 
 ## Environment capabilities
 
@@ -43,12 +44,15 @@ No step needs a paid API. Stable releases still need your explicit approval.
 
 ## Worker prompts
 
-**Claude (implementation):** "Follow AGENTS.md 'Roles and review'. Recover state (qa/3.0/CURRENT.md, issues labeled `claimed: claude`, PRs labeled `review: codex`), answer open Codex findings first, then claim the next actionable issue and run the loop until the stop condition."
+**Claude (implementation, hourly):** "Follow AGENTS.md 'Roles and review'. Run `qa/agents/lease.sh acquire <session-id>`; if it exits 3 report the live holder and stop. Otherwise recover state (`lease.sh status` note, qa/3.0/CURRENT.md, PRs labeled `review: codex`), answer open Codex findings first, then the next actionable issue, heartbeating every 15 minutes, until the stop condition or low resources. Finish with `lease.sh release <session-id> done|handoff|blocked --note <next action>` and `lease.sh prune-branches --apply --session <id> --keep <your branch>` (prune first, then release)."
 
 **Codex (audit):** "Follow qa/agents/CODEX.md. Audit every open PR labeled `review: codex` and record a verdict on its head SHA; if none, run a system audit within the existing backlog. Do not implement production code."
 
 ## Stop and recovery
 
-- Stop: AGENTS.md "Roles and review" — no actionable issue, no open finding or review thread. To stop agents at any time: remove `claimed: claude` labels you want released, or close the session; nothing is merged without the gate.
-- Recovery: an interrupted session left its work on its branch or as a WIP commit; the next session resumes from `qa/3.0/CURRENT.md` and the labels. Claims idle for 24 hours may be taken over with a comment.
+- Stop: AGENTS.md "Roles and review" — no actionable issue, no open finding or review thread. To stop agents at any time: run `lease.sh release <id> blocked` (or let a lease lapse) and pause the schedule; nothing is merged without the gate.
+- Leases: the lock is the git ref `refs/leases/implementation`, updated only by compare-and-swap push (`--force-with-lease` on the SHA that was read), so overlapping hourly runs cannot both own it. TTL 45 min (`LEASE_TTL`), renewed by heartbeat, total cap 6 h (`LEASE_MAX_HOLD`). States: FREE, ACTIVE (live holder: others stop), INTERRUPTED (expired without release: next session takes over and resumes the pushed work, the old holder's late heartbeat is refused), HANDOFF and BLOCKED (released with a note), DONE. An open PR is pending review or resumable work, not a lock. A worst-case crash delays the next hourly run by at most one TTL; the run after it takes over.
+- Branches: `lease.sh prune-branches` deletes only remote `ccr-*`/`claude/*` branches that are fully contained in `develop`, have no open PR, are older than an hour (commit date, a heuristic), are not the caller's, and are deleted pinned to the checked SHA only by the live lease holder (so run it before `release`); it fails closed when open PRs cannot be listed. Dry run without `--apply`.
+- Benchmarks: `lease.sh bench-active` is true only for a `*.running` marker (`pid=`, `host=`) with a live pid on this host; notes are not evidence. The benchmark driver should write the marker (follow-up, not edited while a run is in progress).
+- Recovery: an interrupted session left its work on its branch or as a WIP commit; the next session resumes from the lease note, `qa/3.0/CURRENT.md` and the open PRs.
 - Undo a bad merge: revert commit through a normal PR (never force-push); a published release is never overwritten, a fix ships as the next beta.
