@@ -23,8 +23,6 @@ class DownloadStatsTest(unittest.TestCase):
         self.assertEqual(snap["packages_total"], 6)
         self.assertEqual(snap["other_assets_total"], 12)
 
-<<<<<<< HEAD
-=======
     def test_standard_portable_and_discontinued_archives_are_split(self):
         snap = stats.snapshot([release("v3.3.0", False, {"sql-ghost-text-3.3.0.zip": 5, "sql-ghost-text-3.3.0-portable.zip": 2, "SHA256SUMS.txt": 4}),
                                release("v3.2.5", False, {"sql-ghost-text-3.2.5-p2.zip": 3, "sql-ghost-text-3.2.5-portable.zip": 1}),
@@ -32,7 +30,6 @@ class DownloadStatsTest(unittest.TestCase):
         self.assertEqual((snap["packages_standard"], snap["packages_portable"], snap["packages_discontinued_archives"]), (8, 3, 7))
         self.assertEqual(snap["packages_total"], 18)
 
->>>>>>> work
     def test_stable_and_prerelease_are_separate_and_drafts_ignored(self):
         snap = stats.snapshot([release("v3.2.5", False, {"a.zip": 5}), release("v3.2.5-beta.2", True, {"b.zip": 3, "c.tar.gz": 1}),
                                release("v9", False, {"d.zip": 100}, draft=True)], NOW)

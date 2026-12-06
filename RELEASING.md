@@ -53,26 +53,17 @@ After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Mi
    python3 packaging/release.py build 3.0.0-beta.1
    ```
 
-<<<<<<< HEAD
-   This writes `build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-p2.zip`, the portable offline ZIP
-   `sql-ghost-text-3.0.0-beta.1-portable.zip` (#91: the same verified bytes under the offline name) and `SHA256SUMS.txt`
-   with both. Run the offline release checklist below on that exact ZIP, including the offline acceptance:
-=======
    This writes the release asset contract (#100) to `build/release/3.0.0-beta.1/` and checks it
    (`release.py assets`): the **Standard** ZIP `sql-ghost-text-3.0.0-beta.1.zip` (the P2 repository plus a reference
    to its own channel: beta for pre-releases, stable otherwise), the **Portable** ZIP
    `sql-ghost-text-3.0.0-beta.1-portable.zip` (#76 #91: no references, no URLs) and one `SHA256SUMS.txt` with both.
    Both ZIPs carry byte-identical plug-in, feature and artifact files from one `package.py` run; only `content.xml`
    differs. Run the offline release checklist below on the exact Portable ZIP, including the offline acceptance:
->>>>>>> work
 
    ```bash
    qa/isolated/offline-check.sh build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-portable.zip <Bundle-Version> <last-stable-p2.zip> <last-stable-Bundle-Version>
    ```
 
-<<<<<<< HEAD
-4. Merge to `main`, tag, and create the GitHub release (pre-release for betas). Attach the P2 ZIP, the portable ZIP and `SHA256SUMS.txt`. Both ZIPs are mandatory for every stable and beta release.
-=======
 4. Merge `develop` to `main` (squash PR passed through `qa/agents/merge-gate.sh <pr> --merge` after Codex's release audit,
    [qa/agents/CODEX.md](qa/agents/CODEX.md); a beta may also be released from `develop`'s tip), tag, and create the GitHub
    release (pre-release for betas) with exactly the three files of step 3, nothing else (no portable DBeaver archives,
@@ -83,7 +74,6 @@ After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Mi
    ```bash
    gh release download v3.0.0-beta.1 -D /tmp/check && python3 packaging/release.py assets /tmp/check 3.0.0-beta.1
    ```
->>>>>>> work
 5. Publish the update site from the attached files: run the **Publish update site** workflow with the tag. The workflow checks the tag, the pre-release flag, the checksum and the bundle version, adds the release, pushes `gh-pages` and verifies the hosted JAR against the ZIP. Configure required reviewers on the `release` environment for a manual approval step.
 
    Without GitHub Actions, run the same steps locally: download the release assets, check them with
@@ -111,16 +101,6 @@ Never replace a published ZIP or release directory with different bytes; fix pro
 - [ ] Build with `--offline` from the prepared cache and package without network access. Verify a missing library reports its path.
 - [ ] Once connected, check that adding the desired online channel and updating still work.
 
-<<<<<<< HEAD
-## Portable offline ZIP checklist (#91)
-
-Every stable and beta release attaches `sql-ghost-text-<label>-portable.zip`. Standalone DBeaver archives are not part
-of the release procedure any more (#91 corrected scope, #94 closed); those published with 3.2.5 Beta 1 and 2 stay as they are.
-
-- [ ] `release.py build` verified both ZIPs offline: exactly the feature, the plug-in and the two P2 metadata files;
-  no repository references; artifact mappings inside the archive; no http/https/ftp location in feature.xml,
-  content.xml or artifacts.xml. `SHA256SUMS.txt` lists both, with identical digests.
-=======
 ## Release asset contract and distribution checklist (#76, #91, #100)
 
 Every stable and beta release attaches exactly `sql-ghost-text-<label>.zip` (Standard), `sql-ghost-text-<label>-portable.zip`
@@ -135,7 +115,6 @@ names (`-p2.zip`; 3.2.5 also `-portable.zip`, identical bytes; Beta 1 and 2 also
   `SHA256SUMS.txt` lists exactly both.
 - [ ] In a disposable DBeaver, installing the Standard ZIP adds its channel, and **Update…** from that channel works
   (needs network access in the test container).
->>>>>>> work
 - [ ] `qa/isolated/offline-check.sh` passes with 0 failures on the exact portable ZIP in disposable DBeaver instances
   with the Internet blocked and every public host routed to a tarpit that never answers: fresh install from the
   local ZIP only, exact version, OSGi activation and editor add-in, completion against the synthetic database,

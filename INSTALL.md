@@ -50,36 +50,6 @@ Version order: each beta has a higher version than the previous one, and each st
 
 ## Network use
 
-<<<<<<< HEAD
-## Install offline from the portable ZIP (no Internet needed)
-
-From 3.2.5 every release includes `sql-ghost-text-<version>-portable.zip`: a self-contained, local-only P2 repository
-for an existing DBeaver installation. It carries the feature, the plug-in and all its runtime libraries (including
-SQLite for the optional metadata index), has no external repository references, no remote artifact mappings and no
-URLs in its metadata, and is byte-for-byte the same verified content as `sql-ghost-text-<version>-p2.zip`. It is not a
-DBeaver distribution: it needs a compatible DBeaver (26.2) and its Java.
-
-1. Download `sql-ghost-text-<version>-portable.zip` and `SHA256SUMS.txt` from the release page into one folder and
-   verify (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`; PowerShell: `Get-FileHash … -Algorithm SHA256`).
-2. In DBeaver: **Help → Install New Software… → Add… → Archive…**, select the ZIP (a USB drive works).
-3. **Clear "Contact all update sites during install to find required software".** This host option makes DBeaver's
-   installer consult the other enabled update sites (dbeaver.io, eclipse.org); the plug-in cannot control it. With it
-   cleared, the installation reads only the ZIP.
-4. Tick **SQL Ghost Text for DBeaver**, **Next**, **Finish**, trust the **Unsigned** row, restart.
-
-The plug-in itself never connects to the Internet: no update check, telemetry or downloads. Only explicit actions
-contact the network: support links you click (#88), online updates you start, and your own database connections.
-DBeaver itself may contact dbeaver.io/dbeaver.com at start-up (its news and update checks); verified not to delay
-start-up or completion when the Internet is blocked or hangs (3.2.5 release evidence). DBeaver may also download JDBC
-drivers the first time you connect to a database type.
-
-Upgrade, roll back and uninstall work as with the P2 ZIP below. The Linux "portable DBeaver" archives published with
-3.2.5 Beta 1 and Beta 2 stay available on those releases; they are not produced any more.
-
-## Install from the P2 ZIP (offline)
-
-The `-p2.zip` and `-portable.zip` assets of a release are identical; older releases have only the P2 ZIP.
-=======
 The plug-in itself never connects to the Internet: no update check, telemetry or downloads, and completion is computed locally from your connection's metadata. Only explicit actions contact the network: support links you click (#88), updates you start, and your own database connections. DBeaver itself may contact dbeaver.io and dbeaver.com at start-up (news and update checks); verified not to delay start-up or completion when the Internet is blocked or hangs (3.2.5 release evidence). DBeaver may also download JDBC drivers the first time you connect to a database type. Keep the network disconnected throughout installation when zero network access is required.
 
 ## Platforms
@@ -94,7 +64,6 @@ One universal plug-in build for every operating system; no OS-specific builds. I
 | Windows x64, macOS x86_64 | Expected to work (same build, bundled natives); not verified |
 
 ## Older releases
->>>>>>> work
 
 Releases up to 3.1.1 attach one P2 ZIP, `sql-ghost-text-<version>-p2.zip`, which also adds its online channel. 3.2.5 Beta 1 and Beta 2 additionally attach Linux "portable DBeaver" archives; they remain available there but are discontinued (#91, #94).
 

@@ -34,11 +34,7 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-<<<<<<< HEAD
-**Offline or for rollback**, download the portable offline ZIP `sql-ghost-text-3.2.5-portable.zip` from the [3.2.5 release](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) and add it with **Add → Archive**; it needs no network access. The P2 ZIP there is the same repository. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
-=======
 **From a file** (offline or for rollback): download a ZIP from the [3.2.5 release](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) and add it with **Add → Archive**, without extracting it. From the next release on, every release has a **Standard** ZIP (recommended; adds the update site for later updates) and a **Portable** ZIP (offline: needs no network access, adds no update site). For 3.2.5 both ZIPs are the offline repository. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
->>>>>>> work
 
 ## See it work
 
@@ -186,11 +182,8 @@ for goals, dependencies and experimental features.
   <img alt="Plug-in downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_total&amp;label=plug-in%20downloads&amp;style=flat-square&amp;color=5B45C2">
   <img alt="Stable" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_stable&amp;label=stable&amp;style=flat-square&amp;color=2E8B74">
   <img alt="Pre-release" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_prerelease&amp;label=pre-release&amp;style=flat-square&amp;color=9A6700">
-<<<<<<< HEAD
-=======
   <img alt="Standard ZIP" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_standard&amp;label=standard&amp;style=flat-square&amp;color=0969da">
   <img alt="Portable ZIP" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_portable&amp;label=portable&amp;style=flat-square&amp;color=0969da">
->>>>>>> work
   <img alt="Last update" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.ts&amp;label=updated&amp;style=flat-square&amp;color=59636e">
 </p>
 
@@ -209,11 +202,7 @@ for goals, dependencies and experimental features.
 
 </details>
 
-<<<<<<< HEAD
-Source: the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) download counters, snapshotted daily into [`stats/`](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json) on GitHub Pages by [`download_stats.py`](packaging/download_stats.py). Only plug-in packages count (P2 ZIP, portable offline ZIP, the discontinued portable archives); checksum files and documents do not. A download is not an installation, and installs from the update site are not counted. History starts with the first snapshot on 2026-12-05; earlier days are not reconstructed. The plug-in itself sends nothing.
-=======
 Source: the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) download counters, snapshotted daily into [`stats/`](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json) on GitHub Pages by [`download_stats.py`](packaging/download_stats.py). Only plug-in packages count: Standard ZIPs (including the older `-p2.zip`), Portable ZIPs and the discontinued portable DBeaver archives; checksum files, documents and GitHub's source archives do not. A download is not an installation, and installs from the update site are not counted. History starts with the first snapshot on 2026-12-05; earlier days are not reconstructed. The plug-in itself sends nothing.
->>>>>>> work
 
 ## Star History
 
