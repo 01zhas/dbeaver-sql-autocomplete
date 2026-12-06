@@ -8,9 +8,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to check, e.g. v3.3.0
+        description: Release tag to check, e.g. v3.3.0 (source=release), or the release label such as 3.3.0 (source=build)
         type: string
         required: true
+      source:
+        description: release = published assets of the tag; build = build the checked-out ref (frozen candidate, before publication)
+        type: choice
+        options: [ release, build ]
+        default: release
+      upgrade_from:
+        description: Tag of the previous stable to upgrade in place from, e.g. v3.2.5 (empty = no upgrade check)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,11 +38,21 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/test-runtime
       - name: Download the release assets
+        if: inputs.source == 'release'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+      - name: Build the candidate assets from this ref
+        if: inputs.source == 'build'
+        shell: bash
+        env:
+          LABEL: ${{ inputs.tag }}
+        run: |
+          ./build.sh
+          python3 packaging/release.py build "${LABEL#v}"
+          mkdir -p assets && cp build/release/"${LABEL#v}"/* assets/
       - name: Asset contract
         shell: bash
         env:
@@ -46,6 +65,21 @@ jobs:
           mkdir -p test-results
           for zip in assets/*.zip; do
             python3 .github/actions/test-runtime/p2-smoke.py "$zip" 2>&1 | tee -a test-results/p2-smoke.log
+          done
+          (cd assets && shasum -a 256 -c SHA256SUMS.txt 2>&1 || sha256sum -c SHA256SUMS.txt 2>&1) | tee -a test-results/checksums.log
+      - name: In-place upgrade from the previous stable
+        if: inputs.upgrade_from != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ inputs.upgrade_from }}
+        run: |
+          set -o pipefail
+          mkdir -p old test-results
+          gh release download "$OLD" --repo "$GITHUB_REPOSITORY" --dir old --pattern "sql-ghost-text-${OLD#v}.zip" --pattern "sql-ghost-text-${OLD#v}-p2.zip"
+          old=$(ls old/*.zip | head -1)
+          for zip in assets/*.zip; do
+            python3 .github/actions/test-runtime/p2-smoke.py "$zip" --upgrade-from "$old" 2>&1 | tee -a test-results/p2-upgrade.log
           done
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

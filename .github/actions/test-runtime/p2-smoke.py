@@ -22,6 +22,7 @@ def digest(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
+    parser.add_argument("--upgrade-from", type=Path, help="older plug-in ZIP installed first, then replaced in place by ARTIFACT")
     args = parser.parse_args()
     app = Path(os.environ["DBEAVER_DIR"]).resolve()
     artifact = args.artifact.resolve()
@@ -36,9 +37,9 @@ def main():
         version = Path(plugin).stem.split("_", 1)[1]
         expected = hashlib.sha256(repository.read(plugin)).digest()
     with tempfile.TemporaryDirectory(prefix="sqlghost-p2-") as workspace:
-        def director(*flags):
+        def director(*flags, source=None):
             subprocess.run(["java", "-jar", str(launcher), "-application", "org.eclipse.equinox.p2.director",
-                            "-repository", f"jar:{artifact.as_uri()}!/", "-destination", str(app),
+                            "-repository", f"jar:{(source or artifact).as_uri()}!/", "-destination", str(app),
                             "-profile", profile_id, "-data", workspace, *flags],
                            cwd=app, timeout=180, check=True)
 
@@ -58,6 +59,17 @@ def main():
 
         feature = "dev.sqlghost.dbeaver.feature.feature.group"
         director("-listInstalledRoots")
+        if args.upgrade_from:
+            old = args.upgrade_from.resolve()
+            with zipfile.ZipFile(old) as repository:
+                (old_plugin,) = [name for name in repository.namelist() if name.startswith("plugins/dev.sqlghost.dbeaver_")]
+                old_version = Path(old_plugin).stem.split("_", 1)[1]
+            director("-installIU", f"{feature}/{old_version}", source=old)
+            # In-place upgrade: one call replaces the old root by the new one; exactly one bundle must remain.
+            director("-uninstallIU", f"{feature}/{old_version}", "-installIU", f"{feature}/{version}")
+            verify_active()
+            print("P2 director in-place upgrade", old_version, "->", version, "verified")
+            director("-uninstallIU", f"{feature}/{version}")
         director("-installIU", f"{feature}/{version}")
         verify_active()
         director("-uninstallIU", f"{feature}/{version}")
