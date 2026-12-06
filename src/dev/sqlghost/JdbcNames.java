@@ -123,13 +123,14 @@ final class JdbcNames {
                            var19++;
                            String var21 = var20.getString("TABLE_NAME");
                            String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
-                           if (canInsert(var0, var22, var3.prefix().startsWith("\""))
+                           String shown = spelling(var0, var22, var3.prefix().startsWith("\""));
+                           if (shown != null
                               && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
                                  : var22.regionMatches(true, 0, var4, 0, var4.length()))
                               && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
                               && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
                               && (var10 == null || sameScope(var0, var10, var21))) {
-                              var18.add(var22);
+                              var18.add(shown);
                            }
                         }
                      }
@@ -154,9 +155,8 @@ final class JdbcNames {
          while (var3.size() < 96 && var4.next()) {
             visited++;
             String var5 = var4.getString(1);
-            if (canInsert(var1, var5, quoted)) {
-               var3.add(var5);
-            }
+            String shown = spelling(var1, var5, quoted);
+            if (shown != null) var3.add(shown);
          }
       }
 
@@ -251,6 +251,15 @@ final class JdbcNames {
       for (String name : matches.subList(0, Math.min(matches.size(), CompletionCache.MAX_NAMES)))
          names.add(canInsert(metadata, name, false) ? name : "\"" + name.replace("\"", "\"\"") + "\"");
       return new CompletionCache.Loaded(names, scanned && matches.size() <= CompletionCache.MAX_NAMES);
+   }
+
+   /**
+    * #73: how a name is listed. A name that can be inserted as typed is listed as is; one that needs quoting (spaces, a
+    * folded case, a leading digit) is listed in quoted spelling, so an unquoted prefix still finds it. Null: not usable.
+    */
+   static String spelling(DatabaseMetaData metadata, String name, boolean quoted) throws SQLException {
+      if (canInsert(metadata, name, quoted)) return name;
+      return name == null || name.length() > 128 || name.isEmpty() ? null : "\"" + name.replace("\"", "\"\"") + "\"";
    }
 
    private static boolean canInsert(DatabaseMetaData var0, String var1, boolean quoted) throws SQLException {

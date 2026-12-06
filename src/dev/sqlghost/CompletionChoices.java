@@ -116,6 +116,26 @@ final class CompletionChoices {
          .toList();
    }
 
+   /**
+    * #73: names that need quoting, listed in quoted spelling by the loader, found by the unquoted fragment typed so far.
+    * Each replaces the typed fragment with the quoted identifier, in the list only. An empty fragment needs no row of
+    * its own: the quoted spelling is then an ordinary suffix choice.
+    */
+   static List<Choice> quotedNames(List<String> names, String fragment, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref,
+         String columnAlias, int limit) {
+      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      String typed = fragment.toLowerCase(java.util.Locale.ROOT);
+      return names.stream().distinct()
+         .filter(name -> name.length() > 2 && name.startsWith("\"") && name.endsWith("\""))
+         .map(name -> new String[] {name, name.substring(1, name.length() - 1).replace("\"\"", "\"")})
+         .filter(pair -> pair[1].toLowerCase(java.util.Locale.ROOT).startsWith(typed) || searchRank(fragment, pair[1], null) >= 2)
+         .sorted(Comparator.<String[]>comparingInt(pair -> pair[1].toLowerCase(java.util.Locale.ROOT).startsWith(typed) ? 0 : 1)
+            .thenComparingInt(pair -> pair[1].length()).thenComparing(pair -> pair[1]))
+         .limit(limit)
+         .map(pair -> new Choice(pair[0], pair[0] + "  ·  " + kind, null, true, ref.apply(pair[1]), 0, null, columnAlias, fragment.length()))
+         .toList();
+   }
+
    static final String SAVED = "Saved name (check)";
 
    /**

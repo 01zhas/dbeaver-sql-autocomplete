@@ -677,6 +677,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
             var18 = annotated;
          }
+         // #73: names that need quoting are found by the unquoted fragment and inserted quoted.
+         if (var2 && var8 != null && var6 != null && !var8.names().isEmpty() && var6.localColumns() == null) {
+            boolean tables = var6.tableSearch();
+            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.quotedNames(var8.names(), var10, tables ? "Table" : "Column",
+               name -> tables ? new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, true)), null)
+                  : var6.relation() == null ? null : new ColumnInspector.Ref(var6.relation(), name),
+               var20 == null ? null : var20.columnAlias(), var16), var16);
+         }
          if (fragmentResult != null && !fragmentResult.names().isEmpty())
             var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
          // #86 (ADR-001): saved table names of an opted-in connection, in an explicitly requested list only, after live rows.
