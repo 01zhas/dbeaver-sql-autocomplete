@@ -51,6 +51,8 @@ final class TempRelations {
    private static final class Session {
       final Map<String, Relation> committed = new LinkedHashMap<>();
       final Map<String, Relation> pending = new LinkedHashMap<>();
+      /** Committed entries a still open transaction dropped or renamed: removed on commit, kept on rollback. */
+      final java.util.Set<String> touched = new java.util.HashSet<>();
    }
 
    private final Map<Object, Session> sessions = Collections.synchronizedMap(new WeakHashMap<>());
@@ -83,18 +85,16 @@ final class TempRelations {
             String key = storageKey(created);
             // IF NOT EXISTS may be a no-op: it never replaces what this session already knows about the relation (Codex on #122).
             if (IF_NOT_EXISTS.matcher(header(text)).find() && (session.pending.containsKey(key) || session.committed.containsKey(key))) return;
-            session.committed.remove(key);
-            session.pending.remove(key);
+            forget(session, key, autoCommit);
             (autoCommit ? session.committed : session.pending).put(key, created);
             return;
          }
          Session session = sessions.get(context);
          if (session == null) return;
-         for (String[] ref : parseDropRefs(text))
-            for (var map : List.of(session.committed, session.pending)) {
-               String found = locate(map, ref[0], ref[1], activeSchema);
-               if (found != null) map.remove(found);
-            }
+         for (String[] ref : parseDropRefs(text)) {
+            String found = resolve(session, ref[0], ref[1], activeSchema);
+            if (found != null) forget(session, found, autoCommitState.getAsBoolean());
+         }
          // ALTER keeps the relation (under its new name after RENAME TO, in its new schema after SET SCHEMA) but its columns are no longer known.
          Matcher alter = ALTER.matcher(text);
          if (!alter.lookingAt()) return;
@@ -103,15 +103,41 @@ final class TempRelations {
          Matcher move = SET_SCHEMA.matcher(text);
          String moved = move.matches() ? unquote(move.group(1)) : null;
          String schema = alter.group(1) == null ? null : unquote(alter.group(1));
-         for (var map : List.of(session.committed, session.pending)) {
-            String found = locate(map, schema, unquote(alter.group(2)), activeSchema);
-            if (found == null) continue;
-            Relation old = map.remove(found);
-            String name = renamed != null ? renamed : old.name();
-            Relation next = new Relation(name, null, old.dropOnCommit(), moved != null && old.permanent() ? moved : old.schema(), old.permanent(), old.at());
-            map.put(storageKey(next), next);
-         }
+         // One visible relation across both maps (a temporary table shadows a permanent one), changed in the transaction it ran in.
+         String found = resolve(session, schema, unquote(alter.group(2)), activeSchema);
+         if (found == null) return;
+         Relation old = session.pending.containsKey(found) ? session.pending.get(found) : session.committed.get(found);
+         boolean autoCommit = autoCommitState.getAsBoolean();
+         Relation next = new Relation(renamed != null ? renamed : old.name(), null, old.dropOnCommit(),
+            moved != null && old.permanent() ? moved : old.schema(), old.permanent(), old.at());
+         String nextKey = storageKey(next);
+         if (!nextKey.equals(found)) forget(session, found, autoCommit);
+         (autoCommit ? session.committed : session.pending).put(nextKey, next);
       }
+   }
+
+   /** Relations visible now: pending ones, then committed ones a running transaction has not dropped or renamed. */
+   private static List<Relation> live(Session session) {
+      List<Relation> relations = new ArrayList<>(session.pending.values());
+      for (var entry : session.committed.entrySet()) if (!session.touched.contains(entry.getKey())) relations.add(entry.getValue());
+      return relations;
+   }
+
+   /** Removes {@code key}; inside a transaction a committed entry is only marked, so a rollback restores it. */
+   private static void forget(Session session, String key, boolean autoCommit) {
+      session.pending.remove(key);
+      if (autoCommit) session.committed.remove(key);
+      else if (session.committed.containsKey(key)) session.touched.add(key);
+   }
+
+   /** The key of the relation a statement names across pending and committed: a temporary table first, then the schema's table. */
+   private static String resolve(Session session, String schema, String name, String activeSchema) {
+      for (boolean temporary : new boolean[] {true, false})
+         for (var map : List.of(session.pending, session.committed)) {
+            String found = locate(map, schema, name, activeSchema, temporary);
+            if (found != null && (map == session.pending || !session.touched.contains(found))) return found;
+         }
+      return null;
    }
 
    private static String header(String text) {
@@ -128,13 +154,11 @@ final class TempRelations {
       return "perm:" + (schema == null ? "?" : schema.toLowerCase(Locale.ROOT)) + "." + key(name);
    }
 
-   /** The key of the relation a statement names: unqualified prefers the session's temporary one, then the active schema's. */
-   private static String locate(Map<String, Relation> map, String schema, String name, String activeSchema) {
+   private static String locate(Map<String, Relation> map, String schema, String name, String activeSchema, boolean temporary) {
       boolean temp = schema == null || schema.equalsIgnoreCase("pg_temp") || schema.equalsIgnoreCase("temp");
-      if (temp && map.containsKey(key(name))) return key(name);
+      if (temporary) return temp && map.containsKey(key(name)) ? key(name) : null;
       if (schema != null && temp) return null;
-      String wanted = schema != null ? schema : activeSchema;
-      String permanent = permanentKey(wanted, name);
+      String permanent = permanentKey(schema != null ? schema : activeSchema, name);
       if (map.containsKey(permanent)) return permanent;
       return schema == null && map.containsKey(permanentKey(null, name)) ? permanentKey(null, name) : null;
    }
@@ -143,6 +167,8 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = sessions.get(context);
          if (session == null) return;
+         for (String key : session.touched) session.committed.remove(key);
+         session.touched.clear();
          for (var entry : session.pending.entrySet())
             if (!entry.getValue().dropOnCommit()) session.committed.put(entry.getKey(), entry.getValue());
          session.pending.clear();
@@ -153,7 +179,10 @@ final class TempRelations {
    void rolledBack(Object context) {
       synchronized (sessions) {
          Session session = sessions.get(context);
-         if (session != null) session.pending.clear();
+         if (session != null) {
+            session.pending.clear();
+            session.touched.clear();
+         }
       }
    }
 
@@ -169,8 +198,7 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = context == null ? null : sessions.get(context);
          if (session == null) return List.of();
-         for (var map : List.of(session.pending, session.committed))
-            for (Relation relation : map.values())
+         for (Relation relation : live(session))
                if (!relation.permanent() && relation.name().toLowerCase(Locale.ROOT).startsWith(typed) && !names.contains(relation.name())) names.add(relation.name());
       }
       return names;
@@ -183,7 +211,7 @@ final class TempRelations {
          Session session = sessions.get(context);
          if (session == null) return null;
          Relation found = session.pending.get(key(relation));
-         if (found == null) found = session.committed.get(key(relation));
+         if (found == null && !session.touched.contains(key(relation))) found = session.committed.get(key(relation));
          return found == null || found.permanent() ? null : found.columns();
       }
    }
@@ -203,8 +231,7 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = context == null ? null : sessions.get(context);
          if (session == null) return List.of();
-         for (var map : List.of(session.pending, session.committed))
-            for (Relation relation : map.values())
+         for (Relation relation : live(session))
                if (visible(relation, schema, activeSchema, now) && relation.name().toLowerCase(Locale.ROOT).startsWith(typed)
                   && !names.contains(relation.name())) names.add(relation.name());
       }
@@ -217,9 +244,8 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = sessions.get(context);
          if (session == null) return null;
-         String at = locate(session.pending, schema, table, activeSchema);
-         Relation found = at != null ? session.pending.get(at) : null;
-         if (found == null && (at = locate(session.committed, schema, table, activeSchema)) != null) found = session.committed.get(at);
+         String at = resolve(session, schema, table, activeSchema);
+         Relation found = at == null ? null : session.pending.containsKey(at) ? session.pending.get(at) : session.committed.get(at);
          return found != null && visible(found, schema, activeSchema, now) ? found.columns() : null;
       }
    }

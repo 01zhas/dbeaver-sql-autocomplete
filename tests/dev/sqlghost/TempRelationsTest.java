@@ -255,6 +255,34 @@ public class TempRelationsTest {
       temp.executed(a, "CREATE TABLE keep_perm (real_col int)", auto, "public");
       temp.executed(a, "CREATE TABLE IF NOT EXISTS keep_perm (imaginary int)", auto, "public");
       check(List.of("real_col").equals(temp.createdColumns(a, "keep_perm", null, "public", now)), "permanent IF NOT EXISTS must not overwrite columns");
+      // Round 3: a rename inside a transaction is undone by a rollback; a temporary table shadows the permanent one.
+      var tx = new TempRelations(() -> now);
+      Object c = new Object();
+      boolean[] txAuto = {true};
+      java.util.function.BooleanSupplier state = () -> txAuto[0];
+      tx.executed(c, "CREATE TABLE public.orders (id int)", state, "public");
+      txAuto[0] = false;
+      tx.executed(c, "ALTER TABLE public.orders RENAME TO renamed", state, "public");
+      check(tx.createdNames(c, "renamed", "public", "public", now).contains("renamed"), "rename visible inside the transaction");
+      check(tx.createdNames(c, "orders", "public", "public", now).isEmpty(), "old name hidden inside the transaction");
+      tx.rolledBack(c);
+      check(tx.createdNames(c, "orders", "public", "public", now).contains("orders"), "rollback restores the old name");
+      check(tx.createdNames(c, "renamed", "public", "public", now).isEmpty(), "rollback forgets the new name");
+      tx.executed(c, "DROP TABLE public.orders", state, "public");
+      tx.rolledBack(c);
+      check(tx.createdNames(c, "orders", "public", "public", now).contains("orders"), "rollback restores a dropped table");
+      tx.executed(c, "ALTER TABLE public.orders RENAME TO kept", state, "public");
+      tx.committed(c);
+      check(tx.createdNames(c, "kept", "public", "public", now).contains("kept") && tx.createdNames(c, "orders", "public", "public", now).isEmpty(),
+         "commit applies the rename");
+      txAuto[0] = true;
+      tx.executed(c, "CREATE TABLE public.shadow (id int)", state, "public");
+      txAuto[0] = false;
+      tx.executed(c, "CREATE TEMP TABLE shadow (t int)", state, "public");
+      tx.executed(c, "ALTER TABLE shadow RENAME TO gone", state, "public");
+      check(tx.createdNames(c, "shadow", "public", "public", now).contains("shadow"), "the permanent table keeps its name");
+      check(tx.createdNames(c, "gone", "public", "public", now).isEmpty(), "no phantom permanent rename");
+      check(tx.names(c, "gone").contains("gone"), "the temporary table was renamed");
    }
 
    private static void created() {
