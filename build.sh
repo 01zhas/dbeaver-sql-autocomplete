@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 bash packaging/fetch-dependencies.sh "$@"
 libraries=()
 while read -r checksum artifact; do
+  artifact=${artifact%$'\r'}
   libraries+=("build/dependencies/${artifact##*/}")
 done < packaging/dependencies.lock
 printf -v library_classpath ":%s" "${libraries[@]}"

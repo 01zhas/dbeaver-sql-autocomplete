@@ -12,6 +12,7 @@ if [[ "$#" -gt 1 ]]; then
 fi
 mkdir -p build/dependencies
 while read -r checksum artifact; do
+  artifact=${artifact%$'\r'}
   destination="build/dependencies/${artifact##*/}"
   if [[ ! -f "$destination" ]]; then
     if [[ "${1:-}" == --offline ]]; then
