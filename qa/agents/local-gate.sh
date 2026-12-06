@@ -5,8 +5,8 @@
 #
 #   qa/agents/local-gate.sh <pr-number>        (environment as for ./test.sh standard: CLAUDE.md or qa/cloud/setup.sh)
 #
-# STANDARD exit 3 means only the known focus-dependent editor check could not run (#21); it is recorded as success
-# with that note, matching the release procedure. Any other failure is recorded as failure.
+# STANDARD exit 3 means the focus-dependent editor tier did not run (#21, or skipped on a desktop host, #109); it is
+# recorded as success with "editor tier NOT run", so reviewers treat GUI behavior as unverified. Any other failure is recorded as failure.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 PR=${1:?usage: local-gate.sh <pr-number>}
@@ -17,17 +17,22 @@ git -C "$REPO" fetch -q origin "pull/$PR/head"
 [[ "$(git -C "$REPO" rev-parse FETCH_HEAD)" == "$sha" ]] || { echo "PR head moved while fetching; rerun" >&2; exit 1; }
 rm -rf "$tree"; git -C "$REPO" worktree add -q --detach "$tree" "$sha"
 trap 'git -C "$REPO" worktree remove --force "$tree" >/dev/null 2>&1 || true' EXIT
-status() { gh api -X POST "repos/$repo/statuses/$sha" -f state="$1" -f context=local/standard -f description="$2" >/dev/null; }
+# GitHub limits a status description to 140 characters.
+status() { gh api -X POST "repos/$repo/statuses/$sha" -f state="$1" -f context=local/standard -f description="${2:0:140}" >/dev/null; }
+# #109: never run the GUI editor tier on an interactive desktop (it takes keyboard focus); Xvfb or a container only.
+if [[ -z "${DISPLAY:-}" || "$(uname -s)" == Darwin ]] && ! command -v xvfb-run >/dev/null; then export QA_SKIP_EDITOR=1; fi
 status pending "build and STANDARD running"
 set +e
 ( cd "$tree" && ./build.sh && \
   if [[ -n "${DISPLAY:-}" ]] || ! command -v xvfb-run >/dev/null; then ./test.sh standard; else xvfb-run -a -s "-screen 0 1600x1000x24" ./test.sh standard; fi ) >"$log" 2>&1
 rc=$?
 set -e
-summary=$(grep -E "tests (successful|failed)|incorrect offers|Mandatory recall" "$log" | tr -s ' ' | tr '\n' ';' | cut -c1-120)
+ok=$(grep -oE "[0-9]+ tests successful" "$log" | head -1 | cut -d' ' -f1); bad=$(grep -oE "[0-9]+ tests failed" "$log" | head -1 | cut -d' ' -f1)
+wrong=$(grep -oE "incorrect offers: [0-9]+/[0-9]+" "$log" | head -1 | cut -d' ' -f3)
+summary="JUnit ${ok:-?} ok/${bad:-?} failed; golden wrong offers ${wrong:-?}"
 case $rc in
-  0) status success "build+STANDARD passed: $summary" ;;
-  3) status success "build+STANDARD passed except known focus check #21: $summary" ;;
+  0) status success "build+STANDARD ok: $summary" ;;
+  3) status success "STANDARD ok, editor tier NOT run: $summary" ;;
   *) status failure "build or STANDARD failed (exit $rc): $summary" ;;
 esac
 echo "local/standard for $sha: exit $rc; log $log"
