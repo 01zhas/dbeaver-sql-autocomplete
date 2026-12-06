@@ -251,7 +251,7 @@ public final class HistoryCapture implements BundleActivator {
             } catch (Exception e) {
                return true; // unknown: treated as committed, so ON COMMIT DROP relations are not offered
             }
-         });
+         }, activeSchema(context).isEmpty() ? null : activeSchema(context));
       } catch (Exception | LinkageError e) {
          // Never disturb query execution; the relation is simply not offered.
       }

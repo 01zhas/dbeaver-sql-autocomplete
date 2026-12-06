@@ -92,7 +92,9 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
-      return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope(var1, var2), var2, var3, var4, var5));
+      var scope = scope(var1, var2);
+      return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope, var2, var3, var4, var5),
+         scope == null ? null : scope.schema(), System.currentTimeMillis());
    }
 
    /**
@@ -101,18 +103,30 @@ final class MetadataSuggestions implements AutoCloseable {
     * one of the same name.
     */
    static Result withTemporary(TempRelations temp, Object context, SqlCompletionContext.Target target, String exact, Result catalog) {
+      return withTemporary(temp, context, target, exact, catalog, null, System.currentTimeMillis());
+   }
+
+   /** As above, and (#112) tables and views this session created, shown at once, before the live metadata lists them. */
+   static Result withTemporary(TempRelations temp, Object context, SqlCompletionContext.Target target, String exact, Result catalog,
+         String activeSchema, long now) {
       if (context == null || target.localColumns() != null || target.prefix().startsWith("\"")) return catalog;
       if (target.tableSearch()) {
-         if (target.schema() != null && !temporarySchema(target.schema().text())) return catalog;
-         List<String> names = temp.names(context, target.prefix());
+         boolean tempSchema = target.schema() == null || temporarySchema(target.schema().text());
+         List<String> names = new java.util.ArrayList<>(tempSchema ? temp.names(context, target.prefix()) : List.of());
+         String schema = target.schema() == null ? null : target.schema().text();
+         for (String created : temp.createdNames(context, target.prefix(), schema, activeSchema, now))
+            if (names.stream().noneMatch(created::equalsIgnoreCase)) names.add(created);
          if (names.isEmpty()) return catalog;
          List<String> merged = new java.util.ArrayList<>(names);
          for (String name : catalog.names()) if (merged.stream().noneMatch(name::equalsIgnoreCase)) merged.add(name);
          return new Result(JdbcNames.suffixes(merged, target.prefix(), exact), merged, catalog.loadIfNeeded(), catalog.complete());
       }
       var relation = target.relation();
-      if (relation.catalog() != null || relation.schema() != null && !temporarySchema(relation.schema().text())) return catalog;
-      List<String> columns = temp.columns(context, relation.table().text());
+      if (relation.catalog() != null) return catalog;
+      List<String> columns = relation.schema() != null && !temporarySchema(relation.schema().text()) ? null
+         : temp.columns(context, relation.table().text());
+      if (columns == null)
+         columns = temp.createdColumns(context, relation.table().text(), relation.schema() == null ? null : relation.schema().text(), activeSchema, now);
       if (columns == null) return catalog;
       return new Result(JdbcNames.suffixes(columns, target.prefix(), exact), columns, null, true);
    }
