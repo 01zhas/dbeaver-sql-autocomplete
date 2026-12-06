@@ -87,6 +87,11 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
 
    protected void createFieldEditors() {
       // #89: exactly one provider; plain radios so Restore Defaults can select the recommended one.
+      if (HistoryCapture.cacheInstall) {
+         Group install = group("Installation");
+         note(install, "Warning: this plug-in is stored in DBeaver's cache. Starting DBeaver with -clean (or clearing its configuration) removes it silently. "
+            + "To keep it, install it from the portable ZIP of the release (it needs no Help > Install New Software step).");
+      }
       Group provider = group("Completion provider");
       ghostProvider = row(new Button(provider, SWT.RADIO)); ghostProvider.setText("SQL Ghost Text (recommended)");
       note(provider, "Ghost Text and the context-aware list. DBeaver's automatic completion is turned off while this is selected; "
