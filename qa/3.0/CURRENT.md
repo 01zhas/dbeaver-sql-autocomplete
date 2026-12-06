@@ -6,6 +6,7 @@
 - **Baseline numbers (3.2.5):** STANDARD JUnit 492/0 (1 skipped), golden 0/254 incorrect, recall 218/219, useful 1496; Gate 10 not met (#23).
 - **3.2.5 content:** #89 exclusive provider, #88 welcome/preferences, #91 portable offline ZIP (`release.py` writes it; standalone archives discontinued, #94 closed), #92 in-memory suppression, #93 override notice, #99 recovery after a lost connection, 3.2.0 context (#8 #30 #38 #55 #68), experimental index (#83 #85 #86, off by default).
 - **Owner checklist** [MANUAL-ACCEPTANCE-3.2.5.md](MANUAL-ACCEPTANCE-3.2.5.md) VA-00..06 + PV-01..07 on the released 3.2.5 (pending; #88 #89 and the 3.2.0 issues stay open until results).
+- **Coordination (#115, PR #116, 2026-12-06):** sessions own the repo through `qa/agents/lease.sh` (atomic ref lease, TTL 45 min, heartbeat, handoff note); labels/PRs are not locks. Live only after #116 merges. PR #111 findings fixed (7aec51e), #108 awaits re-review, #107 awaits verdict; all need `local/standard` + Codex acceptance (#110 owner steps; cloud setup blocked #117).
 - **Running / next:**
   - Run A (PostgreSQL 10k, 8 profiles) done: screening only, [run-a-scale-10k-screening.md](evidence/bench/run-a-scale-10k-screening.md); found and fixed probe defects (`0edb988`), #103 request volume.
   - Stage 2 screening done (PostgreSQL 1k/100k/1M; StarRocks blocked #104): [stage2-screening.md](evidence/bench/stage2-screening.md).
