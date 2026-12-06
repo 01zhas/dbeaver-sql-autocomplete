@@ -17,8 +17,9 @@ final class SqlSnippets {
    static final String GROUP = "group_expression", SORT = "sort_expression", CONDITION = "condition", RESULT = "result", FALLBACK = "fallback";
    private static final String TYPE = "target_type", NAME = "cte_name", QUERY = "query_expression", RELATION = "source_relation";
    private static final String ANCHOR = "anchor_query", STEP = "recursive_query", JOINED = "joined_relation";
+   private static final String UNIT = "date_part", MODIFIER = "date_modifier", PATH = "json_path";
    private static final List<String> FIELD_NAMES = List.of(GROUP, SORT, CONDITION, RESULT, FALLBACK,
-      TYPE, NAME, QUERY, RELATION, ANCHOR, STEP, JOINED);
+      TYPE, NAME, QUERY, RELATION, ANCHOR, STEP, JOINED, UNIT, MODIFIER, PATH);
    private static final String QUERY_MARK = "  ·  Query template";
 
    /** One field of an expanded snippet: its placeholder word and where it sits in the expansion text. */
@@ -26,7 +27,7 @@ final class SqlSnippets {
 
    record Expansion(String text, List<Field> fields) {}
 
-   private enum Feature { NONE, CTE, RECURSIVE_CTE, WINDOW_FRAME }
+   private enum Feature { NONE, CTE, RECURSIVE_CTE, WINDOW_FRAME, EXTRACT, SQLITE_DATE, PG_JSON, MYSQL_JSON, STARROCKS_JSON }
    private record Template(String keyword, String body, boolean query, Feature feature) {
       Template(String keyword, String body) { this(keyword, body, false, Feature.NONE); }
    }
@@ -43,7 +44,12 @@ final class SqlSnippets {
       new Template("SELECT", "SELECT " + GROUP + ", SUM(" + RESULT + ") FROM " + RELATION + " GROUP BY " + GROUP, true, Feature.NONE),
       new Template("SELECT", "SELECT " + RESULT + " FROM " + RELATION + " JOIN " + JOINED + " ON " + CONDITION, true, Feature.NONE),
       new Template("SUM", "SUM(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
-         + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)", false, Feature.WINDOW_FRAME));
+         + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)", false, Feature.WINDOW_FRAME),
+      new Template("EXTRACT", "EXTRACT(" + UNIT + " FROM " + RESULT + ")", false, Feature.EXTRACT),
+      new Template("DATE", "DATE(" + RESULT + ", " + MODIFIER + ")", false, Feature.SQLITE_DATE),
+      new Template("JSON_EXTRACT_PATH_TEXT", "JSON_EXTRACT_PATH_TEXT(" + RESULT + ", " + PATH + ")", false, Feature.PG_JSON),
+      new Template("JSON_EXTRACT", "JSON_EXTRACT(" + RESULT + ", " + PATH + ")", false, Feature.MYSQL_JSON),
+      new Template("GET_JSON_STRING", "GET_JSON_STRING(" + RESULT + ", " + PATH + ")", false, Feature.STARROCKS_JSON));
 
    /** Window functions need these engines (an unknown dialect gets no snippet rather than a guess). */
    static boolean supported(String dialect, boolean window) {
@@ -93,8 +99,13 @@ final class SqlSnippets {
 
    private static boolean supportsFeature(String dialect, Version version, Feature feature) {
       if (feature == Feature.NONE) return true;
-      if (version == null) return false;
       String id = dialect.toLowerCase(Locale.ROOT);
+      if (feature == Feature.EXTRACT) return id.contains("postgres") || id.contains("mysql");
+      if (feature == Feature.SQLITE_DATE) return id.contains("sqlite");
+      if (version == null) return false;
+      if (feature == Feature.PG_JSON) return id.contains("postgres") && version.compareTo(new Version(9, 3, 0)) >= 0;
+      if (feature == Feature.MYSQL_JSON) return id.contains("mysql") && version.compareTo(new Version(5, 7, 8)) >= 0;
+      if (feature == Feature.STARROCKS_JSON) return id.contains("starrocks") && version.compareTo(new Version(3, 3, 0)) >= 0;
       if (id.contains("starrocks") && feature == Feature.RECURSIVE_CTE) return false;
       Version minimum = id.contains("mysql") ? new Version(8, 0, 11)
          : id.contains("sqlite") ? (feature == Feature.WINDOW_FRAME ? new Version(3, 25, 0) : new Version(3, 8, 3))
@@ -126,7 +137,7 @@ final class SqlSnippets {
 
    private static String lowerKeywords(String body) {
       String result = body;
-      for (String word : List.of("ROW_NUMBER", "RANK", "OVER", "PARTITION BY", "ORDER BY", "DESC", "CASE WHEN", "THEN", "ELSE", "END", "SUM", "CAST", " AS ", "WITH", "RECURSIVE", "UNION ALL", "SELECT", "FROM", "GROUP BY", " JOIN ", " ON ", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"))
+      for (String word : List.of("JSON_EXTRACT_PATH_TEXT", "JSON_EXTRACT", "GET_JSON_STRING", "EXTRACT", "DATE", "ROW_NUMBER", "RANK", "OVER", "PARTITION BY", "ORDER BY", "DESC", "CASE WHEN", "THEN", "ELSE", "END", "SUM", "CAST", " AS ", "WITH", "RECURSIVE", "UNION ALL", "SELECT", "FROM", "GROUP BY", " JOIN ", " ON ", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"))
          result = result.replace(word, word.toLowerCase(Locale.ROOT));
       return result;
    }

@@ -89,3 +89,14 @@ Gate using published
 Unknown version omits the version-gated additions. The new recursive CTE
 template is omitted for StarRocks until an appropriate version is verified.
 Documented support and headless contracts do not certify installed behavior.
+
+The candidate adds linked EXTRACT fields for PostgreSQL and MySQL, and a
+DATE expression with an editable modifier for SQLite. JSON templates use
+the documented per-engine functions with editable input and path fields.
+SQLite JSON remains outside the new catalog because a custom build can
+omit JSON and the server version alone cannot prove support.
+
+[PostgreSQL JSON functions](https://www.postgresql.org/docs/current/functions-json.html) ·
+[MySQL JSON search functions](https://dev.mysql.com/doc/refman/8.0/en/json-search-functions.html) ·
+[StarRocks GET_JSON_STRING](https://docs.starrocks.io/docs/sql-reference/sql-functions/json-functions/json-query-and-processing-functions/get_json_string/) ·
+[SQLite date functions](https://sqlite.org/lang_datefunc.html)
