@@ -44,6 +44,9 @@ final class TempRelations {
    private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(.+?)\\s*(?:\\b(?:CASCADE|RESTRICT)\\b\\s*)?;?\\s*$");
    private static final Pattern ALTER = Pattern.compile("(?is)ALTER\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
    private static final Pattern SET_SCHEMA = Pattern.compile("(?is).*\\bSET\\s+SCHEMA\\s+(" + IDENT + ")\\s*;?\\s*");
+   private static final Pattern RENAME_TABLE = Pattern.compile("(?is)RENAME\\s+TABLE\\s+(.+?)\\s*;?\\s*");
+   private static final String MYSQL_IDENT = "(?:" + IDENT + "|`[^`]+`)";
+   private static final Pattern RENAME_PAIR = Pattern.compile("(?is)(?:(" + MYSQL_IDENT + ")\\s*\\.\\s*)?(" + MYSQL_IDENT + ")\\s+TO\\s+(?:(" + MYSQL_IDENT + ")\\s*\\.\\s*)?(" + MYSQL_IDENT + ")");
    private static final Pattern RENAME = Pattern.compile("(?is).*\\bRENAME\\s+TO\\s+(" + IDENT + ")\\s*;?\\s*");
    private static final Pattern ON_COMMIT_DROP = Pattern.compile("(?is)\\bON\\s+COMMIT\\s+DROP\\b");
    private static final Pattern CONSTRAINT = Pattern.compile("(?i)(CONSTRAINT|PRIMARY|FOREIGN|UNIQUE|CHECK|EXCLUDE|LIKE|PERIOD)\\b.*");
@@ -94,6 +97,23 @@ final class TempRelations {
          for (String[] ref : parseDropRefs(text)) {
             String found = resolve(session, ref[0], ref[1], activeSchema);
             if (found != null) forget(session, found, autoCommitState.getAsBoolean());
+         }
+         // MySQL: RENAME TABLE a TO b [, c TO d]; a pair that cannot be parsed forgets what it may have named.
+         Matcher renameTable = RENAME_TABLE.matcher(text);
+         if (renameTable.lookingAt() && renameTable.matches()) {
+            boolean autoCommit = autoCommitState.getAsBoolean();
+            for (String part : renameTable.group(1).split(",")) {
+               Matcher pair = RENAME_PAIR.matcher(part.strip());
+               if (!pair.matches()) continue;
+               String from = resolve(session, pair.group(1) == null ? null : unquote(pair.group(1)), unquote(pair.group(2)), activeSchema);
+               if (from == null) continue;
+               Relation old = session.pending.containsKey(from) ? session.pending.get(from) : session.committed.get(from);
+               String target = pair.group(3) == null ? old.schema() : unquote(pair.group(3));
+               Relation next = new Relation(unquote(pair.group(4)), null, old.dropOnCommit(), old.permanent() ? target : old.schema(), old.permanent(), old.at());
+               forget(session, from, autoCommit);
+               (autoCommit ? session.committed : session.pending).put(storageKey(next), next);
+            }
+            return;
          }
          // ALTER keeps the relation (under its new name after RENAME TO, in its new schema after SET SCHEMA) but its columns are no longer known.
          Matcher alter = ALTER.matcher(text);
@@ -342,7 +362,7 @@ final class TempRelations {
    }
 
    private static String unquote(String name) {
-      return name.startsWith("\"") ? name.substring(1, name.length() - 1) : name;
+      return name.startsWith("\"") || name.startsWith("`") ? name.substring(1, name.length() - 1) : name;
    }
 
    private static String key(String name) {

@@ -285,6 +285,21 @@ public class TempRelationsTest {
       check(tx.names(c, "gone").contains("gone"), "the temporary table was renamed");
    }
 
+   private static void renameTable() {
+      long now = 1_000_000;
+      var temp = new TempRelations(() -> now);
+      Object a = new Object();
+      java.util.function.BooleanSupplier auto = () -> true;
+      temp.executed(a, "CREATE TABLE sales.orders (id int)", auto, "sales");
+      temp.executed(a, "RENAME TABLE sales.orders TO sales.archived", auto, "sales");
+      check(temp.createdNames(a, "orders", "sales", "sales", now).isEmpty(), "the old name is forgotten after RENAME TABLE");
+      check(temp.createdNames(a, "archived", "sales", "sales", now).contains("archived"), "the new name is offered");
+      temp.executed(a, "CREATE TABLE sales.t1 (id int)", auto, "sales");
+      temp.executed(a, "RENAME TABLE `sales`.`t1` TO `sales`.`t2`, archived TO archived2", auto, "sales");
+      check(temp.createdNames(a, "t", "sales", "sales", now).equals(List.of("t2")), "backticks and several pairs: " + temp.createdNames(a, "t", "sales", "sales", now));
+      check(temp.createdNames(a, "archived", "sales", "sales", now).equals(List.of("archived2")), "second pair applied");
+   }
+
    private static void created() {
       long t0 = 1_000_000;
       var temp = new TempRelations(() -> t0);
@@ -327,6 +342,7 @@ public class TempRelationsTest {
    public static void main(String[] args) throws Exception {
       units();
       codexFindings();
+      renameTable();
       created();
       var file = java.nio.file.Files.createTempFile("sgt", ".db");
       try {

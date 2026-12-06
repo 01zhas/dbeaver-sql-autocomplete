@@ -28,6 +28,9 @@ public class SqlSnippetsTest {
 
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);
+      var inWhere = SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION), "postgresql", "", false);
+      check(inWhere.size() == 1 && inWhere.get(0).suffix().startsWith("CASE"), "only CASE in a WHERE-type expression site: " + inWhere.size());
+      check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.EXPRESSION), "sqlite", "", false).isEmpty(), "no ROW_NUMBER in WHERE");
       check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "", false).get(0).replace() == 3,
          "the typed prefix is replaced");
       check(bodies(new SqlSyntax.Site("zzz", SqlSyntax.Slot.SELECT_LIST), "mysql", "").isEmpty(), "no match, no row");

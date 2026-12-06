@@ -51,6 +51,8 @@ final class SqlSnippets {
       for (Template template : TEMPLATES) {
          boolean window = !template.keyword().equals("CASE");
          if (!supported(dialect, window)) continue;
+         // Window functions are only valid in the select list (and ORDER BY): not in WHERE, ON, GROUP BY or HAVING (Codex on #122).
+         if (window && site.slot() != SqlSyntax.Slot.SELECT_LIST) continue;
          if (!prefix.isEmpty() && !template.keyword().regionMatches(true, 0, prefix, 0, prefix.length())) continue;
          String body = lower ? lowerKeywords(template.body()) : template.body();
          rows.add(new CompletionChoices.Choice(body, body + MARK, null, false, null, 0, null, null, prefix.length()));
