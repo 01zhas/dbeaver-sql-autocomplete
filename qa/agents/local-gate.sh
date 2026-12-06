@@ -27,13 +27,18 @@ set +e
   if [[ -n "${DISPLAY:-}" ]] || ! command -v xvfb-run >/dev/null; then ./test.sh standard; else xvfb-run -a -s "-screen 0 1600x1000x24" ./test.sh standard; fi ) >"$log" 2>&1
 rc=$?
 set -e
-ok=$(grep -oE "[0-9]+ tests successful" "$log" | head -1 | cut -d' ' -f1); bad=$(grep -oE "[0-9]+ tests failed" "$log" | head -1 | cut -d' ' -f1)
-wrong=$(grep -oE "incorrect offers: [0-9]+/[0-9]+" "$log" | head -1 | cut -d' ' -f3)
+# Absent matches (build or STANDARD stopped early) must not abort under set -e: rc always reaches the status below.
+ok=$(grep -oE "[0-9]+ tests successful" "$log" | head -1 | cut -d' ' -f1 || true); bad=$(grep -oE "[0-9]+ tests failed" "$log" | head -1 | cut -d' ' -f1 || true)
+wrong=$(grep -oE "incorrect offers: [0-9]+/[0-9]+" "$log" | head -1 | cut -d' ' -f3 || true)
 summary="JUnit ${ok:-?} ok/${bad:-?} failed; golden wrong offers ${wrong:-?}"
 case $rc in
   0) status success "build+STANDARD ok: $summary" ;;
-  3) status success "STANDARD ok, editor tier NOT run: $summary" ;;
+  # An omitted editor tier is blocked, never a pass (AGENTS.md: unavailable GUI = STANDARD blocked). merge-gate.sh needs state
+  # success, so a skipped tier stays unmerged until an isolated (Xvfb/container) run records success on this SHA.
+  3) if grep -q "^EDITOR TIER: SKIPPED" "$log"; then status error "BLOCKED: editor tier not run (no isolated display): $summary"
+     else status success "build+STANDARD ok except known focus check #21: $summary"; fi ;;
   *) status failure "build or STANDARD failed (exit $rc): $summary" ;;
 esac
 echo "local/standard for $sha: exit $rc; log $log"
+if (( rc == 3 )) && grep -q "^EDITOR TIER: SKIPPED" "$log"; then exit 3; fi
 exit $(( rc == 3 ? 0 : rc ))
