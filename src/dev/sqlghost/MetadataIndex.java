@@ -25,6 +25,8 @@ import java.util.function.Supplier;
  */
 final class MetadataIndex implements AutoCloseable {
    static final int MAX_PROOFS = 2_000, MAX_OPEN = 2;
+   /** Optional operations (saved-name reads, admissions) waiting for the worker; more are dropped, never queued (#85). */
+   static final int MAX_QUEUED = 32;
 
    private record Known(MetadataIndexControl.Ticket ticket, MetadataScope scope) {}
 
@@ -40,6 +42,7 @@ final class MetadataIndex implements AutoCloseable {
       return thread;
    });
    /** Open shards, worker thread only; the least recently used one is closed beyond {@value #MAX_OPEN}. */
+   private final java.util.concurrent.atomic.AtomicInteger queued = new java.util.concurrent.atomic.AtomicInteger();
    private final Map<Path, MetadataStore> open = new LinkedHashMap<>(4, 0.75F, true);
    /** Drops the datasource's in-memory pages, so the next lookup is live and can prove names (set by the bundle). */
    volatile java.util.function.Consumer<String> livePagesChanged = ignored -> { };
@@ -120,10 +123,36 @@ final class MetadataIndex implements AutoCloseable {
       boolean proof = known != null && proven != null && proven.contains(name);
       long now = clock.getAsLong();
       if (!admission.observe(name, event, proof, turn, now)) return CompletableFuture.completedFuture(false);
-      return CompletableFuture.supplyAsync(() -> {
+      return optional(() -> {
          MetadataStore store = store(known);
          return store != null && control.current(known.ticket()) && store.admit(List.of(name), now);
-      }, worker);
+      }, false);
+   }
+
+   /**
+    * #85: an optional operation on the worker. At most {@value #MAX_QUEUED} wait at once; beyond that (or after close) the
+    * caller gets the no-hint fallback immediately, so a stalled disk cannot grow a queue, and lifecycle commands
+    * (opt-out, reset, close) keep their place at the head of a short line. Never runs on the caller's thread.
+    */
+   private <T> CompletableFuture<T> optional(Supplier<T> task, T fallback) {
+      if (queued.incrementAndGet() > MAX_QUEUED) {
+         queued.decrementAndGet();
+         return CompletableFuture.completedFuture(fallback);
+      }
+      try {
+         return CompletableFuture.supplyAsync(() -> {
+            queued.decrementAndGet();
+            return task.get();
+         }, worker);
+      } catch (java.util.concurrent.RejectedExecutionException closed) {
+         queued.decrementAndGet();
+         return CompletableFuture.completedFuture(fallback);
+      }
+   }
+
+   /** Test hook: runs a task on the worker (to hold it) without counting as optional work. */
+   CompletableFuture<Void> onWorker(Runnable task) {
+      return CompletableFuture.runAsync(task, worker);
    }
 
    /** Saved names in one exact scope, read on the worker; completes with null when the index has nothing to offer. */
@@ -131,7 +160,7 @@ final class MetadataIndex implements AutoCloseable {
          MetadataStore.Kind kind, String query) {
       Known known = current(datasource);
       if (known == null) return CompletableFuture.completedFuture(null);
-      return CompletableFuture.supplyAsync(() -> {
+      return optional(() -> {
          MetadataStore store = store(known);
          if (store == null || !control.current(known.ticket())) return null;
          try {
@@ -139,7 +168,7 @@ final class MetadataIndex implements AutoCloseable {
          } catch (java.sql.SQLException failed) {
             return null;
          }
-      }, worker);
+      }, null);
    }
 
    /** A known identity change (reconnect, role, catalog or search_path switch): re-identify before any further use. */
