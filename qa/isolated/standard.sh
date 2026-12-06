@@ -16,6 +16,8 @@ work=$REPO/build/isolated-standard/$sha; log=$REPO/build/isolated-standard/$sha.
 rm -rf "$work"; mkdir -p "$work/build"
 git -C "$REPO" archive "$sha" | tar -x -C "$work"
 cp -R "$REPO/build/dependencies" "$work/build/dependencies"
+# The slim image has sha256sum but not shasum (build.sh checks dependencies with shasum -a 256 -c).
+mkdir -p "$work/.shim"; printf '#!/bin/sh\nshift 2\nexec sha256sum "$@"\n' >"$work/.shim/shasum"; chmod +x "$work/.shim/shasum"
 set +e
 docker run --rm --label "$LABEL" --network none --shm-size=1g ${DOCKER_CPUS:+--cpus "$DOCKER_CPUS"} \
   -v "$work:/work" -v "$JDK:/jdk:ro" -v "$DBEAVER_TGZ:/in/dbeaver.tar.gz:ro" -v "$SQLITE_JAR:/in/sqlite.jar:ro" "$IMAGE" bash -c '
@@ -23,7 +25,7 @@ docker run --rm --label "$LABEL" --network none --shm-size=1g ${DOCKER_CPUS:+--c
     mkdir -p /tmp/db && tar -xzf /in/dbeaver.tar.gz -C /tmp/db
     export JAVA_HOME=/jdk PATH=/jdk/bin:$PATH DBEAVER_PLUGIN_DIR=$(dirname "$(find /tmp/db -maxdepth 4 -type d -name plugins | head -1)")/plugins
     export SQLITE_JAR=/in/sqlite.jar QA_PYTHON=python3
-    mkdir -p /tmp/bin && printf "#!/bin/sh\\nshift 2\\nexec sha256sum \"\\$@\"\\n" >/tmp/bin/shasum && chmod +x /tmp/bin/shasum && export PATH=/tmp/bin:$PATH
+    export PATH=/work/.shim:$PATH
     cd /work && ./build.sh && xvfb-run -a -s "-screen 0 1600x1000x24" ./test.sh standard' >"$log" 2>&1
 rc=$?
 set -e
