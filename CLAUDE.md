@@ -27,7 +27,7 @@ Per AGENTS.md "Branches and repository hygiene": permanent branches are only `ma
 
 ## Roles and review
 
-Per AGENTS.md "Roles and review": Claude implements (backlog, regression tests, remediation of Codex findings, verified betas); Codex independently audits, reviews pull requests and records acceptance on the exact head SHA. Claim an issue with `claimed: claude`, open a PR to `develop` labeled `review: codex`, run `qa/agents/local-gate.sh <pr>`, and merge only with `qa/agents/merge-gate.sh <pr> --merge`; never record Codex's verdict or approve your own work (the hook `qa/agents/claude-guard.sh` blocks it). A missing review is not approval. Setup and cloud environment: [qa/agents/README.md](qa/agents/README.md), `bash qa/cloud/setup.sh`.
+Per AGENTS.md "Roles and review": Claude implements (backlog, regression tests, remediation of Codex findings, verified betas); Codex independently audits, reviews pull requests and records acceptance on the exact head SHA. Own the repository only through `qa/agents/lease.sh` (acquire first; exit 3 = another live session, stop; heartbeat every 15 min; release with a next-action note and prune empty `ccr-*` branches at the end; `claimed: claude` is informational), open a PR to `develop` labeled `review: codex`, run `qa/agents/local-gate.sh <pr>`, and merge only with `qa/agents/merge-gate.sh <pr> --merge`; never record Codex's verdict or approve your own work (the hook `qa/agents/claude-guard.sh` blocks it). A missing review is not approval. Setup and cloud environment: [qa/agents/README.md](qa/agents/README.md), `bash qa/cloud/setup.sh`.
 
 ## Autonomous Execution Policy
 
