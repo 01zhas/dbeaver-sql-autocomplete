@@ -696,8 +696,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (fragmentResult != null && !fragmentResult.names().isEmpty())
             var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
-         // #86 (ADR-001): saved table names of an opted-in connection, in an explicitly requested list only, after live rows.
-         if (var2 && !automaticPicker && var6 != null && var6.tableSearch()) {
+         // #86 (ADR-001): saved table names of an opted-in connection, after the live rows, in explicit and automatic lists
+         // (the saved names are what a slow server cannot yet give; each is checked live before it is inserted).
+         if (var2 && var6 != null && var6.tableSearch()) {
             List<String> saved = HistoryCapture.METADATA.saved(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady);
             if (!saved.isEmpty()) {
                var live = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
