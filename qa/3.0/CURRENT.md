@@ -19,3 +19,9 @@
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
 - Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> POSTGRES_URL=jdbc:postgresql://…/acceptance?user=agent ./test.sh standard`; `./test.sh editor`.
+
+## Implementation first, verification last (owner order 2026-12-06)
+- Cloud/orchestration work suspended (#115, #117; PR #116 open, unmerged). Gate fallback proposal awaits the owner on #110. Cloud branches archived as `archive/ccr-a75fe473-*` tags.
+- **Implemented, awaiting final verification** (issue branches, merged without conflicts on `integration/3.3.0`; no PR gate yet): #85 queue bound (PR #118), #103 facts retry (PR #119), #73 quoted names (`feat/73-…`), #112 created tables (`feat/112-…`), #68 deliberate schema discovery (`feat/68-…`), #44 multiline preference default on (`feat/44-…`), #28 SQL snippets (`feat/28-…`), #72 cache-install warning (`fix/72-…`), #86 saved names in automatic lists (`feat/86-…`), test fixes #106/#70/#109 (PRs #107 #108 #111).
+- **Not implemented yet:** #113 (investigation, needs the slow profile), #85 rest (TTL adaptation, StarRocks fixtures), #23 gate 10 (re-measure with multiline on), #87 (benchmark = verification).
+- **Verified so far:** fast targeted tests only. Final phase (after `bfb3dt7gu` repeated benchmark ends; machine must stay quiet): STANDARD in the Linux/Xvfb container (never the Mac GUI tier), installed checks per issue, benchmark reports, mutation, soak, Codex audit, then 3.3.0 beta.
