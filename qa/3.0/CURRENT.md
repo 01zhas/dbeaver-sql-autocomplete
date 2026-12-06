@@ -18,3 +18,4 @@
 - **Blockers:** owner desktop/DBeaver off-limits (isolated Docker instances are authorized, AGENTS.md); Actions billing (#19, deferred); independent holdout/audit/five users need external people.
 - Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Queue: [QUEUE.md](QUEUE.md). Release procedure: [RELEASING.md](../../RELEASING.md).
 - Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`; `QA_ARTIFACT=<zip> POSTGRES_URL=jdbc:postgresql://…/acceptance?user=agent ./test.sh standard`; `./test.sh editor`.
+- **Cloud run 2026-12-06 15:15 UTC:** no active session (last activity 14:13 UTC checkpoint). `qa/cloud/setup.sh` still 429 (#117), second consecutive retry limit reached; no build/gate ran, no code changed. Next: when #117 clears, `local-gate.sh` on PRs #116 #111 #108 #107 (Codex: no major issues on head SHAs), merge via gate, then #112/#103/#113.
