@@ -215,9 +215,19 @@ public class ColumnInspectorTest {
       ColumnInspector.sharedFacts(cache, key, clock, flaky);
       check(loads[0] == 2, "A complete record is not reloaded within 10 minutes");
    }
+   /** #103 (Codex P1): a rendered info built from incomplete facts expires after 30 s, a complete one after 10 minutes. */
+   private static void infoExpiry() {
+      var info = new ColumnInspector.Info("x", 0);
+      long s = java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+      var partial = new ColumnInspector.CachedInfo(0, info, false);
+      var full = new ColumnInspector.CachedInfo(0, info, true);
+      check(ColumnInspector.fresh(partial, 29 * s) == info && ColumnInspector.fresh(partial, 31 * s) == null, "Incomplete info expires at 30 s");
+      check(ColumnInspector.fresh(full, 31 * s) == info && ColumnInspector.fresh(full, 601 * s) == null, "Complete info lives 10 minutes");
+   }
    public static void main(String[] args) throws Exception {
       caseSummary();
       factsRecovery();
+      infoExpiry();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
