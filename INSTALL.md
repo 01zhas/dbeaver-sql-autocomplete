@@ -1,36 +1,56 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.1.1 (plug-in version `3.1.1.v202612041344`) on DBeaver Community Edition 26.2. Tested on 26.2.5, macOS arm64.
+Applies to 3.2.5 (plug-in version `3.2.5.v202612050555`) on DBeaver Community Edition 26.2 with its bundled Java 21. SQL Ghost Text is a plug-in: it installs into an existing DBeaver and does not include DBeaver or Java.
 
 ## Before you start
 
 1. Save open SQL files and close DBeaver normally.
 2. Back up the DBeaver application folder (at least its `configuration` and `p2` folders) and your workspace: `~/Library/DBeaverData/workspace6` on macOS, `%APPDATA%\DBeaverData\workspace6` on Windows, `~/.local/share/DBeaverData/workspace6` on Linux. Learned history, aliases, values and preferences live in the workspace.
 
-## Install from the update site (recommended)
+## Which download?
+
+Every release from 3.3.0 on attaches exactly three files (#100):
+
+| File | Use it when |
+|---|---|
+| `sql-ghost-text-<version>.zip` — **Standard (recommended)** | You want the usual installation and later updates through **Installed Software → Update…**. Installing it also adds the matching update site (stable, or beta for pre-releases). |
+| `sql-ghost-text-<version>-portable.zip` — **Portable (offline)** | The computer has no or restricted Internet access. It installs, upgrades and rolls back from the file alone and adds no update site. |
+| `SHA256SUMS.txt` | Checking that the download is intact. |
+
+Both ZIPs contain the same plug-in and feature files, byte for byte, and the same version; only the update-site entry differs. Both run on Windows, macOS and Linux (see [platforms](#platforms)). The **Source code** archives GitHub adds to every release are for developers.
+
+3.2.5 is the transition release: its files are named `sql-ghost-text-3.2.5-p2.zip` and `sql-ghost-text-3.2.5-portable.zip`, and both are the offline repository (identical bytes). Use either; add the update site below for online updates.
+
+## Install from a ZIP
+
+1. Download the ZIP and `SHA256SUMS.txt` into one folder and verify: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (PowerShell: `Get-FileHash .\<file>.zip -Algorithm SHA256`, then compare).
+2. Open DBeaver: **Help → Install New Software… → Add… → Archive…** and select the ZIP. Do not extract it.
+3. For the **Portable** ZIP, clear **Contact all update sites during install to find required software**. This DBeaver option makes the installer consult other enabled update sites (dbeaver.io, eclipse.org); the plug-in cannot control it. Cleared, the installation reads only the ZIP.
+4. Tick **SQL Ghost Text for DBeaver**, **Next**, **Finish**. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and **Trust Selected** (the plug-in is unsigned; no paid code signing). Restart DBeaver.
+5. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** once, with the version from the release page. Open a SQL editor and type `SEL`.
+
+A newer ZIP installed the same way upgrades in place.
+
+## Install from the update site
 
 | Channel | URL | Contents |
 |---|---|---|
 | Stable | `https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/` | Stable releases only (recommended) |
 | Beta | `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/` | Pre-releases and stable releases |
 
-1. **Help → Install New Software…**
-2. Paste the stable URL into **Work with** and press Enter.
-3. Tick **SQL Ghost Text for DBeaver** (category **DBeaver SQL Editing**), then **Next** and **Finish**.
-4. **Trust Artifacts** asks about unsigned content: tick the **Unsigned** row and click **Trust Selected**. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
-5. Restart DBeaver when asked.
-6. Check: **Help → Installation Information → Installed Software** lists **SQL Ghost Text for DBeaver** `3.1.1.v202612041344` once. Open a SQL editor and type `SEL`.
+**Help → Install New Software…**, paste the URL into **Work with**, press Enter, then continue with step 4 above. If **Trust Authorities** lists `https://dbeaver.io`, that is DBeaver's own site, contacted while P2 resolves the installation.
 
 ## Updates
 
-**Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Update…**: P2 offers the newest version from the channel you added, then **Finish**, trust the unsigned content and restart. **Install New Software** with the channel URL does the same. DBeaver's own **Help → Check for Updates** checks only for new DBeaver versions, not for plug-ins. The plug-in never checks or downloads anything by itself. Updates replace the plug-in in place and keep your workspace data.
+**Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Update…**: P2 offers the newest version from the channel the Standard ZIP or you added, then **Finish**, trust the unsigned content and restart. DBeaver's own **Help → Check for Updates** checks only for new DBeaver versions. The plug-in never checks or downloads anything by itself. Updates replace the plug-in in place and keep your workspace data.
 
-Version order: each beta has a higher version than the previous one, and each stable release has a higher version than its betas: stable 3.1.1 sorts above 3.1.1 Beta 1, 3.1.0 and every earlier release. From the stable channel, **Update…** offers 3.1.1. The beta channel offers the newest release of either kind. To return from a beta to the latest stable release, uninstall and install the stable release as described under rollback. P2 never offers an older version as an update.
+Version order: each beta has a higher version than the previous one, and each stable release has a higher version than its betas. The stable channel offers only stable releases; the beta channel the newest release of either kind. To return from a beta to the latest stable release, uninstall and install the stable release as described under rollback. P2 never offers an older version as an update.
 
-**From 3.0.0, 3.0.1 beta 1 or 3.0.0 beta 6:** learned history, aliases, values and preferences are kept. The history file format and preference keys did not change, and history written by 3.0.0 is still readable by beta 6 if you roll back.
+**From 3.0.0 or later:** learned history, aliases, values and preferences are kept.
 
-**Acceptance candidate `3.0.0.v202612041500-accept1`:** this was never published. 3.0.1 sorts above it, so **Update…** or installing the 3.0.1 ZIP replaces it in place; 3.0.0 could not.
+## Network use
 
+<<<<<<< HEAD
 ## Install offline from the portable ZIP (no Internet needed)
 
 From 3.2.5 every release includes `sql-ghost-text-<version>-portable.zip`: a self-contained, local-only P2 repository
@@ -59,23 +79,24 @@ Upgrade, roll back and uninstall work as with the P2 ZIP below. The Linux "porta
 ## Install from the P2 ZIP (offline)
 
 The `-p2.zip` and `-portable.zip` assets of a release are identical; older releases have only the P2 ZIP.
+=======
+The plug-in itself never connects to the Internet: no update check, telemetry or downloads, and completion is computed locally from your connection's metadata. Only explicit actions contact the network: support links you click (#88), updates you start, and your own database connections. DBeaver itself may contact dbeaver.io and dbeaver.com at start-up (news and update checks); verified not to delay start-up or completion when the Internet is blocked or hangs (3.2.5 release evidence). DBeaver may also download JDBC drivers the first time you connect to a database type. Keep the network disconnected throughout installation when zero network access is required.
 
-1. Download `sql-ghost-text-3.1.1-p2.zip` and `SHA256SUMS.txt` from the [release page](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1) into one folder and verify:
+## Platforms
 
-   ```bash
-   shasum -a 256 -c SHA256SUMS.txt
-   ```
+One universal plug-in build for every operating system; no OS-specific builds. Its only native code is the bundled SQLite JDBC 3.49.1.0 of the optional, off-by-default metadata index, which ships natives for Windows (x86, x86_64, arm64), macOS (x86_64, arm64) and Linux (x86_64, aarch64, ARM, musl and others). Everything else is Java on DBeaver's SWT/JFace.
 
-   In PowerShell: `Get-FileHash .\sql-ghost-text-3.1.1-p2.zip -Algorithm SHA256`, then compare with `SHA256SUMS.txt`.
+| Platform | Status |
+|---|---|
+| Linux aarch64, GTK | Tested installed for 3.2.5 in disposable DBeaver 26.2.4 containers: offline install, upgrade, rollback, completion, keyboard shortcuts, bundled SQLite self-test |
+| Linux x86_64, GTK | Tested installed for 3.2.5 Beta 2 (emulated container); 3.2.5 not re-run |
+| macOS arm64 | Headless test suite on every release; installed UI on the owner's checklist (pending for 3.2.5) |
+| Windows x64, macOS x86_64 | Expected to work (same build, bundled natives); not verified |
 
-2. Disconnect the computer from the network. With a compatible DBeaver already installed, choose **Help → Install New Software… → Add… → Archive…** and select the ZIP, including directly from a USB drive.
-3. Clear **Contact all update sites during install to find required software**. Select **SQL Ghost Text for DBeaver**, finish the installation and restart.
+## Older releases
+>>>>>>> work
 
-The self-contained ZIP carries the feature, plug-in and its runtime libraries. DBeaver's installer may still consult enabled repositories when **Contact all update sites** is checked. Older ZIPs through 3.1.1 also register their online channel. Keep the network disconnected throughout installation when zero network access is required.
-
-For a local upgrade, select the newer ZIP using the same procedure. For future online updates, add the desired channel from the table above when connected, then use **Installed Software → Update…**.
-
-The plug-in is unsigned (owner decision, no paid code signing). Verify the ZIP with `SHA256SUMS.txt` before installing, and trust only the **Unsigned** row for `dev.sqlghost.dbeaver`.
+Releases up to 3.1.1 attach one P2 ZIP, `sql-ghost-text-<version>-p2.zip`, which also adds its online channel. 3.2.5 Beta 1 and Beta 2 additionally attach Linux "portable DBeaver" archives; they remain available there but are discontinued (#91, #94).
 
 ## Upgrade from 2.0
 

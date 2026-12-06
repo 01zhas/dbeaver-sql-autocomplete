@@ -22,6 +22,18 @@ final class ColumnInspector implements AutoCloseable {
    private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
    private record Examples(long at, int rows, int timeout, String text) {}
    private record CachedInfo(long at, Info info) {}
+   /** #103: a table's primary key, imported keys and indexes; null where the driver reported nothing usable. */
+   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) {}
+   /** Where {@link #read(DatabaseMetaData, Ref, FactsSource)} gets a table's facts: read directly, or from a cache. */
+   interface FactsSource {
+      TableFacts get(DatabaseMetaData md, String catalog, String schema, String table, String foundTable) throws SQLException;
+   }
+   private record FactsKey(DBCExecutionContext context, Object defaults, String catalog, String schema, String table, String foundTable) {}
+   private record CachedFacts(long at, TableFacts facts) {}
+   /** Table-level facts shared by every column of a table, so a new column of a known table costs one query (#103). */
+   private final Map<FactsKey, CachedFacts> facts = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
+      protected boolean removeEldestEntry(Map.Entry<FactsKey, CachedFacts> e) { return size() > 64; }
+   });
    private final ExecutorService worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
       new ArrayBlockingQueue<>(16), r -> { Thread t = new Thread(r, "SQL Ghost column details"); t.setDaemon(true); return t; },
       new ThreadPoolExecutor.AbortPolicy());
@@ -78,7 +90,7 @@ final class ColumnInspector implements AutoCloseable {
             }
             Info result;
             try (DBCSession session = open(context)) {
-               result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref) : new Info("JDBC metadata unavailable", Types.OTHER);
+               result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref, cachedFacts(context)) : new Info("JDBC metadata unavailable", Types.OTHER);
                synchronized (pendingInfo) {
                   if (pendingInfo.get(key) == batch) infos.put(key, new CachedInfo(System.nanoTime(), result));
                }
@@ -144,6 +156,7 @@ final class ColumnInspector implements AutoCloseable {
          Key key = key(context, ref);
          infos.remove(key);
          pendingInfo.remove(key);
+         facts.keySet().removeIf(cached -> cached.context() == context); // "Refresh details" re-reads the table's keys too
       }
    }
    /** True when an examples result is a status message rather than database values. */
@@ -160,7 +173,22 @@ final class ColumnInspector implements AutoCloseable {
    private static DBCSession open(DBCExecutionContext context) throws Exception {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
    }
+   private FactsSource cachedFacts(DBCExecutionContext context) {
+      var defaults = context.getContextDefaults();
+      Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
+      return (md, catalog, schema, table, foundTable) -> {
+         var key = new FactsKey(context, cachedDefault, catalog, schema, table, foundTable);
+         var cached = facts.get(key);
+         if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) return cached.facts();
+         var loaded = tableFacts(md, catalog, schema, table, foundTable);
+         facts.put(key, new CachedFacts(System.nanoTime(), loaded));
+         return loaded;
+      };
+   }
    static Info read(DatabaseMetaData md, Ref ref) throws SQLException {
+      return read(md, ref, ColumnInspector::tableFacts);
+   }
+   static Info read(DatabaseMetaData md, Ref ref, FactsSource source) throws SQLException {
       if (ref.table()) return readTable(md, ref.relation());
       var rel = ref.relation();
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
@@ -201,11 +229,10 @@ final class ColumnInspector implements AutoCloseable {
             if (def != null && !def.isBlank()) text.append("\nDefault: ").append(def);
             if (remarks != null && !remarks.isBlank())
                text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
-            try (ResultSet keys = md.getPrimaryKeys(catalog, schema, table)) {
-               while (keys.next()) if (column.equalsIgnoreCase(keys.getString("COLUMN_NAME"))) { text.append("\nPrimary key"); break; }
-            } catch (SQLException ignored) { }
-            appendForeignKeys(md, catalog, schema, table, column, text);
-            appendIndexes(md, catalog, schema, foundTable, foundColumn, text);
+            var known = source.get(md, catalog, schema, table, foundTable);
+            if (known.primaryKey() != null && known.primaryKey().stream().anyMatch(column::equalsIgnoreCase)) text.append("\nPrimary key");
+            appendForeignKeys(known, column, text);
+            appendIndexes(known, foundColumn, text);
             return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
@@ -264,14 +291,48 @@ final class ColumnInspector implements AutoCloseable {
       return new Info("No metadata available for " + table, Types.OTHER);
    }
 
-   private record Index(String name, boolean unique, short kind, java.util.TreeMap<Integer, String> columns, boolean partial) {}
+   record Index(String name, boolean unique, short kind, java.util.TreeMap<Integer, String> columns, boolean partial) {}
 
    /**
     * #32: indexes reported by the driver that contain {@code column}, with its position, uniqueness and kind. Partial
     * and expression indexes are marked. Nothing is shown when the driver reports none or fails: unknown metadata
     * must not read as "unindexed". Read from catalog metadata only (approximate statistics, no row values).
     */
-   static void appendIndexes(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
+   /** A table's primary key, imported keys and indexes, each null when the driver failed (#103: once per table). */
+   static TableFacts tableFacts(DatabaseMetaData md, String catalog, String schema, String table, String foundTable) {
+      List<String> primaryKey = null;
+      try (ResultSet keys = md.getPrimaryKeys(catalog, schema, table)) {
+         primaryKey = new ArrayList<>();
+         while (keys.next()) primaryKey.add(keys.getString("COLUMN_NAME"));
+      } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
+      return new TableFacts(primaryKey, importedKeys(md, catalog, schema, table), indexes(md, catalog, schema, foundTable));
+   }
+
+   static void appendIndexes(TableFacts table, String column, StringBuilder text) {
+      if (table.indexes() == null) return;
+      var lines = new ArrayList<String>();
+      for (var index : table.indexes()) {
+         int position = 0, ordinal = 0;
+         boolean expression = false;
+         for (String part : index.columns().values()) {
+            ordinal++;
+            if (part == null) expression = true;
+            else if (position == 0 && part.equalsIgnoreCase(column)) position = ordinal;
+         }
+         if (position == 0) continue;
+         var notes = new ArrayList<String>();
+         notes.add(index.columns().size() == 1 ? "single column" : (position == 1 ? "leading" : "position " + position) + " of " + index.columns().size());
+         if (index.unique()) notes.add("unique");
+         if (index.kind() == DatabaseMetaData.tableIndexHashed) notes.add("hashed");
+         else if (index.kind() == DatabaseMetaData.tableIndexClustered) notes.add("clustered");
+         if (index.partial()) notes.add("partial: applies only where its condition holds");
+         if (expression) notes.add("contains expressions");
+         lines.add((position == 1 ? 0 : 1) + "\nIndex " + index.name() + " (" + String.join(", ", notes) + ")");
+      }
+      lines.stream().sorted().limit(4).forEach(line -> text.append(line.substring(1)));
+   }
+
+   private static List<Index> indexes(DatabaseMetaData md, String catalog, String schema, String table) {
       var indexes = new LinkedHashMap<String, Index>();
       try (ResultSet rows = md.getIndexInfo(catalog, schema, table, false, true)) {
          while (rows.next()) {
@@ -298,28 +359,9 @@ final class ColumnInspector implements AutoCloseable {
             }
          }
       } catch (SQLException | RuntimeException e) {
-         return;
+         return null;
       }
-      var lines = new ArrayList<String>();
-      for (var index : indexes.values()) {
-         int position = 0, ordinal = 0;
-         boolean expression = false;
-         for (String part : index.columns().values()) {
-            ordinal++;
-            if (part == null) expression = true;
-            else if (position == 0 && part.equalsIgnoreCase(column)) position = ordinal;
-         }
-         if (position == 0) continue;
-         var notes = new ArrayList<String>();
-         notes.add(index.columns().size() == 1 ? "single column" : (position == 1 ? "leading" : "position " + position) + " of " + index.columns().size());
-         if (index.unique()) notes.add("unique");
-         if (index.kind() == DatabaseMetaData.tableIndexHashed) notes.add("hashed");
-         else if (index.kind() == DatabaseMetaData.tableIndexClustered) notes.add("clustered");
-         if (index.partial()) notes.add("partial: applies only where its condition holds");
-         if (expression) notes.add("contains expressions");
-         lines.add((position == 1 ? 0 : 1) + "\nIndex " + index.name() + " (" + String.join(", ", notes) + ")");
-      }
-      lines.stream().sorted().limit(4).forEach(line -> text.append(line.substring(1)));
+      return List.copyOf(indexes.values());
    }
 
    /** #32: the details report an index whose first column is this column (usable for an equality or range on it alone). */
@@ -328,21 +370,28 @@ final class ColumnInspector implements AutoCloseable {
          && !line.contains("partial") && !line.contains("contains expressions"));
    }
 
-   private static void appendForeignKeys(DatabaseMetaData md, String catalog, String schema, String table, String column, StringBuilder text) {
+   private static void appendForeignKeys(TableFacts table, String column, StringBuilder text) {
+      if (table.importedKeys() == null) return;
+      for (String[] key : table.importedKeys()) if (column.equalsIgnoreCase(key[0]))
+         text.append("\nForeign key → ").append(key[1]).append(key[2] == null ? "" : "." + key[2]);
+   }
+
+   /** Imported keys as {referencing column, referenced table, referenced column}; null when the driver failed. */
+   private static List<String[]> importedKeys(DatabaseMetaData md, String catalog, String schema, String table) {
+      var result = new ArrayList<String[]>();
       try {
          if ("SQLite".equalsIgnoreCase(md.getDatabaseProductName())) {
             try (var q = md.getConnection().prepareStatement("SELECT \"table\", \"from\", \"to\" FROM pragma_foreign_key_list(?, ?)")) {
                q.setString(1, table); q.setString(2, schema == null ? "main" : schema);
                try (ResultSet keys = q.executeQuery()) {
-                  while (keys.next()) if (column.equalsIgnoreCase(keys.getString(2)))
-                     text.append("\nForeign key → ").append(keys.getString(1)).append(keys.getString(3) == null ? "" : "." + keys.getString(3));
+                  while (keys.next()) result.add(new String[] {keys.getString(2), keys.getString(1), keys.getString(3)});
                }
             }
          } else try (ResultSet keys = md.getImportedKeys(catalog, schema, table)) {
-            while (keys.next()) if (column.equalsIgnoreCase(keys.getString("FKCOLUMN_NAME")))
-               text.append("\nForeign key → ").append(keys.getString("PKTABLE_NAME")).append(".").append(keys.getString("PKCOLUMN_NAME"));
+            while (keys.next()) result.add(new String[] {keys.getString("FKCOLUMN_NAME"), keys.getString("PKTABLE_NAME"), keys.getString("PKCOLUMN_NAME")});
          }
-      } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
+      } catch (SQLException ignored) { return null; /* Some drivers do not expose key metadata. */ }
+      return result;
    }
    static String sample(DatabaseMetaData md, Ref ref, int type) throws SQLException {
       return sample(md, ref, type, 5, 3);
@@ -450,6 +499,7 @@ final class ColumnInspector implements AutoCloseable {
             return true;
          });
          infos.keySet().removeIf(key -> key.context() == context);
+         facts.keySet().removeIf(key -> key.context() == context);
          examples.keySet().removeIf(key -> key.context() == context);
       }
    }

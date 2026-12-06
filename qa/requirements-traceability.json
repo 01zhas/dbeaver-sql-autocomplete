@@ -1712,7 +1712,7 @@
         },
         {
           "testId": "LIVE-UF-17",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-17",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -1891,7 +1891,7 @@
         },
         {
           "testId": "LIVE-UF-23",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-23",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -1986,7 +1986,7 @@
         },
         {
           "testId": "LIVE-UF-29",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-29",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3006,7 +3006,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-06",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-06",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3043,7 +3043,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-06",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-06",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3080,7 +3080,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-07",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-07",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3108,7 +3108,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-07",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-07",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3145,7 +3145,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-08",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-08",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3183,7 +3183,7 @@
         },
         {
           "testId": "LIVE-UF-28",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-28",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -3651,7 +3651,7 @@
         },
         {
           "testId": "LIVE-UF-30",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-30",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -4986,7 +4986,7 @@
         },
         {
           "testId": "LIVE-UF-02",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-02",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -5481,7 +5481,7 @@
       "tests": [
         {
           "testId": "LIVE-UF-02",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-02",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -6568,7 +6568,7 @@
         },
         {
           "testId": "LIVE-UF-06",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-06",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -6607,7 +6607,7 @@
         },
         {
           "testId": "LIVE-UF-06",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-06",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -6674,7 +6674,7 @@
         },
         {
           "testId": "LIVE-UF-06",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-06",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -6881,7 +6881,7 @@
         },
         {
           "testId": "LIVE-UF-07",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-07",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",
@@ -6920,7 +6920,7 @@
         },
         {
           "testId": "LIVE-UF-28",
-          "testFile": "USERFLOW-TEST-PLAN.md",
+          "testFile": "docs/history/USERFLOW-TEST-PLAN.md",
           "testMethod": "LIVE-UF-28",
           "automated": false,
           "verificationLevel": "manual scenario specified; no execution evidence",

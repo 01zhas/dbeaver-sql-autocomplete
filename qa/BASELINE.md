@@ -25,6 +25,6 @@ The repository, local Git refs and the supplied specification contain no authori
 
 FR-04 and UF-13 require full name and alias on the selected column card. Current product documentation describes omitting the duplicate table and alias from the card. Keep FR-04 and UF-13 blocked pending a product decision and a recorded SWT result. Preserve both specifications.
 
-Release evidence still requires the full runtime matrix, 1.1.0 migration, SWT responsiveness and keyboard behavior, retained heap and queue bounds under long soak, sealed holdout, per-context baseline coverage, and a five-person observed study. Manual steps and expected results are in [USERFLOW-TEST-PLAN.md](../USERFLOW-TEST-PLAN.md), with the full-document and caret Undo/Redo requirement applied to each insertion.
+Release evidence still requires the full runtime matrix, 1.1.0 migration, SWT responsiveness and keyboard behavior, retained heap and queue bounds under long soak, sealed holdout, per-context baseline coverage, and a five-person observed study. Manual steps and expected results are in [USERFLOW-TEST-PLAN.md](../docs/history/USERFLOW-TEST-PLAN.md), with the full-document and caret Undo/Redo requirement applied to each insertion.
 
 JUnit 5 and jqwik 1.9.3 run only in test classpaths. JMH diagnostics and mutation builds are also test-only. Changes to the thresholds, required tests, test oracle, or approved exclusions require separate review.
