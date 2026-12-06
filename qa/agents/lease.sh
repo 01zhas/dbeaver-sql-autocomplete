@@ -9,7 +9,7 @@
 #   lease.sh release <session> done|handoff|blocked [--note TEXT]   give up ownership with the next action
 #   lease.sh status                                          FREE|ACTIVE|INTERRUPTED|HANDOFF|BLOCKED|DONE plus details
 #   lease.sh bench-active [dir]                              a benchmark process that is provably alive (not notes)
-#   lease.sh prune-branches [--apply] [--keep BRANCH]        remove empty, closed-out cloud branches (ccr-*, claude/*)
+#   lease.sh prune-branches [--apply --session ID] [--keep BRANCH]  remove empty, closed-out cloud branches (ccr-*, claude/*)
 #
 # Exit codes: 0 ok; 3 lease held by another live session or lost race; 4 not the holder / hold cap reached; 5 remote
 # unreachable; 2 usage. Environment: LEASE_REMOTE (origin), LEASE_TTL seconds per renewal (2700), LEASE_MAX_HOLD total
@@ -58,16 +58,19 @@ opts() { ISSUE=; PHASE=; NOTE=; while (( $# )); do case $1 in
 cmd_acquire() {
   local s=${1:?session id}; shift; opts "$@"
   local sha body state prev= t acquired; t=$(now); acquired=$t
-  sha=$(remote_sha) || exit $?; body=; [[ -n "$sha" ]] && body=$(body "$sha")
+  sha=$(remote_sha) || exit $?; body=; if [[ -n "$sha" ]]; then body=$(body "$sha") || exit $?; fi
   state=$(classify "$body")
   case $state in
     ACTIVE) if [[ $(field "$body" session) != "$s" ]]; then
               die 3 "ACTIVE: held by $(field "$body" session) until $(field "$body" expires) (issue ${ISSUE:-$(field "$body" issue)}); not starting a second implementation"
             fi; acquired=$(field "$body" acquired) ;;
-    INTERRUPTED) prev="took over interrupted $(field "$body" session) (last heartbeat $(field "$body" heartbeat), phase: $(field "$body" phase))" ;;
+    INTERRUPTED) [[ $(field "$body" session) == "$s" ]] && acquired=$(field "$body" acquired)  # same session: the hold cap keeps running
+                 prev="took over interrupted $(field "$body" session) (last heartbeat $(field "$body" heartbeat), phase: $(field "$body" phase))" ;;
     HANDOFF|BLOCKED|DONE) prev="resumed from $state of $(field "$body" session): $(field "$body" note)" ;;
   esac
-  write "$sha" state=active session="$s" acquired="$acquired" heartbeat="$t" expires=$((t+TTL)) issue="$ISSUE" phase="$PHASE" note="$prev"
+  (( t - acquired < MAX_HOLD )) || die 4 "hold cap of ${MAX_HOLD}s reached for $s; release with handoff, a new session continues"
+  local exp=$((t+TTL)) cap=$((acquired+MAX_HOLD)); (( exp > cap )) && exp=$cap
+  write "$sha" state=active session="$s" acquired="$acquired" heartbeat="$t" expires="$exp" issue="$ISSUE" phase="$PHASE" note="$prev"
   echo "ACQUIRED $s (was $state)${prev:+: $prev}"
 }
 
@@ -75,7 +78,7 @@ cmd_heartbeat() {
   local s=${1:?session id}; shift; opts "$@"
   local sha body t=$(now)
   sha=$(remote_sha) || exit $?; [[ -n "$sha" ]] || die 4 "no lease; acquire first"
-  body=$(body "$sha")
+  body=$(body "$sha") || exit $?
   [[ $(field "$body" state) == active && $(field "$body" session) == "$s" ]] || die 4 "not the holder (state $(classify "$body"), session $(field "$body" session)); stop work and hand off what is pushed"
   (( t - $(field "$body" acquired) < MAX_HOLD )) || die 4 "hold cap of ${MAX_HOLD}s reached; release with handoff"
   local exp=$((t+TTL)) cap=$(( $(field "$body" acquired) + MAX_HOLD ))
@@ -90,7 +93,7 @@ cmd_release() {
   case $reason in done|handoff|blocked) ;; *) die 2 "reason must be done, handoff or blocked";; esac
   local sha body
   sha=$(remote_sha) || exit $?; [[ -n "$sha" ]] || { echo "no lease"; return 0; }
-  body=$(body "$sha")
+  body=$(body "$sha") || exit $?
   [[ $(field "$body" state) == active && $(field "$body" session) == "$s" ]] || die 4 "not the holder; nothing released"
   write "$sha" state=released session="$s" acquired="$(field "$body" acquired)" heartbeat="$(now)" expires=0 reason="$reason" \
         issue="${ISSUE:-$(field "$body" issue)}" phase="$(field "$body" phase)" note="$NOTE"
@@ -98,7 +101,7 @@ cmd_release() {
 }
 
 cmd_status() {
-  local sha body; sha=$(remote_sha) || exit $?; body=; [[ -n "$sha" ]] && body=$(body "$sha")
+  local sha body; sha=$(remote_sha) || exit $?; body=; if [[ -n "$sha" ]]; then body=$(body "$sha") || exit $?; fi
   echo "$(classify "$body") session=$(field "$body" session) issue=$(field "$body" issue) heartbeat=$(field "$body" heartbeat) expires=$(field "$body" expires) phase=$(field "$body" phase) note=$(field "$body" note)"
 }
 
@@ -121,10 +124,16 @@ open_pr_heads() {
 }
 
 # Removes only cloud-generated branches whose tip is already contained in the default branch (no unique commits), that
-# have no open PR and are older than an hour (a session that just created its branch keeps it). Never force.
+# have no open PR and are older than an hour by commit date (a heuristic; the lease-holder rule is what protects a new branch). Deletion is pinned to the SHA that was checked (a branch that moved is kept), only by the live lease holder.
 cmd_prune() {
-  local apply=0 keep=; while (( $# )); do case $1 in --apply) apply=1; shift;; --keep) keep=$2; shift 2;; *) die 2 "unknown option $1";; esac; done
-  local base=${LEASE_BASE:-develop} heads b sha age
+  local apply=0 keep= session=; while (( $# )); do case $1 in --apply) apply=1; shift;; --keep) keep=$2; shift 2;; --session) session=$2; shift 2;; *) die 2 "unknown option $1";; esac; done
+  local base=${LEASE_BASE:-develop} heads b sha age lsha lbody
+  if (( apply )); then  # deleting needs the live lease: no other implementation session can be mid-push (prune BEFORE release)
+    [[ -n $session ]] || die 2 "--apply needs --session <id> of the live lease holder"
+    lsha=$(remote_sha) || exit $?; [[ -n $lsha ]] || die 4 "no lease; acquire first"
+    lbody=$(body "$lsha") || exit $?
+    [[ $(classify "$lbody") == ACTIVE && $(field "$lbody" session) == "$session" ]] || die 4 "not the live lease holder; refusing to delete"
+  fi
   git fetch -q "$REMOTE" "+refs/heads/*:refs/remotes/$REMOTE/*" || die 5 "fetch failed"
   heads=$(open_pr_heads) || die 5 "cannot list open pull requests; refusing to prune"
   while read -r sha ref; do
@@ -135,7 +144,8 @@ cmd_prune() {
     git merge-base --is-ancestor "$sha" "$REMOTE/$base" 2>/dev/null || { echo "keep  $b (unique commits)"; continue; }
     age=$(( $(now) - $(git log -1 --format=%ct "$sha") ))
     (( age >= ${LEASE_PRUNE_MIN_AGE:-3600} )) || { echo "keep  $b (younger than grace)"; continue; }
-    if (( apply )); then git push -q "$REMOTE" --delete "$b" && echo "pruned $b" || echo "FAILED $b"; else echo "would prune $b"; fi
+    if (( apply )); then ${LEASE_TEST_BEFORE_DELETE:+eval "$LEASE_TEST_BEFORE_DELETE"}  # test seam: simulates a push racing the delete
+      git push -q "$REMOTE" --delete "$b" --force-with-lease="refs/heads/$b:$sha" 2>/dev/null && echo "pruned $b" || echo "KEPT $b (moved or delete refused)"; else echo "would prune $b"; fi
   done < <(git ls-remote --heads "$REMOTE")
 }
 

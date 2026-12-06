@@ -160,12 +160,52 @@ class LeaseTest(unittest.TestCase):
         self.assertIn("keep  ccr-withpr (open PR)", out)
         self.assertIn("keep  ccr-current (current session)", out)
         self.assertIn("ccr-empty", git(self.work, "ls-remote", "--heads", "origin"))  # dry run
-        self.run_lease("prune-branches", "--apply", "--keep", "ccr-current", now=2_000_000_000)
+        self.assertEqual(self.run_lease("prune-branches", "--apply", "--keep", "ccr-current", now=2_000_000_000)[0], 2)  # no session
+        self.assertEqual(self.run_lease("prune-branches", "--apply", "--session", "s1", "--keep", "ccr-current", now=2_000_000_000)[0], 4)  # no lease
+        self.run_lease("acquire", "s1", now=2_000_000_000)
+        self.assertEqual(self.run_lease("prune-branches", "--apply", "--session", "s2", "--keep", "ccr-current", now=2_000_000_000)[0], 4)  # not holder
+        self.run_lease("prune-branches", "--apply", "--session", "s1", "--keep", "ccr-current", now=2_000_000_000)
         heads = git(self.work, "ls-remote", "--heads", "origin")
         for gone in ("ccr-empty", "claude/old-empty"):
             self.assertNotIn(gone, heads)
         for kept in ("ccr-unique", "ccr-withpr", "ccr-current", "fix/1-human-empty", "refs/heads/develop"):
             self.assertIn(kept, heads)
+
+    def test_prune_delete_is_pinned_to_the_checked_sha(self):
+        self.branch("ccr-race", False)
+        self.run_lease("acquire", "s1", now=2_000_000_000)
+        other = pathlib.Path(self.tmp.name) / "racer"
+        git(self.tmp.name, "clone", "-q", "-b", "ccr-race", str(self.remote), str(other))
+        (other / "w").write_text("late work")
+        git(other, "add", "w")
+        hook = f"cd {other} && git -c user.name=t -c user.email=t@t commit -qm late && git push -q origin ccr-race"
+        env = {**os.environ, **GIT_ENV, "LEASE_NOW": "2000000000", "LEASE_OPEN_PR_HEADS": str(self.prs), "LEASE_TEST_BEFORE_DELETE": hook}
+        r = subprocess.run(["bash", str(LEASE), "prune-branches", "--apply", "--session", "s1"], cwd=self.work, capture_output=True, text=True, env=env)
+        self.assertIn("KEPT ccr-race", r.stdout)
+        self.assertIn("ccr-race", git(self.work, "ls-remote", "--heads", "origin"))
+
+    def test_failed_lease_fetch_never_overwrites_a_cached_live_lease(self):
+        self.run_lease("acquire", "s1")
+        self.run_lease("status", cwd=self.clone2)  # caches s1's lease commit locally in clone2
+        shim = pathlib.Path(self.tmp.name) / "shim"
+        shim.mkdir()
+        real = subprocess.run(["which", "git"], capture_output=True, text=True).stdout.strip()
+        (shim / "git").write_text(f'#!/bin/bash\n[[ "$1" == fetch ]] && exit 1\nexec {real} "$@"\n')
+        (shim / "git").chmod(0o755)
+        env = {**os.environ, **GIT_ENV, "LEASE_NOW": str(self.now + 60), "PATH": f"{shim}:{os.environ['PATH']}"}
+        r = subprocess.run(["bash", str(LEASE), "acquire", "s2"], cwd=self.clone2, capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("ACTIVE", self.run_lease("status", now=self.now + 60)[1])
+        self.assertIn("session=s1", self.run_lease("status", now=self.now + 60)[1])
+
+    def test_same_session_acquire_cannot_extend_past_the_hold_cap(self):
+        self.run_lease("acquire", "s1")
+        self.assertEqual(self.run_lease("acquire", "s1", now=self.now + 21601)[0], 4)
+        self.run_lease("heartbeat", "s1", now=self.now + 20000)
+        status = self.run_lease("status", now=self.now + 20000)[1]
+        self.assertIn(f"expires={self.now + 21600}", status)  # capped, not now+TTL
+        # expired and re-acquired by the same session keeps the original start
+        self.assertEqual(self.run_lease("acquire", "s1", now=self.now + 21700)[0], 4)
 
     def test_prune_keeps_fresh_branches_and_fails_closed_without_pr_list(self):
         self.branch("ccr-fresh", False)
