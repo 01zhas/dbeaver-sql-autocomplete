@@ -119,7 +119,9 @@ cmd_bench_active() {
 
 open_pr_heads() {
   if [[ -n ${LEASE_OPEN_PR_HEADS:-} ]]; then cat "$LEASE_OPEN_PR_HEADS"; return; fi
-  local repo; repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || return 1
+  local repo  # REST only (GraphQL is refused in cloud sessions): owner/name from the remote URL
+  repo=$(git remote get-url "$REMOTE" | sed -E 's#^(https?://[^/]*/|git@[^:]*:|ssh://[^/]*/)##; s#\.git$##; s#^.*/([^/]+/[^/]+)$#\1#')
+  [[ $repo == */* ]] || return 1
   gh api "repos/$repo/pulls?state=open&per_page=100" --jq '.[].head.ref'
 }
 
