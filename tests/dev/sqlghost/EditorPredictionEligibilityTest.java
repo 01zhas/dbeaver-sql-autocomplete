@@ -31,6 +31,11 @@ public class EditorPredictionEligibilityTest {
       var choices = CompletionChoices.predicateAliases(context.parser());
       if (choices.size() != 1 || !"c.".equals(choices.getFirst().suffix())) throw new AssertionError("Multiline alias continuation: " + choices);
       if (!"c.".equals(PredictionEngine.validatedInsertion(context, choices.getFirst().suffix()))) throw new AssertionError("Multiline continuation must be safe");
+      // #68: schema discovery needs a deliberate request; an automatic list with a short prefix uses cached names only.
+      if (EditorPredictionEligibility.schemaDiscovery(true, "") || EditorPredictionEligibility.schemaDiscovery(true, "re")
+         || EditorPredictionEligibility.schemaDiscovery(true, "\"re") || !EditorPredictionEligibility.schemaDiscovery(true, "rep")
+         || !EditorPredictionEligibility.schemaDiscovery(false, "") || !EditorPredictionEligibility.schemaDiscovery(false, "r"))
+         throw new AssertionError("Schema discovery must be deliberate");
       System.out.println("Multiline prediction eligibility passed");
    }
 }

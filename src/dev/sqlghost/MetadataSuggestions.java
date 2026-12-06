@@ -161,14 +161,14 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
-   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready) {
+   Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready, boolean discover) {
       var scope = scope(connection, context);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
       String typed = target.prefix().replace("\"", "");
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
       List<String> names = snapshot.names();
-      Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+      Runnable refresh = discover && snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
       if (names == null) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
       if (!complete && typed.length() >= 3) {
@@ -183,7 +183,7 @@ final class MetadataSuggestions implements AutoCloseable {
                names = List.copyOf(merged);
             }
             complete = page.complete();
-            refresh = page.refresh() ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
+            refresh = discover && page.refresh() ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
             if (complete || page.names() == null || bucket.equals(fragment)) break;
          }
       }
