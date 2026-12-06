@@ -23,13 +23,15 @@ final class ColumnInspector implements AutoCloseable {
    private record Examples(long at, int rows, int timeout, String text) {}
    private record CachedInfo(long at, Info info) {}
    /** #103: a table's primary key, imported keys and indexes; null where the driver reported nothing usable. */
-   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) {}
+   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) {
+      boolean complete() { return primaryKey != null && importedKeys != null && indexes != null; }
+   }
    /** Where {@link #read(DatabaseMetaData, Ref, FactsSource)} gets a table's facts: read directly, or from a cache. */
    interface FactsSource {
       TableFacts get(DatabaseMetaData md, String catalog, String schema, String table, String foundTable) throws SQLException;
    }
-   private record FactsKey(DBCExecutionContext context, Object defaults, String catalog, String schema, String table, String foundTable) {}
-   private record CachedFacts(long at, TableFacts facts) {}
+   record FactsKey(DBCExecutionContext context, Object defaults, String catalog, String schema, String table, String foundTable) {}
+   record CachedFacts(long at, TableFacts facts) {}
    /** Table-level facts shared by every column of a table, so a new column of a known table costs one query (#103). */
    private final Map<FactsKey, CachedFacts> facts = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
       protected boolean removeEldestEntry(Map.Entry<FactsKey, CachedFacts> e) { return size() > 64; }
@@ -176,14 +178,18 @@ final class ColumnInspector implements AutoCloseable {
    private FactsSource cachedFacts(DBCExecutionContext context) {
       var defaults = context.getContextDefaults();
       Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
-      return (md, catalog, schema, table, foundTable) -> {
-         var key = new FactsKey(context, cachedDefault, catalog, schema, table, foundTable);
-         var cached = facts.get(key);
-         if (cached != null && System.nanoTime() - cached.at() < TimeUnit.MINUTES.toNanos(10)) return cached.facts();
-         var loaded = tableFacts(md, catalog, schema, table, foundTable);
-         facts.put(key, new CachedFacts(System.nanoTime(), loaded));
-         return loaded;
-      };
+      return (md, catalog, schema, table, foundTable) ->
+         sharedFacts(facts, new FactsKey(context, cachedDefault, catalog, schema, table, foundTable), System::nanoTime,
+            () -> tableFacts(md, catalog, schema, table, foundTable));
+   }
+   /** A complete record lives 10 minutes; one with a failed section only 30 seconds, so a transient failure recovers (#103). */
+   static TableFacts sharedFacts(Map<FactsKey, CachedFacts> facts, FactsKey key, java.util.function.LongSupplier clock, java.util.function.Supplier<TableFacts> load) {
+      var cached = facts.get(key);
+      long ttl = cached == null ? 0 : TimeUnit.SECONDS.toNanos(cached.facts().complete() ? 600 : 30);
+      if (cached != null && clock.getAsLong() - cached.at() < ttl) return cached.facts();
+      var loaded = load.get();
+      facts.put(key, new CachedFacts(clock.getAsLong(), loaded));
+      return loaded;
    }
    static Info read(DatabaseMetaData md, Ref ref) throws SQLException {
       return read(md, ref, ColumnInspector::tableFacts);
