@@ -255,17 +255,27 @@ public class PredictionEngineTest {
          layout.observe("sample", "sqlite", "layout", stored, NOW, HistoryIndex.ObservationType.EXECUTION);
          var layoutEngine = new PredictionEngine(layout);
          String typed = "SELECT a.Title FROM ";
-         var beforeBreak = layoutEngine.latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
-         var atBreak = layoutEngine.latestExact(context(typed + "Album a"), any, Long.MAX_VALUE, true, null, null).insertionText();
-         var nextLine = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
-         if (PredictionEngine.MULTILINE_SPIKE) {
-            check(beforeBreak.startsWith("Album a\n  WHERE"), "Replay original indentation: " + beforeBreak);
-            check(atBreak.startsWith("\n  WHERE"), "Replay starts at a line boundary: " + atBreak);
-         } else {
-            check(beforeBreak.equals("Album a"), "Stop before a line break: " + beforeBreak);
-            check(atBreak.isEmpty(), "No flattened continuation at a line end: " + atBreak);
-            check(!nextLine.contains("ORDER"), "Stop at second line break: " + nextLine);
+         var restore = PredictionEngine.multiline;
+         try {
+            // #44: both modes in one run; the preference decides at prediction time.
+            for (boolean multilineOn : new boolean[] {false, true}) {
+               PredictionEngine.multiline = () -> multilineOn;
+               var beforeBreak = layoutEngine.latestExact(context(typed), any, Long.MAX_VALUE, true, null, null).insertionText();
+               var atBreak = layoutEngine.latestExact(context(typed + "Album a"), any, Long.MAX_VALUE, true, null, null).insertionText();
+               var lineTwo = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
+               if (multilineOn) {
+                  check(beforeBreak.startsWith("Album a\n  WHERE"), "Replay original indentation: " + beforeBreak);
+                  check(atBreak.startsWith("\n  WHERE"), "Replay starts at a line boundary: " + atBreak);
+               } else {
+                  check(beforeBreak.equals("Album a"), "Stop before a line break: " + beforeBreak);
+                  check(atBreak.isEmpty(), "No flattened continuation at a line end: " + atBreak);
+                  check(!lineTwo.contains("ORDER"), "Stop at second line break: " + lineTwo);
+               }
+            }
+         } finally {
+            PredictionEngine.multiline = restore;
          }
+         var nextLine = layoutEngine.latestExact(context(typed + "Album a\n  "), any, Long.MAX_VALUE, true, null, null).insertionText();
          check(nextLine.startsWith("WHERE a.Title"), "Continue on the current line: " + nextLine);
          var flat = new HistoryIndex();
          flat.observe("sample", "sqlite", "flat", multiline.replace("\n  ", " ").replace("\n", " "), NOW, HistoryIndex.ObservationType.EXECUTION);

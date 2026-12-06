@@ -489,7 +489,7 @@ final class PredictionEngine {
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
          boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
          // Inline ghost text is one line unless the multiline preview is enabled: stop at the user's line break (#42, #44).
-         if (lineBreak && !MULTILINE_SPIKE) break;
+         if (lineBreak && !multiline()) break;
          boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")"));
          if (attached && suffix.isEmpty() && !context.leftText().isEmpty()
                && Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) break;
@@ -536,6 +536,12 @@ final class PredictionEngine {
    }
 
    static final boolean MULTILINE_SPIKE = Boolean.getBoolean("sqlghost.spike.multiline");
+   /** #44: whether suggestions may span the line breaks of the remembered statement; the bundle sets it from the preference. */
+   static volatile java.util.function.BooleanSupplier multiline = () -> MULTILINE_SPIKE;
+
+   static boolean multiline() {
+      return multiline.getAsBoolean();
+   }
    private static final Set<String> CLAUSE_ENDS = Set.of(",", ")", "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "JOIN",
       "ON", "AND", "OR", "AS", "WHEN", "THEN", "ELSE", "END", "UNION", "WINDOW");
 
