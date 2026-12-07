@@ -28,8 +28,8 @@ jobs:
       - run: ./test.sh smoke
       # The editor tier (SWT/GTK) needs a display: Xvfb, not a developer's desktop (#21, #109).
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0t64 libxtst6 fonts-dejavu-core
+      # standard ends with the whole acceptance/property suite, so no separate `./test.sh acceptance` step (#136).
       - run: xvfb-run -a -s "-screen 0 1600x1000x24" ./test.sh standard
-      - run: ./test.sh acceptance
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
