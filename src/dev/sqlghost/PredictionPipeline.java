@@ -147,6 +147,13 @@ final class PredictionPipeline {
          : request.offerColumnPicker() ? PredictionEngine.Result.EMPTY
          : engine.stabilize(engine.predict(context, statisticalRank, deadline), request.previous(), context, statisticalRank, deadline);
       if (source == PredictionDiagnostics.Source.NONE && !result.insertionText().isEmpty()) source = PredictionDiagnostics.Source.STATISTICAL;
+      if (result.insertionText().isEmpty() && !request.offerColumnPicker()) {
+         String fact = SqlSyntax.grammarFact(context, request.verifiedNames(), request.completeMetadata());
+         if (!fact.isEmpty()) {
+            result = new PredictionEngine.Result(fact, 1, List.of());
+            source = PredictionDiagnostics.Source.FUNCTION;
+         }
+      }
       var outcome = Thread.currentThread().isInterrupted() ? PredictionDiagnostics.Outcome.CANCELLED
          : System.nanoTime() >= deadline && result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED
          : context == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT

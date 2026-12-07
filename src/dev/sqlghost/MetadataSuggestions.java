@@ -152,7 +152,8 @@ final class MetadataSuggestions implements AutoCloseable {
             JdbcNames.CONTAINS + fragment, false);
          var snapshot = cache.snapshot(lookup);
          Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
-         var known = knownTables(scope, target.schema(), name -> name.contains(typed));
+         // A complete answer to this very fragment stands alone.
+         List<String> known = snapshot.complete() ? List.of() : knownTables(scope, target.schema(), name -> name.contains(typed));
          if (snapshot.names() == null) return new Result(List.of(), known, refresh);
          if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
             return new Result(List.of(), java.util.stream.Stream.concat(
@@ -164,11 +165,14 @@ final class MetadataSuggestions implements AutoCloseable {
 
    /** #154: tables of this scope already returned by any earlier lookup (prefix or fragment) that match now. */
    private List<String> knownTables(Scope scope, SqlCompletionContext.Name schema, java.util.function.Predicate<String> matches) {
+      java.util.function.Predicate<String> lower = name -> matches.test(name.toLowerCase(Locale.ROOT));
+      // A current complete listing of the schema is the truth: older partial results must not bring a name back.
+      var all = cache.snapshot(new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, schema, "", false));
+      if (all.complete()) return all.names().stream().filter(lower).toList();
       return cache.known(key -> key.relation() == null && !key.quoted() && !key.bucket().startsWith(JdbcNames.SCHEMAS)
-            && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
-            && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
-            && java.util.Objects.equals(key.explicitSchema(), schema))
-         .stream().filter(name -> matches.test(name.toLowerCase(Locale.ROOT))).toList();
+         && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
+         && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
+         && java.util.Objects.equals(key.explicitSchema(), schema), lower);
    }
 
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
@@ -352,8 +356,7 @@ final class MetadataSuggestions implements AutoCloseable {
       try {
          String datasource = context.getDataSource().getContainer().getId();
          if (!index.enabled(datasource)) return;
-         String product = metadata.getDatabaseProductName();
-         String dialect = product != null && product.toLowerCase(Locale.ROOT).contains("postgresql") ? MetadataScope.POSTGRESQL : null;
+         String dialect = MetadataScope.dialect(metadata.getDatabaseProductName());
          // Identify even when nothing matched: saved names are read only for an identified scope.
          if (index.identify(datasource, dialect, session.getOriginal(), true) == null || names.isEmpty()) return;
          index.loaded(datasource, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
@@ -386,10 +389,12 @@ final class MetadataSuggestions implements AutoCloseable {
       var key = new SavedKey(datasource, catalog, schema, query.toLowerCase(Locale.ROOT));
       List<String> names = savedNames.get(key);
       if (names != null) return names;
-      if (!index.identified(datasource)) {
+      // The editor's own session must have the identity: a separate metadata connection or SET ROLE can differ.
+      Object session = context instanceof org.jkiss.dbeaver.model.impl.jdbc.JDBCExecutionContext jdbc ? jdbc.getConnectionOrNull() : null;
+      if (!index.identified(datasource, session)) {
          // #87: after a restart, verify the identity at once (one short non-catalog statement) instead of waiting for a
          // live table load, which on a slow server is exactly what the saved names should not wait for.
-         identifyFor(index, datasource, context, ready);
+         if (!index.checked(datasource, session)) identifyFor(index, datasource, context, ready);
          return List.of();
       }
       savedNames.put(key, List.of());
@@ -412,8 +417,8 @@ final class MetadataSuggestions implements AutoCloseable {
       try {
          CONFIRM.execute(() -> {
             try (DBCSession session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost metadata index identity")) {
-               if (session instanceof JDBCSession jdbc && jdbc.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql")
-                     && index.identify(datasource, MetadataScope.POSTGRESQL, jdbc.getOriginal(), true) != null)
+               if (session instanceof JDBCSession jdbc
+                     && index.identify(datasource, MetadataScope.dialect(jdbc.getMetaData().getDatabaseProductName()), jdbc.getOriginal(), true) != null)
                   ready.run();
             } catch (Exception | LinkageError ignored) {
                // optional: the live lookup identifies later
@@ -471,6 +476,30 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
+   /**
+    * StarRocks: the table is listed for the session's active roles in that database of the current catalog. SHOW TABLES
+    * honours SET ROLE; information_schema.tables (3.3) also lists tables only an inactive role may read, so it is not
+    * used. LIKE wildcards are escaped and the exact, case-sensitive name is matched here. An unqualified name (no
+    * schema: StarRocks databases are JDBC catalogs) is checked in the session's current database.
+    */
+   static Confirmation confirmStarRocks(java.sql.Connection connection, String database, String name) throws java.sql.SQLException {
+      try (var statement = connection.createStatement()) {
+         MetadataBudget.bound(statement);
+         if (database == null || database.isBlank()) {
+            try (var current = statement.executeQuery("SELECT database()")) {
+               database = current.next() ? current.getString(1) : null;
+            }
+            if (database == null || database.isBlank()) return Confirmation.UNKNOWN;
+         }
+         statement.setMaxRows(16);
+         String like = name.replace("\\", "\\\\").replace("'", "''").replace("_", "\\_").replace("%", "\\%");
+         try (var rows = statement.executeQuery("SHOW TABLES FROM `" + database.replace("`", "``") + "` LIKE '" + like + "'")) {
+            while (rows.next()) if (name.equals(rows.getString(1))) return Confirmation.EXISTS;
+            return Confirmation.MISSING;
+         }
+      }
+   }
+
    private static void check(MetadataIndex index, String datasource, DBCExecutionContext context, String schema, String name,
          java.util.concurrent.CompletableFuture<Confirmation> result) {
       {
@@ -481,11 +510,14 @@ final class MetadataSuggestions implements AutoCloseable {
          }
          boolean success = false;
          try (DBCSession session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost saved-name check")) {
-            if (!(session instanceof JDBCSession jdbc) || !jdbc.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql")) {
+            String dialect = session instanceof JDBCSession jdbc ? MetadataScope.dialect(jdbc.getMetaData().getDatabaseProductName()) : null;
+            if (dialect == null) {
                result.complete(Confirmation.UNKNOWN);
                return;
             }
-            Confirmation state = confirmPostgres(jdbc.getOriginal(), schema, name);
+            java.sql.Connection connection = ((JDBCSession) session).getOriginal();
+            Confirmation state = MetadataScope.STARROCKS.equals(dialect) ? confirmStarRocks(connection, schema, name)
+               : confirmPostgres(connection, schema, name);
             success = true;
             result.complete(state);
          } catch (Exception | LinkageError failed) {

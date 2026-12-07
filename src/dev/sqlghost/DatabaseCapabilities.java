@@ -228,6 +228,11 @@ final class DatabaseCapabilities {
       while (tokens.group("ignored") != null) if (!tokens.find()) return false;
       return switch (tokens.group().toUpperCase(Locale.ROOT)) {
          case "SET", "RESET", "USE", "CREATE", "ALTER", "DROP", "GRANT", "REVOKE", "DISCARD" -> true;
+         // StarRocks EXECUTE AS <user> switches the session user (not PostgreSQL's EXECUTE of a prepared statement).
+         case "EXECUTE" -> {
+            do if (!tokens.find()) yield false; while (tokens.group("ignored") != null);
+            yield tokens.group().equalsIgnoreCase("AS");
+         }
          default -> false;
       };
    }
@@ -369,6 +374,16 @@ final class DatabaseCapabilities {
    }
 
    private static boolean nativeFunctions(Connection jdbc, Lookup key, Collection<String> rows) throws SQLException {
+      var id = key.identity();
+      // StarRocks behind a MySQL driver reports "MySQL" 5.1.0; its own catalog statement tells the two apart.
+      if (id.databaseProduct().equals("mysql") && id.databaseVersion() != null && id.databaseVersion().startsWith("5.1.0")) {
+         try {
+            return nativeFunctions(jdbc, new Lookup(new DatabaseIdentity(id.connectionId(), "starrocks", id.databaseVersion(),
+               id.dialectId(), id.driverId(), id.catalog(), id.schema()), key.contextId(), key.bucket()), rows);
+         } catch (SQLException realMySql) {
+            // A genuine MySQL 5.1.0 rejects the statement: read its routines below.
+         }
+      }
       String sql = switch (key.identity().databaseProduct()) {
          case "postgresql" -> """
             SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid), p.prokind,
@@ -413,7 +428,12 @@ final class DatabaseCapabilities {
 
    static boolean nativeFunctions(Connection jdbc, String product, String catalog, String schema, String prefix,
          Collection<String> rows) throws SQLException {
-      var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), "", "", "", catalog, schema);
+      return nativeFunctions(jdbc, product, "", catalog, schema, prefix, rows);
+   }
+
+   static boolean nativeFunctions(Connection jdbc, String product, String version, String catalog, String schema, String prefix,
+         Collection<String> rows) throws SQLException {
+      var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), version, "", "", catalog, schema);
       return nativeFunctions(jdbc, new Lookup(identity, 0, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
    }
 

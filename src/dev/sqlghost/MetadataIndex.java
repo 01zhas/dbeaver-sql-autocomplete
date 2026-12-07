@@ -28,7 +28,12 @@ final class MetadataIndex implements AutoCloseable {
    /** Optional operations (saved-name reads, admissions) waiting for the worker; more are dropped, never queued (#85). */
    static final int MAX_QUEUED = 32;
 
-   private record Known(MetadataIndexControl.Ticket ticket, MetadataScope scope) {}
+   /**
+    * The identity of the epoch, with every JDBC session checked against it (true: same scope). Sessions of one
+    * datasource can differ (a separate metadata connection, SET ROLE in the editor, a reconnect), so names proven or
+    * saved names shown on a session count only when that session itself was verified to the same scope.
+    */
+   private record Known(MetadataIndexControl.Ticket ticket, MetadataScope scope, Map<Object, Boolean> sessions) {}
 
    private final MetadataIndexControl control;
    private final MetadataBudget budget;
@@ -82,14 +87,22 @@ final class MetadataIndex implements AutoCloseable {
     * unknown). Must not run on the UI thread. {@code active}: an editor of the datasource is in use.
     */
    MetadataScope identify(String datasource, String dialect, Connection connection, boolean active) {
-      return identify(datasource, active, () -> MetadataScope.verify(datasource, dialect, connection));
+      return identify(datasource, active, connection, () -> MetadataScope.verify(datasource, dialect, connection));
    }
 
    MetadataScope identify(String datasource, boolean active, Supplier<MetadataScope> verify) {
+      return identify(datasource, active, null, verify);
+   }
+
+   /** {@code session}: the JDBC connection {@code verify} reads; null only in tests (one session). */
+   MetadataScope identify(String datasource, boolean active, Object session, Supplier<MetadataScope> verify) {
       if (!control.optedIn(datasource)) return null;
       var ticket = control.ticket(datasource);
       Known known = identities.get(datasource);
-      if (known != null && known.ticket().equals(ticket)) return known.scope();
+      if (known != null && known.ticket().equals(ticket)) {
+         Boolean same = session == null ? Boolean.TRUE : known.sessions().get(session);
+         if (same != null) return same ? known.scope() : null; // a disagreeing session is not asked again this epoch
+      }
       var permit = budget.acquire(datasource, true, active);
       if (permit == null) return null;
       MetadataScope scope = null;
@@ -99,8 +112,12 @@ final class MetadataIndex implements AutoCloseable {
          budget.finish(permit, scope != null);
       }
       if (scope == null || !scope.datasource().equals(datasource) || !control.current(ticket)) return null;
-      identities.put(datasource, new Known(ticket, scope));
-      return scope;
+      Known first = new Known(ticket, scope, java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>()));
+      known = identities.merge(datasource, first, (old, mine) -> old.ticket().equals(ticket) || control.current(old.ticket()) ? old : mine);
+      if (!known.ticket().equals(ticket)) return null; // the epoch moved while this session was being verified
+      boolean same = known.scope().equals(scope);
+      if (session != null) known.sessions().put(session, same);
+      return same ? scope : null;
    }
 
    /** Names a live, authoritative load just returned for the datasource's verified scope. No request is made. */
@@ -211,6 +228,21 @@ final class MetadataIndex implements AutoCloseable {
    /** True when the datasource has a verified identity for its current epoch (saved names can be read). */
    boolean identified(String datasource) {
       return current(datasource) != null;
+   }
+
+   /**
+    * True when {@code session} (the editor's JDBC connection) was verified to the datasource's identity in this epoch;
+    * false when unverified or verified to another scope (then saved names of the identity are not for this session).
+    */
+   boolean identified(String datasource, Object session) {
+      Known known = current(datasource);
+      return known != null && session != null && Boolean.TRUE.equals(known.sessions().get(session));
+   }
+
+   /** True when {@code session} was already checked in this epoch (agreeing or not): no further identity request. */
+   boolean checked(String datasource, Object session) {
+      Known known = current(datasource);
+      return known != null && session != null && known.sessions().containsKey(session);
    }
 
    private Known current(String datasource) {
