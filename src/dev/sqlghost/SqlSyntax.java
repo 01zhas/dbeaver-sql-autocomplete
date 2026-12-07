@@ -242,7 +242,7 @@ final class SqlSyntax {
       return new CompletionChoices.Choice(suffix, keyword + " '%%'  ·  Template", null, false, null, 2);
    }
 
-   private static final java.util.Set<String> WINDOW_CALLS = java.util.Set.of(
+   static final java.util.Set<String> WINDOW_CALLS = java.util.Set.of(
       "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
 
    private static final List<String> TEMPLATE_TOKENS = List.of(

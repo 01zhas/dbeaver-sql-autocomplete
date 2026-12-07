@@ -321,7 +321,8 @@ final class PredictionEngine {
 
    Result latestExact(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
          long deadline, boolean identifiersConfirmed, String catalog, String schema, long now) {
-      if (context == null || context.tokens().isEmpty()) return Result.EMPTY;
+      // At a statement start three typed characters select the remembered statements (#156).
+      if (context == null || context.tokens().isEmpty() && context.partialToken().length() < 3) return Result.EMPTY;
       var matches = history.latest(context.connectionId(), context.dialect(), catalog, schema,
             context.tokens(), context.partialToken(), deadline);
       if (matches.isEmpty()) return Result.EMPTY;
@@ -416,9 +417,10 @@ final class PredictionEngine {
       int start = context.tokens().size();
       var state = context;
       // Exact history may reference aliases the remembered statement declares later (#50); verify those against it.
-      java.util.function.IntFunction<SQLContext> remembered = origin == Origin.EXACT_HISTORY && identifiersVerified && spelling != null
+      java.util.function.IntFunction<SQLContext> later = origin == Origin.EXACT_HISTORY && identifiersVerified && spelling != null
          && context.rightText().isBlank() ? at -> rememberedState(context, spelling, at) : null;
       var explanation = new ArrayList<Ranked>();
+      boolean ownStyle = spelling != null && typedAsRemembered(context, spelling);
       String suffix = "";
       Candidate previous = null;
       boolean literals = false;
@@ -448,6 +450,12 @@ final class PredictionEngine {
          } else {
             candidate = null;
          }
+         if (candidate == null && identifiersVerified && spelling != null) {
+            candidate = qualifiedTable(state, offered, words, spelling, i);
+            if (candidate != null) consumed = 3;
+         }
+         if (candidate == null && identifiersVerified && origin == Origin.EXACT_HISTORY && spelling != null)
+            candidate = remembered(state, offered, words, spelling, i);
          if (candidate == null && identifiersVerified && origin == Origin.EXACT_HISTORY) {
             candidate = aliasDeclaration(state, offered, spelling.get(i), previous);
             if (candidate != null && !HistoryIndex.key(candidate.token()).equals(expected)) candidate = null;
@@ -474,8 +482,8 @@ final class PredictionEngine {
          }
          if (candidate == null && (expected.equals(",") || expected.equals(")")) && punctuationAllowed(state, expected))
             candidate = replayToken(expected, expected, TokenType.OPERATOR);
-         if (candidate == null && remembered != null && !expired(deadline)) {
-            var look = remembered.apply(i);
+         if (candidate == null && later != null && !expired(deadline)) {
+            var look = later.apply(i);
             if (look != null && i + 1 < words.size() && words.get(i+1).equals(".")) {
                candidate = qualifier(look, expected);
                if (candidate != null) consumed = 2;
@@ -486,22 +494,29 @@ final class PredictionEngine {
          }
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
          String part = candidate.insertionText();
+         // Keywords and function names keep the spelling of the executed statement (#155).
+         if (ownStyle && consumed == 1 && candidate.tokenType() == TokenType.KEYWORD)
+            part = respelled(state.partialToken(), spelling.get(i), part);
          boolean virtualSpace = state.leftText().length() > context.leftText().length() + suffix.length();
          boolean lineBreak = lineBreaks != null && lineBreaks.containsKey(i) && (virtualSpace || !suffix.isEmpty());
          // Inline ghost text is one line unless the multiline preview is enabled: stop at the user's line break (#42, #44).
          if (lineBreak && !multiline()) break;
-         boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")"));
-         if (attached && suffix.isEmpty() && !context.leftText().isEmpty()
+         boolean attached = candidate.tokenType() == TokenType.OPERATOR && (part.equals(",") || part.equals(")")
+            || part.equals("(") && i > 0 && !SPACED_PARENTHESIS.contains(words.get(i - 1)));
+         if (attached && !part.equals("(") && suffix.isEmpty() && !context.leftText().isEmpty()
                && Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) break;
+         if (part.equals("(") && !attached && suffix.isEmpty() && !context.leftText().isEmpty()
+               && !Character.isWhitespace(context.leftText().charAt(context.leftText().length() - 1))) part = " (";
          String separator = lineBreak ? "\n" + replayIndent(context, lineBreaks, start, lineBreaks.get(i)) :
-            !attached && (virtualSpace || suffix.isEmpty() && afterClosingQuote(context, part)) && !part.startsWith(" ") ? " " : "";
+            !attached && (virtualSpace || suffix.isEmpty() && (afterClosingQuote(context, part) || afterComparison(context, part)))
+               && !part.startsWith(" ") ? " " : "";
          String nextSuffix = suffix + separator + (lineBreak ? part.stripLeading() : part);
          if (candidate.tokenType() == TokenType.OTHER && isPlaceholder(expected)) literals = true;
          if (nextSuffix.length() > MAX_SUGGESTION_CHARS || !nextSuffix.equals(validatedInsertion(context, nextSuffix, literals))) break;
          if (!context.rightText().isEmpty() && Character.isJavaIdentifierPart(nextSuffix.codePointBefore(nextSuffix.length()))
                && Character.isJavaIdentifierPart(context.rightText().codePointAt(0))) break;
          char last = nextSuffix.charAt(nextSuffix.length() - 1);
-         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR || isPlaceholder(expected) ? " " : "";
+         String boundary = Character.isJavaIdentifierPart(last) || last == '"' || last == '`' || last == ']' || candidate.tokenType() == TokenType.OPERATOR && last != '(' || isPlaceholder(expected) ? " " : "";
          // Preserve the already validated continuation even if the next simulated
          // context cannot be built or the remaining time budget expires.
          explanation.add(replayEvidence(candidate, origin));
@@ -514,6 +529,26 @@ final class PredictionEngine {
       }
       if (!suffix.isEmpty()) return new Result(suffix, 1, List.copyOf(explanation));
       return Result.EMPTY;
+   }
+
+   /**
+    * Whether the words before the caret are written exactly as in the remembered statement. Otherwise the user is
+    * writing in another style, which the grammar candidate's spelling follows (CAS-006).
+    */
+   private static boolean typedAsRemembered(SQLContext context, List<String> spelling) {
+      var typed = HistoryIndex.tokenize(context.leftText().substring(0, context.leftText().length() - context.partialToken().length()));
+      for (int i = 0; i < typed.size() && i < spelling.size(); i++) {
+         var word = typed.get(i);
+         if (!word.token().equals("STRING") && !word.token().equals("NUMBER")
+               && !context.leftText().substring(word.start(), word.end()).equals(spelling.get(i))) return false;
+      }
+      return true;
+   }
+
+   private static boolean afterComparison(SQLContext context, String part) {
+      String left = context.leftText();
+      return context.partialToken().isEmpty() && !left.isEmpty() && "=<>".indexOf(left.charAt(left.length() - 1)) >= 0
+         && !part.isEmpty() && (part.charAt(0) == '\'' || Character.isJavaIdentifierPart(part.charAt(0)));
    }
 
    /**
@@ -569,6 +604,62 @@ final class PredictionEngine {
       if (!text.isEmpty() && !word.equals(".") && !word.equals(",") && !word.equals(")")
             && text.charAt(text.length() - 1) != '.' && text.charAt(text.length() - 1) != '(') text.append(' ');
       text.append(word);
+   }
+
+   private static final Set<String> SPACED_PARENTHESIS = Set.of("AS", "OVER", "IN", "EXISTS");
+   private static final Set<String> OPERATORS = Set.of("+", "-", "*", "/", "%", "=", "<", ">");
+   private static final Set<String> TIME_UNITS = Set.of("SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR");
+
+   private static String respelled(String typed, String word, String part) {
+      if (!word.startsWith(typed) || !part.strip().equalsIgnoreCase(word.substring(typed.length()))) return part;
+      return (part.startsWith(" ") ? " " : "") + word.substring(typed.length());
+   }
+
+   /** {@code schema.table} of the remembered statement, when verified metadata of that schema has the table (#156). */
+   private static Candidate qualifiedTable(SQLContext state, BiFunction<SQLContext, String, List<Candidate>> offered,
+         List<String> words, List<String> spelling, int i) {
+      var target = state.parser().target();
+      String typed = state.partialToken(), schema = spelling.get(i);
+      if (target == null || !target.tableSearch() || i + 2 >= words.size() || !words.get(i + 1).equals(".")
+            || !schema.startsWith(typed)) return null;
+      var probe = simulated(state, schema.substring(typed.length()) + ".", "");
+      if (probe == null || probe.parser().target() == null || !probe.parser().target().tableSearch()
+            || probe.parser().target().schema() == null) return null;
+      var table = candidateAt(probe, offered, words.get(i + 2), true);
+      if (table == null || table.tokenType() != TokenType.TABLE) return null;
+      return new Candidate(table.token(), schema.substring(typed.length()) + "." + table.insertionText(), TokenType.TABLE,
+         table.objectId(), table.sourceId(), false, true);
+   }
+
+   /**
+    * Words of the user's own executed statement that no provider offers (#156): names the statement declares (CTE,
+    * output alias), its CTE references, verified function calls, parentheses and operators. Never a literal.
+    */
+   private static Candidate remembered(SQLContext state, BiFunction<SQLContext, String, List<Candidate>> offered,
+         List<String> words, List<String> spelling, int i) {
+      String expected = words.get(i), word = spelling.get(i), typed = state.partialToken();
+      var tokens = state.tokens();
+      String last = tokens.isEmpty() ? "" : tokens.getLast();
+      String next = i + 1 < words.size() ? words.get(i + 1) : "";
+      if (!HistoryIndex.key(word).equals(expected)) return null;
+      if (typed.isEmpty() && expected.equals("(")) {
+         boolean call = !last.isEmpty() && Character.isJavaIdentifierStart(last.charAt(0)) && !EXPRESSION_PENDING.contains(last);
+         return call || SPACED_PARENTHESIS.contains(last) ? replayToken(word, word, TokenType.OPERATOR) : null;
+      }
+      if (typed.isEmpty() && OPERATORS.contains(expected) && !last.isEmpty() && !EXPRESSION_PENDING.contains(last)
+            && !OPERATORS.contains(next)) return replayToken(word, word, TokenType.OPERATOR);
+      if (!word.startsWith(typed) || word.length() <= typed.length()
+            || !word.chars().allMatch(c -> c < 128 && Character.isJavaIdentifierPart(c))) return null;
+      boolean accepted = next.equals("(") && offered.apply(state, expected).stream().anyMatch(candidate ->
+            candidate.tokenType() == TokenType.OTHER && candidate.metadataVerified()
+               && HistoryIndex.key(candidate.token()).equals(expected))
+         // A CTE name being declared, an output alias, a reference to a CTE of this statement, an interval unit.
+         || (last.equals("WITH") || last.equals("RECURSIVE")) && next.equals("AS")
+         || last.equals("AS") && !insideCast(tokens) && (next.isEmpty() || next.equals(",") || next.equals("FROM") || next.equals(")"))
+         || (last.equals("FROM") || last.equals("JOIN")) && !next.equals(".")
+            && state.visibleCTEs().stream().anyMatch(name -> HistoryIndex.key(name).equals(expected))
+         || tokens.size() > 1 && tokens.get(tokens.size() - 2).equals("INTERVAL") && TIME_UNITS.contains(expected);
+      return accepted ? replayToken(word, word.substring(typed.length()), TokenType.KEYWORD) : null;
    }
 
    private static Candidate aliasDeclaration(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
@@ -652,7 +743,8 @@ final class PredictionEngine {
     */
    private static final java.util.Set<String> STRUCTURAL_KEYWORDS = java.util.Set.of("HAVING", "LIMIT", "OFFSET", "FETCH",
       "PARTITION", "OVER", "ROWS", "RANGE", "UNBOUNDED", "PRECEDING", "FOLLOWING", "BETWEEN", "WINDOW", "UNION", "INTERSECT",
-      "EXCEPT", "ORDER", "GROUP", "WHERE", "ELSE", "END", "THEN", "WHEN", "ASC", "DESC", "NULLS");
+      "EXCEPT", "ORDER", "GROUP", "WHERE", "ELSE", "END", "THEN", "WHEN", "ASC", "DESC", "NULLS", "SELECT", "WITH", "FROM", "AS",
+      "INTERVAL");
 
    private static Candidate structuralKeyword(SQLContext state, String expected, String spelling) {
       if (spelling == null || !HistoryIndex.key(spelling).equals(expected) || state.parser().target() != null
@@ -712,7 +804,7 @@ final class PredictionEngine {
       if (punctuation.equals(",")) return !EXPRESSION_PENDING.contains(last);
       int depth = 0;
       for (String token : tokens) depth += token.equals("(") ? 1 : token.equals(")") ? -1 : 0;
-      return depth > 0 && (last.equals("(") || last.equals("*") || !EXPRESSION_PENDING.contains(last));
+      return depth > 0 && (last.equals("(") || last.equals("*") || SORT_MODIFIERS.contains(last) || !EXPRESSION_PENDING.contains(last));
    }
 
    /** A SELECT output alias of the statement being typed, where its ORDER BY (or GROUP BY, by dialect) accepts one (#50). */

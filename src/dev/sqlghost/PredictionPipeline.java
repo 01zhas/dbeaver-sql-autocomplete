@@ -116,7 +116,15 @@ final class PredictionPipeline {
       var missing = new LinkedHashSet<SqlCompletionContext.Target>();
       BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> replayCandidates = (state, expected) -> {
          var current = state.parser().target();
-         if (current == null) return PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
+         if (current == null) {
+            var offered = PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
+            // #156: a remembered call replays only for a function verified for this server; replay checks the "(".
+            if (!SqlSyntax.WINDOW_CALLS.contains(expected) && request.capabilities().arguments(new SqlCompletionContext.FunctionCall(
+                  expected.toLowerCase(java.util.Locale.ROOT), 0)) == null) return offered;
+            var result = new java.util.ArrayList<>(offered);
+            result.add(new PredictionEngine.Candidate(expected, expected, PredictionEngine.TokenType.OTHER, expected, "", false, true));
+            return result;
+         }
          var snapshot = current.equals(target)
             ? new MetadataSuggestions.Result(List.of(), request.verifiedNames(), null, request.completeMetadata())
             : request.cachedMetadata().apply(current);
