@@ -42,6 +42,22 @@ final class SqlHistory {
    private long aliasCacheRevision = -1;
    private final LinkedHashMap<AliasKey, List<String>> aliasCache = new LinkedHashMap<>(16, 0.75f, true);
 
+   private long wordsRevision = -1;
+   private final java.util.Map<String, Set<String>> words = new java.util.HashMap<>();
+
+   /** Lower-case words of this connection's executed statements and accepted names; rebuilt only after history changes. */
+   synchronized Set<String> usedWords(String connection) {
+      if (wordsRevision != revision) {
+         words.clear();
+         wordsRevision = revision;
+      }
+      return words.computeIfAbsent(connection, id -> {
+         var text = new StringBuilder();
+         for (Learned entry : entries.values()) if (entry.connection().equals(id)) text.append(entry.line()).append('\n');
+         return java.util.Collections.unmodifiableSet(Familiarity.words(text));
+      });
+   }
+
    synchronized void clear(String connection) {
       if (entries.keySet().removeIf(key -> key.connection().equals(connection))) {
          revision++;
