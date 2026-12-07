@@ -46,6 +46,17 @@ final class CompletionChoices {
       return List.copyOf(var5);
    }
 
+   /**
+    * The prefix matches of {@code names}, familiar ones first. Ranks before the limit applies, so a familiar name is not
+    * cut off behind unfamiliar equal matches; {@code exact} (the learned continuation) stays first.
+    */
+   static List<String> familiarSuffixes(List<String> names, String prefix, String exact, int limit, Familiarity familiar) {
+      return JdbcNames.suffixes(names, prefix, exact, Integer.MAX_VALUE).stream()
+         .sorted(Comparator.<String, Boolean>comparing(suffix -> !suffix.equalsIgnoreCase(exact))
+            .thenComparingInt(suffix -> familiar.rank(prefix + suffix)))
+         .limit(limit).toList();
+   }
+
    private static int historyRank(String suffix, List<SqlHistory.Suggestion> history) {
       for (int i = 0; i < history.size(); i++) {
          if (SqlHistory.firstToken(history.get(i).suffix()).equalsIgnoreCase(suffix)) return i;
@@ -104,11 +115,16 @@ final class CompletionChoices {
     * then other contiguous matches, shorter names first. Each replaces the typed fragment, in the list only.
     */
    static List<Choice> relationFragments(List<String> names, String fragment, SqlCompletionContext.Name schema, int limit) {
+      return relationFragments(names, fragment, schema, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> relationFragments(List<String> names, String fragment, SqlCompletionContext.Name schema, int limit,
+         Familiarity familiar) {
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
-         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
-            .thenComparing(Comparator.naturalOrder()))
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(familiar::rank)
+            .thenComparingInt(String::length).thenComparing(Comparator.naturalOrder()))
          .limit(limit)
          .map(name -> new Choice(name, name + "  ·  Table", null, true,
             new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, schema, new SqlCompletionContext.Name(name, false)), null),
@@ -170,12 +186,17 @@ final class CompletionChoices {
     * fragment, in the list only. Names come from the cached complete column list: no request per keystroke.
     */
    static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit) {
+      return columnFragments(names, fragment, relation, columnAlias, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit,
+         Familiarity familiar) {
       if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
-         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
-            .thenComparing(Comparator.naturalOrder()))
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(familiar::rank)
+            .thenComparingInt(String::length).thenComparing(Comparator.naturalOrder()))
          .limit(limit)
          .map(name -> new Choice(name, name + "  ·  Column", null, true, new ColumnInspector.Ref(relation, name), 0, null, columnAlias,
             fragment.length()))
@@ -302,6 +323,10 @@ final class CompletionChoices {
     * {@code names} holds each source's verified column names, in the order of {@code sources}.
     */
    static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit) {
+      return sourceColumns(sources, names, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit, Familiarity familiar) {
       if (sources == null || names.size() != sources.sources().size()) return List.of();
       String prefix = sources.prefix();
       // #33: a partial quoted identifier matches quoted spellings case-sensitively and inserts the quoted name.
@@ -336,7 +361,7 @@ final class CompletionChoices {
             }
          }
       }
-      candidates.sort(Comparator.<Candidate>comparingInt(c -> c.name().length())
+      candidates.sort(Comparator.<Candidate>comparingInt(c -> familiar.rank(c.name())).thenComparingInt(c -> c.name().length())
          .thenComparing(Candidate::name, String.CASE_INSENSITIVE_ORDER).thenComparingInt(Candidate::source));
       return candidates.stream().limit(limit).map(Candidate::choice).toList();
    }
