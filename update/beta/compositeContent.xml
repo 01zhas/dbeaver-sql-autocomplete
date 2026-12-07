@@ -2,10 +2,10 @@
 <?compositeMetadataRepository version='1.0.0'?>
 <repository name='SQL Ghost Text (beta)' type='org.eclipse.equinox.internal.p2.metadata.repository.CompositeMetadataRepository' version='1.0.0'>
   <properties size='2'>
-    <property name='p2.timestamp' value='1796451903151'/>
+    <property name='p2.timestamp' value='1796613014124'/>
     <property name='p2.atomic.composite.loading' value='true'/>
   </properties>
-  <children size='17'>
+  <children size='18'>
     <child location='../releases/3.0.0'/>
     <child location='../releases/3.0.0-beta.1'/>
     <child location='../releases/3.0.0-beta.2'/>
@@ -23,5 +23,6 @@
     <child location='../releases/3.2.5'/>
     <child location='../releases/3.2.5-beta.1'/>
     <child location='../releases/3.2.5-beta.2'/>
+    <child location='../releases/3.3.0'/>
   </children>
 </repository>
