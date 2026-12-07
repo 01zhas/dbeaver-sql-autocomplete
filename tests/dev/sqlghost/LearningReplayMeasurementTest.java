@@ -165,7 +165,7 @@ public class LearningReplayMeasurementTest {
                   check(restarted.acceptedChars() == warm.acceptedChars(), name + ": restart changed replay at " + count);
                }
                if (count == 0) cold = warm;
-               else check(warm.acceptedChars() >= (name.equals("json-report") ? 235 : name.equals("aggregate") ? 179 : 236)
+               else check(warm.acceptedChars() >= (name.equals("json-report") ? 235 : name.equals("aggregate") ? 180 : 236)
                   && warm.wrong() == 0, name + ": replay lost reach after " + count);
             }
          } finally {
