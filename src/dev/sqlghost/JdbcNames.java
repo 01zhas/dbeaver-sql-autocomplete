@@ -117,25 +117,39 @@ final class JdbcNames {
                   } else {
                      ArrayList var18 = new ArrayList(96);
                      int var19 = 0;
+                     boolean full = false, caseIgnored = false;
+                     // #154: a server that keeps identifier case may also match patterns case-sensitively (StarRocks), so a
+                     // table typed in the other case is asked for too.
+                     // shortcut: MixedCase names still need their own case, until a driver offers a case-insensitive search.
+                     var patterns = var5 != null || var3.prefix().startsWith("\"") || var4.isEmpty()
+                           || var0.storesUpperCaseIdentifiers() || var0.storesLowerCaseIdentifiers() ? List.of(var17)
+                        : java.util.stream.Stream.of(var17, var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT)).distinct().toList();
 
-                     try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, var17, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
-                        while (var18.size() < 96 && var19 < 192 && var20.next()) {
-                           var19++;
-                           String var21 = var20.getString("TABLE_NAME");
-                           String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
-                           String shown = spelling(var0, var22, var3.prefix().startsWith("\""));
-                           if (shown != null
-                              && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
-                                 : var22.regionMatches(true, 0, var4, 0, var4.length()))
-                              && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
-                              && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
-                              && (var10 == null || sameScope(var0, var10, var21))) {
-                              var18.add(shown);
+                     for (String pattern : patterns) {
+                        if (caseIgnored) break;
+                        var19 = 0;
+                        try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
+                           while (var18.size() < 96 && var19 < 192 && var20.next()) {
+                              var19++;
+                              String var21 = var20.getString("TABLE_NAME");
+                              String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
+                              String shown = spelling(var0, var22, var3.prefix().startsWith("\""));
+                              if (shown != null
+                                 && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
+                                    : var22.regionMatches(true, 0, var4, 0, var4.length()))
+                                 && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
+                                 && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
+                                 && (var10 == null || sameScope(var0, var10, var21))) {
+                                 if (!var18.contains(shown)) var18.add(shown);
+                                 // A name matched in another case proves the server ignores case: one request is enough.
+                                 caseIgnored |= pattern.equals(var17) && !var22.contains(var4);
+                              }
                            }
                         }
+                        full |= var18.size() >= 96 || var19 >= 192;
                      }
 
-                     complete[0] = var18.size() < 96 && var19 < 192;
+                     complete[0] = !full;
                      return var18;
                   }
                }
