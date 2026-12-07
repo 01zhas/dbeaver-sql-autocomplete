@@ -211,6 +211,21 @@ final class SqlCompletionContext {
       return stripped == null || !stripped.prefix().isEmpty() ? null : new Sources(sql.substring(quote, cursor), stripped.sources());
    }
 
+   /**
+    * #28: the relations whose columns a column-slot snippet field may offer: several visible sources, a quoted prefix, or
+    * (Codex P2 on #122) the single source of a one-table query, which {@link #columnSources} leaves to the analysis target.
+    * Null when the caret is not at a column position.
+    */
+   static Sources scopeSources(String sql, int cursor) {
+      Sources found = columnSources(sql, cursor);
+      if (found == null) found = quotedColumnSources(sql, cursor);
+      if (found != null) return found;
+      Analysis analysis = analyzeStatement(sql, cursor, true);
+      Target target = analysis == null ? null : analysis.target();
+      if (target == null || target.relation() == null || target.tableSearch()) return null;
+      return new Sources(target.prefix(), List.of(new Source(target.relation().table().text(), target.relation(), target.localColumns())));
+   }
+
    static Sources columnSources(String sql, int cursor) {
       Sources[] found = new Sources[1];
       Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);

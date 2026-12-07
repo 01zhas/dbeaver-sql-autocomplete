@@ -160,7 +160,7 @@ MUTATIONS = {
                [("LiteralValuesTest",)]),
     "MUT-40": ("Prefer the oldest exact history", "HistoryIndex",
                [("comparingLong(record -> record.counter().latest()).reversed()", "comparingLong(record -> record.counter().latest())")],
-               [GOLDEN, ("JUnitOracle", "LearningPipelineTest")]),
+               [GOLDEN, ("JUnitOracle", "LearningPipelineTest"), ("PredictionEngineTest",)]),
     "MUT-41": ("Offer rule choices without insertion validation", "PredictionPipeline",
                [("String insertion = PredictionEngine.validatedInsertion(context, choice.suffix());",
                  "String insertion = choice.suffix();")],

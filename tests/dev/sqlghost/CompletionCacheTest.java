@@ -17,6 +17,12 @@ public class CompletionCacheTest {
    }
 
    public static void main(String[] args) throws Exception {
+      long min = Duration.ofMinutes(1).toNanos();
+      if (CompletionCache.adaptedTtl(15 * min, true) != 22 * min + min / 2
+            || CompletionCache.adaptedTtl(50 * min, true) != 60 * min
+            || CompletionCache.adaptedTtl(15 * min, false) != 7 * min + min / 2
+            || CompletionCache.adaptedTtl(3 * min, false) != 2 * min)
+         throw new AssertionError("Adaptive TTL must stay within 2-60 minutes");
       AtomicLong clock = new AtomicLong();
       AtomicInteger calls = new AtomicInteger();
       try (var cache = new CompletionCache<String>(2, 2, clock::get)) {
@@ -46,7 +52,7 @@ public class CompletionCacheTest {
          check(calls.get() == 1, "A completed lookup must notify the caller without another load");
          check(cache.lookup("connection-b/table") == null, "Different connections must remain separate");
 
-         clock.addAndGet(Duration.ofMinutes(11).toNanos());
+         clock.addAndGet(Duration.ofMinutes(16).toNanos());
          check(cache.needsRefresh("connection-a/table"), "Expired data should refresh");
          check(cache.lookup("connection-a/table").contains("customer_id"), "Expired data must remain available");
          CountDownLatch refreshStarted = new CountDownLatch(1);
@@ -63,7 +69,7 @@ public class CompletionCacheTest {
          await(refreshed);
          check(cache.lookup("connection-a/table").equals(List.of("new_column")), "Refresh result not installed");
 
-         clock.addAndGet(Duration.ofMinutes(11).toNanos());
+         clock.addAndGet(Duration.ofMinutes(16).toNanos());
          CountDownLatch failed = new CountDownLatch(1);
          cache.request("connection-a/table", () -> { throw new Exception("offline"); }, failed::countDown);
          await(failed);

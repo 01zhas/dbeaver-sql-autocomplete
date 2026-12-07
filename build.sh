@@ -6,15 +6,18 @@ cd "$(dirname "$0")"
 bash packaging/fetch-dependencies.sh "$@"
 libraries=()
 while read -r checksum artifact; do
+  artifact=${artifact%$'\r'}
   libraries+=("build/dependencies/${artifact##*/}")
 done < packaging/dependencies.lock
-printf -v library_classpath ":%s" "${libraries[@]}"
+sep=:
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=";" ;; esac
+printf -v library_classpath "$sep%s" "${libraries[@]}"
 output=$(mktemp -d)
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
 mkdir -p "$output/classes" "$output/plugin/META-INF" build
 classpath="$plugins/*$library_classpath"
 if [[ -n "${ECJ_JAR:-}" ]]; then
-  classpath=$(find "$plugins" -maxdepth 1 -name '*.jar' -print | paste -s -d : -)$library_classpath
+  classpath=$(find "$plugins" -maxdepth 1 -name '*.jar' -print | paste -s -d "$sep" -)$library_classpath
   java -jar "$ECJ_JAR" -21 -nowarn -cp "$classpath" -d "$output/classes" src/dev/sqlghost/*.java
 else
   javac --release 21 -cp "$classpath" -d "$output/classes" src/dev/sqlghost/*.java

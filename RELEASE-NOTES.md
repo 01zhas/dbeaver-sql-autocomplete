@@ -1,5 +1,30 @@
 # Release Notes
 
+## 3.3.0
+
+Stable release. Plug-in version `3.3.0.v202612062009`. Updates 3.2.5 in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.
+
+### What's new since 3.2.5
+
+- **Multiline Ghost Text** (#44) and **SQL snippets** with linked fields (#28).
+- **Inline Ghost Text beside the dropdown** (#120): Tab takes the inline text, Enter the selected row, Escape closes both.
+- **Persistent metadata index on by default** for PostgreSQL (#83-#87): table names you accept are saved on this computer and revalidated against the database before use; opt out per connection or delete all names in **Preferences → SQL Ghost Text**.
+- **Adaptive, bounded metadata work** (#85, #103): soft TTL 2-60 minutes, at most 12 automatic requests per minute and connection, retry of failed lookups after 30 s.
+- **Names and schemas**: quoted names (#73), new tables at once (#112), schemas (#68), saved names in automatic lists (#86).
+
+### Known limitations (accepted by the owner, 2026-12-07)
+
+- Starting DBeaver with `-clean` after an ordinary P2 installation removes the plug-in, because DBeaver's P2 profile stores it in the OSGi cache. Use the portable archive; see INSTALL.md (#72).
+- Closed SQL editors are retained in stock DBeaver itself, without the plug-in (#24).
+- Gate 10 warm length: gap closure 0.135 (multiline on) against the original 0.25 target; the owner accepted the achieved value (#23).
+- StarRocks latency and request results are unavailable; none are claimed (#104).
+- No latency or request-count advantage on large or slow catalogs is claimed beyond the measurements listed in the verification evidence.
+- Historical manual acceptance sessions were waived by the owner; evidence is automated and isolated only.
+
+### Verification
+
+See [qa/3.0/evidence/release-3.3.0.md](qa/3.0/evidence/release-3.3.0.md): lists passed, unavailable and waived checks separately.
+
 ## 3.2.5
 
 Stable release. Plug-in version `3.2.5.v202612050555`. Updates 3.1.1 and every 3.2 pre-release in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.
@@ -493,7 +518,7 @@ See [INSTALL.md](INSTALL.md). Release ZIP checksum: `SHA256SUMS.txt` on the rele
 
 ## 2.0.0.preview
 
-- Preview использует PatriciaTrie, fastutil и JGraphT. Точная история обрабатывается перед Greedy Decoding. Смесь 0,70 / 0,20 / 0,10 учитывает массу OTHER. Проверены JDBC на SQLite, PostgreSQL и MySQL, чистая установка p2 и обновление 1.6.2 на отдельной копии macOS. Сравнение с 1.6.3 и незакрытые критерии приёмки описаны в [PREDICTION-2.0.md](PREDICTION-2.0.md).
+- Preview использует PatriciaTrie, fastutil и JGraphT. Точная история обрабатывается перед Greedy Decoding. Смесь 0,70 / 0,20 / 0,10 учитывает массу OTHER. Проверены JDBC на SQLite, PostgreSQL и MySQL, чистая установка p2 и обновление 1.6.2 на отдельной копии macOS. Сравнение с 1.6.3 и незакрытые критерии приёмки описаны в [PREDICTION-2.0.md](docs/history/PREDICTION-2.0.md).
 
 ## 1.6.3 — границы запросов и частота команд
 

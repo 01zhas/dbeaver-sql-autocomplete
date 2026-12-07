@@ -25,6 +25,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String LEARN_VALUES = "learnLiteralValues";
    /** #50: continue remembered statements past the single learned value of a comparison. */
    static final String REPLAY_VALUES = "replayLearnedValues";
+   /** #44: let a suggestion span the line breaks of a remembered statement. */
+   static final String MULTILINE = "multilineSuggestions";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -36,6 +38,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(RECORD, true);
       STORE.setDefault(LEARN_VALUES, true);
       STORE.setDefault(REPLAY_VALUES, true);
+      STORE.setDefault(MULTILINE, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -87,6 +90,11 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
 
    protected void createFieldEditors() {
       // #89: exactly one provider; plain radios so Restore Defaults can select the recommended one.
+      if (HistoryCapture.cacheInstall) {
+         Group install = group("Installation");
+         note(install, "Warning: this plug-in is stored in DBeaver's cache. Starting DBeaver with -clean (or clearing its configuration) removes it silently. "
+            + "To keep it, install it from the portable ZIP of the release (it needs no Help > Install New Software step).");
+      }
       Group provider = group("Completion provider");
       ghostProvider = row(new Button(provider, SWT.RADIO)); ghostProvider.setText("SQL Ghost Text (recommended)");
       note(provider, "Ghost Text and the context-aware list. DBeaver's automatic completion is turned off while this is selected; "
@@ -100,6 +108,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       addField(new RadioGroupFieldEditor(MODE, "Show the list", 2, new String[][] {
          {"Automatically while typing", "auto"}, {"Only when requested", "manual"}
       }, suggestions));
+      addField(new BooleanFieldEditor(MULTILINE, "Show suggestions that continue over several lines (not with word wrap)", suggestions));
       note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
       Button keys = new Button(suggestions, SWT.PUSH); keys.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
@@ -117,8 +126,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
 
-      Group experimental = group("Experimental: persistent metadata index");
-      note(experimental, "Off by default. For a checked connection, table names you accept in the list are saved on this computer "
+      Group experimental = group("Persistent metadata index");
+      note(experimental, "On by default. For a checked connection, table names you accept in the list are saved on this computer "
          + "(names only, never data or credentials), separately for each verified server, database, user, role and search path. "
          + "PostgreSQL only. Saved names are hints: they are always checked against the database before use.");
       indexed = row(new Table(experimental, SWT.CHECK | SWT.BORDER | SWT.V_SCROLL));
@@ -218,7 +227,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    @Override protected void performDefaults() {
       super.performDefaults();
       showProvider(CompletionProvider.GHOST);
-      if (indexed != null) for (TableItem item : indexed.getItems()) item.setChecked(false);
+      if (indexed != null) for (TableItem item : indexed.getItems()) item.setChecked(true);
    }
    @Override protected void initialize() {
       super.initialize();

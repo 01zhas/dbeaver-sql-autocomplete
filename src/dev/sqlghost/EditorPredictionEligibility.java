@@ -108,6 +108,16 @@ final class EditorPredictionEligibility {
    private static final java.util.Set<String> NAME_BEFORE = java.util.Set.of("SELECT", "WHERE", "AND", "OR", "ON", "BY",
       "HAVING", "NOT", "CASE", "WHEN", "THEN", "ELSE", "DISTINCT");
 
+   /**
+    * #68 (owner follow-up): schema names are listed from metadata that is already cached. Only a deliberate request may
+    * start schema discovery (a request that, on a slow connection, competes with the active schema's relations): an
+    * explicitly opened list, or a typed fragment of at least three characters. An automatic list with a shorter prefix
+    * never sends it.
+    */
+   static boolean schemaDiscovery(boolean automaticList, String prefix) {
+      return !automaticList || prefix.replace("\"", "").length() >= 3;
+   }
+
    static boolean automaticColumnPicker(boolean explicit, boolean nativeAssistActive, boolean typedThisRevision,
          SqlCompletionContext.Analysis analysis, String linePrefix, boolean continuingPicker) {
       return !explicit && !nativeAssistActive && typedThisRevision && analysis != null

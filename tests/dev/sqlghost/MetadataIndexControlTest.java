@@ -78,13 +78,13 @@ public class MetadataIndexControlTest {
       Path root = temp.resolve("state").resolve("metadata-index");
       var control = new MetadataIndexControl(settings, root);
       var scope = scope("ds-a", "sales", "alice", "alice", "public");
-      check(!control.optedIn("ds-a"), "the index must be off by default");
-      check(control.shard(control.ticket("ds-a"), scope) == null, "no shard before opt-in");
-
-      control.optIn("ds-a", true);
-      control.optIn("ds-b", true);
-      check(control.optedIn("ds-a") && control.optedIn("ds-b") && !control.optedIn("ds-c"), "opt-in is per datasource");
-      check(settings.getString(MetadataIndexControl.OPT_IN).equals("ds-a ds-b"), "opt-in not persisted");
+      check(control.optedIn("ds-a") && !control.optedIn(null), "the index is on by default for a datasource");
+      control.optIn("ds-c", false);
+      check(control.optedIn("ds-a") && control.optedIn("ds-b") && !control.optedIn("ds-c"), "opt-out is per datasource");
+      check(control.shard(control.ticket("ds-c"), scope("ds-c", "sales", "alice", "alice", "public")) == null, "no shard after opt-out");
+      check(settings.getString(MetadataIndexControl.OPT_OUT).equals("ds-c"), "opt-out not persisted");
+      control.optIn("ds-c", true);
+      check(control.optedIn("ds-c") && settings.getString(MetadataIndexControl.OPT_OUT).isEmpty(), "opting back in");
       byte[] salt = control.salt();
       check(salt.length == 32 && java.util.Arrays.equals(salt, control.salt()), "salt must be stable");
       check(!java.util.Arrays.equals(salt, new MetadataIndexControl(new PreferenceStore(), root).salt()), "salt must be random per workspace");

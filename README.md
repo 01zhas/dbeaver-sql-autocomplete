@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.2.5 is the stable release.** It runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
+> **3.3.0 is the stable release.** It adds multiline Ghost Text, SQL snippets, inline Ghost Text beside the dropdown and a persistent metadata index that is on by default for PostgreSQL. Earlier: 3.2.5 runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
 
 ## Install
 
@@ -34,7 +34,7 @@ https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
 
 Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm the prompt about unsigned content (tick it and **Trust Selected**), and restart DBeaver. Later releases install from **Help → Installation Information → Installed Software → Update…**. An existing 2.0 installation or 3.0 beta is updated in place and keeps its learned history and preferences. Pre-releases are published on `…/update/beta/`.
 
-**Offline or for rollback**, download the portable offline ZIP `sql-ghost-text-3.2.5-portable.zip` from the [3.2.5 release](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) and add it with **Add → Archive**; it needs no network access. The P2 ZIP there is the same repository. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**From a file** (offline or for rollback): download a ZIP from the [3.2.5 release](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) and add it with **Add → Archive**, without extracting it. From the next release on, every release has a **Standard** ZIP (recommended; adds the update site for later updates) and a **Portable** ZIP (offline: needs no network access, adds no update site). For 3.2.5 both ZIPs are the offline repository. Upgrading from 2.0, verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
 
 ## See it work
 
@@ -47,7 +47,7 @@ Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, confirm th
 - **One completion provider at a time**: SQL Ghost Text or DBeaver's own SQL Assist, chosen on first start or in Preferences; switching back restores DBeaver exactly as it was.
 - **Context**: virtual foreign keys for JOINs, temporary tables of the session, schema-qualified column paths and large schema catalogs.
 - **Portable offline ZIP** in every release, and live lookups that **recover after a lost connection**.
-- **Experimental, off by default**: a persistent per-connection index of table names you used (PostgreSQL).
+- **Persistent metadata index, on by default** (PostgreSQL): table names you used, saved per verified connection and revalidated before use; opt out per connection.
 
 ## What's new in 3.0
 
@@ -140,9 +140,9 @@ Not done for 3.0.0, and not claimed:
 - Windows and Linux;
 - five independent users and an independent audit.
 
-The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with experimental multiline, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
+The length criterion of gate 10 is not met (gap closure 0.083 by default, 0.135 with multiline, now the default, against 0.25). Details: [release notes](RELEASE-NOTES.md#known-limitations) and the [acceptance matrix](qa/3.0/ACCEPTANCE-MATRIX.md).
 
-**3.2.5 performance status.** Installed four-arm measurements (native DBeaver, 3.1.1, 3.2.5 with and without the experimental index) on PostgreSQL and StarRocks with injected network and metadata delays are in progress ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)). Until they finish, no latency or request-reduction advantage on large or slow catalogs is claimed.
+**3.2.5 performance status.** Installed four-arm measurements (native DBeaver, 3.1.1, 3.2.5 with and without the persistent index) on PostgreSQL and StarRocks with injected network and metadata delays are only partly available ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)). Until they finish, no latency or request-reduction advantage on large or slow catalogs is claimed.
 
 ## Privacy
 
@@ -160,15 +160,18 @@ Latest stable release · [3.2.5](https://github.com/01zhas/dbeaver-sql-autocompl
 | [3.2.0 — Context Intelligence](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/4?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/4) |
 | [3.2.5 — Exclusive Completion, Onboarding & Portable Distribution](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/12?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/12) |
 | [Persistent Metadata Index — Experimental](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/11?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/11) |
+| [Pre-3.3.0 — Slow-Network Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/13) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/13?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/13) |
 | [3.3.0 — Multiline Ghost Text & SQL Snippets](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/5?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/5) |
 | [3.4.0 — Selective Column Lists](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/7?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/7) |
 | [3.5.0 — JOIN USING Completion](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/8?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/8) |
 | [4.0.0 — Compound Query Assistance](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/9) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/9?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/9) |
+| [Distribution & Installation — Follow-ups](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/14) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/14?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/14) |
 | [Continuous QA — Quality & Infrastructure](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) | [![Closed issue percentage](https://img.shields.io/github/milestones/progress-percent/01zhas/dbeaver-sql-autocomplete/6?style=flat-square&label=closed)](https://github.com/01zhas/dbeaver-sql-autocomplete/milestone/6) |
 
-Percentages track closed issues in GitHub Milestones. Release readiness also
-depends on the applicable acceptance checks. See the [public roadmap](ROADMAP.md)
-for goals, dependencies and experimental features.
+Badges count GitHub issues that are closed, including work marked “not planned.”
+Shipped or implemented work can stay open while verification is pending.
+Release readiness requires the applicable acceptance checks. See the
+[public roadmap](ROADMAP.md) for goals, dependencies and experimental features.
 
 ## Documentation
 
@@ -182,6 +185,8 @@ for goals, dependencies and experimental features.
   <img alt="Plug-in downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_total&amp;label=plug-in%20downloads&amp;style=flat-square&amp;color=5B45C2">
   <img alt="Stable" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_stable&amp;label=stable&amp;style=flat-square&amp;color=2E8B74">
   <img alt="Pre-release" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_prerelease&amp;label=pre-release&amp;style=flat-square&amp;color=9A6700">
+  <img alt="Standard ZIP" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_standard&amp;label=standard&amp;style=flat-square&amp;color=0969da">
+  <img alt="Portable ZIP" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_portable&amp;label=portable&amp;style=flat-square&amp;color=0969da">
   <img alt="Last update" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.ts&amp;label=updated&amp;style=flat-square&amp;color=59636e">
 </p>
 
@@ -200,7 +205,7 @@ for goals, dependencies and experimental features.
 
 </details>
 
-Source: the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) download counters, snapshotted daily into [`stats/`](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json) on GitHub Pages by [`download_stats.py`](packaging/download_stats.py). Only plug-in packages count (P2 ZIP, portable offline ZIP, the discontinued portable archives); checksum files and documents do not. A download is not an installation, and installs from the update site are not counted. History starts with the first snapshot on 2026-12-05; earlier days are not reconstructed. The plug-in itself sends nothing.
+Source: the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) download counters, snapshotted daily into [`stats/`](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json) on GitHub Pages by [`download_stats.py`](packaging/download_stats.py). Only plug-in packages count: Standard ZIPs (including the older `-p2.zip`), Portable ZIPs and the discontinued portable DBeaver archives; checksum files, documents and GitHub's source archives do not. A download is not an installation, and installs from the update site are not counted. History starts with the first snapshot on 2026-12-05; earlier days are not reconstructed. The plug-in itself sends nothing.
 
 ## Star History
 

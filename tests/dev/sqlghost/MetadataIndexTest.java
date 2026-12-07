@@ -38,7 +38,8 @@ public class MetadataIndexTest {
       var index = new MetadataIndex(control, budget, now::get);
       AtomicInteger identityRequests = new AtomicInteger();
       try {
-         // Off by default: no identity request, no store, nothing saved.
+         // Opted out: no identity request, no store, nothing saved.
+         control.optIn("pg", false);
          check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null,
             "identified a datasource that is not opted in");
          check(identityRequests.get() == 0, "identity request without opt-in");
@@ -135,6 +136,25 @@ public class MetadataIndexTest {
          }
          get(index.resetAll());
          check(get(index.saved("a", "shop", "public", null, TABLE, "t_")) == null, "global reset kept an identity");
+
+         // #85: a stalled worker holds at most MAX_QUEUED optional operations; the rest fall back at once, reset still runs.
+         control.optIn("q", true);
+         check(index.identify("q", true, () -> scope("q", "alice")) != null, "identify for the queue check");
+         var hold = new java.util.concurrent.CountDownLatch(1);
+         var held = index.onWorker(() -> { try { hold.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+         var reads = new ArrayList<java.util.concurrent.CompletableFuture<MetadataStore.Result>>();
+         for (int i = 0; i < 4_096; i++) reads.add(index.saved("q", "shop", "public", null, TABLE, "p" + i));
+         long pending = reads.stream().filter(f -> !f.isDone()).count();
+         check(pending == MetadataIndex.MAX_QUEUED, "queued optional reads: " + pending);
+         check(reads.stream().filter(java.util.concurrent.CompletableFuture::isDone).allMatch(f -> f.getNow(new MetadataStore.Result(List.of(), false)) == null),
+            "a dropped read must complete with the no-hint fallback");
+         var reset = index.reset("q");
+         hold.countDown();
+         get(held);
+         get(reset);
+         for (var read : reads) get(read);
+         // One read, awaited: a completed future of any kind (including stale names) must not satisfy this check.
+         check(get(index.saved("q", "shop", "public", null, TABLE, "p")) == null, "reads after reset must find the reset identity gone");
 
          // Production jitter: within [b, 1.2 b], never over the cap.
          for (long b : new long[] {10_000, 160_000, 300_000})

@@ -11,7 +11,10 @@ if [[ "$#" -gt 1 ]]; then
   exit 2
 fi
 mkdir -p build/dependencies
+# Git Bash on Windows has sha256sum but no shasum.
+sum256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 -c; else sha256sum -c; fi; }
 while read -r checksum artifact; do
+  artifact=${artifact%$'\r'}
   destination="build/dependencies/${artifact##*/}"
   if [[ ! -f "$destination" ]]; then
     if [[ "${1:-}" == --offline ]]; then
@@ -19,8 +22,8 @@ while read -r checksum artifact; do
       exit 1
     fi
     curl -fsSL --connect-timeout 10 --max-time 90 "https://repo.maven.apache.org/maven2/$artifact" -o "$destination.part"
-    printf '%s  %s\n' "$checksum" "$destination.part" | shasum -a 256 -c >/dev/null
+    printf '%s  %s\n' "$checksum" "$destination.part" | sum256 >/dev/null
     mv "$destination.part" "$destination"
   fi
-  printf '%s  %s\n' "$checksum" "$destination" | shasum -a 256 -c >/dev/null
+  printf '%s  %s\n' "$checksum" "$destination" | sum256 >/dev/null
 done < packaging/dependencies.lock

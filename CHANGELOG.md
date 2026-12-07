@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.3.0 — 2026-12-07
+
+Plug-in version `3.3.0.v202612062009`. Stable release. Updates 3.2.5 in place and keeps learned history and preferences. See [release notes](RELEASE-NOTES.md#330).
+
+- Multiline Ghost Text (#44), on by default (**Preferences → SQL Ghost Text**, switch off there).
+- Dialect-aware SQL snippets with editable linked fields (#28), in the list you open yourself.
+- Inline Ghost Text and the dropdown are shown together; Tab accepts the inline continuation, Enter the selected row (#120).
+- The persistent metadata index is no longer experimental: on by default for PostgreSQL connections, opt out per connection, delete all saved names in the preferences (#83-#87). Names only, per verified server, database, user, role and search path; always revalidated before use.
+- Adaptive metadata cache: soft TTL 2-60 minutes from observed churn; bounded background queue; failed key/index lookups retry after 30 s (#85, #103).
+- Names that need quoting before a quote is typed (#73); tables created in a successful execution at once (#112); schemas and relations in a chosen schema (#68); saved names in automatic lists (#86).
+- INSTALL.md and the Installation preferences describe the `-clean` limitation of ordinary P2 installs (#72).
+- QA: Xvfb editor tier in CI, isolated STANDARD image, corrected benchmark aggregation (#87, #106, #70, #109).
+
 ## 3.2.5 — 2026-12-05
 
 Plug-in version `3.2.5.v202612050555`. Stable release; contains 3.2.0 Beta 1 and 3.2.5 Beta 1 and 2. See [release notes](RELEASE-NOTES.md#325).

@@ -41,10 +41,11 @@ jobs:
       - name: Download and verify assets
         run: |
           mkdir assets
-          gh release download "$TAG" -D assets -p "sql-ghost-text-$LABEL-p2.zip" -p SHA256SUMS.txt
-          (cd assets && sha256sum -c SHA256SUMS.txt)
+          # #100: exactly the Standard ZIP, the Portable ZIP and SHA256SUMS.txt, identical binaries.
+          gh release download "$TAG" -D assets -p "*"
+          python3 packaging/release.py assets assets "$LABEL"
           version=$(sed -n 's/^Bundle-Version: //p' META-INF/MANIFEST.MF | tr -d '\r')
-          unzip -l "assets/sql-ghost-text-$LABEL-p2.zip" | grep -q "plugins/dev.sqlghost.dbeaver_${version}.jar" \
+          unzip -l "assets/sql-ghost-text-$LABEL-portable.zip" | grep -q "plugins/dev.sqlghost.dbeaver_${version}.jar" \
             || { echo "ZIP does not contain the tagged Bundle-Version $version"; exit 1; }
 
       - uses: actions/checkout@v4
@@ -53,7 +54,7 @@ jobs:
           path: site
 
       - name: Add release and regenerate channels
-        run: python3 packaging/release.py site site "assets/sql-ghost-text-$LABEL-p2.zip" "$LABEL"
+        run: python3 packaging/release.py site site "assets/sql-ghost-text-$LABEL-portable.zip" "$LABEL"
 
       - name: Push update site
         working-directory: site
@@ -76,6 +77,6 @@ jobs:
             done
           done
           curl -fsS "$base/beta/compositeContent.xml" | grep -q "releases/$LABEL" || { echo "beta channel lacks $LABEL"; exit 1; }
-          plugin=$(unzip -Z1 "assets/sql-ghost-text-$LABEL-p2.zip" | grep '^plugins/')
+          plugin=$(unzip -Z1 "assets/sql-ghost-text-$LABEL-portable.zip" | grep '^plugins/')
           curl -fsS "$base/releases/$LABEL/$plugin" | sha256sum | cut -d' ' -f1 > hosted.sha
-          unzip -p "assets/sql-ghost-text-$LABEL-p2.zip" "$plugin" | sha256sum | cut -d' ' -f1 | diff - hosted.sha
+          unzip -p "assets/sql-ghost-text-$LABEL-portable.zip" "$plugin" | sha256sum | cut -d' ' -f1 | diff - hosted.sha
