@@ -11,7 +11,9 @@ Evidence (single local StarRocks run each, synthetic replay, `score.py <logdir>`
 (68 with list rank <= 10); the 3 misses are values inside a string literal. Warm ~0-50 ms, cold ~240 ms; no percentiles.
 FAST and STANDARD (b4105c5) pass. Installed on that build, PostgreSQL: VA-01..05, 120, 139, 140, 142, 142H, 142D (run
 last), 143 pass.
-Lead next: holdout workload, #157 installed acceptance, restart persistence, slow-database profiles, document
+Holdout (VA-HO, `qa/acceptance/holdout-starrocks.sql`, one run, no tuning against it): v3.3.0 44/54, 4.0 47/54.
+Misses 10 -> 7, so the 5x target is NOT shown outside the tuned replay. All 7 are first-round, no-history cases (#160).
+Lead next: #157 installed acceptance, restart persistence, slow-database profiles, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

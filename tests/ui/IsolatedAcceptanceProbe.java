@@ -102,6 +102,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
                   case "VA-WL" -> workload();
+                  case "VA-HO" -> holdout();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -415,6 +416,60 @@ public final class IsolatedAcceptanceProbe {
       System.out.println("WL document\n" + document);
       // A run is evidence only if every keystroke reached the editor and nothing was accepted.
       long statements = document.lines().filter("SELECT * FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT;"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Holdout replay: other schema and SQL shapes than VA-WL; the plug-in is not tuned against it. */
+   private static void holdout() throws Exception {
+      String ledger = "order_item_ledger";
+      clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "select", "SEL", "SELECT");
+         type0("ECT c.region_code, ");
+         step(r + "aggregate", "SU", "sum");
+         type0("M(o.amount_net) AS total");
+         step(r + "from-keyword", " FR", "FROM");
+         step(r + "schema", "OM sho", "shopq");
+         step(r + "fragment", "pq.ledg", ledger);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(ledger + " o");
+         newline();
+         step(r + "join-keyword", "JOI", "JOIN");
+         step(r + "join-table", "N shopq.cust", "customer_dim");
+         type0("omer_dim c");
+         step(r + "on-keyword", " O", "ON");
+         step(r + "join-column", "N c.id = o.cust", "customer_id");
+         type0("omer_id");
+         newline();
+         step(r + "where-column", "WHERE o.crea", "created_at");
+         step(r + "date-function", "ted_at >= date_s", "date_sub");
+         type0("ub(now(), INTERVAL 7 DAY)");
+         newline();
+         step(r + "group", "GRO", "GROUP");
+         step(r + "group-column", "UP BY c.reg", "region_code");
+         type0("ion_code");
+         newline();
+         step(r + "order", "ORD", "ORDER");
+         step(r + "order-alias", "ER BY tot", "total");
+         step(r + "desc", "al DE", "DESC");
+         type0("SC;");
+         execute0();
+         newline();
+         newline();
+         step(r + "repeat-table", "SELECT count(*) FROM shopq.item_led", ledger);
+         xdo("key", "--repeat", "8", "BackSpace");
+         type0(ledger + " o");
+         newline();
+         step(r + "second-where", "WHERE o.chan", "channel_code");
+         type0("nel_code = 'web';");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      long statements = document.lines().filter("WHERE o.channel_code = 'web';"::equals).count();
       if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
    }
 
