@@ -1209,7 +1209,12 @@ public final class IsolatedAcceptanceProbe {
    }
 
    private static void clear() throws Exception {
-      xdo("key", "Escape", "ctrl+a", "BackSpace");
+      // Escape closes a focused list asynchronously: keys sent in the same burst can still reach the closing popup, so
+      // wait for the list to be gone and the workbench to be the active window before editing (cause of the empty list).
+      xdo("key", "Escape");
+      await(() -> addIns().stream().allMatch(addIn -> get(addIn, "picker") == null) && title().contains("DBeaver") ? Boolean.TRUE : null,
+         TimeUnit.SECONDS.toNanos(5));
+      xdo("key", "ctrl+a", "BackSpace");
       Thread.sleep(300);
    }
 
@@ -1243,6 +1248,13 @@ public final class IsolatedAcceptanceProbe {
       if (shown == null && request) {
          if (last[0].isEmpty()) xdo("key", "ctrl+alt+g");
          shown = await(ready, WAIT);
+         // An explicit request that shows nothing: record what the add-in held at that moment.
+         if (shown == null && last[0].isEmpty()) {
+            shot("no-list");
+            for (var addIn : addIns()) System.out.println("  no list: title=" + title() + " revision=" + get(addIn, "revision") + " providerActive="
+               + get(addIn, "providerActive") + " enabled=" + get(addIn, "enabled") + " dismissed=" + get(addIn, "dismissed") + " picker=" + get(addIn, "picker")
+               + " pickerContext=" + get(addIn, "pickerContext") + " nativeAssist=" + get(addIn, "nativeAssistActive") + " text=" + saved());
+         }
       }
       return shown == null ? last[0] : shown;
    }
