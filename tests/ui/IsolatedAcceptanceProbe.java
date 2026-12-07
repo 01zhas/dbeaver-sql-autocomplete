@@ -466,6 +466,10 @@ public final class IsolatedAcceptanceProbe {
          if (listAt >= 0 && ms - listAt > 400) break;
          Thread.sleep(20);
       }
+      if (rank == 0 && inline.equals("none") && Boolean.getBoolean("sqlghost.diag"))
+         for (var addIn : addIns) System.out.println("  miss " + id + " title=" + title() + " revision=" + get(addIn, "revision") + " picker=" + (get(addIn, "picker") != null)
+            + " pickerContext=" + (get(addIn, "pickerContext") != null) + " automatic=" + get(addIn, "automaticPicker") + " nativeAssist=" + get(addIn, "nativeAssistActive")
+            + " dismissed=" + (get(addIn, "dismissed") != null) + " parameterInfo=" + (get(addIn, "parameterCall") != null) + " text=" + saved().replace("\n", " / "));
       System.out.println("WL\t" + id + "\ttyped=" + text + "\texpect=" + expected + "\trank=" + (listAt < 0 ? 0 : rank) + "\tlistMs=" + listAt
          + "\tghostMs=" + ghostAt + "\tghost=" + inline.replace("\n", "\\n") + "\tlist=" + rows.stream().limit(5).toList());
    }
