@@ -209,6 +209,7 @@ public final class IsolatedAcceptanceProbe {
             + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
       }
       var labels = list("SELECT * FROM sg_rows WHERE AM", true, "AMOUNT");
+      if (!labels.getFirst().toLowerCase().startsWith("amount")) throw new AssertionError("#147 column first: " + labels);
       expect(labels, "AMOUNT", "typed case");
       xdo("key", "Return");
       Thread.sleep(800);

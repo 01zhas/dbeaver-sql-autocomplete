@@ -257,6 +257,14 @@ final class CompletionChoices {
       }
    }
 
+   /** #147: functions go ahead of the list, but never ahead of a column of the queried tables. */
+   static List<Choice> afterColumns(List<Choice> list, List<Choice> functions, int limit) {
+      int after = 0;
+      for (int index = 0; index < list.size(); index++)
+         if (list.get(index).column() != null && list.get(index).column().column() != null) after = index + 1;
+      return withSyntax(withSyntax(list.subList(0, after), functions, limit), list.subList(after, list.size()), limit);
+   }
+
    static List<CompletionChoices.Choice> filter(List<CompletionChoices.Choice> var0, String var1) {
       String var2 = var1.strip().toLowerCase(Locale.ROOT);
       if (var2.isEmpty()) {

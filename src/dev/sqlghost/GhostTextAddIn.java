@@ -737,7 +737,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(), statement.sql(), statement.cursor(), "");
             var capabilities = DatabaseCapabilities.snapshot(var1.connection(), this.editor.getExecutionContext(), var1.dialect(),
                List.copyOf(this.editor.getSQLDialect().getFunctions()), var13.prefix(), this.metadataReady);
-            var18 = CompletionChoices.withSyntax(capabilities.popup(context, deadline), var18, var16);
+            var18 = CompletionChoices.afterColumns(var18, capabilities.popup(context, deadline), var16);
             var template = SqlSyntax.dialectTemplate(context);
             if (template != null) var18 = CompletionChoices.withSyntax(List.of(template), var18, var16);
          }

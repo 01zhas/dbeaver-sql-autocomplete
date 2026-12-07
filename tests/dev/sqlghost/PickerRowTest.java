@@ -83,6 +83,12 @@ public class PickerRowTest {
       check(SuggestionPicker.fitWidth(2000, 1920, 0) == SuggestionPicker.MAX_WIDTH, "wide content is capped");
       check(SuggestionPicker.fitWidth(2000, 400, 0) == 384, "small screens bound the width");
       check(SuggestionPicker.fitWidth(300, 1920, 450) == 450, "width does not shrink while filtering");
+      // #147: a queried column stays ahead of a matching function; without columns the function leads.
+      var fn = choice("validate(", "amvalidate(oid)  ·  Function");
+      var keyword = choice("D", "AND  ·  SQL");
+      check(CompletionChoices.afterColumns(List.of(column, keyword), List.of(fn), 8).equals(List.of(column, fn, keyword)), "column before function");
+      check(CompletionChoices.afterColumns(List.of(keyword), List.of(fn), 8).equals(List.of(fn, keyword)), "function leads without columns");
+      check(CompletionChoices.afterColumns(List.of(column, keyword), List.of(), 8).equals(List.of(column, keyword)), "no functions, no change");
       System.out.println("Picker row model passed");
    }
 

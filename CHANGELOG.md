@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A column of the queried table is listed ahead of a database function with the same prefix (#147).
 - With the automatic list open, the table or column completion is drawn inline beside it too, and a prediction that arrives late no longer erases that text (#146).
 - Enter is no longer swallowed when the selected name is already typed in full (#148).
 - After a snippet's fields are filled and linked editing ends (Esc), one Undo restores the text before the snippet (#142).
