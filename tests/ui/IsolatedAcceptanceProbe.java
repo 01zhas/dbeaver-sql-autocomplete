@@ -96,6 +96,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-05" -> largeCatalog();
                   case "VA-139" -> typedCase();
                   case "VA-140" -> typedRows();
+                  case "VA-143" -> listBeforeFrom();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -215,6 +216,14 @@ public final class IsolatedAcceptanceProbe {
    private static void typedRows() throws Exception {
       expect(list("SELECT * FROM sg_rows WHERE ", true, "amount"), "amount", "columns");
       Thread.sleep(4000);
+   }
+
+   /** #143: the explicit list answers while no FROM is written yet. */
+   private static void listBeforeFrom() throws Exception {
+      expect(list("SELECT cas", true, "Snippet"), "Snippet", "before FROM");
+      xdo("key", "Escape");
+      expect(list("SELECT a, cas", true, "Snippet"), "Snippet", "second select item");
+      xdo("key", "Escape");
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */

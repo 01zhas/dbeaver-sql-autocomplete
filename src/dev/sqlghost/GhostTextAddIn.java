@@ -552,8 +552,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          // #33: an unqualified column with two or more visible relations lists each relation's columns.
          SqlCompletionContext.Sources columnSources = var2 && var6 == null && statement != null
-            ? java.util.Objects.requireNonNullElse(SqlCompletionContext.columnSources(statement.sql(), statement.cursor()),
-               SqlCompletionContext.quotedColumnSources(statement.sql(), statement.cursor())) : null;
+            ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
          List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
             .map(source -> HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(),
                new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, this.metadataReady))
