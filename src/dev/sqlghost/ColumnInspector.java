@@ -28,9 +28,10 @@ final class ColumnInspector implements AutoCloseable {
       if (cached == null) return null;
       return now - cached.at() < TimeUnit.SECONDS.toNanos(cached.complete() ? 600 : 30) ? cached.info() : null;
    }
-   /** #103: a table's primary key, imported keys and indexes; null where the driver reported nothing usable. */
-   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) {
-      boolean complete() { return primaryKey != null && importedKeys != null && indexes != null; }
+   /** #103: a table's primary key, imported keys, indexes and partition key; null where the driver reported nothing usable. */
+   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes, List<String> partitionKey) {
+      TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) { this(primaryKey, importedKeys, indexes, List.of()); }
+      boolean complete() { return primaryKey != null && importedKeys != null && indexes != null && partitionKey != null; }
    }
    /** Where {@link #read(DatabaseMetaData, Ref, FactsSource)} gets a table's facts: read directly, or from a cache. */
    interface FactsSource {
@@ -250,6 +251,7 @@ final class ColumnInspector implements AutoCloseable {
             if (known.primaryKey() != null && known.primaryKey().stream().anyMatch(column::equalsIgnoreCase)) text.append("\nPrimary key");
             appendForeignKeys(known, column, text);
             appendIndexes(known, foundColumn, text);
+            appendPartitionKey(known, foundColumn, text);
             return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
@@ -322,7 +324,74 @@ final class ColumnInspector implements AutoCloseable {
          primaryKey = new ArrayList<>();
          while (keys.next()) primaryKey.add(keys.getString("COLUMN_NAME"));
       } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
-      return new TableFacts(primaryKey, importedKeys(md, catalog, schema, table), indexes(md, catalog, schema, foundTable));
+      return new TableFacts(primaryKey, importedKeys(md, catalog, schema, table), indexes(md, catalog, schema, foundTable),
+         partitionKey(md, catalog, schema, foundTable));
+   }
+
+   /**
+    * #140: the partition key columns, in key order, from the engine's own catalog; null for an expression part. Empty when
+    * the table is not partitioned or the engine has no such catalog here (SQLite, others); null when reading failed.
+    * Never inferred from an index or a distribution key.
+    */
+   static List<String> partitionKey(DatabaseMetaData md, String catalog, String schema, String table) {
+      try {
+         String product = md.getDatabaseProductName();
+         if ("PostgreSQL".equalsIgnoreCase(product)) {
+            if (md.getDatabaseMajorVersion() < 10) return List.of();
+            return strings(md, "SELECT a.attname FROM pg_catalog.pg_partitioned_table p JOIN pg_catalog.pg_class c ON c.oid = p.partrelid "
+               + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL unnest(p.partattrs) WITH ORDINALITY k(num, ord) "
+               + "LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.num "
+               + "WHERE n.nspname = COALESCE(?, current_schema()) AND c.relname = ? ORDER BY k.ord", schema, table);
+         }
+         if (!"MySQL".equalsIgnoreCase(product) && !"MariaDB".equalsIgnoreCase(product)) return List.of();
+         String database = schema != null ? schema : catalog;
+         List<String> declared;
+         try { // StarRocks speaks the MySQL protocol and reports the key here; MySQL has no such view.
+            declared = strings(md, "SELECT PARTITION_KEY FROM information_schema.partitions_meta "
+               + "WHERE DB_NAME = COALESCE(?, DATABASE()) AND TABLE_NAME = ? LIMIT 1", database, table);
+         } catch (SQLException notStarRocks) {
+            declared = strings(md, "SELECT PARTITION_EXPRESSION FROM information_schema.PARTITIONS "
+               + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL LIMIT 1", database, table);
+         }
+         return declared.isEmpty() ? List.of() : partitionColumns(declared.get(0));
+      } catch (SQLException | RuntimeException e) {
+         return null;
+      }
+   }
+
+   /** The plain column names of a declared key such as {@code `region`,`dt`}; an expression part is null. */
+   static List<String> partitionColumns(String declared) {
+      var columns = new ArrayList<String>();
+      if (declared == null || declared.isBlank()) return columns;
+      for (String part : declared.split(",")) {
+         String name = part.strip();
+         if (name.length() > 1 && name.startsWith("`") && name.endsWith("`")) name = name.substring(1, name.length() - 1);
+         columns.add(name.matches("[\\p{L}_][\\p{L}\\p{N}_$]*") ? name : null);
+      }
+      return columns;
+   }
+
+   private static List<String> strings(DatabaseMetaData md, String sql, String schema, String table) throws SQLException {
+      try (var query = md.getConnection().prepareStatement(sql)) {
+         query.setString(1, schema);
+         query.setString(2, table);
+         query.setQueryTimeout(3);
+         try (ResultSet rows = query.executeQuery()) {
+            var values = new ArrayList<String>();
+            while (rows.next() && values.size() < 32) values.add(rows.getString(1));
+            return values;
+         }
+      }
+   }
+
+   static void appendPartitionKey(TableFacts table, String column, StringBuilder text) {
+      var key = table.partitionKey();
+      if (key == null) return;
+      for (int i = 0; i < key.size(); i++) {
+         if (!column.equalsIgnoreCase(key.get(i))) continue;
+         text.append("\nPartition key").append(key.size() == 1 ? "" : " (position " + (i + 1) + " of " + key.size() + ")");
+         return;
+      }
    }
 
    static void appendIndexes(TableFacts table, String column, StringBuilder text) {
