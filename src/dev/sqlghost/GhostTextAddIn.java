@@ -503,6 +503,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          // The column list must not depend on learned history: replay would otherwise win and hide it.
          if (offerColumnPicker && identifierBoundary && statement != null) {
             openAutomaticColumnPicker(var1, var3, statement);
+            // #120: a list that stays open while the name is typed keeps the inline continuation too.
+            if (var1.endsLine() && !nativeAssistActive) {
+               var names = var20.target() == null ? null : HistoryCapture.METADATA.find(var1.connection(),
+                  editor.getExecutionContext(), var20.target(), null, metadataReady);
+               predict(var1, var3, statement, var20, names == null ? List.of() : names.names(), names != null && names.complete(),
+                  deadline, semantic, false, List.of());
+            }
             return;
          }
          var predicateAliases = CompletionChoices.predicateAliases(var20);
