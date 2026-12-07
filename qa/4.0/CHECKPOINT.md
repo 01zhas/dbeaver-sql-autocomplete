@@ -15,7 +15,9 @@ Holdout (VA-HO, `qa/acceptance/holdout-starrocks.sql`, one run, no tuning agains
 Misses 10 -> 7, so the 5x target is NOT shown outside the tuned replay. All 7 are first-round, no-history cases (#160).
 #160 clause keywords and ORDER BY aliases added: VA-HO then 53/54 (no longer a holdout, since the fix followed it);
 VA-WL stays 69/72. FAST and STANDARD (dafb346) pass: 492 tests, 0 incorrect offers of 255.
-Lead next: #157 installed acceptance, restart persistence, slow-database profiles, document
+#161 fixed (FAST). Restart (VA-WL, one round before and after `isolated.sh restart`): learning persists (table-prefix
+rank 61 -> 1, ghosts 13 -> 15, 23/24 both). The saved metadata index is opt-in and was NOT exercised (#157).
+Lead next: #157 installed acceptance, slow-database profiles, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.
