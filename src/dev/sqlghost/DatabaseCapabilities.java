@@ -228,6 +228,11 @@ final class DatabaseCapabilities {
       while (tokens.group("ignored") != null) if (!tokens.find()) return false;
       return switch (tokens.group().toUpperCase(Locale.ROOT)) {
          case "SET", "RESET", "USE", "CREATE", "ALTER", "DROP", "GRANT", "REVOKE", "DISCARD" -> true;
+         // StarRocks EXECUTE AS <user> switches the session user (not PostgreSQL's EXECUTE of a prepared statement).
+         case "EXECUTE" -> {
+            do if (!tokens.find()) yield false; while (tokens.group("ignored") != null);
+            yield tokens.group().equalsIgnoreCase("AS");
+         }
          default -> false;
       };
    }
