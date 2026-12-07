@@ -98,6 +98,8 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
                   case "VA-142" -> snippetUndo();
+                  case "VA-142H" -> snippetHistory();
+                  case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
                   default -> throw new IllegalArgumentException(check);
                }
@@ -346,6 +348,95 @@ public final class IsolatedAcceptanceProbe {
          if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
       }
       return "none";
+   }
+
+   /** #142: earlier history, cancelled fields, an edit outside the fields and two templates in a row. */
+   private static void snippetHistory() throws Exception {
+      // Left without typing: one Undo restores the prefix.
+      template("SELECT cas");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String skeleton = saved();
+      undo(1, "SELECT cas", "cancelled template");
+      // Two templates in a row on top of earlier typing: each Undo takes back one, older history stays.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String first = saved();
+      xdo("key", "Escape", "End");
+      type(", cas");
+      accept();
+      type("omega");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String second = saved();
+      if (second.equals(first) || !second.contains("omega") || !second.contains("alpha")) throw new AssertionError("two templates: " + second);
+      undo(1, first + ", cas", "second template");
+      int steps = 0;
+      while (!saved().equalsIgnoreCase(first) && steps++ < 10) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(first)) throw new AssertionError("typing after the first template: " + saved());
+      undo(1, "SELECT cas", "first template");
+      steps = 0;
+      while (!saved().isEmpty() && steps++ < 20) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().isEmpty()) throw new AssertionError("older history lost: " + saved());
+      steps = 0;
+      while (!saved().equalsIgnoreCase(second) && steps++ < 30) { xdo("key", "ctrl+shift+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(second)) throw new AssertionError("Redo of all: " + saved() + ", expected " + second);
+      System.out.println("  history kept through two templates: " + second);
+      // An edit outside the fields ends linked editing: nothing is rewritten, Undo walks back to the prefix.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+Home");
+      type("x");
+      Thread.sleep(1000);
+      String edited = saved();
+      if (!edited.toLowerCase().startsWith("xselect case when alpha")) throw new AssertionError("outside edit: " + edited);
+      steps = 0;
+      while (!saved().equalsIgnoreCase("SELECT cas") && steps++ < 8) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase("SELECT cas")) throw new AssertionError("Undo after outside edit: " + saved());
+      System.out.println("  outside edit undone in " + steps + " steps; skeleton was " + skeleton);
+   }
+
+   /** #142: the editor is closed while linked editing is active. Run last: it closes the script. */
+   private static void snippetDisposal() throws Exception {
+      Path log = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.log");
+      long before = Files.size(log);
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+w");
+      Thread.sleep(2000);
+      shot("closing");
+      if (title().contains("Save") || new ProcessBuilder("bash", "-c", "xdotool search --name '^Save' >/dev/null").start().waitFor() == 0) {
+         xdo("key", "Return");
+         Thread.sleep(2000);
+      }
+      String added = new String(java.util.Arrays.copyOfRange(Files.readAllBytes(log), (int) before, (int) Files.size(log)));
+      if (added.contains("dev.sqlghost") || added.contains("LinkedMode") || added.contains("Widget is disposed"))
+         throw new AssertionError("log after closing: " + added.substring(0, Math.min(1500, added.length())));
+      System.out.println("  closed in linked editing, title now: " + title());
+   }
+
+   private static void template(String sql) throws Exception {
+      list(sql, true, "Snippet");
+      accept0();
+   }
+
+   private static void accept() throws Exception {
+      labels(true, "Snippet");
+      accept0();
+   }
+
+   private static void accept0() throws Exception {
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(600);
+   }
+
+   private static void undo(int times, String expected, String what) throws Exception {
+      for (int i = 0; i < times; i++) { xdo("key", "ctrl+z"); Thread.sleep(500); }
+      if (!saved().equalsIgnoreCase(expected)) throw new AssertionError("one Undo of the " + what + ": " + saved() + ", expected " + expected);
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
