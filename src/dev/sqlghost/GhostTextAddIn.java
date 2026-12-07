@@ -663,7 +663,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var15 = withSnippets;
          }
          int var16 = var2 ? 96 : 8;
-         List var17 = var8 == null ? List.of() : (var2 && !var8.names().isEmpty() ? JdbcNames.suffixes(var8.names(), var10, var7, var16) : var8.suffixes());
+         // Names this document or successful history already used rank first among equal matches.
+         Familiarity familiar = Familiarity.of(viewer.getDocument(), var3, HistoryCapture.HISTORY.usedWords(var1.connection()));
+         List var17 = var8 == null ? List.of() : (var2 && !var8.names().isEmpty() ? CompletionChoices.familiarSuffixes(var8.names(), var10, var7, var16, familiar) : var8.suffixes());
          List var18 = CompletionChoices.withSyntax(CompletionChoices.combine(var17, var10, var11, var12, var16), var15, var16);
          if (var6 != null && var6.relation() != null && var6.localColumns() == null) {
             List<CompletionChoices.Choice> annotated = new java.util.ArrayList<>();
@@ -703,7 +705,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                var20 == null ? null : var20.columnAlias(), var16), var16);
          }
          if (fragmentResult != null && !fragmentResult.names().isEmpty())
-            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16), var16);
+            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16, familiar), var16);
          // #86 (ADR-001): saved table names of an opted-in connection, after the live rows, in explicit and automatic lists
          // (the saved names are what a slow server cannot yet give; each is checked live before it is inserted).
          if (var2 && var6 != null && var6.tableSearch()) {
@@ -720,7 +722,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             // 3.1.1 (#35, #69): column fragments of the resolved relation, and the exact identifier first.
             if (!var6.tableSearch() && var6.relation() != null)
                var18 = CompletionChoices.withSyntax(var18, CompletionChoices.columnFragments(var8.names(), var10, var6.relation(),
-                  var20.columnAlias(), var16), var16);
+                  var20.columnAlias(), var16, familiar), var16);
             var18 = CompletionChoices.exactFirst(var18, var8.names(), var10, var6.tableSearch() ? "Table" : "Column",
                name -> var6.tableSearch()
                   ? new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, false)), null)
@@ -728,7 +730,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          if (columnSources != null)
             var18 = CompletionChoices.withSyntax(CompletionChoices.sourceColumns(columnSources,
-               sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16), var18, var16);
+               sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16, familiar), var18, var16);
          if (statement != null && var6 != null && !var6.tableSearch())
             var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
                SqlCompletionContext.outputAliases(statement.sql(), statement.cursor(), var1.dialect()), var10), var18, var16);
@@ -1651,8 +1653,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          status("");
          if (!context.equals(currentContext(true))) return;
-         MetadataIndex index = HistoryCapture.METADATA_INDEX;
-         if (index != null) index.loaded(context.connection(), List.of(new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)));
          insert(context, new CompletionChoices.Choice(choice.suffix(), name + "  ·  Table", null, true, choice.column(), 0, null, null,
             choice.replace()), false);
       }));
