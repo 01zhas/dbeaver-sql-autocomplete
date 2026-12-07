@@ -201,6 +201,7 @@ public final class IsolatedAcceptanceProbe {
       type("SELECT  FROM pg_class");
       xdo("key", "Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right");
       type("cas");
+      saved(); // let the automatic popup of the typed text settle before the explicit request
       labels(true, "Snippet");
       type("snippet");
       Thread.sleep(500);
@@ -211,8 +212,8 @@ public final class IsolatedAcceptanceProbe {
       type("beta");
       xdo("key", "Tab");
       type("gamma");
-      // Tab past the last field leaves linked editing; Undo follows at once, before any save.
-      xdo("key", "Tab");
+      // Tab cycles the fields; Escape leaves linked editing. Undo follows at once, before any save.
+      xdo("key", "Escape");
       Thread.sleep(500);
       xdo("key", "ctrl+z");
       Thread.sleep(500);
