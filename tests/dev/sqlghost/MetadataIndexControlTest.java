@@ -187,6 +187,7 @@ public class MetadataIndexControlTest {
                check(MetadataSuggestions.confirmStarRocks(session, "", "orders") == exists, "unqualified: current database");
                check(MetadataSuggestions.confirmStarRocks(session, db1, "ORDERS") != exists, "case-exact name");
                check(MetadataSuggestions.confirmStarRocks(session, db1, "order_") != exists, "LIKE wildcard matched another table");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "order_x") == exists, "an existing name with _ (escaping)");
                check(MetadataSuggestions.confirmStarRocks(session, db2, "ledger") != exists, "an inactive role's table");
 
                as.execute("SET ROLE " + r2);
@@ -212,6 +213,19 @@ public class MetadataIndexControlTest {
                check(MetadataSuggestions.confirmStarRocks(session, db1, "orders") == missing, "after DROP elsewhere");
                session.close();
                check(MetadataScope.verify("ds", MetadataScope.STARROCKS, session) == null, "a closed session must have no identity");
+
+               // autoReconnect keeps the Connection object but opens a new server session (default roles, URL database).
+               try (Connection auto = DriverManager.getConnection(base + "/" + db1 + "?autoReconnect=true&maxReconnects=2", user, "synthetic");
+                    Statement autoSql = auto.createStatement()) {
+                  long first = MetadataScope.serverSession(auto);
+                  autoSql.execute("SET ROLE " + r1);
+                  sql.execute("KILL CONNECTION " + first);
+                  try { autoSql.executeQuery("SELECT 1").close(); } catch (java.sql.SQLException dropped) { /* the reconnect happens on the next call */ }
+                  try (var again = auto.createStatement().executeQuery("SELECT 1")) { again.next(); }
+                  long second = MetadataScope.serverSession(auto);
+                  System.out.println("StarRocks autoReconnect server session: " + first + " -> " + second);
+                  check(first > 0 && second > 0 && first != second, "autoReconnect kept the server session id: " + first + " -> " + second);
+               }
             }
          } finally {
             for (String statement : List.of("DROP USER IF EXISTS " + user, "DROP ROLE IF EXISTS " + r1, "DROP ROLE IF EXISTS " + r2,
@@ -238,6 +252,8 @@ public class MetadataIndexControlTest {
             check(admins != null, "PostgreSQL identity was not verified");
             try (Connection user = DriverManager.getConnection(other, owner, "synthetic"); Statement as = user.createStatement()) {
                var own = MetadataScope.verify("ds", MetadataScope.POSTGRESQL, user);
+               check(MetadataScope.serverSession(user) > 0 && MetadataScope.serverSession(user) != MetadataScope.serverSession(admin),
+                  "pgjdbc backend PID not read");
                check(own != null && own.principal().equals(owner) && own.database().equals(database), "user/database not read from the session: " + own);
                check(admins != null && own != null && !admins.server().isBlank() && admins.server().equals(own.server()), "server identity differs on one server");
                byte[] salt = new byte[32];

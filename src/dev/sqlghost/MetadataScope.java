@@ -88,6 +88,24 @@ record MetadataScope(String datasource, String dialect, String server, String da
       }
    }
 
+   /**
+    * The server session a JDBC connection is attached to, read locally (no statement): pgjdbc's backend PID or
+    * Connector/J's connection id, which changes when the driver reconnects the same object (autoReconnect). -1 when
+    * the driver exposes none (then nothing can be verified for it).
+    */
+   static long serverSession(Object connection) {
+      if (!(connection instanceof Connection jdbc)) return -1;
+      for (String method : new String[] {"getBackendPID", "getId"}) {
+         try {
+            Object id = jdbc.getClass().getMethod(method).invoke(jdbc);
+            if (id instanceof Number number && number.longValue() > 0) return number.longValue();
+         } catch (ReflectiveOperationException | RuntimeException | LinkageError absent) {
+            // not this driver
+         }
+      }
+      return -1;
+   }
+
    /** host:port of a JDBC URL without user information or parameters; null when there is none. */
    static String endpoint(String url) {
       var match = url == null ? null : java.util.regex.Pattern.compile("//(?:[^/?#@]*@)?([^/?#;,]+)").matcher(url);

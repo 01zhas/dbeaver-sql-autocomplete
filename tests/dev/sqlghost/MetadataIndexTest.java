@@ -11,6 +11,11 @@ import org.eclipse.jface.preference.PreferenceStore;
 
 /** #85/#86 (ADR-001): the index service: opt-in gate, identity through the budget, proof-based admission, epochs, reset. */
 public class MetadataIndexTest {
+   /** A JDBC connection whose driver exposes its server session, like pgjdbc. */
+   public interface PidConnection extends java.sql.Connection {
+      int getBackendPID();
+   }
+
    private static final List<String> failures = new ArrayList<>();
    private static final MetadataStore.Kind TABLE = MetadataStore.Kind.TABLE;
 
@@ -43,7 +48,7 @@ public class MetadataIndexTest {
          check(index.identify("pg", true, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null,
             "identified a datasource that is not opted in");
          check(identityRequests.get() == 0, "identity request without opt-in");
-         index.loaded("pg", List.of(table("public", "orders")));
+         index.loaded(index.epoch("pg"), null, List.of(table("public", "orders")));
          check(!get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "admitted without opt-in");
          check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")) == null, "read without opt-in");
 
@@ -59,10 +64,10 @@ public class MetadataIndexTest {
 
          // Admission needs live proof.
          check(!get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "admitted without live proof");
-         index.loaded("pg", List.of(table("public", "orders"), table("pg_temp_3", "scratch")));
+         index.loaded(index.epoch("pg"), null, List.of(table("public", "orders"), table("pg_temp_3", "scratch")));
          check(get(index.used("pg", table("public", "orders"), MetadataAdmission.Event.ACCEPTED, 1)), "accepted proven name not admitted");
          check(!get(index.used("pg", table("pg_temp_3", "scratch"), MetadataAdmission.Event.ACCEPTED, 1)), "temporary relation admitted");
-         index.loaded("pg", List.of(table("public", "order_items")));
+         index.loaded(index.epoch("pg"), null, List.of(table("public", "order_items")));
          check(!get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 1)), "one execution admitted");
          check(!get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 1)), "same turn admitted");
          check(get(index.used("pg", table("public", "order_items"), MetadataAdmission.Event.EXECUTED, 2)), "second turn not admitted");
@@ -107,6 +112,47 @@ public class MetadataIndexTest {
             "the first session lost its identity");
          check(index.identify("pg", true, new Object(), () -> scope("pg", "auditor")) != null, "an agreeing session was refused");
 
+         // A proof is bound to the epoch taken before its load and to a session verified to the scope.
+         index.invalidate("pg");
+         now.addAndGet(MetadataBudget.MINUTE);
+         var stale = index.epoch("pg");
+         check(index.identify("pg", true, editor, () -> scope("pg", "alice")) != null, "identify for proof binding");
+         index.invalidate("pg"); // SET ROLE while the load ran
+         check(index.identify("pg", true, editor, () -> scope("pg", "auditor")) != null, "re-identify for proof binding");
+         index.loaded(stale, editor, List.of(table("public", "stale_epoch")));
+         check(!get(index.used("pg", table("public", "stale_epoch"), MetadataAdmission.Event.ACCEPTED, 9)), "a load from an old epoch became proof");
+         var current = index.epoch("pg");
+         check(index.identify("pg", true, metadata, () -> scope("pg", "alice")) == null, "the other session disagrees");
+         index.loaded(current, metadata, List.of(table("public", "other_role")));
+         check(!get(index.used("pg", table("public", "other_role"), MetadataAdmission.Event.ACCEPTED, 9)), "a disagreeing session's load became proof");
+         index.loaded(current, new Object(), List.of(table("public", "unchecked")));
+         check(!get(index.used("pg", table("public", "unchecked"), MetadataAdmission.Event.ACCEPTED, 9)), "an unverified session's load became proof");
+         index.loaded("pg", List.of(table("public", "no_session")));
+         check(!get(index.used("pg", table("public", "no_session"), MetadataAdmission.Event.ACCEPTED, 9)), "a load without a session became proof");
+         index.loaded(current, editor, List.of(table("public", "bound")));
+         check(get(index.used("pg", table("public", "bound"), MetadataAdmission.Event.ACCEPTED, 9)), "a bound proof was refused");
+         // Saved names are read only while the identity is the one the reader was verified to.
+         check(get(index.saved("pg", scope("pg", "alice"), "shop", "public", null, TABLE, "bou")) == null, "saved names for another identity");
+         check(get(index.saved("pg", scope("pg", "auditor"), "shop", "public", null, TABLE, "bou")).names().equals(List.of("bound")), "saved names for the identity");
+
+         // A driver reconnect on the same object (autoReconnect) is a new server session: its verdict is gone.
+         long[] pid = {41};
+         Object reconnecting = java.lang.reflect.Proxy.newProxyInstance(PidConnection.class.getClassLoader(), new Class<?>[] {PidConnection.class},
+            (proxy, method, arguments) -> switch (method.getName()) {
+               case "getBackendPID" -> (int) pid[0];
+               case "hashCode" -> System.identityHashCode(proxy);
+               case "equals" -> proxy == arguments[0];
+               default -> null;
+            });
+         check(MetadataScope.serverSession(reconnecting) == 41, "server session id not read");
+         check(index.identify("pg", true, reconnecting, () -> scope("pg", "auditor")) != null && index.identified("pg", reconnecting), "pid session identity");
+         pid[0] = 42;
+         check(!index.identified("pg", reconnecting) && !index.checked("pg", reconnecting), "a reconnected session kept its verdict");
+         int reverified = identityRequests.get();
+         check(index.identify("pg", true, reconnecting, () -> { identityRequests.incrementAndGet(); return scope("pg", "auditor"); }) != null
+            && identityRequests.get() == reverified + 1, "a reconnected session was not verified again");
+         check(MetadataScope.serverSession(new Object()) < 0 && index.identify("pg", "postgresql", null, true) == null, "no server session, no identity");
+
          // Per-connection reset deletes the shards; opting out resets too.
          get(index.reset("pg"));
          try (var files = Files.list(control.directory())) {
@@ -127,11 +173,11 @@ public class MetadataIndexTest {
          // Opting out through the control directly (shard deleted while open) must not keep writing to the deleted file.
          control.optIn("pg", true);
          check(index.identify("pg", true, () -> scope("pg", "alice")) != null, "identify before external reset");
-         index.loaded("pg", List.of(table("public", "ghost")));
+         index.loaded(index.epoch("pg"), null, List.of(table("public", "ghost")));
          check(get(index.used("pg", table("public", "ghost"), MetadataAdmission.Event.ACCEPTED, 1)), "admit before external reset");
          control.reset("pg");
          index.identify("pg", true, () -> scope("pg", "alice"));
-         index.loaded("pg", List.of(table("public", "after")));
+         index.loaded(index.epoch("pg"), null, List.of(table("public", "after")));
          check(get(index.used("pg", table("public", "after"), MetadataAdmission.Event.ACCEPTED, 1)), "admit after external reset");
          var reopened = get(index.saved("pg", "shop", "public", null, TABLE, ""));
          check(reopened != null && reopened.names().equals(List.of("after")), "wrote to a deleted shard: " + reopened);
@@ -145,7 +191,7 @@ public class MetadataIndexTest {
          for (String ds : List.of("a", "b", "c")) {
             control.optIn(ds, true);
             index.identify(ds, true, () -> scope(ds, "alice"));
-            index.loaded(ds, List.of(table("public", "t_" + ds)));
+            index.loaded(index.epoch(ds), null, List.of(table("public", "t_" + ds)));
             check(get(index.used(ds, table("public", "t_" + ds), MetadataAdmission.Event.ACCEPTED, 1)), "admit in " + ds);
          }
          for (String ds : List.of("a", "b", "c")) {

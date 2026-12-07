@@ -307,11 +307,12 @@ final class MetadataSuggestions implements AutoCloseable {
                      var10 = var6.getSchema();
                   }
 
+                  var epoch = indexEpoch(var1); // before the load: an invalidation during it voids the proof
                   var11 = JdbcNames.load(var8, var9, var10, var0.target(), var14.bucket());
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
-                     indexLoaded(var1, var6, var8, var9, schema, var11.names());
+                     indexLoaded(var1, var6, var8, var9, schema, var11.names(), epoch);
                   }
                   break label74;
                }
@@ -349,8 +350,13 @@ final class MetadataSuggestions implements AutoCloseable {
     * same metadata session (confirmed once per epoch, through the request budget). Off unless the datasource is opted
     * in; runs on the metadata worker; never fails the lookup.
     */
+   private static MetadataIndexControl.Ticket indexEpoch(DBCExecutionContext context) {
+      MetadataIndex index = HistoryCapture.METADATA_INDEX;
+      return index == null || context.getDataSource() == null ? null : index.epoch(context.getDataSource().getContainer().getId());
+   }
+
    private static void indexLoaded(DBCExecutionContext context, JDBCSession session, JDBCDatabaseMetaData metadata,
-         String catalog, String schema, List<String> names) {
+         String catalog, String schema, List<String> names, MetadataIndexControl.Ticket epoch) {
       MetadataIndex index = HistoryCapture.METADATA_INDEX;
       if (index == null || context.getDataSource() == null) return;
       try {
@@ -358,14 +364,16 @@ final class MetadataSuggestions implements AutoCloseable {
          if (!index.enabled(datasource)) return;
          String dialect = MetadataScope.dialect(metadata.getDatabaseProductName());
          // Identify even when nothing matched: saved names are read only for an identified scope.
-         if (index.identify(datasource, dialect, session.getOriginal(), true) == null || names.isEmpty()) return;
-         index.loaded(datasource, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
+         java.sql.Connection connection = session.getOriginal();
+         if (index.identify(datasource, dialect, connection, true) == null || names.isEmpty() || epoch == null) return;
+         index.loaded(epoch, connection, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
       } catch (Exception | LinkageError ignored) {
          // The index is optional: completion continues from live metadata.
       }
    }
 
-   private record SavedKey(String datasource, String catalog, String schema, String query) {}
+   /** {@code scope}: the identity the editor's session was verified to, so another role never reads these results. */
+   private record SavedKey(String datasource, MetadataScope scope, String catalog, String schema, String query) {}
 
    /** Saved-name results per scope and typed text, filled off the UI thread; small and in memory only. */
    private final Map<SavedKey, List<String>> savedNames = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
@@ -386,19 +394,20 @@ final class MetadataSuggestions implements AutoCloseable {
       if (query.length() > 32) return List.of();
       String catalog = HistoryCapture.activeCatalog(context);
       String schema = target.schema() != null ? target.schema().key() : HistoryCapture.activeSchema(context);
-      var key = new SavedKey(datasource, catalog, schema, query.toLowerCase(Locale.ROOT));
-      List<String> names = savedNames.get(key);
-      if (names != null) return names;
       // The editor's own session must have the identity: a separate metadata connection or SET ROLE can differ.
       Object session = context instanceof org.jkiss.dbeaver.model.impl.jdbc.JDBCExecutionContext jdbc ? jdbc.getConnectionOrNull() : null;
-      if (!index.identified(datasource, session)) {
+      MetadataScope scope = index.scope(datasource, session);
+      if (scope == null) {
          // #87: after a restart, verify the identity at once (one short non-catalog statement) instead of waiting for a
          // live table load, which on a slow server is exactly what the saved names should not wait for.
          if (!index.checked(datasource, session)) identifyFor(index, datasource, context, ready);
          return List.of();
       }
+      var key = new SavedKey(datasource, scope, catalog, schema, query.toLowerCase(Locale.ROOT));
+      List<String> names = savedNames.get(key);
+      if (names != null) return names;
       savedNames.put(key, List.of());
-      index.saved(datasource, catalog, schema, null, MetadataStore.Kind.TABLE, key.query()).whenComplete((result, error) -> {
+      index.saved(datasource, scope, catalog, schema, null, MetadataStore.Kind.TABLE, key.query()).whenComplete((result, error) -> {
          if (result == null || result.names().isEmpty()) {
             savedNames.remove(key); // nothing saved yet: ask again next time, no refresh loop
             return;
@@ -503,6 +512,7 @@ final class MetadataSuggestions implements AutoCloseable {
    private static void check(MetadataIndex index, String datasource, DBCExecutionContext context, String schema, String name,
          java.util.concurrent.CompletableFuture<Confirmation> result) {
       {
+         var epoch = index.epoch(datasource);
          var permit = index.budget().acquire(datasource, false, true);
          if (permit == null) {
             result.complete(Confirmation.UNKNOWN);
@@ -518,6 +528,9 @@ final class MetadataSuggestions implements AutoCloseable {
             java.sql.Connection connection = ((JDBCSession) session).getOriginal();
             Confirmation state = MetadataScope.STARROCKS.equals(dialect) ? confirmStarRocks(connection, schema, name)
                : confirmPostgres(connection, schema, name);
+            // A confirmed saved name is live proof for the session that checked it, if verified to the same identity.
+            if (state == Confirmation.EXISTS) index.loaded(epoch, connection,
+               List.of(new MetadataStore.Name(HistoryCapture.activeCatalog(context), schema, null, MetadataStore.Kind.TABLE, name)));
             success = true;
             result.complete(state);
          } catch (Exception | LinkageError failed) {
