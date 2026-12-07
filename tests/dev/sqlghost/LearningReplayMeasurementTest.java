@@ -165,7 +165,8 @@ public class LearningReplayMeasurementTest {
                   check(restarted.acceptedChars() == warm.acceptedChars(), name + ": restart changed replay at " + count);
                }
                if (count == 0) cold = warm;
-               else check(warm.acceptedChars() > cold.acceptedChars(), name + ": nothing learned after " + count);
+               else check(warm.acceptedChars() >= (name.equals("json-report") ? 235 : name.equals("aggregate") ? 179 : 236)
+                  && warm.wrong() == 0, name + ": replay lost reach after " + count);
             }
          } finally {
             try (var files = Files.list(directory)) {
@@ -182,7 +183,38 @@ public class LearningReplayMeasurementTest {
             huge.length() + " characters are now learned: update the 4.0 measurement notes");
          System.out.println("statement of " + huge.length() + " characters: rejected");
       }
+      safety();
       System.out.println("Learning replay measurement passed");
+   }
+
+   /** #155 spelling; #156 reach never adds a literal without opt-in, an unverified function or an unknown table. */
+   private static void safety() throws Exception {
+      Path directory = Files.createTempDirectory("sqlghost-learning");
+      try (var stores = new Stores(directory)) {
+         stores.execute("SELECT o.amount, Sum(o.amount) As total FROM sales.orders o");
+         String spelled = ghost(stores, "SELECT o.amount, ");
+         check(spelled.startsWith("Sum(o.amount) As total"), "spelling: " + spelled);
+         stores.execute("SELECT udf_secret(o.amount) FROM sales.orders o");
+         check(!ghost(stores, "SELECT udf").contains("udf_secret"), "unverified function replayed");
+         stores.execute("SELECT o.region FROM sales.dropped_table o");
+         check(!ghost(stores, "SELECT o.region FROM ").contains("dropped_table"), "unknown table replayed");
+         stores.engine.replayValues = () -> false;
+         stores.execute("SELECT o.status FROM sales.orders o WHERE lower(o.status) LIKE '%private%' LIMIT 4321");
+         String ghost = ghost(stores, "SELECT o.status FROM sales.orders o WHERE ");
+         check(ghost.contains("LIKE") && !ghost.contains("private") && !ghost.contains("4321"), "literal replayed: " + ghost);
+         check(!ghost(stores, "SELECT o.status FROM sales.orders o WHERE lower(o.status) LIKE 'x' LIMIT ").contains("4321"),
+            "row count replayed without opt-in");
+      } finally {
+         try (var files = Files.list(directory)) {
+            for (Path file : files.toList()) Files.delete(file);
+         }
+         Files.delete(directory);
+      }
+   }
+
+   private static String ghost(Stores stores, String typed) {
+      var response = predict(stores, typed);
+      return response == null ? "" : response.result().insertionText();
    }
 
    private static void check(boolean condition, String message) {
