@@ -656,7 +656,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             int lineEnd = widget.getOffsetAtLine(widget.getLineAtOffset(var1.offset())) + widget.getLine(widget.getLineAtOffset(var1.offset())).length();
             var withSnippets = new java.util.ArrayList<Object>(var15);
             withSnippets.addAll(SqlSnippets.choices(var13, this.editor.getSQLDialect().getDialectId(),
-               widget.getTextRange(var1.offset(), Math.max(0, lineEnd - var1.offset())), "lower".equals(SqlHistory.keywordStyle(syntaxContext))));
+               widget.getTextRange(var1.offset(), Math.max(0, lineEnd - var1.offset())), "lower".equals(SqlHistory.keywordStyle(syntaxContext)), syntaxContext));
             var15 = withSnippets;
          }
          int var16 = var2 ? 96 : 8;

@@ -2,6 +2,8 @@ package dev.sqlghost;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.Locale;
 
 /**
@@ -43,6 +45,34 @@ final class SqlSnippets {
     * right). {@code right} is the text after the caret on its line.
     */
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, String right, boolean lower) {
+      return choices(site, dialect, right, lower, null);
+   }
+
+   private static final Pattern WORDS = Pattern.compile("(?s)--[^\\n]*|/\\*.*?\\*/|'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|[A-Za-z_]+|[()]");
+   private static final java.util.Set<String> CLAUSES = java.util.Set.of("SELECT", "FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT",
+      "OFFSET", "ON", "JOIN", "UNION", "INTERSECT", "EXCEPT", "QUALIFY", "WINDOW", "USING", "SET", "VALUES");
+
+   /** Whether the caret, at the end of {@code before}, is inside the select list of its innermost query (not WHERE, ON, GROUP BY, HAVING...). */
+   static boolean inSelectList(String before) {
+      java.util.ArrayDeque<String> levels = new java.util.ArrayDeque<>();
+      String clause = null;
+      Matcher words = WORDS.matcher(before);
+      while (words.find()) {
+         String word = words.group();
+         if (word.equals("(")) {
+            levels.push(clause == null ? "" : clause);
+            clause = null;
+         } else if (word.equals(")")) clause = levels.isEmpty() ? null : levels.pop();
+         else if (Character.isLetter(word.charAt(0)) || word.charAt(0) == '_') {
+            String upper = word.toUpperCase(Locale.ROOT);
+            if (CLAUSES.contains(upper)) clause = upper;
+         }
+      }
+      return "SELECT".equals(clause);
+   }
+
+   /** As above; {@code before} (the statement text up to the caret) decides where window snippets are valid, else only a select-list slot does. */
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, String right, boolean lower, String before) {
       if (site == null || site.slot() != SqlSyntax.Slot.SELECT_LIST && site.slot() != SqlSyntax.Slot.EXPRESSION) return List.of();
       String rest = right == null ? "" : right.stripLeading();
       if (!rest.isEmpty() && !rest.startsWith(",") && !rest.regionMatches(true, 0, "FROM", 0, 4) && !rest.startsWith(")")) return List.of();
@@ -52,7 +82,7 @@ final class SqlSnippets {
          boolean window = !template.keyword().equals("CASE");
          if (!supported(dialect, window)) continue;
          // Window functions are only valid in the select list (and ORDER BY): not in WHERE, ON, GROUP BY or HAVING (Codex on #122).
-         if (window && site.slot() != SqlSyntax.Slot.SELECT_LIST) continue;
+         if (window && !(before == null ? site.slot() == SqlSyntax.Slot.SELECT_LIST : inSelectList(before))) continue;
          if (!prefix.isEmpty() && !template.keyword().regionMatches(true, 0, prefix, 0, prefix.length())) continue;
          String body = lower ? lowerKeywords(template.body()) : template.body();
          rows.add(new CompletionChoices.Choice(body, body + MARK, null, false, null, 0, null, null, prefix.length()));

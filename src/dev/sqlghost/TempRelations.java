@@ -84,6 +84,7 @@ final class TempRelations {
          if (created != null) {
             boolean autoCommit = autoCommitState.getAsBoolean();
             if (autoCommit && created.dropOnCommit()) return;
+            if (created.permanent() && !plain(created.name())) return;
             Session session = sessions.computeIfAbsent(context, ignored -> new Session());
             String key = storageKey(created);
             // IF NOT EXISTS may be a no-op: it never replaces what this session already knows about the relation (Codex on #122).
@@ -111,6 +112,7 @@ final class TempRelations {
                String target = pair.group(3) == null ? old.schema() : unquote(pair.group(3));
                Relation next = new Relation(unquote(pair.group(4)), null, old.dropOnCommit(), old.permanent() ? target : old.schema(), old.permanent(), old.at());
                forget(session, from, autoCommit);
+               if (!plain(next.name()) || next.schema() != null && !plain(next.schema())) continue;
                (autoCommit ? session.committed : session.pending).put(storageKey(next), next);
             }
             return;
@@ -132,6 +134,7 @@ final class TempRelations {
             moved != null && old.permanent() ? moved : old.schema(), old.permanent(), old.at());
          String nextKey = storageKey(next);
          if (!nextKey.equals(found)) forget(session, found, autoCommit);
+         if (next.permanent() && (!plain(next.name()) || next.schema() != null && !plain(next.schema()))) return;
          (autoCommit ? session.committed : session.pending).put(nextKey, next);
       }
    }
@@ -141,6 +144,11 @@ final class TempRelations {
       List<Relation> relations = new ArrayList<>(session.pending.values());
       for (var entry : session.committed.entrySet()) if (!session.touched.contains(entry.getKey())) relations.add(entry.getValue());
       return relations;
+   }
+
+   /** A name that can be inserted without quotes in every dialect; the hint is dropped otherwise (Codex on #122). */
+   private static boolean plain(String name) {
+      return name != null && name.matches("[A-Za-z_][A-Za-z0-9_$]*");
    }
 
    /** Removes {@code key}; inside a transaction a committed entry is only marked, so a rollback restores it. */
@@ -200,6 +208,8 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = sessions.get(context);
          if (session != null) {
+            // It may be a rollback to a savepoint: entries a transaction changed are no longer certain either way, so they are forgotten.
+            for (String key : session.touched) session.committed.remove(key);
             session.pending.clear();
             session.touched.clear();
          }

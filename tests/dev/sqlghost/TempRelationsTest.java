@@ -266,11 +266,12 @@ public class TempRelationsTest {
       check(tx.createdNames(c, "renamed", "public", "public", now).contains("renamed"), "rename visible inside the transaction");
       check(tx.createdNames(c, "orders", "public", "public", now).isEmpty(), "old name hidden inside the transaction");
       tx.rolledBack(c);
-      check(tx.createdNames(c, "orders", "public", "public", now).contains("orders"), "rollback restores the old name");
       check(tx.createdNames(c, "renamed", "public", "public", now).isEmpty(), "rollback forgets the new name");
-      tx.executed(c, "DROP TABLE public.orders", state, "public");
-      tx.rolledBack(c);
-      check(tx.createdNames(c, "orders", "public", "public", now).contains("orders"), "rollback restores a dropped table");
+      check(tx.createdNames(c, "orders", "public", "public", now).isEmpty(),
+         "a rollback (possibly to a savepoint) leaves no hint it cannot vouch for: the old name is forgotten too");
+      txAuto[0] = true;
+      tx.executed(c, "CREATE TABLE public.orders (id int)", state, "public");
+      txAuto[0] = false;
       tx.executed(c, "ALTER TABLE public.orders RENAME TO kept", state, "public");
       tx.committed(c);
       check(tx.createdNames(c, "kept", "public", "public", now).contains("kept") && tx.createdNames(c, "orders", "public", "public", now).isEmpty(),
@@ -298,6 +299,18 @@ public class TempRelationsTest {
       temp.executed(a, "RENAME TABLE `sales`.`t1` TO `sales`.`t2`, archived TO archived2", auto, "sales");
       check(temp.createdNames(a, "t", "sales", "sales", now).equals(List.of("t2")), "backticks and several pairs: " + temp.createdNames(a, "t", "sales", "sales", now));
       check(temp.createdNames(a, "archived", "sales", "sales", now).equals(List.of("archived2")), "second pair applied");
+   }
+
+   private static void quotedTargets() {
+      long now = 1_000_000;
+      var temp = new TempRelations(() -> now);
+      Object a = new Object();
+      java.util.function.BooleanSupplier auto = () -> true;
+      temp.executed(a, "CREATE TABLE sales.orders (id int)", auto, "sales");
+      temp.executed(a, "RENAME TABLE sales.orders TO sales.`Order Total`", auto, "sales");
+      check(temp.createdNames(a, "", "sales", "sales", now).isEmpty(), "a rename target that needs quoting is not published: " + temp.createdNames(a, "", "sales", "sales", now));
+      temp.executed(a, "CREATE TABLE \"Raw Events\" (id int)", auto, "sales");
+      check(temp.createdNames(a, "", "sales", "sales", now).isEmpty(), "a created name that needs quoting is not published");
    }
 
    private static void created() {
@@ -343,6 +356,7 @@ public class TempRelationsTest {
       units();
       codexFindings();
       renameTable();
+      quotedTargets();
       created();
       var file = java.nio.file.Files.createTempFile("sgt", ".db");
       try {

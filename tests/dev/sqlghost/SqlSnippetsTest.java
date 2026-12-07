@@ -28,6 +28,13 @@ public class SqlSnippetsTest {
 
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);
+      var expr = new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION);
+      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT row").size() == 3, "select-list expression site keeps window snippets");
+      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT a, (SELECT max(x) FROM t) , row").size() == 3, "after a closed subquery: still the select list");
+      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT * FROM t WHERE id IN (SELECT row").size() == 3, "select list of a subquery");
+      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM orders WHERE row").size() == 1, "WHERE keeps CASE only");
+      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT a FROM t GROUP BY row").size() == 1, "GROUP BY keeps CASE only");
+      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM t JOIN u ON row").size() == 1, "ON keeps CASE only");
       var inWhere = SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION), "postgresql", "", false);
       check(inWhere.size() == 1 && inWhere.get(0).suffix().startsWith("CASE"), "only CASE in a WHERE-type expression site: " + inWhere.size());
       check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.EXPRESSION), "sqlite", "", false).isEmpty(), "no ROW_NUMBER in WHERE");
