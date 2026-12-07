@@ -197,8 +197,37 @@ public class ColumnInspectorTest {
       check(denied.contains("Foreign key → customers.id") && indexLines(denied).isEmpty(), "missing privilege: " + denied);
    }
 
+   /** #103: a table record with a failed section is retried after 30 s; a complete one is kept for 10 minutes. */
+   private static void factsRecovery() {
+      var cache = new java.util.HashMap<ColumnInspector.FactsKey, ColumnInspector.CachedFacts>();
+      var key = new ColumnInspector.FactsKey(null, null, "c", "s", "t", "t");
+      long[] now = {1};
+      int[] loads = {0};
+      java.util.function.Supplier<ColumnInspector.TableFacts> flaky = () ->
+         new ColumnInspector.TableFacts(java.util.List.of("id"), java.util.List.of(), ++loads[0] == 1 ? null : java.util.List.of());
+      java.util.function.LongSupplier clock = () -> now[0];
+      ColumnInspector.sharedFacts(cache, key, clock, flaky);
+      now[0] += java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+      check(ColumnInspector.sharedFacts(cache, key, clock, flaky).indexes() == null && loads[0] == 1, "No retry inside the 30 s backoff");
+      now[0] += java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+      check(ColumnInspector.sharedFacts(cache, key, clock, flaky).indexes() != null && loads[0] == 2, "Failed section recovers after the backoff");
+      now[0] += java.util.concurrent.TimeUnit.MINUTES.toNanos(9);
+      ColumnInspector.sharedFacts(cache, key, clock, flaky);
+      check(loads[0] == 2, "A complete record is not reloaded within 10 minutes");
+   }
+   /** #103 (Codex P1): a rendered info built from incomplete facts expires after 30 s, a complete one after 10 minutes. */
+   private static void infoExpiry() {
+      var info = new ColumnInspector.Info("x", 0);
+      long s = java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+      var partial = new ColumnInspector.CachedInfo(0, info, false);
+      var full = new ColumnInspector.CachedInfo(0, info, true);
+      check(ColumnInspector.fresh(partial, 29 * s) == info && ColumnInspector.fresh(partial, 31 * s) == null, "Incomplete info expires at 30 s");
+      check(ColumnInspector.fresh(full, 31 * s) == info && ColumnInspector.fresh(full, 601 * s) == null, "Complete info lives 10 minutes");
+   }
    public static void main(String[] args) throws Exception {
       caseSummary();
+      factsRecovery();
+      infoExpiry();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }

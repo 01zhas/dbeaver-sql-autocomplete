@@ -31,6 +31,10 @@ class DatabaseContainersTest {
            var starRocks = localStarRocks ? new GenericContainer<>(DockerImageName.parse(STARROCKS_IMAGE))
               .withExposedPorts(STARROCKS_PORT).withStartupTimeout(Duration.ofMinutes(3)) : null) {
          Startables.deepStart(postgres, mysql).join();
+         // The context suites create and drop their own catalogs, which the unprivileged default user may not do.
+         var grant = mysql.execInContainer("mysql", "-uroot", "-p" + mysql.getPassword(), "-e",
+            "GRANT ALL PRIVILEGES ON *.* TO '" + mysql.getUsername() + "'@'%'; FLUSH PRIVILEGES");
+         if (grant.getExitCode() != 0) throw new IllegalStateException("MySQL grant failed: " + grant.getStderr());
          Path repo = Path.of(System.getProperty("qa.repo"));
          Path log = repo.resolve("build/qa-integration/jdbc.log");
          var command = new ProcessBuilder("bash", "test.sh", "integration")

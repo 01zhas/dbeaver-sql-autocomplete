@@ -185,7 +185,8 @@ def build(label):
     standard = out / f"sql-ghost-text-{label}.zip"
     standard_from(portable, standard, label)
     lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (standard, portable)]
-    (out / "SHA256SUMS.txt").write_text("".join(lines))
+    with open(out / "SHA256SUMS.txt", "w", newline="\n") as sums:
+        sums.write("".join(lines))
     assets(out, label)
     print(f"{standard}\n{portable}\n" + "".join(lines), end="")
 

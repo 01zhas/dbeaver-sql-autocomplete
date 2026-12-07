@@ -32,6 +32,35 @@ public class StorageTest {
          if (!names.contains("customer_id") || !names.contains("customer_name"))
             throw new AssertionError("SQLite columns: " + names);
       }
+      // #73: names that need quoting are listed in quoted spelling and found by the unquoted fragment.
+      try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:"); var sql = connection.createStatement()) {
+         sql.execute("create table \"Raw Events\" (\"Order Total\" integer, plain_col integer, \"7days\" integer)");
+         sql.execute("create table raw_plain (id integer)");
+         var tables = JdbcNames.read(connection.getMetaData(), null, null, SqlCompletionContext.detect("select * from raw", 17), "raw");
+         if (!tables.contains("raw_plain") || !tables.contains("\"Raw Events\"")) throw new AssertionError("Quoted table not listed: " + tables);
+         var columns = JdbcNames.read(connection.getMetaData(), null, null, SqlCompletionContext.detect("select ord from \"Raw Events\"", 10), "ord");
+         if (!columns.contains("\"Order Total\"")) throw new AssertionError("Quoted column not listed: " + columns);
+         var typed = JdbcNames.read(connection.getMetaData(), null, null, SqlCompletionContext.detect("select * from \"Raw", 18), "Raw");
+         if (!typed.contains("Raw Events")) throw new AssertionError("A typed quote must keep the plain spelling: " + typed);
+         var rows = CompletionChoices.quotedNames(tables, "raw", "Table", name -> null, null, 8);
+         if (rows.size() != 1 || !rows.get(0).suffix().equals("\"Raw Events\"") || rows.get(0).replace() != 3)
+            throw new AssertionError("Quoted rows must replace the typed fragment: " + rows);
+         // Codex P1 on #122: a driver that quotes with backticks (MySQL) must not get double-quoted spellings (a string literal).
+         java.sql.DatabaseMetaData backtick = (java.sql.DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(
+            StorageTest.class.getClassLoader(), new Class<?>[] {java.sql.DatabaseMetaData.class}, (proxy, method, margs) -> {
+               try {
+                  return method.getName().equals("getIdentifierQuoteString") ? "`" : method.invoke(connection.getMetaData(), margs);
+               } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+            });
+         if (JdbcNames.spelling(backtick, "Order Total", false) != null || !"plain_col".equals(JdbcNames.spelling(backtick, "plain_col", false))
+            || JdbcNames.read(backtick, null, null, SqlCompletionContext.detect("select ord from \"Raw Events\"", 10), "ord").stream().anyMatch(n -> n.startsWith("\"")))
+            throw new AssertionError("Backtick dialect must not be offered double-quoted names");
+         if (!"\"Order Total\"".equals(JdbcNames.spelling(connection.getMetaData(), "Order Total", false)))
+            throw new AssertionError("Double-quote dialect keeps the quoted spelling");
+         if (!CompletionChoices.quotedNames(tables, "", "Table", name -> null, null, 8).isEmpty()
+            || !CompletionChoices.quotedNames(tables, "\"Ra", "Table", name -> null, null, 8).isEmpty())
+            throw new AssertionError("No extra rows for an empty or quoted prefix");
+      }
       // #54: a table found by a fragment of its name, beyond a full prefix page, with a literal underscore.
       try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:"); var sql = connection.createStatement()) {
          for (int i = 0; i < 120; i++) sql.execute("create table aaa_filler_" + i + " (id integer)");

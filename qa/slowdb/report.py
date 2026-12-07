@@ -49,7 +49,7 @@ def attempt_windows(rows):
     by_arm = defaultdict(list)
     for row in rows:
         if row.get("input_wall_ms"):
-            by_arm[row["provider"]].append(row)
+            by_arm[(row.get("_run"), row["provider"])].append(row)
     for arm_rows in by_arm.values():
         arm_rows.sort(key=lambda r: r["input_wall_ms"])
         previous_end = None
@@ -81,11 +81,21 @@ def attach_requests(rows, proxy):
 def main():
     dirs = [pathlib.Path(arg) for arg in sys.argv[1:]]
     rows, responsive, resources, proxy = [], [], [], []
+    seen_proxy = set()
     for d in dirs:
-        rows += load(d / "latency.jsonl")
+        # #87: a run's rows carry its identity, so repetitions of two runs are never paired or windowed together.
+        new_rows = load(d / "latency.jsonl")
+        for row in new_rows:
+            row["_run"] = str(d)
+        rows += new_rows
         responsive += load(d / "responsive.jsonl")
         resources += load(d / "resources.jsonl")
-        proxy += load(d / "metaproxy.jsonl")
+        # #87: runs that share one proxy log must count each request once.
+        for request in load(d / "metaproxy.jsonl"):
+            ident = json.dumps(request, sort_keys=True)
+            if ident not in seen_proxy:
+                seen_proxy.add(ident)
+                proxy.append(request)
     attempt_windows(rows)
     attach_requests(rows, proxy)
     groups = defaultdict(list)
@@ -127,7 +137,7 @@ def main():
     # Paired differences over the same case and repetition, useful in both arms.
     out.append("| Catalog | Profile | Pair | n | Δ P50 ms | Δ P95 ms |")
     out.append("|---|---|---|---|---|---|")
-    keyed = {(r["catalog"], r.get("profile", "local"), r["provider"], r["case"], (r.get("phase", "steady"), r["repeat"])): r for r in rows}
+    keyed = {(r["catalog"], r.get("profile", "local"), r["provider"], r["case"], (r.get("phase", "steady"), r["repeat"], r.get("_run"))): r for r in rows}
     for catalog, profile in sorted({(r["catalog"], r.get("profile", "local")) for r in rows},
                                    key=lambda k: (k[0], PROFILES.index(k[1]) if k[1] in PROFILES else 99)):
         for a, b in (("prototype", "candidate"), ("candidate", "native"), ("candidate", "stable")):

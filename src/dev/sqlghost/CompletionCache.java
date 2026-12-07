@@ -17,7 +17,8 @@ import java.util.function.LongSupplier;
 final class CompletionCache<K> implements AutoCloseable {
    static final int MAX_NAMES = 96;
    private static final int MAX_WAITERS = 16;
-   private static final long SUCCESS_TTL = Duration.ofMinutes(10).toNanos();
+   /** #85 (ADR): soft TTL starts at 15 min and adapts between 2 and 60 min with the churn a revalidation observes. */
+   static final long SUCCESS_TTL = Duration.ofMinutes(15).toNanos(), MIN_TTL = Duration.ofMinutes(2).toNanos(), MAX_TTL = Duration.ofMinutes(60).toNanos();
    private static final long FAILURE_TTL = Duration.ofSeconds(10).toNanos();
    private final Map<K, Entry> cached = new LinkedHashMap<>(16, 0.75F, true);
    private final Map<K, Pending> pending = new LinkedHashMap<>();
@@ -75,7 +76,7 @@ final class CompletionCache<K> implements AutoCloseable {
                   pending.remove(key);
                   Entry previous = cached.get(key);
                   List<String> names = previous == null ? List.of() : previous.names();
-                  cached.put(key, new Entry(names, clock.getAsLong() + FAILURE_TTL, false));
+                  cached.put(key, new Entry(names, clock.getAsLong() + FAILURE_TTL, false, previous == null ? SUCCESS_TTL : previous.softTtl()));
                   if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
                   alreadyReady = true;
                }
@@ -104,9 +105,12 @@ final class CompletionCache<K> implements AutoCloseable {
          pending.remove(key);
 
          Entry previous = cached.get(key);
-         long ttl = names == null ? FAILURE_TTL : SUCCESS_TTL;
+         long soft = previous == null ? SUCCESS_TTL : previous.softTtl();
+         if (names != null && previous != null && previous.complete() == complete && !previous.names().isEmpty())
+            soft = adaptedTtl(soft, previous.names().equals(names));
+         long ttl = names == null ? FAILURE_TTL : soft;
          if (names == null) names = previous == null ? List.of() : previous.names();
-         cached.put(key, new Entry(names, clock.getAsLong() + ttl, complete));
+         cached.put(key, new Entry(names, clock.getAsLong() + ttl, complete, soft));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
          waiters = new ArrayList<>(waiting.waiters());
       }
@@ -142,7 +146,11 @@ final class CompletionCache<K> implements AutoCloseable {
    record Loaded(List<String> names, boolean complete) {}
    interface LoadResult { Loaded get() throws Exception; }
 
-   private record Entry(List<String> names, long refreshAfter, boolean complete) {}
+   private record Entry(List<String> names, long refreshAfter, boolean complete, long softTtl) {}
+   /** Unchanged on revalidation: ask less often (x1.5, at most 60 min); changed: ask more often (x0.5, at least 2 min). */
+   static long adaptedTtl(long current, boolean unchanged) {
+      return unchanged ? Math.min(MAX_TTL, current * 3 / 2) : Math.max(MIN_TTL, current / 2);
+   }
 
    interface Load {
       List<String> get() throws Exception;

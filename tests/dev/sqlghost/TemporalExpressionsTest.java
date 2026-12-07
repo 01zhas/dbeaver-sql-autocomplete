@@ -120,6 +120,16 @@ public class TemporalExpressionsTest {
       String[][] columns = {{"sales", "orders", "order_date", "DATE"}, {"public", "CamelCaseTable", "CreatedAt", "TIMESTAMP"},
          {"analytics", "fact_order_events", "event_ts", "TIMESTAMP_TZ"}};
       try (var db = java.sql.DriverManager.getConnection(url)) {
+         // A bare container has no acceptance fixture: create the three columns this test needs (a no-op where the fixture exists).
+         try (var statement = db.createStatement()) {
+            statement.execute("CREATE SCHEMA IF NOT EXISTS sales");
+            statement.execute("CREATE SCHEMA IF NOT EXISTS analytics");
+            statement.execute("CREATE TABLE IF NOT EXISTS sales.orders (order_date date)");
+            statement.execute("CREATE TABLE IF NOT EXISTS public.\"CamelCaseTable\" (\"CreatedAt\" timestamp)");
+            statement.execute("CREATE TABLE IF NOT EXISTS analytics.fact_order_events (event_ts timestamptz)");
+         } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("temporal fixture: " + e.getMessage(), e);
+         }
          for (String[] column : columns) {
             TemporalExpressions.Kind kind = null;
             try (var rows = db.getMetaData().getColumns(null, column[0], column[1], column[2])) {

@@ -73,6 +73,14 @@ History, aliases and preferences stay in the workspace and are read by 3.0. Inst
 
 **Development builds** (`3.0.0.dev…`) and 3.0 betas are replaced by 3.0.1 in the same way.
 
+## Starting DBeaver with `-clean` (known limitation, #72)
+
+DBeaver's P2 profile points `org.eclipse.equinox.p2.cache` at its vendor's build-server path. On a machine where that path does not exist, any P2 installation (Help → Install New Software, or the P2 director) stores the plug-in JAR in DBeaver's OSGi cache, `configuration/org.eclipse.osgi/<n>/data/…`. Starting DBeaver with `-clean` deletes that cache, `bundles.info` still names the deleted JAR, and the plug-in silently stops loading although P2 lists it as installed. This is DBeaver's profile setting, not something an update site can change, and SQL Ghost Text does not write into DBeaver's installation to work around it.
+
+- SQL Ghost Text detects this installation and writes a warning to the Error Log (Window → Show View → Error Log) and a note to the Installation preferences page.
+- Do not start DBeaver with `-clean` after a P2 installation. If it already happened, uninstall the plug-in and install it again.
+- The portable archives (see "Which download?") carry a bundle pool with an `artifacts.xml` index, so the JAR lives outside the cache and survives `-clean`.
+
 ## Roll back or uninstall
 
 - **Uninstall:** **Help → Installation Information → Installed Software**, select **SQL Ghost Text for DBeaver**, **Uninstall**, restart.
@@ -85,6 +93,6 @@ Uninstalling leaves learned history in the workspace. To remove it first, use **
 
 Known limitations: [release notes](RELEASE-NOTES.md#300).
 
-**Experimental multiline Ghost Text** (off by default): add the line `-Dsqlghost.spike.multiline=true` after `-vmargs` in `dbeaver.ini`, then restart. To turn it off, remove the line.
+**Multiline Ghost Text** (on by default since 3.3.0): switch it off in **Preferences → SQL Ghost Text**.
 
 **Value replay** (3.1.0, on by default, #50): while value learning is on, a remembered statement continues past a comparison value as Ghost Text when exactly one value was learned for that comparison, at or after that statement's latest run. Turn it off in **Preferences → SQL Ghost Text → Continue remembered statements past a value…**; turning value learning off also stops it.

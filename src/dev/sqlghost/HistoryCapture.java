@@ -89,9 +89,22 @@ public final class HistoryCapture implements BundleActivator {
       }
    );
 
+   /**
+    * #72: true when the plug-in JAR sits in DBeaver's OSGi cache (configuration/org.eclipse.osgi/...), where P2 puts it when
+    * the install target has no bundle-pool index. Starting DBeaver with -clean deletes that cache, so the plug-in vanishes.
+    */
+   static boolean runsFromOsgiCache(String bundleLocation) {
+      return bundleLocation != null && bundleLocation.replace('\\', '/').matches("(?s).*/org\\.eclipse\\.osgi/\\d+/data/.*");
+   }
+
+   /** Whether this installation lives in the OSGi cache (see {@link #runsFromOsgiCache}); false when unknown. */
+   static volatile boolean cacheInstall;
+
    public void start(BundleContext var1) {
       active = this;
       this.log = Platform.getLog(var1.getBundle());
+      cacheInstall = runsFromOsgiCache(var1.getBundle().getLocation());
+      if (cacheInstall) this.log.warn("SQL Ghost Text is installed in DBeaver's OSGi cache; starting DBeaver with -clean removes it (#72). Reinstall it from the portable ZIP.");
 
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
@@ -101,6 +114,7 @@ public final class HistoryCapture implements BundleActivator {
          METADATA_INDEX.livePagesChanged = METADATA::clear;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
+         PredictionEngine.multiline = () -> PredictionEngine.MULTILINE_SPIKE || GhostPreferences.STORE.getBoolean(GhostPreferences.MULTILINE);
          ENGINE.replayValues = () -> FEEDBACK.learnValues && GhostPreferences.STORE.getBoolean(GhostPreferences.REPLAY_VALUES);
          FEEDBACK.open(state.resolve("prediction-history.tsv"), error -> this.log.warn("Could not access SQL Ghost prediction history", error));
          HISTORY.restore(this.historyFile.read());
@@ -251,7 +265,7 @@ public final class HistoryCapture implements BundleActivator {
             } catch (Exception e) {
                return true; // unknown: treated as committed, so ON COMMIT DROP relations are not offered
             }
-         });
+         }, activeSchema(context).isEmpty() ? null : activeSchema(context));
       } catch (Exception | LinkageError e) {
          // Never disturb query execution; the relation is simply not offered.
       }
