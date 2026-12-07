@@ -25,7 +25,6 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CaretListener;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.custom.VerifyKeyListener;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.PaintEvent;
 import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.events.VerifyEvent;
@@ -109,7 +108,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private boolean valuePicker;
    private ParameterInfoPopup parameterInfo;
    private SqlCompletionContext.FunctionCall parameterCall, parameterDismissed;
-   private final ModifyListener onModify = var1 -> {
+   /**
+    * Every change of the shown text. Not the widget's Modify event: StyledText sends that only for its own typing, while
+    * DBeaver's auto-closed brackets and quotes (linked mode), Undo and other document edits change the text silently.
+    */
+   private final org.eclipse.jface.text.ITextListener onModify = change -> {
+      if (change.getDocumentEvent() == null) return; // a redraw or presentation update, not an edit
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
          HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
@@ -203,7 +207,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             this.widget = this.viewer.getTextWidget();
             if (this.widget != null && !this.widget.isDisposed()) {
                this.inlinePainter = this.editor.getSuggestionTextPainter();
-               this.widget.addModifyListener(this.onModify);
+               this.viewer.addTextListener(this.onModify);
                this.widget.addCaretListener(this.onCaret);
                this.widget.addPaintListener(this.painter);
                this.widget.addVerifyListener(beforeTextChange);
@@ -265,7 +269,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.closePicker();
       if (this.widget != null && !this.widget.isDisposed()) {
          this.clear();
-         this.widget.removeModifyListener(this.onModify);
+         this.viewer.removeTextListener(this.onModify);
          this.widget.removeCaretListener(this.onCaret);
          this.widget.removePaintListener(this.painter);
          this.widget.removeVerifyListener(beforeTextChange);
