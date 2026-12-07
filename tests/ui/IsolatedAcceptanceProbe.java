@@ -94,6 +94,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-03" -> dateRange();
                   case "VA-04" -> qualifiedColumns();
                   case "VA-05" -> largeCatalog();
+                  case "VA-125" -> linkedTemplate();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -191,6 +192,32 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
       if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** #125: an explicit template, its fields filled with Tab between them, and one Undo back to the typed text. */
+   private static void linkedTemplate() throws Exception {
+      // The templates are asked for with FROM already written; the list is narrowed to its template rows.
+      clear();
+      type("SELECT  FROM pg_class");
+      xdo("key", "Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right");
+      type("cas");
+      labels(true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      // Tab past the last field leaves linked editing; Undo follows at once, before any save.
+      xdo("key", "Tab");
+      Thread.sleep(500);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas FROM pg_class")) throw new AssertionError("one Undo left: " + undone);
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
