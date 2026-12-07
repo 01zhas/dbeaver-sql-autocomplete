@@ -809,7 +809,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                }).filter(java.util.Objects::nonNull).toList();
             var18 = CompletionChoices.withSyntax(joins, var18, var16);
          }
-         present(var1, var3, var18, var2, var9);
+         var known = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
+         if (columnSources != null) sourceMetadata.forEach(source -> known.addAll(source.names()));
+         present(var1, var3, CompletionChoices.consistentCase(var18, var10.isEmpty() && columnSources != null ? columnSources.prefix() : var10,
+            known, var1.dialect()), var2, var9);
    }
 
    private List<CompletionChoices.Choice> validatedRule(EditorStatement statement, List<CompletionChoices.Choice> choices) {

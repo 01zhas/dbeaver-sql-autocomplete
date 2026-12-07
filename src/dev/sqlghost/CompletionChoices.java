@@ -333,6 +333,42 @@ final class CompletionChoices {
       return candidates.stream().limit(limit).map(Candidate::choice).toList();
    }
 
+   /**
+    * #139: a row never shows or inserts a token that mixes the typed case with the catalog's ({@code am} + {@code OUNT}).
+    * Where the database ignores case, a single-case name follows the case typed; where case may matter, the typed prefix
+    * is replaced by the catalog spelling (list only). Mixed-case names ({@code OrderId}) stay as they are where case is ignored.
+    */
+   static List<Choice> consistentCase(List<Choice> choices, String typed, List<String> names, String dialect) {
+      if (typed.isEmpty() || typed.startsWith("\"")) return choices;
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean anyName = id.contains("postgres") || id.contains("sqlite");
+      boolean columnNames = anyName || id.contains("mysql") || id.contains("maria") || id.contains("starrocks");
+      var exact = new HashSet<>(names);
+      var folded = new java.util.HashMap<String, String>();
+      for (String name : names) folded.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+      return choices.stream().map(choice -> {
+         if (!choice.identifier() || choice.replace() != 0 || choice.suffix().isEmpty()) return choice;
+         String joined = typed + choice.suffix();
+         String name = exact.contains(joined) ? null : folded.get(joined.toLowerCase(Locale.ROOT));
+         if (name == null || name.startsWith(typed)) return choice;
+         int detail = choice.label().indexOf("  ·  ");
+         String rest = detail < 0 ? "" : choice.label().substring(detail);
+         boolean column = choice.column() != null && !choice.column().table();
+         ColumnInspector.Ref ref = choice.column() == null ? null : column
+            ? new ColumnInspector.Ref(choice.column().relation(), name)
+            : new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, choice.column().relation().schema(),
+               new SqlCompletionContext.Name(name, false)), null);
+         if (!(anyName || column && columnNames))
+            return new Choice(name, name + rest, choice.learned(), true, ref, choice.cursorBack(), choice.function(), choice.columnAlias(), typed.length());
+         boolean single = name.equals(name.toLowerCase(Locale.ROOT)) || name.equals(name.toUpperCase(Locale.ROOT));
+         String suffix = !single ? choice.suffix()
+            : typed.equals(typed.toLowerCase(Locale.ROOT)) ? choice.suffix().toLowerCase(Locale.ROOT)
+            : typed.equals(typed.toUpperCase(Locale.ROOT)) ? choice.suffix().toUpperCase(Locale.ROOT) : choice.suffix();
+         return suffix.equals(choice.suffix()) ? choice
+            : new Choice(suffix, typed + suffix + rest, choice.learned(), true, ref, choice.cursorBack(), choice.function(), choice.columnAlias());
+      }).toList();
+   }
+
    /** #120: the learned continuation of a list that may also be drawn inline beside it, or null when there is none. */
    static Choice inlineBesideList(List<Choice> list) {
       for (Choice choice : list)
