@@ -1411,6 +1411,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       clear();
       var undo = viewer.getUndoManager();
       if (undo != null) undo.beginCompoundChange();
+      String original = viewer.getDocument().get();
       boolean linked = false;
       try {
          widget.replaceTextRange(start, replace, expansion.text());
@@ -1434,7 +1435,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   snippetSession = false;
                   var manager = viewer == null ? null : viewer.getUndoManager();
                   if (manager != null) manager.endCompoundChange();
-                  if (widget != null && !widget.isDisposed()) scheduleRefresh();
+                  if (widget == null || widget.isDisposed()) return;
+                  // Not after an outside edit: that edit must stay a separate Undo step.
+                  if ((flags & org.eclipse.jface.text.link.ILinkedModeListener.EXTERNAL_MODIFICATION) == 0)
+                     widget.getDisplay().asyncExec(() -> singleUndoStep(document, original));
+                  scheduleRefresh();
                }
                @Override public void suspend(org.eclipse.jface.text.link.LinkedModeModel suspended) { }
                @Override public void resume(org.eclipse.jface.text.link.LinkedModeModel resumed, int flags) { }
@@ -1451,6 +1456,43 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          if (!linked && undo != null) undo.endCompoundChange();
       }
       return true;
+   }
+
+   /**
+    * #142: linked editing ends the undo manager's compound change when it moves between fields (compound changes do not
+    * nest), leaving one Undo step per field. After the session: undo back to the text before the snippet, then apply the
+    * result as a single edit.
+    */
+   private void singleUndoStep(org.eclipse.jface.text.IDocument document, String original) {
+      var undo = viewer == null || widget == null || widget.isDisposed() || viewer.getDocument() != document ? null : viewer.getUndoManager();
+      if (undo == null) return;
+      String result = document.get();
+      if (result.equals(original)) return;
+      var selection = widget.getSelectionRange();
+      int steps = 0;
+      widget.setRedraw(false);
+      try {
+         while (steps < 200 && undo.undoable() && !document.get().equals(original)) { undo.undo(); steps++; }
+         if (!document.get().equals(original)) {
+            while (steps-- > 0 && undo.redoable()) undo.redo(); // history too short: keep the steps as they were
+            return;
+         }
+         int max = Math.min(original.length(), result.length()), head = 0, tail = 0;
+         while (head < max && original.charAt(head) == result.charAt(head)) head++;
+         while (tail < max - head && original.charAt(original.length() - 1 - tail) == result.charAt(result.length() - 1 - tail)) tail++;
+         undo.beginCompoundChange();
+         try {
+            document.replace(head, original.length() - head - tail, result.substring(head, result.length() - tail));
+         } catch (org.eclipse.jface.text.BadLocationException impossible) {
+            undo.redo();
+         } finally {
+            undo.endCompoundChange();
+         }
+      } finally {
+         widget.setSelectionRange(selection.x, selection.y);
+         widget.setRedraw(true);
+         widget.showSelection();
+      }
    }
 
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {

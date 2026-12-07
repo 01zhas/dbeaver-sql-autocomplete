@@ -97,6 +97,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-139" -> typedCase();
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
+                  case "VA-142" -> snippetUndo();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -224,6 +225,31 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       expect(list("SELECT a, cas", true, "Snippet"), "Snippet", "second select item");
       xdo("key", "Escape");
+   }
+
+   /** #142: fill the three linked fields, leave with Escape, and one Undo restores the typed text. */
+   private static void snippetUndo() throws Exception {
+      list("SELECT cas", true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String filled = saved();
+      if (!filled.equalsIgnoreCase("SELECT CASE WHEN alpha THEN beta ELSE gamma END")) throw new AssertionError("filled: " + filled);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas")) throw new AssertionError("one Undo left: " + undone);
+      xdo("key", "ctrl+shift+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(filled)) throw new AssertionError("Redo: " + saved());
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
