@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A completion no longer mixes the typed case with the catalog's (`am` + `OUNT`) (#139).
+- Column rows show the data type's icon; `PK`, `FK`, `indexed` and `partition key` are written beside the type. Partition keys are read from PostgreSQL, MySQL and StarRocks catalogs (#140).
+
 ## 3.3.0 — 2026-12-07
 
 Plug-in version `3.3.0.v202612062009`. Stable release. Updates 3.2.5 in place and keeps learned history and preferences. See [release notes](RELEASE-NOTES.md#330).

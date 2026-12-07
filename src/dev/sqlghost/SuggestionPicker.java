@@ -261,7 +261,8 @@ final class SuggestionPicker extends PopupDialog {
       x += ICON + GAP;
       Font regular = rows.getFont();
       gc.setFont(regular);
-      String meta = ellipsize(gc, row.meta(), Math.max(0, (right - x) * 2 / 5));
+      // #140: a short name leaves its room to the type and key words, which otherwise keep two fifths of the row.
+      String meta = ellipsize(gc, row.meta(), Math.max(0, Math.max((right - x) * 2 / 5, right - x - META_GAP - width(gc, row))));
       int metaWidth = meta.isEmpty() ? 0 : gc.textExtent(meta).x;
       int nameLimit = right - x - (metaWidth == 0 ? 0 : metaWidth + META_GAP);
       String name = row.name();

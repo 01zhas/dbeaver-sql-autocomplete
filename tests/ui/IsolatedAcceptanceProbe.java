@@ -94,6 +94,8 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-03" -> dateRange();
                   case "VA-04" -> qualifiedColumns();
                   case "VA-05" -> largeCatalog();
+                  case "VA-139" -> typedCase();
+                  case "VA-140" -> typedRows();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -191,6 +193,28 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
       if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** #139: an upper-case prefix of a lower-case column gives one upper-case token, in the list and on acceptance. */
+   private static void typedCase() throws Exception {
+      execute("DROP TABLE IF EXISTS sg_rows");
+      execute("CREATE TABLE sg_rows (amount numeric(10,2), dt date NOT NULL, flag boolean, "
+         + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
+      var labels = list("SELECT * FROM sg_rows WHERE AM", true, "AMOUNT");
+      expect(labels, "AMOUNT", "typed case");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().endsWith(" AMOUNT")) throw new AssertionError("inserted: " + saved());
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().endsWith(" AM")) throw new AssertionError("one Undo left: " + saved());
+      xdo("key", "Escape");
+   }
+
+   /** #140: leaves the column list of the partitioned table open for the screenshot. Run after VA-139. */
+   private static void typedRows() throws Exception {
+      expect(list("SELECT * FROM sg_rows WHERE ", true, "amount"), "amount", "columns");
+      Thread.sleep(4000);
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
