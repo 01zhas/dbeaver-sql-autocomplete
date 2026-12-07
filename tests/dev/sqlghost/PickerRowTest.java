@@ -19,18 +19,26 @@ public class PickerRowTest {
       var column = new CompletionChoices.Choice("tle", "Title  ·  Column", null, true, new ColumnInspector.Ref(relation, "Title"));
       expect(SuggestionPicker.row(column, null, null), "Title", "Column", SuggestionPicker.Kind.COLUMN, 0, 2);
       var info = new ColumnInspector.Info("Column: main.Album.Title\nType: NVARCHAR  (size 160)\nNULL: No", Types.NVARCHAR, "NVARCHAR");
-      expect(SuggestionPicker.row(column, info, null), "Title", "NVARCHAR", SuggestionPicker.Kind.COLUMN, 0, 2);
+      expect(SuggestionPicker.row(column, info, null), "Title", "NVARCHAR", SuggestionPicker.Kind.TEXT, 0, 2);
       var key = new ColumnInspector.Info("Column: main.Album.AlbumId\nType: INTEGER\nNULL: No\nPrimary key", Types.INTEGER, "INTEGER");
-      expect(SuggestionPicker.row(column, key, null), "Title", "INTEGER", SuggestionPicker.Kind.PRIMARY_KEY, 0, 2);
+      expect(SuggestionPicker.row(column, key, null), "Title", "INTEGER  ·  PK", SuggestionPicker.Kind.NUMBER, 0, 2);
       var foreign = new ColumnInspector.Info("Column: main.Album.ArtistId\nType: INTEGER\nForeign key → Artist.ArtistId", Types.INTEGER, "INTEGER");
-      expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
+      expect(SuggestionPicker.row(column, foreign, null), "Title", "INTEGER  ·  FK", SuggestionPicker.Kind.NUMBER, 0, 2);
       // #32: a leading or single-column index is marked; second positions, partial and expression indexes are not.
       var indexed = new ColumnInspector.Info(foreign.text() + "\nIndex album_artist (leading of 2)", Types.INTEGER, "INTEGER");
-      expect(SuggestionPicker.row(column, indexed, null), "Title", "INTEGER  ·  indexed", SuggestionPicker.Kind.FOREIGN_KEY, 0, 2);
+      expect(SuggestionPicker.row(column, indexed, null), "Title", "INTEGER  ·  FK  ·  indexed", SuggestionPicker.Kind.NUMBER, 0, 2);
       for (String line : List.of("Index a (position 2 of 2)", "Index b (single column, partial: applies only where its condition holds)",
             "Index c (leading of 2, contains expressions)"))
          expect(SuggestionPicker.row(column, new ColumnInspector.Info(info.text() + "\n" + line, Types.NVARCHAR, "NVARCHAR"), null),
-            "Title", "NVARCHAR", SuggestionPicker.Kind.COLUMN, 0, 2);
+            "Title", "NVARCHAR", SuggestionPicker.Kind.TEXT, 0, 2);
+      // #140: partition-key evidence, and the data type's kind where the driver's code alone would mislead.
+      expect(SuggestionPicker.row(column, new ColumnInspector.Info(info.text() + "\nPartition key", Types.NVARCHAR, "NVARCHAR"), null),
+         "Title", "NVARCHAR  ·  partition key", SuggestionPicker.Kind.TEXT, 0, 2);
+      for (var type : List.of(java.util.Map.entry("jsonb", SuggestionPicker.Kind.JSON), java.util.Map.entry("uuid", SuggestionPicker.Kind.UUID),
+            java.util.Map.entry("_int4", SuggestionPicker.Kind.LIST), java.util.Map.entry("timestamptz", SuggestionPicker.Kind.DATE),
+            java.util.Map.entry("bool", SuggestionPicker.Kind.BOOLEAN), java.util.Map.entry("tsvector", SuggestionPicker.Kind.COLUMN)))
+         expect(SuggestionPicker.row(column, new ColumnInspector.Info("Column: t.c", Types.OTHER, type.getKey()), null),
+            "Title", type.getKey(), type.getValue(), 0, 2);
 
       // Issue #2: Shift+Tab is taken from the editor only when the examples action applies.
       if (!SuggestionPicker.sampleable(column, true)) throw new AssertionError("A verified column must offer examples");

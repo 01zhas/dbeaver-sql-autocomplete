@@ -553,8 +553,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
          // #33: an unqualified column with two or more visible relations lists each relation's columns.
          SqlCompletionContext.Sources columnSources = var2 && var6 == null && statement != null
-            ? java.util.Objects.requireNonNullElse(SqlCompletionContext.columnSources(statement.sql(), statement.cursor()),
-               SqlCompletionContext.quotedColumnSources(statement.sql(), statement.cursor())) : null;
+            ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
          List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
             .map(source -> HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(),
                new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, this.metadataReady))
@@ -803,7 +802,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                }).filter(java.util.Objects::nonNull).toList();
             var18 = CompletionChoices.withSyntax(joins, var18, var16);
          }
-         present(var1, var3, var18, var2, var9);
+         var known = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
+         if (columnSources != null) sourceMetadata.forEach(source -> known.addAll(source.names()));
+         present(var1, var3, CompletionChoices.consistentCase(var18, var10.isEmpty() && columnSources != null ? columnSources.prefix() : var10,
+            known, var1.dialect()), var2, var9);
    }
 
    private List<CompletionChoices.Choice> validatedRule(EditorStatement statement, List<CompletionChoices.Choice> choices) {
@@ -978,15 +980,23 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
       if (pickerOpen) {
          // #120: the list and the inline continuation are shown together; an inline one that is still current is not hidden by the list.
-         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates);
-         if (inline != null) show(context, inline, modelOffset);
-         else if (preview == null || !preview.context().equals(context)) clearPreview();
+         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates, context.offset() > 0
+            && EditorPredictionEligibility.continuesName(widget.getText(context.offset() - 1, context.offset() - 1)));
+         // A predicted continuation already drawn here outranks a name completion, whichever of the two arrives first.
+         boolean current = preview != null && preview.context().equals(context);
+         if (inline != null && !(current && inline.identifier() && !preview.choice().identifier())) show(context, inline, modelOffset);
+         else if (!current) clearPreview();
          // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
          if (automaticPicker && !loading && candidates.stream().noneMatch(CompletionChoices.Choice::identifier)) {
             closePicker();
             return;
          }
          showPicker(context, candidates, loading);
+         return;
+      }
+      // #146: an inline result that arrives after the list of this caret is drawn beside it; an empty one removes nothing.
+      if (picker != null && context.equals(pickerContext)) {
+         if (!candidates.isEmpty()) show(context, candidates.getFirst(), modelOffset);
          return;
       }
       CompletionChoices.Choice previous =
@@ -1256,6 +1266,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   event.doit = false;
                   return;
                }
+            } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList)
+                  && picker.selectedChoice() != null && alreadyTyped(picker.selectedChoice())) {
+               closePicker(); // #148: accepting would change nothing, so the key stays the editor's
             } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList) && picker.acceptSelection()) {
                event.doit = false;
                return;
@@ -1299,6 +1312,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          }
       }
+   }
+
+   private boolean alreadyTyped(CompletionChoices.Choice choice) {
+      int caret = widget.getCaretOffset(), replace = choice.replace();
+      return choice.identifier() && replace <= caret
+         && choice.suffix().equals(replace == 0 ? "" : widget.getText(caret - replace, caret - 1));
    }
 
    private void trackManualCompletion() {
@@ -1418,6 +1437,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       clear();
       var undo = viewer.getUndoManager();
       if (undo != null) undo.beginCompoundChange();
+      String original = viewer.getDocument().get();
       boolean linked = false;
       try {
          widget.replaceTextRange(start, replace, expansion.text());
@@ -1443,7 +1463,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   snippetSession = false;
                   var manager = viewer == null ? null : viewer.getUndoManager();
                   if (manager != null) manager.endCompoundChange();
-                  if (widget != null && !widget.isDisposed()) scheduleRefresh();
+                  if (widget == null || widget.isDisposed()) return;
+                  // Not after an outside edit: that edit must stay a separate Undo step.
+                  if ((flags & org.eclipse.jface.text.link.ILinkedModeListener.EXTERNAL_MODIFICATION) == 0)
+                     widget.getDisplay().asyncExec(() -> singleUndoStep(document, original));
+                  scheduleRefresh();
                }
                @Override public void suspend(org.eclipse.jface.text.link.LinkedModeModel suspended) { }
                @Override public void resume(org.eclipse.jface.text.link.LinkedModeModel resumed, int flags) { }
@@ -1460,6 +1484,43 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          if (!linked && undo != null) undo.endCompoundChange();
       }
       return true;
+   }
+
+   /**
+    * #142: linked editing ends the undo manager's compound change when it moves between fields (compound changes do not
+    * nest), leaving one Undo step per field. After the session: undo back to the text before the snippet, then apply the
+    * result as a single edit.
+    */
+   private void singleUndoStep(org.eclipse.jface.text.IDocument document, String original) {
+      var undo = viewer == null || widget == null || widget.isDisposed() || viewer.getDocument() != document ? null : viewer.getUndoManager();
+      if (undo == null) return;
+      String result = document.get();
+      if (result.equals(original)) return;
+      var selection = widget.getSelectionRange();
+      int steps = 0;
+      widget.setRedraw(false);
+      try {
+         while (steps < 200 && undo.undoable() && !document.get().equals(original)) { undo.undo(); steps++; }
+         if (!document.get().equals(original)) {
+            while (steps-- > 0 && undo.redoable()) undo.redo(); // history too short: keep the steps as they were
+            return;
+         }
+         int max = Math.min(original.length(), result.length()), head = 0, tail = 0;
+         while (head < max && original.charAt(head) == result.charAt(head)) head++;
+         while (tail < max - head && original.charAt(original.length() - 1 - tail) == result.charAt(result.length() - 1 - tail)) tail++;
+         undo.beginCompoundChange();
+         try {
+            document.replace(head, original.length() - head - tail, result.substring(head, result.length() - tail));
+         } catch (org.eclipse.jface.text.BadLocationException impossible) {
+            undo.redo();
+         } finally {
+            undo.endCompoundChange();
+         }
+      } finally {
+         widget.setSelectionRange(selection.x, selection.y);
+         widget.setRedraw(true);
+         widget.showSelection();
+      }
    }
 
    private boolean insert(Context context, CompletionChoices.Choice choice, boolean partial) {

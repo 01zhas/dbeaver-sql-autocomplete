@@ -197,6 +197,17 @@ public class ColumnInspectorTest {
       check(denied.contains("Foreign key → customers.id") && indexLines(denied).isEmpty(), "missing privilege: " + denied);
    }
 
+   /** #140: only plain declared columns are claimed as partition key parts; SQLite has no partitioning. */
+   private static void partitions(Connection db) throws Exception {
+      check(ColumnInspector.partitionColumns("`region`, dt").equals(java.util.List.of("region", "dt")), "declared columns");
+      check(ColumnInspector.partitionColumns("to_days(`d`)").equals(java.util.Collections.singletonList(null)), "expression");
+      check(ColumnInspector.partitionColumns("").isEmpty(), "unpartitioned");
+      check(ColumnInspector.partitionKey(db.getMetaData(), null, null, "orders").isEmpty(), "SQLite");
+      var text = new StringBuilder();
+      ColumnInspector.appendPartitionKey(new ColumnInspector.TableFacts(null, null, null, java.util.Arrays.asList(null, "dt")), "DT", text);
+      check(text.toString().equals("\nPartition key (position 2 of 2)"), text.toString());
+   }
+
    /** #103: a table record with a failed section is retried after 30 s; a complete one is kept for 10 minutes. */
    private static void factsRecovery() {
       var cache = new java.util.HashMap<ColumnInspector.FactsKey, ColumnInspector.CachedFacts>();
@@ -229,7 +240,7 @@ public class ColumnInspectorTest {
       factsRecovery();
       infoExpiry();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
-      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); }
+      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); partitions(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
       System.out.println("Column details and examples passed");
    }

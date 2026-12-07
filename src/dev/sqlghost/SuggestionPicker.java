@@ -53,8 +53,8 @@ final class SuggestionPicker extends PopupDialog {
    }
 
    /** Kind of a candidate, shown as its icon. */
-   enum Kind { SCHEMA, TABLE, VIEW, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
-      ARGUMENT, JOIN, OTHER }
+   enum Kind { SCHEMA, TABLE, VIEW, COLUMN, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
+      ARGUMENT, JOIN, BINARY, JSON, XML, UUID, OTHER }
 
    /** Display model of one row; {@code matchStart..matchEnd} is the part of {@code name} the user already typed. */
    record Row(String name, String meta, Kind kind, int matchStart, int matchEnd) {}
@@ -81,10 +81,15 @@ final class SuggestionPicker extends PopupDialog {
          if (data.typeName().toUpperCase(Locale.ROOT).contains("VIEW")) kind = Kind.VIEW;
          if (!data.typeName().isBlank()) meta = data.typeName().toLowerCase(Locale.ROOT);
       } else if (choice.column() != null && data != null) {
-         if (data.text().contains("\nPrimary key")) kind = Kind.PRIMARY_KEY;
-         else if (data.text().contains("\nForeign key → ")) kind = Kind.FOREIGN_KEY;
-         if (!data.typeName().isBlank()) meta = data.typeName();
+         // #140: the icon is the data type's; keys, index and partition evidence are words beside the type.
+         if (!data.typeName().isBlank()) {
+            meta = data.typeName();
+            kind = typeKind(data.type(), data.typeName(), kind);
+         }
+         if (data.text().contains("\nPrimary key")) meta += "  ·  PK";
+         if (data.text().contains("\nForeign key → ")) meta += "  ·  FK";
          if (ColumnInspector.leadingIndex(data.text())) meta += "  ·  indexed";
+         if (data.text().contains("\nPartition key")) meta += "  ·  partition key";
       }
       int start = 0, end = 0;
       String lower = name.toLowerCase(Locale.ROOT);
@@ -101,6 +106,30 @@ final class SuggestionPicker extends PopupDialog {
          }
       }
       return new Row(name, meta, kind, start, end);
+   }
+
+   /** The kind of a column's data type, from the declared name first (drivers map some types to VARCHAR or OTHER). */
+   static Kind typeKind(int type, String typeName, Kind unknown) {
+      String name = typeName.toUpperCase(Locale.ROOT);
+      if (name.startsWith("_") || name.endsWith("[]") || name.startsWith("ARRAY")) return Kind.LIST;
+      if (name.startsWith("JSON")) return Kind.JSON;
+      if (name.equals("UUID")) return Kind.UUID;
+      if (name.equals("XML")) return Kind.XML;
+      if (name.startsWith("BOOL")) return Kind.BOOLEAN;
+      if (name.startsWith("DATE") || name.startsWith("TIME") || name.startsWith("INTERVAL")) return Kind.DATE;
+      return switch (type) {
+         case java.sql.Types.BOOLEAN, java.sql.Types.BIT -> Kind.BOOLEAN;
+         case java.sql.Types.TINYINT, java.sql.Types.SMALLINT, java.sql.Types.INTEGER, java.sql.Types.BIGINT, java.sql.Types.REAL,
+              java.sql.Types.FLOAT, java.sql.Types.DOUBLE, java.sql.Types.NUMERIC, java.sql.Types.DECIMAL -> Kind.NUMBER;
+         case java.sql.Types.CHAR, java.sql.Types.VARCHAR, java.sql.Types.LONGVARCHAR, java.sql.Types.NCHAR, java.sql.Types.NVARCHAR,
+              java.sql.Types.LONGNVARCHAR, java.sql.Types.CLOB, java.sql.Types.NCLOB -> Kind.TEXT;
+         case java.sql.Types.DATE, java.sql.Types.TIME, java.sql.Types.TIMESTAMP, java.sql.Types.TIME_WITH_TIMEZONE,
+              java.sql.Types.TIMESTAMP_WITH_TIMEZONE -> Kind.DATE;
+         case java.sql.Types.BINARY, java.sql.Types.VARBINARY, java.sql.Types.LONGVARBINARY, java.sql.Types.BLOB -> Kind.BINARY;
+         case java.sql.Types.ARRAY -> Kind.LIST;
+         case java.sql.Types.SQLXML -> Kind.XML;
+         default -> unknown;
+      };
    }
 
    private static Kind valueKind(String value) {
@@ -232,7 +261,8 @@ final class SuggestionPicker extends PopupDialog {
       x += ICON + GAP;
       Font regular = rows.getFont();
       gc.setFont(regular);
-      String meta = ellipsize(gc, row.meta(), Math.max(0, (right - x) * 2 / 5));
+      // #140: a short name leaves its room to the type and key words, which otherwise keep two fifths of the row.
+      String meta = ellipsize(gc, row.meta(), Math.max(0, Math.max((right - x) * 2 / 5, right - x - META_GAP - width(gc, row))));
       int metaWidth = meta.isEmpty() ? 0 : gc.textExtent(meta).x;
       int nameLimit = right - x - (metaWidth == 0 ? 0 : metaWidth + META_GAP);
       String name = row.name();
@@ -302,8 +332,10 @@ final class SuggestionPicker extends PopupDialog {
                case TABLE -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE;
                case VIEW -> org.jkiss.dbeaver.model.DBIcon.TREE_VIEW;
                case COLUMN -> org.jkiss.dbeaver.model.DBIcon.TREE_COLUMN;
-               case PRIMARY_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_UNIQUE_KEY;
-               case FOREIGN_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_FOREIGN_KEY;
+               case BINARY -> org.jkiss.dbeaver.model.DBIcon.TYPE_BINARY;
+               case JSON -> org.jkiss.dbeaver.model.DBIcon.TYPE_JSON;
+               case XML -> org.jkiss.dbeaver.model.DBIcon.TYPE_XML;
+               case UUID -> org.jkiss.dbeaver.model.DBIcon.TYPE_UUID;
                case ALIAS -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE_ALIAS;
                case FUNCTION -> org.jkiss.dbeaver.model.DBIcon.TREE_FUNCTION;
                case KEYWORD -> org.jkiss.dbeaver.ui.UIIcon.SQL_SCRIPT;
@@ -639,6 +671,8 @@ final class SuggestionPicker extends PopupDialog {
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); rows.redraw(); showDetails(); return true;
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }
+   /** The row Enter would accept, or null while the list is stale or empty. */
+   CompletionChoices.Choice selectedChoice() { return suspended ? null : selected(); }
    boolean acceptSelection() {
       if (suspended) return true;
       CompletionChoices.Choice choice = selected();
