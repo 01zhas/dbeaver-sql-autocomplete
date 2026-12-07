@@ -101,6 +101,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-142H" -> snippetHistory();
                   case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
+                  case "VA-WL" -> workload();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -345,6 +346,139 @@ public final class IsolatedAcceptanceProbe {
 
    private static String ghost() {
       for (var addIn : addIns()) {
+         var preview = (ObjectReference) get(addIn, "preview");
+         if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
+      }
+      return "none";
+   }
+
+   /**
+    * Stateful analytical workload replay: one document, one connection, accumulated cache and history. Each step types
+    * more text and records what the user sees; nothing is asserted, the WL lines are the audit. Synthetic schema
+    * qa/acceptance/workload-starrocks.sql mirrors the shape of a real analyst's identifiers.
+    */
+   private static void workload() throws Exception {
+      String table = "QX_WVU_ZY_TSR_CRED_RHUB_REPORT";
+      clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "select", "SEL", "SELECT");
+         step(r + "function", "ECT get_json_s", "get_json_string");
+         step(r + "parameters", "tring(", "get_json_string(");
+         type0("r.payload_body, '$.traceId') as traceId , r.*");
+         step(r + "from-keyword", " FR", "FROM");
+         step(r + "schema", "OM APP", "APPGWX");
+         step(r + "tables-of-schema", "GWX.", "QX_");
+         step(r + "fragment", "rhub", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         step(r + "two-fragments", "cred_rhub", table);
+         xdo("key", "--repeat", "9", "BackSpace");
+         step(r + "table-prefix", "QX_W", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(table + " r");
+         newline();
+         step(r + "alias-columns", "WHERE r.", "payload_body");
+         step(r + "dollar-column", "s$", "s$update_date");
+         step(r + "curdate", "update_date > cur", "curdate");
+         step(r + "interval", "date() - INTER", "INTERVAL");
+         step(r + "unit", "VAL 3 D", "DAY");
+         type0("AY");
+         newline();
+         step(r + "lower", "AND low", "lower");
+         step(r + "scoped-in-function", "er(r.", "payload_body");
+         step(r + "column", "pay", "payload_body");
+         step(r + "like", "load_body) LIK", "LIKE");
+         step(r + "like-value", "E ", "'");
+         type0("'%x%';");
+         execute0();
+         newline();
+         newline();
+         step(r + "second-select", "SELECT * FR", "FROM");
+         step(r + "repeat-table", "OM APPGWX.rhub", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(table + ";");
+         execute0();
+         newline();
+         newline();
+         step(r + "third-from", "SELECT * FROM APPGWX.QX", table);
+         xdo("key", "--repeat", "2", "BackSpace");
+         type0(table + " r");
+         newline();
+         step(r + "third-where", "WHERE r.", "s$update_date");
+         step(r + "third-curdate", "s$update_date > CUR", "curdate");
+         type0("DATE();");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      // A run is evidence only if every keystroke reached the editor and nothing was accepted.
+      long statements = document.lines().filter("SELECT * FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT;"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Types text that is not a measured opportunity. */
+   private static void type0(String text) throws Exception {
+      xdo("type", "--delay", "35", "--", text);
+      Thread.sleep(150);
+   }
+
+   /** Enter belongs to the editor: close any list first, so it cannot accept a row. */
+   private static void newline() throws Exception {
+      if (editorAddIns.stream().anyMatch(addIn -> get(addIn, "picker") != null || get(addIn, "preview") != null)) {
+         xdo("key", "Escape");
+         Thread.sleep(250);
+      }
+      xdo("key", "Return");
+      Thread.sleep(150);
+   }
+
+   private static void execute0() throws Exception {
+      xdo("key", "Escape");
+      Thread.sleep(250);
+      xdo("key", "ctrl+Return");
+      Thread.sleep(2500);
+   }
+
+   private static void step(String id, String text, String expected) throws Exception {
+      // One heap walk per step, before typing: each walk pauses the VM for hundreds of ms and would be timed as latency.
+      if (editorAddIns == null || editorAddIns.isEmpty()) editorAddIns = addIns();
+      var addIns = editorAddIns;
+      xdo("type", "--delay", "35", "--", text);
+      long start = System.nanoTime();
+      String needle = expected.toLowerCase(java.util.Locale.ROOT);
+      long listAt = -1, ghostAt = -1;
+      int rank = 0;
+      List<String> rows = List.of();
+      String inline = "none";
+      while (System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(2500)) {
+         var shown = pluginRows(addIns);
+         rows = shown == null ? List.of() : shown;
+         inline = preview(addIns);
+         long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         int found = rankOf(rows, needle);
+         if (found > 0) {
+            if (listAt < 0) listAt = ms;
+            rank = found;
+         }
+         if (ghostAt < 0 && !inline.equals("none")) ghostAt = ms;
+         if (listAt >= 0 && ms - listAt > 400) break;
+         Thread.sleep(20);
+      }
+      System.out.println("WL\t" + id + "\ttyped=" + text + "\texpect=" + expected + "\trank=" + (listAt < 0 ? 0 : rank) + "\tlistMs=" + listAt
+         + "\tghostMs=" + ghostAt + "\tghost=" + inline.replace("\n", "\\n") + "\tlist=" + rows.stream().limit(5).toList());
+   }
+
+   private static List<ObjectReference> editorAddIns;
+
+   private static int rankOf(List<String> rows, String needle) {
+      for (int i = 0; i < rows.size(); i++) if (rows.get(i).toLowerCase(java.util.Locale.ROOT).contains(needle)) return i + 1;
+      return 0;
+   }
+
+   private static String preview(List<ObjectReference> addIns) {
+      for (var addIn : addIns) {
          var preview = (ObjectReference) get(addIn, "preview");
          if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
       }
