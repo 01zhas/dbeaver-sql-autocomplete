@@ -1,6 +1,6 @@
 import sys,re,statistics as st
 S=(sys.argv[1] if len(sys.argv)>1 else '.')+'/'
-arms=['v3.2.5','v3.3.0','cand'];data={}
+arms=sys.argv[2:] or ['v3.3.0','cand','v4'];data={}
 for a in arms:
     try: L=open(S+a+'.log').read().split('\n')
     except OSError: continue
@@ -22,3 +22,5 @@ for i in ids:
 for a,d in data.items():
     hits=[v for v in d.values() if v[0]!='-' and not v[0].startswith('X')];ms=sorted(v[1] for v in hits if v[1]>=0)
     print(a,'useful',len(hits),'of',len(d),'median ms',st.median(ms) if ms else None,'max',ms[-1] if ms else None,'ghost shown',sum(v[2]!='none' for v in d.values()))
+    top=sum(v[0].startswith('G') or (v[0].startswith('L') and int(v[0][1:])<=10) for v in hits)
+    print(a,'useful with ghost or list rank <= 10:',top)
