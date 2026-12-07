@@ -301,6 +301,95 @@ final class SqlSyntax {
       return suffix.isEmpty() ? null : new CompletionChoices.Choice(suffix, keyword.strip() + "  ·  SQL template", null, false);
    }
 
+   private static final List<String> INTERVAL_UNITS = List.of(
+      "MICROSECOND", "SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR");
+   private static final java.util.Set<String> OPERAND_WANTED = java.util.Set.of("SELECT", "DISTINCT", "ALL", "FROM", "WHERE",
+      "ON", "HAVING", "AND", "OR", "NOT", "CASE", "WHEN", "THEN", "ELSE", "AS", "IS", "IN", "LIKE", "BETWEEN", "BY", "INTERVAL");
+   private static final java.util.Set<String> CONDITION_START = java.util.Set.of("WHERE", "ON", "HAVING", "AND", "OR", "NOT", "(");
+
+   /**
+    * The word that grammar or a built-in function settles with no learned history, as the text still to insert; empty
+    * otherwise. Consulted only after history and the model have nothing.
+    */
+   static String grammarFact(PredictionEngine.SQLContext context, Collection<String> columns, boolean completeColumns) {
+      if (context == null || context.parser().syntax() == null || context.tokens().isEmpty()) return "";
+      String prefix = context.partialToken();
+      if (!prefix.matches("[A-Za-z]+") || !context.leftText().endsWith(prefix)
+            || !context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return "";
+      String typed = prefix.toUpperCase(Locale.ROOT);
+      String dialect = context.dialect().toLowerCase(Locale.ROOT);
+      boolean mysql = dialect.contains("mysql") || dialect.contains("maria") || dialect.contains("starrocks");
+      var words = context.tokens();
+      int end = words.size() - 1;
+      String last = words.get(end);
+      // A column that could still be meant wins over a built-in word.
+      var target = context.parser().target();
+      boolean columnPossible = target != null && (!completeColumns && target.localColumns() == null
+         || (target.localColumns() == null ? columns : target.localColumns()).stream()
+            .anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())));
+      String word = null;
+      if (mysql && end > 0 && last.equals("NUMBER") && words.get(end - 1).equals("INTERVAL")) {
+         var units = INTERVAL_UNITS.stream().filter(unit -> unit.startsWith(typed)).toList();
+         if (units.size() == 1) word = units.getFirst();
+      } else if (typed.length() >= 3 && mysql && !columnPossible && "CURDATE".startsWith(typed)
+            && (last.equals("=") || last.equals("<") || last.equals(">"))) {
+         word = "CURDATE()";
+      } else if (typed.length() >= 3 && (mysql || dialect.contains("postgres")) && !columnPossible && "INTERVAL".startsWith(typed)
+            && end > 0 && (last.equals("+") || last.equals("-")) && endsOperand(words, end - 1)) {
+         word = "INTERVAL";
+      } else if (typed.length() >= 2 && "FROM".startsWith(typed) && selectListEnds(words)) {
+         word = "FROM";
+      } else if (typed.length() >= 3 && "LIKE".startsWith(typed) && conditionOperand(words)) {
+         word = "LIKE";
+      }
+      if (word == null || word.length() <= typed.length()) return "";
+      String suffix = word.substring(typed.length());
+      if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) suffix = suffix.toLowerCase(Locale.ROOT);
+      return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
+   }
+
+   private static boolean endsOperand(List<String> words, int i) {
+      String word = words.get(i);
+      if (word.equals(")") || word.startsWith("`")) return true;
+      if (word.equals("*")) return i > 0 && java.util.Set.of(".", ",", "SELECT", "DISTINCT").contains(words.get(i - 1));
+      return word.matches("[A-Z_][A-Z0-9_$]*") && !OPERAND_WANTED.contains(word);
+   }
+
+   /** A complete select item of a SELECT that has no FROM yet, outside any call parenthesis and CASE. */
+   private static boolean selectListEnds(List<String> words) {
+      if (!endsOperand(words, words.size() - 1)) return false;
+      int depth = 0, cases = 0;
+      for (int i = words.size() - 1; i >= 0; i--) {
+         String word = words.get(i);
+         if (word.equals(")")) depth++;
+         else if (word.equals("(") && depth-- == 0) return false;
+         else if (depth > 0) continue;
+         else if (word.equals("END")) cases++;
+         else if (word.equals("CASE") && cases-- == 0) return false;
+         else if (word.equals("SELECT")) return true;
+         else if (word.equals("FROM") || word.equals(";")) return false;
+      }
+      return false;
+   }
+
+   /** The last operand (a column or a function call) opens a condition, so a predicate operator is due. */
+   private static boolean conditionOperand(List<String> words) {
+      if (!java.util.Set.of("WHERE", "ON", "HAVING").contains(activeClause(words))) return false;
+      int i = words.size() - 1;
+      if (words.get(i).equals("NOT")) i--;
+      if (i < 1 || !endsOperand(words, i)) return false;
+      if (words.get(i).equals(")")) {
+         for (int depth = 0; i >= 0; i--) {
+            if (words.get(i).equals(")")) depth++;
+            else if (words.get(i).equals("(") && --depth == 0) break;
+         }
+         // Only a call: IN (...), EXISTS (...) and a bracketed condition are already predicates.
+         if (--i < 1 || !endsOperand(words, i) || words.get(i).equals("EXISTS")) return false;
+      }
+      while (i >= 2 && words.get(i - 1).equals(".")) i -= 2;
+      return i >= 1 && CONDITION_START.contains(words.get(i - 1));
+   }
+
    private static String activeClause(List<String> words) {
       int depth = 0;
       for (int i = words.size() - 1; i >= 0; i--) {
