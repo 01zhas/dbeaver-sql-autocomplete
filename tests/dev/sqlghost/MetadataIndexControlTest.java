@@ -30,6 +30,9 @@ public class MetadataIndexControlTest {
          String url = System.getenv().getOrDefault("POSTGRES_URL", "");
          if (url.isBlank()) System.out.println("Metadata index identity on PostgreSQL: BLOCKED (set POSTGRES_URL)");
          else postgres(url);
+         String starRocks = System.getenv().getOrDefault("STARROCKS_URL", "");
+         if (starRocks.isBlank()) System.out.println("Metadata index identity on StarRocks: BLOCKED (set STARROCKS_URL)");
+         else starRocks(starRocks, System.getenv().getOrDefault("STARROCKS_USER", "root"), System.getenv().getOrDefault("STARROCKS_PASSWORD", ""));
       } finally {
          try (var files = Files.walk(temp)) {
             files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
@@ -70,6 +73,15 @@ public class MetadataIndexControlTest {
          }
       }
       check(MetadataScope.verify("ds-a", "mysql", null) == null, "an unsupported dialect must have no scope");
+      check(MetadataScope.dialect("PostgreSQL").equals(MetadataScope.POSTGRESQL) && MetadataScope.dialect("MySQL").equals(MetadataScope.STARROCKS)
+         && MetadataScope.dialect("StarRocks").equals(MetadataScope.STARROCKS) && MetadataScope.dialect("Oracle") == null
+         && MetadataScope.dialect(null) == null, "dialect by JDBC product");
+      check("fe.example:9030".equals(MetadataScope.endpoint("jdbc:mysql://user:secret@FE.example:9030/db?password=x"))
+         && "fe:9030".equals(MetadataScope.endpoint("jdbc:mysql://fe:9030")) && MetadataScope.endpoint("jdbc:sqlite:x.db") == null,
+         "endpoint without user information or parameters");
+      // StarRocks EXECUTE AS switches the session user: the identity must be confirmed again.
+      check(DatabaseCapabilities.changesCatalog("execute as pst_u2 with no revert") && DatabaseCapabilities.changesCatalog("/* x */ EXECUTE /* y */ AS u")
+         && !DatabaseCapabilities.changesCatalog("EXECUTE prepared_plan(1)"), "EXECUTE AS is a session change");
       check(MetadataScope.verify(null, MetadataScope.POSTGRESQL, null) == null, "no datasource must have no scope");
    }
 
@@ -126,6 +138,89 @@ public class MetadataIndexControlTest {
       Path linked = temp.resolve("linked-index");
       Files.createSymbolicLink(linked, target);
       check(new MetadataIndexControl(settings, linked).directory() == null, "a symbolic link was accepted as the index directory");
+   }
+
+   /**
+    * StarRocks: user, active roles, catalog and database are read from the session one function per statement (3.3
+    * answers a combined SELECT with blanks or one value in every column); each change gives another shard. The live
+    * check before insertion follows the active roles (SHOW TABLES), revocations elsewhere and DROP.
+    */
+   private static void starRocks(String url, String rootUser, String rootPassword) throws Exception {
+      String suffix = Long.toHexString(System.nanoTime());
+      String user = "pst_u_" + suffix, r1 = "pst_r1_" + suffix, r2 = "pst_r2_" + suffix, db1 = "pst_db1_" + suffix, db2 = "pst_db2_" + suffix;
+      String base = url.replaceFirst("(//[^/?]+).*$", "$1");
+      String props = " DISTRIBUTED BY HASH(id) BUCKETS 1 PROPERTIES ('replication_num' = '1')";
+      byte[] salt = new byte[32];
+      var exists = MetadataSuggestions.Confirmation.EXISTS;
+      var missing = MetadataSuggestions.Confirmation.MISSING;
+      try (Connection admin = DriverManager.getConnection(base + "/", rootUser, rootPassword); Statement sql = admin.createStatement()) {
+         try {
+            for (String db : List.of(db1, db2)) sql.execute("CREATE DATABASE " + db);
+            sql.execute("CREATE TABLE " + db1 + ".orders (id INT)" + props);
+            sql.execute("CREATE TABLE " + db1 + ".order_x (id INT)" + props);
+            sql.execute("CREATE TABLE " + db2 + ".ledger (id INT)" + props);
+            sql.execute("CREATE ROLE " + r1);
+            sql.execute("CREATE ROLE " + r2);
+            sql.execute("GRANT SELECT ON ALL TABLES IN DATABASE " + db1 + " TO ROLE " + r1);
+            sql.execute("GRANT SELECT ON ALL TABLES IN DATABASE " + db2 + " TO ROLE " + r2);
+            sql.execute("CREATE USER " + user + " IDENTIFIED BY 'synthetic'");
+            sql.execute("GRANT " + r1 + ", " + r2 + " TO USER " + user);
+            sql.execute("SET DEFAULT ROLE " + r1 + " TO " + user);
+
+            // The server bug this design avoids: several session functions in one SELECT give wrong values.
+            try (var bad = sql.executeQuery("SELECT current_user(), current_role(), catalog(), database()")) {
+               bad.next();
+               System.out.println("StarRocks combined identity SELECT: [" + bad.getString(1) + "] [" + bad.getString(2) + "] (not used)");
+            }
+            var admins = MetadataScope.verify("ds", MetadataScope.STARROCKS, admin);
+            check(admins != null && admins.principal().equals("'" + rootUser + "'@'%'") && admins.database().equals("default_catalog"),
+               "StarRocks root identity: " + admins);
+            try (Connection session = DriverManager.getConnection(base + "/" + db1, user, "synthetic"); Statement as = session.createStatement();
+                 Connection other = DriverManager.getConnection(base + "/" + db1, user, "synthetic")) {
+               var own = MetadataScope.verify("ds", MetadataScope.STARROCKS, session);
+               check(own != null && own.principal().equals("'" + user + "'@'%'") && own.role().equals(r1)
+                  && own.searchPath().equals("database:" + db1) && own.server().equals(admins == null ? "" : admins.server()),
+                  "StarRocks user identity not read from the session: " + own);
+               check(own != null && own.equals(MetadataScope.verify("ds", MetadataScope.STARROCKS, other)), "two sessions of one login differ");
+               check(own != null && admins != null && !own.shard(salt).equals(admins.shard(salt)), "another user kept the shard");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "orders") == exists, "active role: table exists");
+               check(MetadataSuggestions.confirmStarRocks(session, "", "orders") == exists, "unqualified: current database");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "ORDERS") != exists, "case-exact name");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "order_") != exists, "LIKE wildcard matched another table");
+               check(MetadataSuggestions.confirmStarRocks(session, db2, "ledger") != exists, "an inactive role's table");
+
+               as.execute("SET ROLE " + r2);
+               var role = MetadataScope.verify("ds", MetadataScope.STARROCKS, session);
+               check(role != null && role.role().equals(r2) && own != null && !role.shard(salt).equals(own.shard(salt)), "SET ROLE kept the shard: " + role);
+               check(MetadataSuggestions.confirmStarRocks(session, db2, "ledger") == exists, "SET ROLE: the role's table");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "orders") != exists, "SET ROLE: the inactive role's table");
+               as.execute("SET ROLE ALL");
+               var all = MetadataScope.verify("ds", MetadataScope.STARROCKS, session);
+               check(all != null && all.role().equals(java.util.stream.Stream.of(r1, r2).sorted().collect(java.util.stream.Collectors.joining(","))),
+                  "SET ROLE ALL roles not normalized: " + all);
+               as.execute("USE " + db2);
+               var use = MetadataScope.verify("ds", MetadataScope.STARROCKS, session);
+               check(use != null && all != null && use.searchPath().equals("database:" + db2) && !use.shard(salt).equals(all.shard(salt)),
+                  "USE kept the shard: " + use);
+
+               // Revocations and DROP in another session are seen by the live check (the identity cannot see them).
+               sql.execute("REVOKE " + r2 + " FROM USER " + user);
+               var revoked = MetadataScope.verify("ds", MetadataScope.STARROCKS, session);
+               System.out.println("StarRocks roles after REVOKE elsewhere: " + (revoked == null ? null : revoked.role()));
+               check(MetadataSuggestions.confirmStarRocks(session, db2, "ledger") != exists, "after REVOKE elsewhere");
+               sql.execute("DROP TABLE " + db1 + ".orders");
+               check(MetadataSuggestions.confirmStarRocks(session, db1, "orders") == missing, "after DROP elsewhere");
+               session.close();
+               check(MetadataScope.verify("ds", MetadataScope.STARROCKS, session) == null, "a closed session must have no identity");
+            }
+         } finally {
+            for (String statement : List.of("DROP USER IF EXISTS " + user, "DROP ROLE IF EXISTS " + r1, "DROP ROLE IF EXISTS " + r2,
+                  "DROP DATABASE IF EXISTS " + db1 + " FORCE", "DROP DATABASE IF EXISTS " + db2 + " FORCE")) {
+               try { sql.execute(statement); } catch (java.sql.SQLException ignored) { failures.add("cleanup failed: " + statement); }
+            }
+         }
+      }
+      System.out.println("Metadata index identity on StarRocks passed");
    }
 
    private static void postgres(String url) throws Exception {

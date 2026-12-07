@@ -89,6 +89,24 @@ public class MetadataIndexTest {
          check(index.identify("pg", true, () -> scope("pg", "alice")) != null, "identity after backoff");
          check(get(index.saved("pg", "shop", "public", null, TABLE, "ord")).names().size() == 2, "names lost across epochs");
 
+         // Sessions of one datasource: a second JDBC session is verified itself; one with another scope (a separate
+         // metadata connection, SET ROLE in the editor, a reconnect) proves and reads nothing, and is not asked again.
+         index.invalidate("pg");
+         now.addAndGet(MetadataBudget.MINUTE);
+         Object editor = new Object(), metadata = new Object();
+         check(index.identify("pg", true, editor, () -> scope("pg", "auditor")) != null, "editor session identity");
+         check(index.identified("pg", editor) && !index.identified("pg", metadata) && !index.checked("pg", metadata),
+            "an unverified session counts as identified");
+         int asked = identityRequests.get();
+         check(index.identify("pg", true, metadata, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null,
+            "a session with another role took the epoch's identity");
+         check(index.identify("pg", true, metadata, () -> { identityRequests.incrementAndGet(); return scope("pg", "alice"); }) == null
+            && identityRequests.get() == asked + 1 && index.checked("pg", metadata) && !index.identified("pg", metadata),
+            "a disagreeing session must be checked once and stay unidentified");
+         check(index.identify("pg", true, editor, () -> scope("pg", "alice")) != null && index.identified("pg", editor),
+            "the first session lost its identity");
+         check(index.identify("pg", true, new Object(), () -> scope("pg", "auditor")) != null, "an agreeing session was refused");
+
          // Per-connection reset deletes the shards; opting out resets too.
          get(index.reset("pg"));
          try (var files = Files.list(control.directory())) {
