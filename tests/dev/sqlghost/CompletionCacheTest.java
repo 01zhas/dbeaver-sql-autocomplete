@@ -147,8 +147,13 @@ public class CompletionCacheTest {
          cache.request("a:*rhub", () -> java.util.List.of("cred_rhub", "report"), loaded::countDown);
          cache.request("b:re", () -> java.util.List.of("other"), loaded::countDown);
          if (!loaded.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("loads did not finish");
-         if (!cache.known(key -> key.startsWith("a:")).equals(java.util.List.of("report", "region", "cred_rhub")))
-            throw new AssertionError("known names of scope a: " + cache.known(key -> key.startsWith("a:")));
+         java.util.function.Predicate<String> scopeA = key -> key.startsWith("a:");
+         if (!cache.known(scopeA, name -> true).equals(java.util.List.of("report", "region", "cred_rhub")))
+            throw new AssertionError("known names of scope a: " + cache.known(scopeA, name -> true));
+         if (!cache.known(scopeA, name -> name.contains("rhub")).equals(java.util.List.of("cred_rhub")))
+            throw new AssertionError("known names are filtered");
+         clock.addAndGet(CompletionCache.MAX_TTL + 1);
+         if (!cache.known(scopeA, name -> true).isEmpty()) throw new AssertionError("expired names must not be served");
       }
       System.out.println("Nonblocking metadata cache scenarios passed");
    }

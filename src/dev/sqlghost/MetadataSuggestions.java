@@ -152,7 +152,8 @@ final class MetadataSuggestions implements AutoCloseable {
             JdbcNames.CONTAINS + fragment, false);
          var snapshot = cache.snapshot(lookup);
          Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
-         var known = knownTables(scope, target.schema(), name -> name.contains(typed));
+         // A complete answer to this very fragment stands alone.
+         List<String> known = snapshot.complete() ? List.of() : knownTables(scope, target.schema(), name -> name.contains(typed));
          if (snapshot.names() == null) return new Result(List.of(), known, refresh);
          if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
             return new Result(List.of(), java.util.stream.Stream.concat(
@@ -164,11 +165,14 @@ final class MetadataSuggestions implements AutoCloseable {
 
    /** #154: tables of this scope already returned by any earlier lookup (prefix or fragment) that match now. */
    private List<String> knownTables(Scope scope, SqlCompletionContext.Name schema, java.util.function.Predicate<String> matches) {
+      java.util.function.Predicate<String> lower = name -> matches.test(name.toLowerCase(Locale.ROOT));
+      // A current complete listing of the schema is the truth: older partial results must not bring a name back.
+      var all = cache.snapshot(new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, schema, "", false));
+      if (all.complete()) return all.names().stream().filter(lower).toList();
       return cache.known(key -> key.relation() == null && !key.quoted() && !key.bucket().startsWith(JdbcNames.SCHEMAS)
-            && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
-            && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
-            && java.util.Objects.equals(key.explicitSchema(), schema))
-         .stream().filter(name -> matches.test(name.toLowerCase(Locale.ROOT))).toList();
+         && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
+         && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
+         && java.util.Objects.equals(key.explicitSchema(), schema), lower);
    }
 
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
