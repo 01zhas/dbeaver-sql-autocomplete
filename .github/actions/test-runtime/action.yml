@@ -17,6 +17,8 @@ runs:
           build/dependencies
           build/qa-dependencies
         key: sqlghost-downloads-${{ runner.os }}-${{ runner.arch }}-dbeaver-26.2.4-sqlite-3.54.1.0-${{ hashFiles('packaging/dependencies.lock', 'qa/junit-dependencies.lock') }}
+        # Every cached file is checksum-verified before use, so an older cache is a safe start after a lock change.
+        restore-keys: sqlghost-downloads-${{ runner.os }}-${{ runner.arch }}-
     - shell: bash
       env:
         SQLGHOST_DOWNLOAD_CACHE: ${{ runner.temp }}/sqlghost-downloads
