@@ -42,6 +42,14 @@ final class CompletionCache<K> implements AutoCloseable {
       return entry == null ? null : entry.names();
    }
 
+   /** #154: names held by any entry the caller considers the same scope; the user need not wait for them again. */
+   synchronized List<String> known(java.util.function.Predicate<K> sameScope) {
+      var names = new LinkedHashSet<String>();
+      for (var entry : cached.entrySet()) // entrySet, not get(): reading must not reorder the LRU
+         if (entry.getValue().names() != null && sameScope.test(entry.getKey())) names.addAll(entry.getValue().names());
+      return List.copyOf(names);
+   }
+
    synchronized Snapshot snapshot(K key) {
       Entry entry = cached.get(key);
       boolean refresh = !closed && (entry == null || clock.getAsLong() - entry.refreshAfter() >= 0);

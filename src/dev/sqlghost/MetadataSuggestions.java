@@ -152,12 +152,23 @@ final class MetadataSuggestions implements AutoCloseable {
             JdbcNames.CONTAINS + fragment, false);
          var snapshot = cache.snapshot(lookup);
          Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
-         if (snapshot.names() == null) return new Result(List.of(), List.of(), refresh);
+         var known = knownTables(scope, target.schema(), name -> name.contains(typed));
+         if (snapshot.names() == null) return new Result(List.of(), known, refresh);
          if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
-            return new Result(List.of(), snapshot.names().stream().filter(name -> name.toLowerCase(java.util.Locale.ROOT).contains(typed)).toList(),
-               refresh, snapshot.complete());
+            return new Result(List.of(), java.util.stream.Stream.concat(
+                  snapshot.names().stream().filter(name -> name.toLowerCase(java.util.Locale.ROOT).contains(typed)), known.stream())
+               .distinct().toList(), refresh, snapshot.complete());
       }
       return new Result(List.of(), List.of(), null);
+   }
+
+   /** #154: tables of this scope already returned by any earlier lookup (prefix or fragment) that match now. */
+   private List<String> knownTables(Scope scope, SqlCompletionContext.Name schema, java.util.function.Predicate<String> matches) {
+      return cache.known(key -> key.relation() == null && !key.quoted() && !key.bucket().startsWith(JdbcNames.SCHEMAS)
+            && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
+            && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
+            && java.util.Objects.equals(key.explicitSchema(), schema))
+         .stream().filter(name -> matches.test(name.toLowerCase(Locale.ROOT))).toList();
    }
 
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
@@ -217,7 +228,9 @@ final class MetadataSuggestions implements AutoCloseable {
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
             Runnable refresh = var2 != null && snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> load(request), var5) : null;
             if (var19 == null) {
-               return new MetadataSuggestions.Result(List.of(), List.of(), refresh);
+               List<String> known = !var3.tableSearch() || quoted ? List.of()
+                  : knownTables(scope, var3.schema(), name -> name.startsWith(var10.toLowerCase(Locale.ROOT)));
+               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(known, var10, var4), known, refresh);
             }
 
             if (quoted) {
