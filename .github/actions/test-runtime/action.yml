@@ -15,7 +15,8 @@ runs:
         path: |
           ${{ runner.temp }}/sqlghost-downloads
           build/dependencies
-        key: sqlghost-downloads-${{ runner.os }}-${{ runner.arch }}-dbeaver-26.2.4-sqlite-3.54.1.0-${{ hashFiles('packaging/dependencies.lock') }}
+          build/qa-dependencies
+        key: sqlghost-downloads-${{ runner.os }}-${{ runner.arch }}-dbeaver-26.2.4-sqlite-3.54.1.0-${{ hashFiles('packaging/dependencies.lock', 'qa/junit-dependencies.lock') }}
     - shell: bash
       env:
         SQLGHOST_DOWNLOAD_CACHE: ${{ runner.temp }}/sqlghost-downloads
