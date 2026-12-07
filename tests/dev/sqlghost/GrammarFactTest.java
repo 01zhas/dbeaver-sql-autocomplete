@@ -77,6 +77,7 @@ public class GrammarFactTest {
          expect(dialect, "SELECT sum(x) AS total FROM s.t ORDER BY tot", "al");
          expect(dialect, "SELECT a FROM jo", "");
          expect(dialect, "SELECT a FROM t WHERE ord", "");
+         expect(dialect, "SELECT a FROM t AS gro", "");
          expect(dialect, "SELECT a FROM t o", "");
          expect(dialect, "SELECT x AS ab, y AS ac FROM t ORDER BY a", "");
       }

@@ -161,6 +161,8 @@ final class PredictionEngine {
       if (!SqlSyntax.allowsKeyword(context.dialect(), tokens, word)) return false;
       String last = tokens.isEmpty() ? "" : tokens.getLast();
       String candidate = word.toUpperCase(Locale.ROOT);
+      // #161: after AS the user names an alias; only CREATE ... AS SELECT continues with a keyword.
+      if (last.equals("AS") && !insideCast(tokens)) return candidate.startsWith("SELECT") || candidate.startsWith("WITH");
       if (last.equals("IS")) return java.util.Set.of("NULL", "NOT", "TRUE", "FALSE", "DISTINCT").contains(candidate);
       if (last.equals("NOT") && tokens.size() >= 2 && tokens.get(tokens.size()-2).equals("IS"))
          return java.util.Set.of("NULL", "TRUE", "FALSE", "DISTINCT").contains(candidate);
