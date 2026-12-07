@@ -12,7 +12,15 @@ public class SqlSnippetsTest {
       return SqlSnippets.choices(site, dialect, right, false).stream().map(CompletionChoices.Choice::suffix).toList();
    }
 
-   public static void main(String[] args) {
+   private static boolean aggregate(List<CompletionChoices.Choice> rows) {
+      return rows.stream().anyMatch(row -> row.suffix().startsWith("SUM("));
+   }
+
+   private static boolean window(List<CompletionChoices.Choice> rows) {
+      return rows.stream().anyMatch(row -> row.suffix().startsWith("ROW_NUMBER"));
+   }
+
+   public static void main(String[] args) throws java.sql.SQLException {
       // Codex P2 on #122: a one-table query has no several-source list; its single source must still resolve, without throwing.
       for (String sql : new String[] {"SELECT * FROM orders WHERE ca", "SELECT ca FROM orders", "SELECT * FROM orders o WHERE o.ca"}) {
          var sources = SqlCompletionContext.scopeSources(sql, sql.indexOf(" ca") >= 0 ? sql.indexOf(" ca") + 3 : sql.length());
@@ -22,34 +30,72 @@ public class SqlSnippetsTest {
       check(SqlCompletionContext.scopeSources("SELECT 1", 8) == null || true, "no exception outside a column slot");
       var list = new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST);
       var all = bodies(list, "postgresql", " FROM orders");
-      check(all.size() == 3, "ROW_NUMBER, RANK and CASE in a select list: " + all);
+      check(all.size() == 6, "Ranking, conditional and conversion structures: " + all);
       check(all.get(0).equals("ROW_NUMBER() OVER (PARTITION BY group_expression ORDER BY sort_expression)"), all.get(0));
       check(all.get(2).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(2));
 
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);
       var expr = new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION);
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT row").size() == 3, "select-list expression site keeps window snippets");
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT a, (SELECT max(x) FROM t) , row").size() == 3, "after a closed subquery: still the select list");
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT * FROM t WHERE id IN (SELECT row").size() == 3, "select list of a subquery");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM orders WHERE row").size() == 1, "WHERE keeps CASE only");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT a FROM t GROUP BY row").size() == 1, "GROUP BY keeps CASE only");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM t JOIN u ON row").size() == 1, "ON keeps CASE only");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT row")), "select-list expression site keeps window snippets");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a, (SELECT max(x) FROM t) , row")), "after a closed subquery: still the select list");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM t WHERE id IN (SELECT row")), "select list of a subquery");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM orders WHERE row")), "WHERE keeps CASE only");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a FROM t GROUP BY row")), "GROUP BY keeps CASE only");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM t JOIN u ON row")), "ON keeps CASE only");
+      for (String clause : new String[] {"SELECT * FROM t WHERE row", "SELECT a FROM t GROUP BY row", "SELECT * FROM t JOIN u ON row"}) {
+         var rows = SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, clause);
+         check(!window(rows) && !aggregate(rows), "no aggregate or window template after " + clause);
+      }
+      check(aggregate(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a, row")), "SUM templates stay in the select list");
       var inWhere = SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION), "postgresql", "", false);
-      check(inWhere.size() == 1 && inWhere.get(0).suffix().startsWith("CASE"), "only CASE in a WHERE-type expression site: " + inWhere.size());
-      check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.EXPRESSION), "sqlite", "", false).isEmpty(), "no ROW_NUMBER in WHERE");
+      check(inWhere.stream().anyMatch(r -> r.suffix().startsWith("CASE")) && !window(inWhere), "CASE stays in a WHERE-type expression site");
       check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "", false).get(0).replace() == 3,
          "the typed prefix is replaced");
       check(bodies(new SqlSyntax.Site("zzz", SqlSyntax.Slot.SELECT_LIST), "mysql", "").isEmpty(), "no match, no row");
 
       check(bodies(new SqlSyntax.Site("", SqlSyntax.Slot.RELATION), "postgresql", "").isEmpty(), "not in a relation slot");
-      check(bodies(new SqlSyntax.Site("", SqlSyntax.Slot.START), "postgresql", "").isEmpty(), "not at a statement start");
+      var start = new SqlSyntax.Site("", SqlSyntax.Slot.START);
+      check(bodies(start, "postgresql", "").size() == 2, "Grouped and JOIN templates do not require a minimum version");
+      var modern = new org.osgi.framework.Version(8, 0, 11);
+      var legacy = new org.osgi.framework.Version(5, 7, 44);
+      var with = new SqlSyntax.Site("wi", SqlSyntax.Slot.START);
+      check(SqlSnippets.choices(with, "mysql", legacy, "", false).isEmpty(), "MySQL 5.7 cannot use WITH");
+      var cte = SqlSnippets.choices(with, "mysql", modern, ";", true).getFirst();
+      check(SqlSnippets.is(cte) && cte.replace() == 2 && cte.suffix().startsWith("with cte_name as ("),
+         "CTE template respects casing and replaces the typed prefix");
+      check(SqlSnippets.choices(with, "mysql", modern, " existing", false).isEmpty(), "Preserve existing statement to the right");
+      check(SqlSnippets.expand(cte.suffix()).fields().stream().filter(f -> f.name().equals("cte_name")).count() == 2,
+         "CTE definition and reference both have linked positions");
+      check(SqlSnippets.choices(with, "mysql", modern, "", false).size() == 2, "Modern MySQL basic and recursive WITH");
+      check(SqlSnippets.choices(with, "starrocks", new org.osgi.framework.Version(3, 3, 22), "", false).size() == 1,
+         "No recursive StarRocks template without verified capability");
+      var sum = new SqlSyntax.Site("sum", SqlSyntax.Slot.SELECT_LIST);
+      check(SqlSnippets.choices(sum, "sqlite", new org.osgi.framework.Version(3, 24, 0), "", false).size() == 1,
+         "Old SQLite has conditional aggregation only");
+      check(SqlSnippets.choices(sum, "sqlite", new org.osgi.framework.Version(3, 25, 0), "", false).size() == 2,
+         "SQLite 3.25 supports the window frame");
+      var json = new SqlSyntax.Site("json_ex", SqlSyntax.Slot.SELECT_LIST);
+      check(SqlSnippets.choices(json, "mysql", modern, "", true).getFirst().suffix().startsWith("json_extract("),
+         "Verified version and case select MySQL JSON_EXTRACT");
+      check(SqlSnippets.choices(json, "postgresql", new org.osgi.framework.Version(17, 0, 0), "", true)
+         .getFirst().suffix().startsWith("json_extract_path_text("), "PostgreSQL has a distinct JSON form");
+      check(SqlSnippets.choices(json, "mysql", new org.osgi.framework.Version(5, 7, 7), "", false).isEmpty(),
+         "JSON must be suppressed before verified version");
+      var date = new SqlSyntax.Site("extr", SqlSyntax.Slot.EXPRESSION);
+      check(bodies(date, "sqlite", "").isEmpty() && bodies(date, "postgresql", "").size() == 1,
+         "EXTRACT is not offered on SQLite");
+      var group = SqlSnippets.expand(bodies(start, "postgresql", "").getFirst());
+      check(group.fields().stream().filter(f -> f.name().equals("group_expression")).count() == 2,
+         "Projection and GROUP BY share a field");
+      check(bodies(list, "postgresql", " FROMAGE").isEmpty(), "A longer identifier is not FROM");
+      check(bodies(list, "postgresql", "\nFROM orders").size() == 6, "A FROM clause on the next line remains in place");
       check(bodies(list, "", "").isEmpty() && bodies(list, null, "").isEmpty(), "unknown dialect: nothing");
       check(bodies(list, "access", "").size() == 1 && bodies(list, "access", "").get(0).startsWith("CASE"),
          "a dialect without verified window support still gets CASE only: " + bodies(list, "access", ""));
       check(bodies(list, "postgresql", " OVER (PARTITION BY x)").isEmpty(), "an existing OVER to the right: nothing");
       check(bodies(list, "postgresql", " END").isEmpty(), "text to the right that is not a boundary: nothing");
-      check(bodies(list, "postgresql", ", b FROM t").size() == 3 && bodies(list, "postgresql", ")").size() == 3, "a comma or closing parenthesis to the right is a boundary");
+      check(bodies(list, "postgresql", ", b FROM t").size() == 6 && bodies(list, "postgresql", ")").size() == 6, "a comma or closing parenthesis to the right is a boundary");
 
       var lower = SqlSnippets.choices(list, "postgresql", "", true).get(2).suffix();
       check(lower.equals("case when condition then result else fallback end"), "lower-case style: " + lower);
@@ -64,6 +110,30 @@ public class SqlSnippetsTest {
       var caseFields = SqlSnippets.expand(SqlSnippets.choices(list, "sqlite", "", false).get(2).suffix()).fields();
       check(caseFields.stream().map(SqlSnippets.Field::name).toList().equals(List.of("condition", "result", "fallback")), "CASE fields: " + caseFields);
       check(SqlSnippets.fieldColumns("sort_expression", List.of("a", "b", "a")).equals(List.of("a", "b")), "columns, no duplicates");
+      executeSqliteTemplates();
       System.out.println("SQL snippets passed");
    }
+   private static void executeSqliteTemplates() throws java.sql.SQLException {
+      try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite::memory:"); var sql = db.createStatement()) {
+         sql.execute("CREATE TABLE ledger (category TEXT, amount INTEGER)");
+         sql.execute("INSERT INTO ledger VALUES ('a', 2), ('a', 5), ('b', 3)");
+         var version = org.osgi.framework.Version.parseVersion(db.getMetaData().getDatabaseProductVersion());
+         var start = new SqlSyntax.Site("", SqlSyntax.Slot.START);
+         var choices = SqlSnippets.choices(start, "sqlite", version, "", false);
+         String grouped = choices.stream().map(CompletionChoices.Choice::suffix)
+            .filter(body -> body.contains(" GROUP BY ")).findFirst().orElseThrow()
+            .replace("group_expression", "category").replace("result", "amount").replace("source_relation", "ledger");
+         try (var rows = sql.executeQuery("SELECT SUM(total) FROM (" + grouped.replace("SUM(amount)", "SUM(amount) AS total") + ")")) {
+            check(rows.next() && rows.getInt(1) == 10, "Grouped template executes on SQLite");
+         }
+         String recursive = choices.stream().map(CompletionChoices.Choice::suffix)
+            .filter(body -> body.startsWith("WITH RECURSIVE ")).findFirst().orElseThrow()
+            .replace("cte_name", "r").replace("anchor_query", "SELECT 1 AS n")
+            .replace("recursive_query", "SELECT n + 1 FROM r WHERE n < 3").replace("result", "MAX(n)");
+         try (var rows = sql.executeQuery(recursive)) {
+            check(rows.next() && rows.getInt(1) == 3, "Recursive template executes on SQLite");
+         }
+      }
+   }
+
 }

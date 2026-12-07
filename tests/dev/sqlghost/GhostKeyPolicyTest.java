@@ -20,12 +20,16 @@ public class GhostKeyPolicyTest {
       var nativeEscapeWithGhost = GhostKeyAcceptance.action(SWT.ESC, 0, true, false, true, true, true, true);
       if (nativeEscapeWithGhost != GhostKeyAcceptance.Action.DISMISS_STALE)
          throw new AssertionError("Native completion must receive Escape and clear ghost text");
-      // #120: a learned continuation is drawn beside the list; identifier rows, replacing rows and an empty list are not.
+      // #120, #146: beside the list, a learned continuation first, else the first row's completion of a typed name.
       var learned = new CompletionChoices.Choice(" WHERE x = 1", "x  ·  History", new SqlHistory.Suggestion("a", " WHERE x = 1"), false);
       var name = new CompletionChoices.Choice("report", "report  ·  Table", null, true);
-      if (CompletionChoices.inlineBesideList(java.util.List.of(name, learned)) != learned
-            || CompletionChoices.inlineBesideList(java.util.List.of(name)) != null
-            || CompletionChoices.inlineBesideList(java.util.List.of()) != null)
+      var other = new CompletionChoices.Choice("y", "reply  ·  Table", null, true);
+      var keyword = new CompletionChoices.Choice("ERE", "WHERE  ·  SQL", null, false);
+      if (CompletionChoices.inlineBesideList(java.util.List.of(name, learned), true) != learned
+            || CompletionChoices.inlineBesideList(java.util.List.of(name, other), true) != name
+            || CompletionChoices.inlineBesideList(java.util.List.of(name), false) != null
+            || CompletionChoices.inlineBesideList(java.util.List.of(keyword, name), true) != null
+            || CompletionChoices.inlineBesideList(java.util.List.of(), true) != null)
          throw new AssertionError("Inline continuation beside the list");
       var before = new GhostTextAddIn.Context("connection", 4, "a.T", true, 10, "mysql", "catalog-a", "schema");
       var after = new GhostTextAddIn.Context("connection", 4, "a.T", true, 10, "mysql", "catalog-b", "schema");

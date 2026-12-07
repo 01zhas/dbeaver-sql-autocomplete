@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -94,6 +95,15 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-03" -> dateRange();
                   case "VA-04" -> qualifiedColumns();
                   case "VA-05" -> largeCatalog();
+                  case "VA-125" -> linkedTemplate();
+                  case "VA-125A" -> allTemplates();
+                  case "VA-139" -> typedCase();
+                  case "VA-140" -> typedRows();
+                  case "VA-143" -> listBeforeFrom();
+                  case "VA-142" -> snippetUndo();
+                  case "VA-142H" -> snippetHistory();
+                  case "VA-142D" -> snippetDisposal();
+                  case "VA-120" -> bothSurfaces();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -191,6 +201,346 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
       if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** #125: an explicit template, its fields filled with Tab between them, and one Undo back to the typed text. */
+   private static void linkedTemplate() throws Exception {
+      // The templates are asked for with FROM already written; the list is narrowed to its template rows.
+      clear();
+      type("SELECT  FROM pg_class");
+      xdo("key", "Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right");
+      type("cas");
+      saved(); // let the automatic popup of the typed text settle before the explicit request
+      labels(true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      // Tab cycles the fields; Escape leaves linked editing. Undo follows at once, before any save.
+      xdo("key", "Escape");
+      Thread.sleep(500);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas FROM pg_class")) throw new AssertionError("one Undo left: " + undone);
+   }
+
+   /**
+    * #125: every template the connected engine offers, each accepted, all fields filled, and one Undo back to the typed
+    * text. -Dsqlghost.templates is the expected number of distinct templates (PostgreSQL 12).
+    */
+   private static void allTemplates() throws Exception {
+      var fields = java.util.regex.Pattern.compile("(?i)\\b(group_expression|sort_expression|condition|result|fallback|target_type|cte_name|query_expression"
+         + "|source_relation|anchor_query|recursive_query|joined_relation|date_part|date_modifier|json_path)\\b");
+      var done = new java.util.TreeSet<String>();
+      var failed = new ArrayList<String>();
+      for (String prefix : List.of("row", "ran", "cas", "sum", "ext", "jso", "dat", "get", "wi", "sel")) {
+         boolean query = prefix.equals("wi") || prefix.equals("sel");
+         String right = query ? "" : " FROM pg_class";
+         String sql = (query ? "" : "SELECT ") + prefix + right;
+         for (int index = 0; ; index++) {
+            open(sql, right);
+            var rows = labels(true, null);
+            // Metadata rows may still arrive and move the templates: select by position only once the list is unchanged.
+            for (List<String> seen = List.of(); !rows.equals(seen); ) {
+               seen = rows;
+               Thread.sleep(800);
+               rows = visibleLabels().orElse(List.of());
+            }
+            var snippets = rows.stream().filter(row -> row.endsWith("Snippet") || row.endsWith("Query template")).toList();
+            if (index >= snippets.size()) break;
+            String row = snippets.get(index), body = row.substring(0, row.lastIndexOf("  ·  "));
+            for (int i = 0; i < rows.indexOf(row); i++) { xdo("key", "Down"); Thread.sleep(60); }
+            xdo("key", "Return");
+            Thread.sleep(700);
+            var expected = new StringBuilder();
+            var match = fields.matcher(body);
+            // A name that occurs twice is one linked field: typed once, mirrored, and Tab does not stop there again.
+            var filledNames = new java.util.LinkedHashMap<String, String>();
+            while (match.find()) {
+               String name = match.group().toLowerCase(Locale.ROOT);
+               if (!filledNames.containsKey(name)) {
+                  if (!filledNames.isEmpty()) xdo("key", "Tab");
+                  filledNames.put(name, "f" + filledNames.size());
+                  type(filledNames.get(name));
+               }
+               match.appendReplacement(expected, filledNames.get(name));
+            }
+            match.appendTail(expected);
+            xdo("key", "Escape");
+            Thread.sleep(700);
+            // With columns in scope a field shows its own proposal popup, which takes the first Escape.
+            if (addIns().stream().anyMatch(addIn -> ((com.sun.jdi.BooleanValue) get(addIn, "snippetSession")).value())) {
+               System.out.println("  still in linked editing after one Escape: " + body);
+               shot("second-escape");
+               xdo("key", "Escape");
+               Thread.sleep(700);
+            }
+            String want = (query ? "" : "SELECT ") + expected + right, filled = saved();
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            String undone = saved();
+            if (!filled.equalsIgnoreCase(want)) failed.add(body + " -> " + filled);
+            else if (!undone.equalsIgnoreCase(sql)) failed.add(body + " Undo -> " + undone);
+            else if (done.add(body.toUpperCase(Locale.ROOT))) System.out.println("  " + filled);
+         }
+         xdo("key", "Escape");
+      }
+      System.out.println("  templates verified: " + done.size());
+      if (!failed.isEmpty() || done.size() != Integer.getInteger("sqlghost.templates", 12))
+         throw new AssertionError(done.size() + " verified; failed: " + failed);
+   }
+
+   /** Types {@code sql} and leaves the caret before {@code right}. */
+   private static void open(String sql, String right) throws Exception {
+      clear();
+      type(sql);
+      for (int i = 0; i < right.length(); i++) xdo("key", "Left");
+      saved(); // lets the automatic suggestions of the typed text settle
+   }
+
+   /** #139: an upper-case prefix of a lower-case column gives one upper-case token, in the list and on acceptance. */
+   private static void typedCase() throws Exception {
+      // -Dsqlghost.seeded=true (MySQL, StarRocks, SQLite): sg_rows is created in the engine's own dialect beforehand.
+      if (!Boolean.getBoolean("sqlghost.seeded")) {
+         execute("DROP TABLE IF EXISTS sg_rows");
+         execute("CREATE TABLE sg_rows (amount numeric(10,2), dt date NOT NULL, flag boolean, "
+            + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
+      }
+      var labels = list("SELECT * FROM sg_rows WHERE AM", true, "AMOUNT");
+      expect(labels, "AMOUNT", "typed case");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().endsWith(" AMOUNT")) throw new AssertionError("inserted: " + saved());
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().endsWith(" AM")) throw new AssertionError("one Undo left: " + saved());
+      xdo("key", "Escape");
+   }
+
+   /** #140: leaves the column list of the partitioned table open for the screenshot. Run after VA-139. */
+   private static void typedRows() throws Exception {
+      expect(list("SELECT * FROM sg_rows WHERE ", true, "amount"), "amount", "columns");
+      Thread.sleep(4000);
+   }
+
+   /** #143: the explicit list answers while no FROM is written yet. */
+   private static void listBeforeFrom() throws Exception {
+      expect(list("SELECT cas", true, "Snippet"), "Snippet", "before FROM");
+      xdo("key", "Escape");
+      expect(list("SELECT a, cas", true, "Snippet"), "Snippet", "second select item");
+      xdo("key", "Escape");
+   }
+
+   /** #142: fill the three linked fields, leave with Escape, and one Undo restores the typed text. */
+   private static void snippetUndo() throws Exception {
+      list("SELECT cas", true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String filled = saved();
+      if (!filled.equalsIgnoreCase("SELECT CASE WHEN alpha THEN beta ELSE gamma END")) throw new AssertionError("filled: " + filled);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas")) throw new AssertionError("one Undo left: " + undone);
+      xdo("key", "ctrl+shift+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(filled)) throw new AssertionError("Redo: " + saved());
+   }
+
+   /** #120, #146: both surfaces and the keys of each. Needs sg_rows (VA-139). */
+   private static void bothSurfaces() throws Exception {
+      String columns = "SELECT * FROM sg_rows s WHERE s.";
+      both(columns + "am", "ount", "Tab", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Right", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Return", columns + "amount", columns + "am");
+      both("SELECT * FROM sg_r", "ows", "Tab", "SELECT * FROM sg_rows", "SELECT * FROM sg_r");
+      // Up/Down move the list only: the ghost stays, Enter takes the selected row, Tab the ghost.
+      both(columns + "d", null, "Down Tab", null, columns + "d");
+      both(columns + "d", null, "Down Return", null, columns + "d");
+      // Escape dismisses both and changes nothing.
+      list(columns + "am", false, "amount");
+      awaitGhost("'ount'");
+      xdo("key", "Escape");
+      Thread.sleep(1000);
+      if (!ghost().equals("none") || visibleLabels().isPresent()) throw new AssertionError("after Escape: " + ghost() + " " + visibleLabels());
+      if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("Escape edited: " + saved());
+      // The explicit list has the focus: Enter takes its row as one edit, Escape leaves neither surface.
+      for (String key : List.of("Return", "Escape")) {
+         list(columns + "am", true, "amount");
+         Thread.sleep(1500);
+         System.out.println("  explicit list with ghost " + ghost() + ", " + key);
+         xdo("key", key);
+         Thread.sleep(1000);
+         String want = columns + (key.equals("Return") ? "amount" : "am");
+         if (!saved().equalsIgnoreCase(want)) throw new AssertionError("explicit " + key + ": " + saved());
+         if (!ghost().equals("none") || key.equals("Escape") && visibleLabels().isPresent()) throw new AssertionError("explicit " + key + " left " + ghost() + " " + visibleLabels());
+         if (key.equals("Return")) {
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("explicit one Undo: " + saved());
+         }
+      }
+      // #148: a name typed in full leaves Return to the editor.
+      list(columns + "amount", false, "amount");
+      Thread.sleep(1500);
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(800);
+      if (!saved().replace("\r", "").matches("(?i).*s\\.amount\n\\s*x")) throw new AssertionError("Return after a full name: " + saved().replace("\n", "\\n"));
+      xdo("key", "Escape");
+      // No suggestions: Tab, Down and Return are the editor's own.
+      clear();
+      xdo("key", "minus", "minus");
+      type(" note");
+      Thread.sleep(1500);
+      xdo("key", "Tab", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("-- note[\t ]+\n\\s*x")) throw new AssertionError("plain keys: " + saved().replace("\n", "\\n"));
+   }
+
+   /** Opens the automatic list, requires the ghost beside it, presses the keys, then one Undo. */
+   private static void both(String sql, String suffix, String keys, String expected, String undone) throws Exception {
+      var labels = list(sql, false, "·");
+      String shown = awaitGhost(suffix == null ? null : "'" + suffix + "'");
+      String selected = labels.size() > 1 ? labels.get(1).split("  ·")[0] : "";
+      if (suffix == null && labels.size() < 2) throw new AssertionError("need two rows: " + labels);
+      for (String key : keys.split(" ")) {
+         xdo("key", key);
+         Thread.sleep(400);
+         if (key.equals("Down") && !ghost().equals(shown)) throw new AssertionError("ghost after Down: " + shown + " -> " + ghost());
+      }
+      Thread.sleep(600);
+      if (expected == null) expected = sql.substring(0, sql.length() - 1)
+         + (keys.endsWith("Tab") ? "d" + shown.substring(1, shown.length() - 1) : selected);
+      String text = saved();
+      if (!text.equalsIgnoreCase(expected)) throw new AssertionError(keys + " on [" + sql + "]: " + text + ", expected " + expected);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(undone)) throw new AssertionError("one Undo after " + keys + ": " + saved());
+      System.out.println("  " + keys + " [" + sql + "] ghost " + shown + " -> " + expected);
+      xdo("key", "Escape");
+   }
+
+   private static String awaitGhost(String expected) throws InterruptedException {
+      String found = await(() -> {
+         String now = ghost();
+         return visibleLabels().isPresent() && (expected == null ? !now.equals("none") : now.equals(expected)) ? now : null;
+      }, TimeUnit.SECONDS.toNanos(8));
+      if (found == null) throw new AssertionError("list " + visibleLabels() + " with ghost " + ghost() + ", expected " + expected);
+      return found;
+   }
+
+   private static String ghost() {
+      for (var addIn : addIns()) {
+         var preview = (ObjectReference) get(addIn, "preview");
+         if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
+      }
+      return "none";
+   }
+
+   /** #142: earlier history, cancelled fields, an edit outside the fields and two templates in a row. */
+   private static void snippetHistory() throws Exception {
+      // Left without typing: one Undo restores the prefix.
+      template("SELECT cas");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String skeleton = saved();
+      undo(1, "SELECT cas", "cancelled template");
+      // Two templates in a row on top of earlier typing: each Undo takes back one, older history stays.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String first = saved();
+      xdo("key", "Escape", "End");
+      type(", cas");
+      accept();
+      type("omega");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String second = saved();
+      if (second.equals(first) || !second.contains("omega") || !second.contains("alpha")) throw new AssertionError("two templates: " + second);
+      undo(1, first + ", cas", "second template");
+      int steps = 0;
+      while (!saved().equalsIgnoreCase(first) && steps++ < 10) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(first)) throw new AssertionError("typing after the first template: " + saved());
+      undo(1, "SELECT cas", "first template");
+      steps = 0;
+      while (!saved().isEmpty() && steps++ < 20) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().isEmpty()) throw new AssertionError("older history lost: " + saved());
+      steps = 0;
+      while (!saved().equalsIgnoreCase(second) && steps++ < 30) { xdo("key", "ctrl+shift+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(second)) throw new AssertionError("Redo of all: " + saved() + ", expected " + second);
+      System.out.println("  history kept through two templates: " + second);
+      // An edit outside the fields ends linked editing: nothing is rewritten, Undo walks back to the prefix.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+Home");
+      type("x");
+      Thread.sleep(1000);
+      String edited = saved();
+      if (!edited.toLowerCase().startsWith("xselect case when alpha")) throw new AssertionError("outside edit: " + edited);
+      steps = 0;
+      while (!saved().equalsIgnoreCase("SELECT cas") && steps++ < 8) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase("SELECT cas")) throw new AssertionError("Undo after outside edit: " + saved());
+      System.out.println("  outside edit undone in " + steps + " steps; skeleton was " + skeleton);
+   }
+
+   /** #142: the editor is closed while linked editing is active. Run last: it closes the script. */
+   private static void snippetDisposal() throws Exception {
+      Path log = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.log");
+      long before = Files.size(log);
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+w");
+      Thread.sleep(2000);
+      shot("closing");
+      if (title().contains("Save") || new ProcessBuilder("bash", "-c", "xdotool search --name '^Save' >/dev/null").start().waitFor() == 0) {
+         xdo("key", "Return");
+         Thread.sleep(2000);
+      }
+      String added = new String(java.util.Arrays.copyOfRange(Files.readAllBytes(log), (int) before, (int) Files.size(log)));
+      if (added.contains("dev.sqlghost") || added.contains("LinkedMode") || added.contains("Widget is disposed"))
+         throw new AssertionError("log after closing: " + added.substring(0, Math.min(1500, added.length())));
+      System.out.println("  closed in linked editing, title now: " + title());
+   }
+
+   private static void template(String sql) throws Exception {
+      list(sql, true, "Snippet");
+      accept0();
+   }
+
+   private static void accept() throws Exception {
+      labels(true, "Snippet");
+      accept0();
+   }
+
+   private static void accept0() throws Exception {
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(600);
+   }
+
+   private static void undo(int times, String expected, String what) throws Exception {
+      for (int i = 0; i < times; i++) { xdo("key", "ctrl+z"); Thread.sleep(500); }
+      if (!saved().equalsIgnoreCase(expected)) throw new AssertionError("one Undo of the " + what + ": " + saved() + ", expected " + expected);
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
@@ -963,7 +1313,12 @@ public final class IsolatedAcceptanceProbe {
    }
 
    private static void clear() throws Exception {
-      xdo("key", "Escape", "ctrl+a", "BackSpace");
+      // Escape closes a focused list asynchronously: keys sent in the same burst can still reach the closing popup, so
+      // wait for the list to be gone and the workbench to be the active window before editing (cause of the empty list).
+      xdo("key", "Escape");
+      await(() -> addIns().stream().allMatch(addIn -> get(addIn, "picker") == null) && title().contains("DBeaver") ? Boolean.TRUE : null,
+         TimeUnit.SECONDS.toNanos(5));
+      xdo("key", "ctrl+a", "BackSpace");
       Thread.sleep(300);
    }
 
@@ -997,6 +1352,13 @@ public final class IsolatedAcceptanceProbe {
       if (shown == null && request) {
          if (last[0].isEmpty()) xdo("key", "ctrl+alt+g");
          shown = await(ready, WAIT);
+         // An explicit request that shows nothing: record what the add-in held at that moment.
+         if (shown == null && last[0].isEmpty()) {
+            shot("no-list");
+            for (var addIn : addIns()) System.out.println("  no list: title=" + title() + " revision=" + get(addIn, "revision") + " providerActive="
+               + get(addIn, "providerActive") + " enabled=" + get(addIn, "enabled") + " dismissed=" + get(addIn, "dismissed") + " picker=" + get(addIn, "picker")
+               + " pickerContext=" + get(addIn, "pickerContext") + " nativeAssist=" + get(addIn, "nativeAssistActive") + " text=" + saved());
+         }
       }
       return shown == null ? last[0] : shown;
    }

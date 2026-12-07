@@ -124,6 +124,9 @@ esac
 # and to a synthetic catalog database instead of the fixture database.
 # ISOLATED_DB_KIND=starrocks: one StarRocks connection "Isolated-StarRocks" (DBeaver's StarRocks driver from the
 # pre-seeded Maven cache) at ISOLATED_PG_HOST:ISOLATED_PG_PORT, database ISOLATED_PG_DB, instead of PostgreSQL.
+# ISOLATED_DB_KIND=mysql: the same for MySQL ("Isolated-MySQL", user root). ISOLATED_DB_KIND=sqlite: "Isolated-SQLite"
+# on the file ISOLATED_PG_DB inside the instance. Both load the JDBC jar mounted at /in/driver.jar (through
+# ISOLATED_DOCKER_ARGS; StarRocks too, if mounted): DBeaver may not load a driver from the pre-seeded Maven cache offline.
 python3 -I - "$WS/General" "$PG_HOST" "${ISOLATED_PG_PORT:-5432}" "${ISOLATED_PG_DB:-sqlghost_acceptance}" "${ISOLATED_DB_KIND:-postgresql}" <<'PY'
 import json, sys
 project, host, port, database, kind = sys.argv[1:6]
@@ -145,6 +148,25 @@ if kind == "starrocks":
                           "url": f"jdbc:starrocks://{host}:{port}/{database}?useSSL=false", "configurationType": "MANUAL",
                           "type": "dev", "auth-model": "native", "user": "root"}}}
     models = {}
+elif kind in ("mysql", "sqlite"):
+    server = kind == "mysql"
+    url = f"jdbc:mysql://{host}:{port}/{database}?useSSL=false&allowPublicKeyRetrieval=true" if server else f"jdbc:sqlite:{database}"
+    configuration = {"database": database, "url": url, "configurationType": "MANUAL", "type": "dev"}
+    if server: configuration |= {"host": host, "port": port, "auth-model": "native", "user": "root"}
+    connections = {"sqlghost-isolated-postgres": {
+        "provider": kind, "driver": "mysql8" if server else "sqlite_jdbc", "name": "Isolated-MySQL" if server else "Isolated-SQLite",
+        "save-password": True, "configuration": configuration}}
+    models = {}
+import os
+if kind != "postgresql" and os.path.exists("/in/driver.jar"):
+    driver, path = {"mysql": ("mysql8", "com.mysql:mysql-connector-j:RELEASE[8.2.0]"), "sqlite": ("sqlite_jdbc", "org.xerial:sqlite-jdbc:RELEASE"),
+                    "starrocks": ("starrocks", "com.starrocks:starrocks-connector-j:RELEASE[1.1.2]")}[kind]
+    config = os.path.join(os.path.dirname(project), ".metadata", ".config")
+    os.makedirs(config, exist_ok=True)
+    open(f"{config}/drivers.xml", "w").write(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<drivers><provider id="{kind}"><driver id="{driver}">'
+        f'<library type="jar" path="maven:/{path}" custom="false" disabled="true"/>'
+        '<library type="jar" path="/in/driver.jar" custom="true"/></driver></provider></drivers>\n')
 json.dump({"folders": {}, "connections": connections, "virtual-models": models},
           open(f"{project}/.dbeaver/data-sources.json", "w"), indent=1)
 for name in ("acceptance.sql", "second.sql"):

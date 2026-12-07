@@ -84,6 +84,15 @@ public class SyntaxDialectTest {
       var beforeRight = PredictionEngine.context("sample", "postgresql", "public", right, right.indexOf("DI FROM") + 2, "editor");
       var trimmed = SqlSyntax.dialectTemplate(beforeRight);
       check(trimmed != null && trimmed.suffix().equals("STINCT"), "Existing FROM must not be duplicated: " + trimmed);
+      for (String dialect : List.of("postgresql", "mysql", "sqlite", "starrocks")) {
+         String clause = "SELECT x FROM t WHERE x NOT I";
+         var predicate = PredictionEngine.context("sample", dialect, "public", clause, clause.length(), "editor");
+         var in = SqlSyntax.dialectTemplate(predicate);
+         check(in != null && in.suffix().equals("N ("), "NOT IN on " + dialect + ": " + in);
+         String unary = "SELECT x FROM t WHERE NOT I";
+         var invalid = PredictionEngine.context("sample", dialect, "public", unary, unary.length(), "editor");
+         check(SqlSyntax.dialectTemplate(invalid) == null, "Unary NOT must not imply IN");
+      }
       System.out.println("Dialect and LIKE template scenarios passed");
    }
 }

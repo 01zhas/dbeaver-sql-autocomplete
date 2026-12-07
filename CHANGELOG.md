@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- With the automatic list open, the table or column completion is drawn inline beside it too, and a prediction that arrives late no longer erases that text (#146).
+- Enter is no longer swallowed when the selected name is already typed in full (#148).
+- After a snippet's fields are filled and linked editing ends (Esc), one Undo restores the text before the snippet (#142).
+- The list you open yourself works before a `FROM` clause is written; it used to open nothing (#143).
+- A completion no longer mixes the typed case with the catalog's (`am` + `OUNT`) (#139).
+- Column rows show the data type's icon; `PK`, `FK`, `indexed` and `partition key` are written beside the type. Partition keys are read from PostgreSQL, MySQL and StarRocks catalogs (#140).
+
 ## 3.3.0 — 2026-12-07
 
 Plug-in version `3.3.0.v202612062009`. Stable release. Updates 3.2.5 in place and keeps learned history and preferences. See [release notes](RELEASE-NOTES.md#330).

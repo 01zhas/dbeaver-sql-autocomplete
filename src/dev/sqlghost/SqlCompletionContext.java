@@ -226,6 +226,12 @@ final class SqlCompletionContext {
       return new Sources(target.prefix(), List.of(new Source(target.relation().table().text(), target.relation(), target.localColumns())));
    }
 
+   /** The relations an explicit list takes columns from; null when none is written yet (#143). */
+   static Sources listSources(String sql, int cursor) {
+      Sources plain = columnSources(sql, cursor);
+      return plain != null ? plain : quotedColumnSources(sql, cursor);
+   }
+
    static Sources columnSources(String sql, int cursor) {
       Sources[] found = new Sources[1];
       Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);
