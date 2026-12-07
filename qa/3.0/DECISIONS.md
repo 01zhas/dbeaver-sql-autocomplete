@@ -99,3 +99,14 @@ The owner explicitly accepted the documented historical limitations and waived f
 - **StarRocks:** the current benchmark coverage is accepted. StarRocks latency and request results are unavailable (#104: driver class-load cause fixed, probe still gets no proposals) and are disclosed as unavailable, never estimated.
 - **Historical manual acceptance:** the owner's checklists for historical versions (MANUAL-ACCEPTANCE-3.2.0, 3.2.5 and earlier) are waived. Existing automated and installed (isolated) evidence is used; scenarios without it are listed as unverified in the closing comment of each issue.
 - **Sequencing:** the verified beta is published when the mandatory release gates pass; issues close after publication, with commit, evidence and release references.
+
+## 2026-12-07 — 3.3.0 stable publication ordered without Codex acceptance on the final SHA (one-time exception)
+
+The owner ordered the immediate publication of stable 3.3.0 and accepted the residual risk of checks that did not run. This is a **one-time owner decision for 3.3.0**, not a change of the permanent gates (merge-gate.sh, Codex review, nightly gates stay as they are for later releases).
+
+- Codex review was not obtained for the final candidate `1868cef` (Codex code-review quota exhausted, bot comment on PR #122 at 2026-12-07T00:07Z; last Codex review commit `4fa0de9`). PR #122 therefore merges by `gh pr merge` under this decision instead of `merge-gate.sh`; 13 review threads stay unresolved with fix replies (#128).
+- The final-SHA nightly and the benchmark rerun on the frozen candidate were cancelled (#129); the last complete nightly is on `628cb52`, the benchmark on pre-d066030 artifacts.
+- Installed-DBeaver desktop acceptance was not run (#133).
+- Hard stops that were checked and absent: no confirmed critical defect, no data-loss risk, install/upgrade verified by the three-OS smoke on `1868cef`.
+- Follow-ups: #128 #129 #130 #131 #132 #133 (and #127 fixed in `1868cef`).
+
