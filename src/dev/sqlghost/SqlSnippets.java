@@ -116,7 +116,9 @@ final class SqlSnippets {
          if (original ? !supported(dialect, window) : !analyticalDialect(dialect)) continue;
          if (!supportsFeature(dialect, version, template.feature())) continue;
          // Window functions are only valid in the select list: not in WHERE, ON, GROUP BY or HAVING (Codex on #122).
-         if (window && !(before == null ? site.slot() == SqlSyntax.Slot.SELECT_LIST : inSelectList(before))) continue;
+         // Aggregates and window functions (ROW_NUMBER, RANK, SUM(CASE ...), SUM(...) OVER) are invalid in WHERE, ON and GROUP BY.
+         boolean selectListOnly = window || template.keyword().equals("SUM");
+         if (selectListOnly && !(before == null ? site.slot() == SqlSyntax.Slot.SELECT_LIST : inSelectList(before))) continue;
          if (!prefix.isEmpty() && !template.keyword().regionMatches(true, 0, prefix, 0, prefix.length())) continue;
          String body = lower ? lowerKeywords(template.body()) : template.body();
          rows.add(new CompletionChoices.Choice(body, body + (start ? QUERY_MARK : MARK), null, false, null, 0, null, null, prefix.length()));

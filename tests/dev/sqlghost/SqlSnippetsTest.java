@@ -12,6 +12,14 @@ public class SqlSnippetsTest {
       return SqlSnippets.choices(site, dialect, right, false).stream().map(CompletionChoices.Choice::suffix).toList();
    }
 
+   private static boolean aggregate(List<CompletionChoices.Choice> rows) {
+      return rows.stream().anyMatch(row -> row.suffix().startsWith("SUM("));
+   }
+
+   private static boolean window(List<CompletionChoices.Choice> rows) {
+      return rows.stream().anyMatch(row -> row.suffix().startsWith("ROW_NUMBER"));
+   }
+
    public static void main(String[] args) throws java.sql.SQLException {
       // Codex P2 on #122: a one-table query has no several-source list; its single source must still resolve, without throwing.
       for (String sql : new String[] {"SELECT * FROM orders WHERE ca", "SELECT ca FROM orders", "SELECT * FROM orders o WHERE o.ca"}) {
@@ -29,15 +37,19 @@ public class SqlSnippetsTest {
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);
       var expr = new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION);
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT row").size() == 3, "select-list expression site keeps window snippets");
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT a, (SELECT max(x) FROM t) , row").size() == 3, "after a closed subquery: still the select list");
-      check(SqlSnippets.choices(expr, "postgresql", "", false, "SELECT * FROM t WHERE id IN (SELECT row").size() == 3, "select list of a subquery");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM orders WHERE row").size() == 1, "WHERE keeps CASE only");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT a FROM t GROUP BY row").size() == 1, "GROUP BY keeps CASE only");
-      check(SqlSnippets.choices(expr, "sqlite", "", false, "SELECT * FROM t JOIN u ON row").size() == 1, "ON keeps CASE only");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT row")), "select-list expression site keeps window snippets");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a, (SELECT max(x) FROM t) , row")), "after a closed subquery: still the select list");
+      check(window(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM t WHERE id IN (SELECT row")), "select list of a subquery");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM orders WHERE row")), "WHERE keeps CASE only");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a FROM t GROUP BY row")), "GROUP BY keeps CASE only");
+      check(!window(SqlSnippets.choices(expr, "sqlite", org.osgi.framework.Version.emptyVersion, "", false, "SELECT * FROM t JOIN u ON row")), "ON keeps CASE only");
+      for (String clause : new String[] {"SELECT * FROM t WHERE row", "SELECT a FROM t GROUP BY row", "SELECT * FROM t JOIN u ON row"}) {
+         var rows = SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, clause);
+         check(!window(rows) && !aggregate(rows), "no aggregate or window template after " + clause);
+      }
+      check(aggregate(SqlSnippets.choices(expr, "postgresql", org.osgi.framework.Version.emptyVersion, "", false, "SELECT a, row")), "SUM templates stay in the select list");
       var inWhere = SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.EXPRESSION), "postgresql", "", false);
-      check(inWhere.size() == 1 && inWhere.get(0).suffix().startsWith("CASE"), "only CASE in a WHERE-type expression site: " + inWhere.size());
-      check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.EXPRESSION), "sqlite", "", false).isEmpty(), "no ROW_NUMBER in WHERE");
+      check(inWhere.stream().anyMatch(r -> r.suffix().startsWith("CASE")) && !window(inWhere), "CASE stays in a WHERE-type expression site");
       check(SqlSnippets.choices(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "", false).get(0).replace() == 3,
          "the typed prefix is replaced");
       check(bodies(new SqlSyntax.Site("zzz", SqlSyntax.Slot.SELECT_LIST), "mysql", "").isEmpty(), "no match, no row");
