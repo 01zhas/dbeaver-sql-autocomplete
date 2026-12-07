@@ -301,6 +301,56 @@ public class TempRelationsTest {
       check(temp.createdNames(a, "archived", "sales", "sales", now).equals(List.of("archived2")), "second pair applied");
    }
 
+   /**
+    * Invariant matrix (3.3.0 freeze): operation x transaction outcome x relation kind. Start state: public.t (permanent) or a
+    * temporary t, committed. Exact result after autocommit or commit; after a rollback (possibly to a savepoint) the registry
+    * may only forget, never name something the rollback undid.
+    */
+   private static void matrix() {
+      long now = 1_000_000;
+      String[][] operations = {
+         {"ALTER TABLE t ADD COLUMN c int", "t", "", "t"},
+         {"ALTER TABLE t RENAME TO u", "u", "", "u"},
+         {"DROP TABLE t", "", "", ""},
+         {"CREATE TABLE IF NOT EXISTS t (other int)", "t", "", "t"},
+         {"ALTER TABLE public.t SET SCHEMA archive", "", "t", "t"},
+      };
+      for (boolean temporary : new boolean[] {false, true})
+         for (String[] op : operations) {
+            if (temporary && (op[0].contains("SET SCHEMA") || op[0].contains("public."))) continue;
+            for (String outcome : new String[] {"autocommit", "commit", "rollback"}) {
+               var registry = new TempRelations(() -> now);
+               Object session = new Object();
+               boolean[] auto = {true};
+               registry.executed(session, temporary ? "CREATE TEMP TABLE t (id int)" : "CREATE TABLE public.t (id int)", () -> auto[0], "public");
+               if (!outcome.equals("autocommit")) auto[0] = false;
+               registry.executed(session, op[0], () -> auto[0], "public");
+               if (outcome.equals("commit")) registry.committed(session);
+               if (outcome.equals("rollback")) registry.rolledBack(session);
+               List<String> publicNames = temporary ? registry.names(session, "") : registry.createdNames(session, "", "public", "public", now);
+               List<String> archiveNames = temporary ? List.of() : registry.createdNames(session, "", "archive", "public", now);
+               String label = (temporary ? "temp " : "permanent ") + op[0] + " / " + outcome + ": " + publicNames + " " + archiveNames;
+               if (outcome.equals("rollback")) {
+                  check(publicNames.stream().allMatch(n -> n.equals("t")) && archiveNames.isEmpty(), "rollback may only forget: " + label);
+                  continue;
+               }
+               String expectedPublic = op[1], expectedArchive = op[2];
+               check(publicNames.equals(expectedPublic.isEmpty() ? List.<String>of() : List.of(expectedPublic)), "public names: " + label);
+               check(archiveNames.equals(expectedArchive.isEmpty() ? List.<String>of() : List.of(expectedArchive)), "archive names: " + label);
+               if (op[0].startsWith("CREATE TABLE IF NOT EXISTS") && !temporary)
+                  check(List.of("id").equals(registry.createdColumns(session, "t", "public", "public", now)), "IF NOT EXISTS keeps the known columns: " + label);
+            }
+         }
+      // Schema and connection isolation: another session and another schema never see the hint.
+      var isolated = new TempRelations(() -> now);
+      Object one = new Object(), two = new Object();
+      isolated.executed(one, "CREATE TABLE sales.t (id int)", () -> true, "public");
+      check(isolated.createdNames(two, "", "sales", "public", now).isEmpty(), "another session sees nothing");
+      check(isolated.createdNames(one, "", "other", "public", now).isEmpty(), "another schema sees nothing");
+      isolated.reset(one);
+      check(isolated.createdNames(one, "", "sales", "public", now).isEmpty(), "a reset session forgets its hints");
+   }
+
    private static void quotedTargets() {
       long now = 1_000_000;
       var temp = new TempRelations(() -> now);
@@ -357,6 +407,7 @@ public class TempRelationsTest {
       codexFindings();
       renameTable();
       quotedTargets();
+      matrix();
       created();
       var file = java.nio.file.Files.createTempFile("sgt", ".db");
       try {
