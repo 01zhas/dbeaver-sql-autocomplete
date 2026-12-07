@@ -199,9 +199,12 @@ public final class IsolatedAcceptanceProbe {
 
    /** #139: an upper-case prefix of a lower-case column gives one upper-case token, in the list and on acceptance. */
    private static void typedCase() throws Exception {
-      execute("DROP TABLE IF EXISTS sg_rows");
-      execute("CREATE TABLE sg_rows (amount numeric(10,2), dt date NOT NULL, flag boolean, "
-         + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
+      // -Dsqlghost.seeded=true (MySQL, StarRocks, SQLite): sg_rows is created in the engine's own dialect beforehand.
+      if (!Boolean.getBoolean("sqlghost.seeded")) {
+         execute("DROP TABLE IF EXISTS sg_rows");
+         execute("CREATE TABLE sg_rows (amount numeric(10,2), dt date NOT NULL, flag boolean, "
+            + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
+      }
       var labels = list("SELECT * FROM sg_rows WHERE AM", true, "AMOUNT");
       expect(labels, "AMOUNT", "typed case");
       xdo("key", "Return");
