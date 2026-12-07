@@ -415,9 +415,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   return;
                }
                ui.asyncExec(() -> {
-                  if (currentPrediction(var1, generation))
+                  if (currentPrediction(var1, generation)) {
+                     // A list already open for this keystroke is refreshed here and predicts nothing by itself.
+                     boolean openList = var2 && automaticPicker;
                      refreshResolved(var1, var2, var3, statement, analysis, deadline, semantic);
-                  else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
+                     if (openList && statement != null) predictBesideList(var1, var3, statement, deadline, semantic);
+                  } else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                      PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                });
             });
@@ -503,13 +506,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          // The column list must not depend on learned history: replay would otherwise win and hide it.
          if (offerColumnPicker && identifierBoundary && statement != null) {
             openAutomaticColumnPicker(var1, var3, statement);
-            // #120: a list that stays open while the name is typed keeps the inline continuation too.
-            if (var1.endsLine() && !nativeAssistActive) {
-               var names = var20.target() == null ? null : HistoryCapture.METADATA.find(var1.connection(),
-                  editor.getExecutionContext(), var20.target(), null, metadataReady);
-               predict(var1, var3, statement, var20, names == null ? List.of() : names.names(), names != null && names.complete(),
-                  deadline, semantic, false, List.of());
-            }
+            predictBesideList(var1, var3, statement, deadline, semantic);
             return;
          }
          var predicateAliases = CompletionChoices.predicateAliases(var20);
@@ -968,6 +965,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          .map(offer -> new CompletionChoices.Choice(offer.insertion(),
             offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
          .toList();
+   }
+
+   /** #120: a list that stays open while a name is typed keeps the inline continuation too. */
+   private void predictBesideList(Context context, int modelOffset, EditorStatement statement, long deadline,
+         SemanticAliases.Scope semantic) {
+      var analysis = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
+      if (!context.endsLine() || nativeAssistActive || analysis == null) return;
+      var names = analysis.target() == null ? null : HistoryCapture.METADATA.find(context.connection(),
+         editor.getExecutionContext(), analysis.target(), null, metadataReady);
+      predict(context, modelOffset, statement, analysis, names == null ? List.of() : names.names(),
+         names != null && names.complete(), deadline, semantic, false, List.of());
    }
 
    private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
