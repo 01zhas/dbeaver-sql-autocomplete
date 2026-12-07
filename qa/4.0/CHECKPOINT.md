@@ -9,8 +9,9 @@ StarRocks persisted metadata (#157); parentheses/linked-mode edits; familiarity 
 inline continuation beside an open automatic list (#120).
 Evidence (single local StarRocks run each, synthetic replay, `score.py <logdir>`): v3.3.0 39/72 useful, 4.0 head 69/72
 (68 with list rank <= 10); the 3 misses are values inside a string literal. Warm ~0-50 ms, cold ~240 ms; no percentiles.
-FAST passes; STANDARD running on the head.
-Lead next: installed checks (VA-139/140/142/143/120, #157), restart persistence, slow-database profiles, document
-growth installed, holdout workload, percentiles, native comparison, common candidate model and shared ranking,
+FAST and STANDARD (b4105c5) pass. Installed on that build, PostgreSQL: VA-01..05, 120, 139, 140, 142, 142H, 142D (run
+last), 143 pass.
+Lead next: holdout workload, #157 installed acceptance, restart persistence, slow-database profiles, document
+growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.
