@@ -347,8 +347,8 @@ final class ColumnInspector implements AutoCloseable {
          String database = schema != null ? schema : catalog;
          List<String> declared;
          try { // StarRocks speaks the MySQL protocol and reports the key here; MySQL has no such view.
-            declared = strings(md, "SELECT PARTITION_KEY FROM information_schema.partitions_meta "
-               + "WHERE DB_NAME = COALESCE(?, DATABASE()) AND TABLE_NAME = ? LIMIT 1", database, table);
+            declared = strings(md, "SELECT PARTITION_KEY FROM information_schema.tables_config "
+               + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? LIMIT 1", database, table);
          } catch (SQLException notStarRocks) {
             declared = strings(md, "SELECT PARTITION_EXPRESSION FROM information_schema.PARTITIONS "
                + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL LIMIT 1", database, table);
