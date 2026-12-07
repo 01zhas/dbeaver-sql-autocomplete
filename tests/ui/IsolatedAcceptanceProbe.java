@@ -458,6 +458,8 @@ public final class IsolatedAcceptanceProbe {
          inline = preview(addIns);
          long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
          int found = rankOf(rows, needle);
+         // A call's "(" is answered by parameter information, which is neither a list row nor ghost text.
+         if (found == 0 && needle.endsWith("(") && addIns.stream().anyMatch(addIn -> get(addIn, "parameterCall") != null)) found = 1;
          if (found > 0) {
             if (listAt < 0) listAt = ms;
             rank = found;
