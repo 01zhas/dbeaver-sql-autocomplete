@@ -17,6 +17,7 @@ Misses 10 -> 7, so the 5x target is NOT shown outside the tuned replay. All 7 ar
 VA-WL stays 69/72. FAST and STANDARD (dafb346) pass: 492 tests, 0 incorrect offers of 255.
 #161 fixed (FAST). Restart (VA-WL, one round before and after `isolated.sh restart`): learning persists (table-prefix
 rank 61 -> 1, ghosts 13 -> 15, 23/24 both). The saved metadata index is opt-in and was NOT exercised (#157).
+10-round replay and percentiles in MEASUREMENTS.md: 154 -> 230 of 240 (tuned replay). STANDARD passes on bc5d49a.
 Lead next: #157 installed acceptance, slow-database profiles, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.

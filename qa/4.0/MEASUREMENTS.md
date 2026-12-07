@@ -47,3 +47,18 @@ ghost differing only in case or spacing; there were no other wrong ghosts after 
 Statements are not learned when: not a successful user execution or recording is off (`HistoryCapture.java:64`, `:241`,
 `:245`); longer than 8192 characters (`FeedbackCollector.java:75`, asserted); more than 4096 tokens or containing an
 inner `;` (`HistoryIndex.java:313`). History is scoped by connection, dialect, catalog and schema.
+
+## Installed replay, 10 rounds (`bc5d49a` against v3.3.0)
+
+VA-WL in a disposable DBeaver, local StarRocks, one run per version. This replay was used for tuning.
+
+| | v3.3.0 | 4.0 |
+|---|---|---|
+| Useful of 240 | 154 | 230 (229 with list rank <= 10) |
+| Missed | 86 | 10 |
+| Later rounds, list p50 / p95 / p99 ms | 22 / 44 / 48 | 2 / 46 / 47 |
+| Later rounds, ghost p50 / p95 / p99 ms | 1 / 23 / 32 | 1 / 21 / 25 |
+| First round, list p50 / max ms (n = 7 and 13) | 24 / 192 | 21 / 231 |
+
+Latencies cover only opportunities that got a suggestion, so the two versions' samples differ. First-round samples are
+too few for percentiles. Nothing here measures a slow or remote database.
