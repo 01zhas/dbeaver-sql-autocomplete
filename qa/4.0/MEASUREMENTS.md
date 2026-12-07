@@ -1,0 +1,49 @@
+# 4.0 measurements: document growth, learning, restart
+
+Headless JVM on one Mac shared with other agents (load average about 5 on 11 CPUs): timings are indicative, not
+performance evidence. Not covered: installed DBeaver, its partitioner and semantic model, JDBC, painting, PostgreSQL
+partitions. Rerun: `./test.sh fast DocumentGrowthTest LearningReplayMeasurementTest` (`-Dsqlghost.stops=true` via
+`JAVA_TOOL_OPTIONS` prints where replay stopped).
+
+## Document growth (n=2000 per row, 1000 warm-up; caret at the end)
+
+| Lines | Characters | P50 ms | P95 ms | P99 ms | Allocated per completion |
+|---|---|---|---|---|---|
+| 100 | 2 076 | 0.27 | 0.28 | 0.29 | 148 KB |
+| 1 000 | 20 741 | 0.36 | 0.38 | 0.44 | 153 KB |
+| 5 000 | 103 741 | 0.36 | 0.38 | 0.39 | 152 KB |
+| 10 000 | 207 491 | 0.36 | 0.38 | 0.47 | 152 KB |
+| 50 000 | 1 037 491 | 0.36 | 0.38 | 0.39 | 152 KB |
+
+Caret in the middle is within the same range (P99 at most 0.82 ms). The per-keystroke path reads only
+`caret ± 4096` characters (`GhostTextAddIn.editorSnapshot`), so it does not grow with the document. About 95% of the
+allocation is the prediction pipeline.
+
+Steps that do copy the whole document (n=200; 2.0 MB and P50 0.33 ms per copy at 50 000 lines):
+
+- `PostgresPartitions.java:50`: copy on the UI thread when the PostgreSQL partition mirror is created, followed by a
+  full partitioning on its worker (not measured). It is recreated after 1024 unconsumed edits (`:74`).
+- `GhostTextAddIn.java:1431`, `:1486`, `:1492-1493`: accepting a snippet copies the document, and again for each of up to
+  200 undo steps.
+
+## Learning (exact history, multiline on, warm complete metadata)
+
+A scripted user types one token at a time and accepts every ghost that matches the statement exactly. "Respelled" is a
+ghost differing only in case or spacing; there were no other wrong ghosts after learning.
+
+| Statement | 0 runs | 1, 2 or 5 runs | After restart | Respelled |
+|---|---|---|---|---|
+| aggregate (180 chars) | 4 | 116 (3 accepts, all multiline) | same | 10 (#155) |
+| JSON report (254) | 5 | 144 (11, 2 multiline) | same | 5 |
+| CTE with window (237) | 4 | 151 (8, 2 multiline) | same | 2 |
+
+- One execution gives everything; repetitions add nothing. Restart keeps replay unchanged (`prediction-history.tsv`).
+- Where replay stops: #156.
+- Line store (`learned-sql.tsv`, explicit list only): lines following the first line with a quote or digit are not
+  persisted (`SqlHistory.java:67`, deliberate privacy rule).
+- The observed-join graph is not rebuilt from the journal on start (`FeedbackCollector.java:61` restores history only).
+  By code reading; not measured.
+
+Statements are not learned when: not a successful user execution or recording is off (`HistoryCapture.java:64`, `:241`,
+`:245`); longer than 8192 characters (`FeedbackCollector.java:75`, asserted); more than 4096 tokens or containing an
+inner `;` (`HistoryIndex.java:313`). History is scoped by connection, dialect, catalog and schema.
