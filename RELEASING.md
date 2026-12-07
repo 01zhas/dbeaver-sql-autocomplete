@@ -64,6 +64,7 @@ After disconnecting, use `DBEAVER_DIR=/path/to/dbeaver ./build.sh --offline`. Mi
    qa/isolated/offline-check.sh build/release/3.0.0-beta.1/sql-ghost-text-3.0.0-beta.1-portable.zip <Bundle-Version> <last-stable-p2.zip> <last-stable-Bundle-Version>
    ```
 
+3b. Stable releases are squash-merged, so `main` and `develop` histories diverge and the release PR conflicts. Before opening it, record `main` as merged without changing the tree: on a `chore/<issue>-sync-main` branch from `develop` run `git merge -s ours origin/main`, and merge that PR into `develop` with a **merge commit** (never squash, which would drop the second parent). Then open the release PR (v3.3.0: #135 then #134).
 4. Merge `develop` to `main` (squash PR passed through `qa/agents/merge-gate.sh <pr> --merge` after Codex's release audit,
    [qa/agents/CODEX.md](qa/agents/CODEX.md); a beta may also be released from `develop`'s tip), tag, and create the GitHub
    release (pre-release for betas) with exactly the three files of step 3, nothing else (no portable DBeaver archives,

@@ -43,14 +43,14 @@ Frozen candidate: `1868cef9ace83a771ae8e3c5ffc57c39042b096c` on `integration/3.3
 
 Typing under a critical metadata server: 0 lost keys in every arm; no late popup after Escape for the candidate. Warm P50 is 14 to 16 ms above native (#81). StarRocks arm unavailable (#104).
 
-## Release artifacts (built from `1868cef`, `Bundle-Version` 3.3.0.v202612062006)
+## Release artifacts (published, built from `main` 3eb74a4, `Bundle-Version` 3.3.0.v202612062009)
 
 | File | SHA-256 |
 |---|---|
-| `sql-ghost-text-3.3.0.zip` | `f6a59e3557ab3a1a6bf5d59e26015b019e4bfb23e34e791c2334fc61bc0fa462` |
-| `sql-ghost-text-3.3.0-portable.zip` | `63f5847ea32b8d991ae2404394aaf9a37b9efe605ac0af682ee79b8d3e4cea59` |
+| `sql-ghost-text-3.3.0.zip` | `8aecfe077343683652bfe0025c7067fb232e33f0a49b4601044f3ceb7e80c7c5` |
+| `sql-ghost-text-3.3.0-portable.zip` | `a717f9ffa80cc0c47071275102877819aa8ca48f4bb06b30d31e7335ee8962ad` |
 
-The published assets are rebuilt from the tagged commit; their hashes are in the release's `SHA256SUMS.txt`.
+Release: https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.3.0 (stable, exactly these two ZIPs and `SHA256SUMS.txt`; downloaded back and checked with `release.py assets` and `shasum -c`). Stable update channel lists 3.3.0 (publish workflow run 47740475029). The benchmarked and smoke-tested ZIPs were built from earlier commits of the same product code (`1868cef`: ZIP hashes differ only by build time).
 
 ## Waived by the owner (DECISIONS 2026-12-07)
 

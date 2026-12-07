@@ -36,9 +36,20 @@ if digest.hexdigest() != sys.argv[2]:
 PY
 }
 
-curl --fail --location --silent --show-error --retry 3 \
-  "https://github.com/dbeaver/dbeaver/releases/download/26.2.4/$file" -o "$archive_dir/$file"
-verify "$archive_dir/$file" "$checksum"
+# Verified downloads: a cached copy (actions/cache, keyed by the pinned version) is used when its SHA-256 matches; otherwise the file is
+# fetched with a long backoff (GitHub and Maven answer HTTP 429 under load) and cached for later runs (#136).
+cache_dir="${SQLGHOST_DOWNLOAD_CACHE:-}"
+fetch() { # url destination sha256
+  local url="$1" dest="$2" sum="$3" cached
+  if [[ -n "$cache_dir" ]]; then
+    cached="$cache_dir/$(basename "$dest")"
+    if [[ -f "$cached" ]] && verify "$cached" "$sum" 2>/dev/null; then cp "$cached" "$dest"; return; fi
+  fi
+  curl --fail --location --silent --show-error --retry 6 --retry-delay 20 --retry-all-errors "$url" -o "$dest"
+  verify "$dest" "$sum"
+  if [[ -n "$cache_dir" ]]; then mkdir -p "$cache_dir"; cp "$dest" "$cache_dir/$(basename "$dest")"; fi
+}
+fetch "https://github.com/dbeaver/dbeaver/releases/download/26.2.4/$file" "$archive_dir/$file" "$checksum"
 
 case "$RUNNER_OS" in
   Linux)
@@ -60,9 +71,7 @@ esac
 
 maven=https://repo.maven.apache.org/maven2
 sqlite="$archive_dir/sqlite-jdbc-3.54.1.0.jar"
-curl --fail --location --silent --show-error --retry 3 \
-  "$maven/org/xerial/sqlite-jdbc/3.54.1.0/sqlite-jdbc-3.54.1.0.jar" -o "$sqlite"
-verify "$sqlite" f8dce420a6016278497f4f0560f65602b9db858de141b541cf91a4644ebe4639
+fetch "$maven/org/xerial/sqlite-jdbc/3.54.1.0/sqlite-jdbc-3.54.1.0.jar" "$sqlite" f8dce420a6016278497f4f0560f65602b9db858de141b541cf91a4644ebe4639
 if [[ "$RUNNER_OS" == Windows ]]; then sqlite="$(cygpath -am "$sqlite")"; fi
 
 test -d "$dbeaver/plugins"
