@@ -369,11 +369,15 @@ final class CompletionChoices {
       }).toList();
    }
 
-   /** #120: the learned continuation of a list that may also be drawn inline beside it, or null when there is none. */
-   static Choice inlineBesideList(List<Choice> list) {
+   /**
+    * #120, #146: what is drawn inline beside a list: its learned continuation, else, once part of a name is typed, the
+    * completion of that name by the first row. Null when there is neither; rows that replace typed text are list only.
+    */
+   static Choice inlineBesideList(List<Choice> list, boolean typedName) {
       for (Choice choice : list)
          if (choice.learned() != null && !choice.identifier() && choice.replace() == 0 && !choice.suffix().isEmpty()) return choice;
-      return null;
+      Choice first = typedName && !list.isEmpty() ? list.getFirst() : null;
+      return first != null && first.identifier() && first.replace() == 0 && !first.suffix().isEmpty() ? first : null;
    }
 
    record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,

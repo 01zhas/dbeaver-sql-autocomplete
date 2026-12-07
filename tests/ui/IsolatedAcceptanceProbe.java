@@ -98,6 +98,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
                   case "VA-142" -> snippetUndo();
+                  case "VA-120" -> bothSurfaces();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -253,6 +254,98 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "ctrl+shift+z");
       Thread.sleep(500);
       if (!saved().equalsIgnoreCase(filled)) throw new AssertionError("Redo: " + saved());
+   }
+
+   /** #120, #146: both surfaces and the keys of each. Needs sg_rows (VA-139). */
+   private static void bothSurfaces() throws Exception {
+      String columns = "SELECT * FROM sg_rows s WHERE s.";
+      both(columns + "am", "ount", "Tab", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Right", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Return", columns + "amount", columns + "am");
+      both("SELECT * FROM sg_r", "ows", "Tab", "SELECT * FROM sg_rows", "SELECT * FROM sg_r");
+      // Up/Down move the list only: the ghost stays, Enter takes the selected row, Tab the ghost.
+      both(columns + "d", null, "Down Tab", null, columns + "d");
+      both(columns + "d", null, "Down Return", null, columns + "d");
+      // Escape dismisses both and changes nothing.
+      list(columns + "am", false, "amount");
+      awaitGhost("'ount'");
+      xdo("key", "Escape");
+      Thread.sleep(1000);
+      if (!ghost().equals("none") || visibleLabels().isPresent()) throw new AssertionError("after Escape: " + ghost() + " " + visibleLabels());
+      if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("Escape edited: " + saved());
+      // The explicit list has the focus: Enter takes its row as one edit, Escape leaves neither surface.
+      for (String key : List.of("Return", "Escape")) {
+         list(columns + "am", true, "amount");
+         Thread.sleep(1500);
+         System.out.println("  explicit list with ghost " + ghost() + ", " + key);
+         xdo("key", key);
+         Thread.sleep(1000);
+         String want = columns + (key.equals("Return") ? "amount" : "am");
+         if (!saved().equalsIgnoreCase(want)) throw new AssertionError("explicit " + key + ": " + saved());
+         if (!ghost().equals("none") || key.equals("Escape") && visibleLabels().isPresent()) throw new AssertionError("explicit " + key + " left " + ghost() + " " + visibleLabels());
+         if (key.equals("Return")) {
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("explicit one Undo: " + saved());
+         }
+      }
+      // #148: a name typed in full leaves Return to the editor.
+      list(columns + "amount", false, "amount");
+      Thread.sleep(1500);
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(800);
+      if (!saved().replace("\r", "").matches("(?i).*s\\.amount\n\\s*x")) throw new AssertionError("Return after a full name: " + saved().replace("\n", "\\n"));
+      xdo("key", "Escape");
+      // No suggestions: Tab, Down and Return are the editor's own.
+      clear();
+      xdo("key", "minus", "minus");
+      type(" note");
+      Thread.sleep(1500);
+      xdo("key", "Tab", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("-- note[\t ]+\n\\s*x")) throw new AssertionError("plain keys: " + saved().replace("\n", "\\n"));
+   }
+
+   /** Opens the automatic list, requires the ghost beside it, presses the keys, then one Undo. */
+   private static void both(String sql, String suffix, String keys, String expected, String undone) throws Exception {
+      var labels = list(sql, false, "·");
+      String shown = awaitGhost(suffix == null ? null : "'" + suffix + "'");
+      String selected = labels.size() > 1 ? labels.get(1).split("  ·")[0] : "";
+      if (suffix == null && labels.size() < 2) throw new AssertionError("need two rows: " + labels);
+      for (String key : keys.split(" ")) {
+         xdo("key", key);
+         Thread.sleep(400);
+         if (key.equals("Down") && !ghost().equals(shown)) throw new AssertionError("ghost after Down: " + shown + " -> " + ghost());
+      }
+      Thread.sleep(600);
+      if (expected == null) expected = sql.substring(0, sql.length() - 1)
+         + (keys.endsWith("Tab") ? "d" + shown.substring(1, shown.length() - 1) : selected);
+      String text = saved();
+      if (!text.equalsIgnoreCase(expected)) throw new AssertionError(keys + " on [" + sql + "]: " + text + ", expected " + expected);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(undone)) throw new AssertionError("one Undo after " + keys + ": " + saved());
+      System.out.println("  " + keys + " [" + sql + "] ghost " + shown + " -> " + expected);
+      xdo("key", "Escape");
+   }
+
+   private static String awaitGhost(String expected) throws InterruptedException {
+      String found = await(() -> {
+         String now = ghost();
+         return visibleLabels().isPresent() && (expected == null ? !now.equals("none") : now.equals(expected)) ? now : null;
+      }, TimeUnit.SECONDS.toNanos(8));
+      if (found == null) throw new AssertionError("list " + visibleLabels() + " with ghost " + ghost() + ", expected " + expected);
+      return found;
+   }
+
+   private static String ghost() {
+      for (var addIn : addIns()) {
+         var preview = (ObjectReference) get(addIn, "preview");
+         if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
+      }
+      return "none";
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */

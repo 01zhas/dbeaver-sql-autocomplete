@@ -671,6 +671,8 @@ final class SuggestionPicker extends PopupDialog {
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); rows.redraw(); showDetails(); return true;
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }
+   /** The row Enter would accept, or null while the list is stale or empty. */
+   CompletionChoices.Choice selectedChoice() { return suspended ? null : selected(); }
    boolean acceptSelection() {
       if (suspended) return true;
       CompletionChoices.Choice choice = selected();

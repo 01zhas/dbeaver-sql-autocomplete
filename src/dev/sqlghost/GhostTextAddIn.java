@@ -971,15 +971,23 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
       if (pickerOpen) {
          // #120: the list and the inline continuation are shown together; an inline one that is still current is not hidden by the list.
-         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates);
-         if (inline != null) show(context, inline, modelOffset);
-         else if (preview == null || !preview.context().equals(context)) clearPreview();
+         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates, context.offset() > 0
+            && EditorPredictionEligibility.continuesName(widget.getText(context.offset() - 1, context.offset() - 1)));
+         // A predicted continuation already drawn here outranks a name completion, whichever of the two arrives first.
+         boolean current = preview != null && preview.context().equals(context);
+         if (inline != null && !(current && inline.identifier() && !preview.choice().identifier())) show(context, inline, modelOffset);
+         else if (!current) clearPreview();
          // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
          if (automaticPicker && !loading && candidates.stream().noneMatch(CompletionChoices.Choice::identifier)) {
             closePicker();
             return;
          }
          showPicker(context, candidates, loading);
+         return;
+      }
+      // #146: an inline result that arrives after the list of this caret is drawn beside it; an empty one removes nothing.
+      if (picker != null && context.equals(pickerContext)) {
+         if (!candidates.isEmpty()) show(context, candidates.getFirst(), modelOffset);
          return;
       }
       CompletionChoices.Choice previous =
@@ -1249,6 +1257,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   event.doit = false;
                   return;
                }
+            } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList)
+                  && picker.selectedChoice() != null && alreadyTyped(picker.selectedChoice())) {
+               closePicker(); // #148: accepting would change nothing, so the key stays the editor's
             } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList) && picker.acceptSelection()) {
                event.doit = false;
                return;
@@ -1292,6 +1303,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
          }
       }
+   }
+
+   private boolean alreadyTyped(CompletionChoices.Choice choice) {
+      int caret = widget.getCaretOffset(), replace = choice.replace();
+      return choice.identifier() && replace <= caret
+         && choice.suffix().equals(replace == 0 ? "" : widget.getText(caret - replace, caret - 1));
    }
 
    private void trackManualCompletion() {
