@@ -67,6 +67,19 @@ public class GrammarFactTest {
       expect("starrocks", "SELECT extract(day fr", "");
       expect("starrocks", "SELECT a FROM t WHERE a = b lik", "");
       expect("starrocks", "SELECT a FROM t WHERE a IN (1) lik", "");
+      // #160: clause keywords and select aliases before any history.
+      for (String dialect : List.of("starrocks", "postgresql")) {
+         expect(dialect, "SELECT a FROM s.t o\nJOI", "N");
+         expect(dialect, "SELECT a FROM s.t o JOIN s.u c O", "N");
+         expect(dialect, "SELECT a FROM s.t o WHERE o.x > 1\nGRO", "UP");
+         expect(dialect, "SELECT a FROM s.t o GROUP BY a\nORD", "ER");
+         expect(dialect, "SELECT a FROM s.t ORDER BY a de", "sc");
+         expect(dialect, "SELECT sum(x) AS total FROM s.t ORDER BY tot", "al");
+         expect(dialect, "SELECT a FROM jo", "");
+         expect(dialect, "SELECT a FROM t WHERE ord", "");
+         expect(dialect, "SELECT a FROM t o", "");
+         expect(dialect, "SELECT x AS ab, y AS ac FROM t ORDER BY a", "");
+      }
       // A real column with that prefix wins over the built-in.
       if (predict("starrocks", where + "cur", List.of("currency", "curve")).startsWith("date"))
          throw new AssertionError("column hidden");

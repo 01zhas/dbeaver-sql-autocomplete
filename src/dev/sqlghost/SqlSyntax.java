@@ -341,11 +341,45 @@ final class SqlSyntax {
          word = "FROM";
       } else if (typed.length() >= 3 && "LIKE".startsWith(typed) && conditionOperand(words)) {
          word = "LIKE";
+      } else {
+         String clause = activeClause(words);
+         boolean operand = !last.equals("AS") && endsOperand(words, end);
+         if (operand && "JOIN".startsWith(typed) && typed.length() >= 2 && (clause.equals("FROM") || clause.equals("ON"))) word = "JOIN";
+         else if (typed.equals("O") && joinedAlias(words)) word = "ON";
+         else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON").contains(clause) && "GROUP".startsWith(typed)) word = "GROUP";
+         else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON", "GROUP", "HAVING").contains(clause)
+               && "ORDER".startsWith(typed)) word = "ORDER";
+         else if (operand && typed.length() >= 2 && clause.equals("ORDER") && "DESC".startsWith(typed)) word = "DESC";
+         else if (typed.length() >= 2 && (clause.equals("ORDER") || clause.equals("GROUP")) && (last.equals("BY") || last.equals(","))
+               && columns.stream().noneMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length()))) {
+            String suffix = selectAliasSuffix(context.leftText(), prefix);
+            return suffix.isEmpty() || !PredictionEngine.validInsertion(context, suffix) ? "" : suffix;
+         }
       }
       if (word == null || word.length() <= typed.length()) return "";
       String suffix = word.substring(typed.length());
       if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) suffix = suffix.toLowerCase(Locale.ROOT);
       return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
+   }
+
+   /** {@code JOIN [schema.]table alias} just typed: only the join condition may start with O. */
+   private static boolean joinedAlias(List<String> words) {
+      int i = words.size() - 1;
+      if (i < 2 || !endsOperand(words, i) || words.get(i - 1).equals(".")) return false;
+      i -= words.get(i - 1).equals("AS") ? 2 : 1;
+      if (i < 1 || !endsOperand(words, i)) return false;
+      while (i >= 2 && words.get(i - 1).equals(".")) i -= 2;
+      return i >= 1 && words.get(i - 1).equals("JOIN");
+   }
+
+   private static final java.util.regex.Pattern SELECT_ALIAS =
+      java.util.regex.Pattern.compile("(?i)\\bAS\\s+([a-z_]\\w*)\\s*(?=,|\\bFROM\\b)");
+
+   /** The rest of the only select-list alias that starts with {@code prefix}. */
+   private static String selectAliasSuffix(String left, String prefix) {
+      var names = SELECT_ALIAS.matcher(left).results().map(match -> match.group(1))
+         .filter(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())).distinct().toList();
+      return names.size() == 1 ? names.getFirst().substring(prefix.length()) : "";
    }
 
    private static boolean endsOperand(List<String> words, int i) {

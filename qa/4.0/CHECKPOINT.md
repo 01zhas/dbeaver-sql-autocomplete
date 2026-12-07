@@ -13,6 +13,8 @@ FAST and STANDARD (b4105c5) pass. Installed on that build, PostgreSQL: VA-01..05
 last), 143 pass.
 Holdout (VA-HO, `qa/acceptance/holdout-starrocks.sql`, one run, no tuning against it): v3.3.0 44/54, 4.0 47/54.
 Misses 10 -> 7, so the 5x target is NOT shown outside the tuned replay. All 7 are first-round, no-history cases (#160).
+#160 clause keywords and ORDER BY aliases added: VA-HO then 53/54 (no longer a holdout, since the fix followed it);
+VA-WL stays 69/72. FAST passes.
 Lead next: #157 installed acceptance, restart persistence, slow-database profiles, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
