@@ -106,6 +106,10 @@ mkdir -p "$DATA/drivers" "$WS/General/.dbeaver" "$WS/General/Scripts" "$WS/.meta
 # DBeaver resolves its stock drivers from its own Maven cache; a pre-seeded, checksum-verified copy (mounted read-only)
 # means no download prompt and no network access when connecting.
 [[ -d /in/maven ]] && mkdir -p "$DATA/drivers/maven" && cp -R /in/maven/. "$DATA/drivers/maven/"
+# #104: a driver's remote licence is fetched before its jars are loaded; offline that fails the whole driver (StarRocks:
+# "ClassNotFoundException"). A local placeholder stands in for the test instance.
+mkdir -p "$DATA/drivers/remote/licenses/old-licenses"
+echo "Placeholder for the offline test instance: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt" >"$DATA/drivers/remote/licenses/old-licenses/gpl-2.0.txt"
 printf '%s\n' eclipse.preferences.version=1 sample.database.canceled=true ui.show.tip.of.the.day.on.startup=false \
   tipOfTheDayInitializer.notFirstRun=true "ui.auto.update.check=${ISOLATED_UPDATE_CHECK:-false}" \
   SQLEditor.ContentAssistant.insert.single.proposal=false >"$settings/org.jkiss.dbeaver.core.prefs"
