@@ -246,6 +246,12 @@ public final class IsolatedAcceptanceProbe {
          for (int index = 0; ; index++) {
             open(sql, right);
             var rows = labels(true, null);
+            // Metadata rows may still arrive and move the templates: select by position only once the list is unchanged.
+            for (List<String> seen = List.of(); !rows.equals(seen); ) {
+               seen = rows;
+               Thread.sleep(800);
+               rows = visibleLabels().orElse(List.of());
+            }
             var snippets = rows.stream().filter(row -> row.endsWith("Snippet") || row.endsWith("Query template")).toList();
             if (index >= snippets.size()) break;
             String row = snippets.get(index), body = row.substring(0, row.lastIndexOf("  ·  "));
@@ -268,6 +274,13 @@ public final class IsolatedAcceptanceProbe {
             match.appendTail(expected);
             xdo("key", "Escape");
             Thread.sleep(700);
+            // With columns in scope a field shows its own proposal popup, which takes the first Escape.
+            if (addIns().stream().anyMatch(addIn -> ((com.sun.jdi.BooleanValue) get(addIn, "snippetSession")).value())) {
+               System.out.println("  still in linked editing after one Escape: " + body);
+               shot("second-escape");
+               xdo("key", "Escape");
+               Thread.sleep(700);
+            }
             String want = (query ? "" : "SELECT ") + expected + right, filled = saved();
             xdo("key", "ctrl+z");
             Thread.sleep(500);
