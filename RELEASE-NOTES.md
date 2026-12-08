@@ -1,5 +1,32 @@
 # Release Notes
 
+## 4.0.0-beta.4
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612082249-beta4`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.3 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.3
+
+- StarRocks: aggregate and window functions after a select-list comma, ranking functions after `QUALIFY`, `QUALIFY` and `LEFT/RIGHT ANTI|SEMI`, table functions after `FROM` commas and `LATERAL`; functions with many overloads no longer hide other names.
+- PostgreSQL: `ON CONFLICT`, `DO NOTHING|UPDATE`, `excluded`, `WITH RECURSIVE`, `LATERAL`, `FILTER (WHERE`, `WINDOW` and related words without history.
+- PostgreSQL and StarRocks keyword and function rows are ordered by a small prior built from permissively licensed public SQL (licence notices are included in the plug-in). It reorders the list only.
+- Fewer keywords listed where the database rejects them (#183).
+- Learned SQL follows more role changes (#170).
+- A multi-line suggestion cut short by the time budget is recomputed on the next key (#179).
+
+### Behaviour change
+
+- When the current database role cannot be told (for example after a rolled back `SET ROLE`, `set_config` or a `DO` block), nothing learned is shown or stored until `RESET ROLE` or reconnect.
+
+### Known limitations
+
+- Window functions are offered only once `OVER` is written (PostgreSQL). `filter` is still listed after a non-aggregate call (#183). Some PostgreSQL support functions rank above `string_agg` and `array_agg` (#184).
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. No Oracle dialect knowledge; no Oracle server was tested.
+- SQL Server `REVERT` and role changes inside stored procedures are not seen (#170).
+- The dialect prior comes from regression tests and examples, not from real users' queries.
+- Table rows are filtered by name, type and description until details are opened. Some metadata statements are still sent twice (#178).
+- Column type refresh after DDL (#176) and SQL Server brackets (#174) are covered by unit tests only.
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
 ## 4.0.0-beta.3
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612081846-beta3`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.2 and 3.3.0. Back up the DBeaver workspace first.
