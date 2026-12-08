@@ -125,11 +125,14 @@ final class JdbcNames {
                            || var0.storesUpperCaseIdentifiers() || var0.storesLowerCaseIdentifiers() ? List.of(var17)
                         : java.util.stream.Stream.of(
                               var3.prefix().chars().anyMatch(Character::isUpperCase) ? var17.toUpperCase(Locale.ROOT) : var17,
-                              var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT)).distinct().toList();
+                              var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT),
+                              contains ? capitalized(var17) : var17).distinct().toList();
 
                      for (String pattern : patterns) {
                         // A prefix lookup that answered needs no other case; a fragment may match names in both.
-                        if (caseIgnored || !contains && !var18.isEmpty()) break;
+                        // #159: the capitalized spelling (mast -> Master) is asked only when nothing else matched.
+                        // shortcut: a fragment spanning two capitalized words is still missed.
+                        if (caseIgnored || !var18.isEmpty() && (!contains || pattern.equals(capitalized(var17)))) break;
                         var19 = 0;
                         try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
                            while (var18.size() < 96 && var19 < 192 && var20.next()) {
@@ -162,6 +165,14 @@ final class JdbcNames {
       } else {
          return List.of();
       }
+   }
+
+   /** {@code %mast%} -> {@code %Mast%}. */
+   private static String capitalized(String pattern) {
+      for (int i = 0; i < pattern.length(); i++)
+         if (Character.isLetter(pattern.charAt(i))) return pattern.substring(0, i)
+            + Character.toUpperCase(pattern.charAt(i)) + pattern.substring(i + 1).toLowerCase(Locale.ROOT);
+      return pattern;
    }
 
    private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete) throws SQLException {

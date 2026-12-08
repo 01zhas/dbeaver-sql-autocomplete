@@ -12,6 +12,10 @@ public final class CaseSensitiveNamesTest {
          JdbcNames.CONTAINS + "rhu");
       if (!found.names().equals(List.of("CRED_RHUB_REPORT")) || !found.complete())
          throw new AssertionError(found.names() + " " + found.complete());
+      // #159: a mixed-case name by a lower-case fragment.
+      var mixed = JdbcNames.load(metadata(), "", "APP", new SqlCompletionContext.Target(null, null, "mast", null),
+         JdbcNames.CONTAINS + "mas");
+      if (!mixed.names().equals(List.of("Employee_Master"))) throw new AssertionError("mixed " + mixed.names());
       // #162: an upper-case prefix is one request, although the cache key is lower-cased.
       asked.clear();
       JdbcNames.load(metadata(), "", "APP", new SqlCompletionContext.Target(null, null, "CRED", null), "cred");
@@ -25,7 +29,7 @@ public final class CaseSensitiveNamesTest {
          case "getTables" -> {
             String pattern = (String) args[2];
             asked.add(pattern);
-            yield rows(pattern.contains("RHU") || pattern.startsWith("CRED") ? "CRED_RHUB_REPORT" : null);
+            yield rows(pattern.contains("Mas") ? "Employee_Master" : pattern.contains("RHU") || pattern.startsWith("CRED") ? "CRED_RHUB_REPORT" : null);
          }
          case "supportsSchemasInTableDefinitions", "supportsMixedCaseIdentifiers" -> true;
          case "getDatabaseProductName" -> "StarRocks";
