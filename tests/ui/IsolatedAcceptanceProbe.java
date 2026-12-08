@@ -1468,8 +1468,23 @@ public final class IsolatedAcceptanceProbe {
       rows = list(typed, false);
       Thread.sleep(1500);
       step("login's SQL back after RESET ROLE", ghost().contains("zz_role_marker"), rows + " ghost=" + ghost());
+      // #170: what the server's role is after each script follows from PostgreSQL's transaction rules.
+      roleAfter(typed, false, "BEGIN;", "SET LOCAL ROLE sg_restricted;");
+      roleAfter(typed, true, "COMMIT;");
+      roleAfter(typed, false, "SET ROLE sg_restricted;", "BEGIN;", "RESET ROLE;", "ROLLBACK;");
+      roleAfter(typed, true, "RESET ROLE;");
+      roleAfter(typed, false, "SELECT set_config('role', 'sg_restricted', false);");
+      roleAfter(typed, true, "RESET ROLE;");
       optIn(datasource, false);
       clear();
+   }
+
+   private static void roleAfter(String typed, boolean login, String... script) throws Exception {
+      for (String sql : script) execute(sql);
+      var rows = list(typed, false);
+      Thread.sleep(1500);
+      step("login's SQL " + (login ? "offered" : "not offered") + " after " + String.join(" ", script),
+         ghost().contains("zz_role_marker") == login, rows + " ghost=" + ghost());
    }
 
    /** #87: prepares the prototype arm: opted in, identified, and one accepted table admitted (index not empty). */

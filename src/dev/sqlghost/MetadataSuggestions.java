@@ -75,7 +75,8 @@ final class MetadataSuggestions implements AutoCloseable {
                String left = SchemaGraph.canonical(site.leftSchema() == null ? schema : site.leftSchema(), site.leftTable().toLowerCase(Locale.ROOT));
                String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
                boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");
-               HistoryCapture.GRAPH.foreignKey(lookup.connection(), leftIsForeign ? left : right, leftIsForeign ? right : left);
+               // #170: for the principal of the editor's session, not of whichever editor asked last.
+               Principals.as(context, () -> HistoryCapture.GRAPH.foreignKey(lookup.connection(), leftIsForeign ? left : right, leftIsForeign ? right : left));
             }
             for (String candidate : JoinSuggestions.similar(metadata, catalog, schema, site))
                if (!keys.contains(candidate) && !keys.contains(reverseCondition(candidate))) result.add("M:" + candidate);
@@ -432,7 +433,8 @@ final class MetadataSuggestions implements AutoCloseable {
                   var11 = JdbcNames.load(var8, var9, var10, var0.target(), var14.bucket());
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
-                     HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
+                     var names = var11.names();
+                     Principals.as(var1, () -> HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, names));
                      indexLoaded(var14.connection(), var1, var4, var6, var8, var9, schema, var11.names(), epoch);
                   }
                   break label74;
@@ -675,7 +677,7 @@ final class MetadataSuggestions implements AutoCloseable {
                : confirmPostgres(connection, schema, name);
             // A confirmed saved name is live proof for the session that checked it, if verified to the same identity.
             if (state == Confirmation.EXISTS) index.loaded(epoch, connection,
-               List.of(new MetadataStore.Name(HistoryCapture.activeCatalog(context), schema, null, MetadataStore.Kind.TABLE, name)));
+               List.of(new MetadataStore.Name(HistoryCapture.catalogOf(context), schema, null, MetadataStore.Kind.TABLE, name)));
             success = true;
             result.complete(state);
          } catch (Exception | LinkageError failed) {

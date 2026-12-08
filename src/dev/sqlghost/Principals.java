@@ -13,43 +13,141 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 
 /**
- * #157: which database user and role learned knowledge belongs to, without any JDBC request: the login of the
- * datasource's configuration and the role switches seen in successful user statements of one execution context.
- * The datasource's first seen login without a switched role keeps the untagged namespace, so knowledge learned before
- * this separation stays with it; every other user or role gets a digest suffix. A role change the plug-in does not see
- * as a user statement (server login defaults, functions, a rolled back SET ROLE) is not followed.
+ * #157, #170: which database user and role learned knowledge belongs to, without any JDBC request: the login, role and
+ * initialisation SQL of the datasource's configuration, and the role switches and transaction ends seen in one execution
+ * context. The datasource's first seen login without a switched role keeps the untagged namespace, so knowledge learned
+ * before this separation stays with it; every other user or role gets a digest suffix. When the role cannot be told
+ * (a rolled back SET ROLE, set_config, a DO block) the suffix is {@link #UNKNOWN_SUFFIX}: nothing is stored under it.
+ * A role change inside a stored function or procedure is not followed.
  */
 final class Principals {
    /** Where the first seen login of a datasource is remembered; the plug-in's preference store inside DBeaver. */
    static volatile Map<String, String> homes = new ConcurrentHashMap<>();
-   private static final Map<Object, String[]> SWITCHED = new WeakHashMap<>(); // context -> {session user, role}
+   private static final Map<Object, State> SWITCHED = new WeakHashMap<>();
+   /** The principal of each datasource's last editor request. */
    private static final Map<String, String> CURRENT = new ConcurrentHashMap<>();
+   /** {datasource, suffix} of work that belongs to one principal whatever the editors ask for meanwhile. */
+   private static final ThreadLocal<String[]> PINNED = new ThreadLocal<>();
+   private static final String UNKNOWN = "\u0000", UNKNOWN_SUFFIX = "\u0001?";
+   private static final java.util.regex.Pattern SET_CONFIG = java.util.regex.Pattern.compile(
+      "(?i)\\bset_config\\s*\\(\\s*'(role|session_authorization)'");
+   private static final java.util.regex.Pattern IN_BLOCK = java.util.regex.Pattern.compile(
+      "(?i)\\bset\\s+(?:local\\s+|session\\s+)?(role|session\\s+authorization)\\b");
+
+   /** Slots {session user, role}: null untouched, "" none, {@link #UNKNOWN}. */
+   private static final class State {
+      final String[] now = new String[2];
+      String[] start, keep; // in a transaction that switched: the values before it, and what a commit keeps
+      boolean begun, failed;
+
+      void change(String[] to, boolean local, boolean transaction) {
+         if (!transaction) {
+            if (!local) apply(now, to); // SET LOCAL outside a transaction has no effect
+            return;
+         }
+         if (start == null) {
+            start = now.clone();
+            keep = now.clone();
+         }
+         apply(now, to);
+         if (!local) apply(keep, to);
+      }
+
+      private static void apply(String[] values, String[] to) {
+         for (int i = 0; i < 2; i++) if (to[i] != null) values[i] = to[i];
+      }
+
+      /** Dialects differ on whether a rollback undoes a session switch: such a slot is unknown. */
+      void end(boolean commit) {
+         if (start != null) for (int i = 0; i < 2; i++)
+            now[i] = commit && !failed ? keep[i] : java.util.Objects.equals(keep[i], start[i]) ? start[i] : UNKNOWN;
+         start = keep = null;
+         begun = failed = false;
+      }
+
+      void rolledBackToSavepoint() {
+         if (start != null) for (int i = 0; i < 2; i++)
+            if (!java.util.Objects.equals(now[i], start[i]) || !java.util.Objects.equals(keep[i], start[i])) now[i] = keep[i] = UNKNOWN;
+         failed = false;
+      }
+   }
 
    /** The principal of {@code context} becomes the one its datasource's knowledge is read and written under. */
    static void use(DBCExecutionContext context) {
+      String[] principal = of(context);
+      if (principal != null) CURRENT.put(principal[0], principal[1]);
+   }
+
+   /** Runs {@code work} under the principal of {@code context}, without changing what the editors read. */
+   static void as(DBCExecutionContext context, Runnable work) {
+      String[] principal = of(context);
+      if (principal == null) work.run();
+      else pinned(principal[0], principal[1], work);
+   }
+
+   /** Runs {@code work} under {@code suffix}, taken earlier from {@link #suffix(String)}. */
+   static void pinned(String connection, String suffix, Runnable work) {
+      String[] before = PINNED.get();
+      PINNED.set(new String[] {connection, suffix});
+      try {
+         work.run();
+      } finally {
+         if (before == null) PINNED.remove();
+         else PINNED.set(before);
+      }
+   }
+
+   private static String[] of(DBCExecutionContext context) {
       var source = context == null ? null : context.getDataSource();
       var container = source == null ? null : source.getContainer();
       var configuration = container == null ? null : container.getActualConnectionConfiguration();
-      if (configuration == null) return;
-      use(container.getId(), context, configuration.getUserName(), configuration.getProviderProperty("@dbeaver-chosen-role@"));
+      if (configuration == null) return null;
+      var bootstrap = configuration.getBootstrap();
+      return new String[] {container.getId(), resolve(container.getId(), context, configuration.getUserName(),
+         configuration.getProviderProperty("@dbeaver-chosen-role@"),
+         bootstrap == null ? List.of() : bootstrap.getInitQueries(), bootstrap != null && bootstrap.isIgnoreErrors())};
    }
 
    static void use(String connection, Object context, String login, String configuredRole) {
+      use(connection, context, login, configuredRole, List.of(), false);
+   }
+
+   static void use(String connection, Object context, String login, String configuredRole, List<String> initQueries,
+         boolean ignoreErrors) {
+      CURRENT.put(connection, resolve(connection, context, login, configuredRole, initQueries, ignoreErrors));
+   }
+
+   private static String resolve(String connection, Object context, String login, String configuredRole,
+         List<String> initQueries, boolean ignoreErrors) {
+      State initial = new State();
+      if (initQueries != null) for (String query : initQueries) follow(initial, query, () -> true);
+      // A failed initialisation query that DBeaver ignores leaves the login's role: either may be true.
+      if (ignoreErrors) for (int i = 0; i < 2; i++) if (initial.now[i] != null) initial.now[i] = UNKNOWN;
       String[] switched;
       synchronized (SWITCHED) {
-         String[] state = SWITCHED.get(context);
-         switched = state == null ? new String[2] : state.clone();
+         State state = SWITCHED.get(context);
+         switched = state == null ? new String[2] : state.now.clone();
       }
-      String user = switched[0] != null ? switched[0] : login == null ? "" : login;
+      for (int i = 0; i < 2; i++) if (switched[i] == null) switched[i] = initial.now[i];
+      boolean ownUser = switched[0] == null || switched[0].isEmpty();
+      String user = !ownUser ? switched[0] : login == null ? "" : login;
       String role = switched[1] != null ? switched[1] : configuredRole == null ? "" : configuredRole;
+      if (user.equals(UNKNOWN) || role.equals(UNKNOWN)) return UNKNOWN_SUFFIX;
       String own = digest(login == null ? "" : login);
-      boolean home = switched[0] == null && role.isEmpty() && own.equals(homes.computeIfAbsent(connection, ignored -> own));
-      CURRENT.put(connection, home ? "" : "\u0001" + digest(user + "\0" + role));
+      boolean home = ownUser && role.isEmpty() && own.equals(homes.computeIfAbsent(connection, ignored -> own));
+      return home ? "" : "\u0001" + digest(user + "\0" + role);
    }
 
    /** "" or the suffix of the principal last used on this datasource. */
    static String suffix(String connection) {
-      return connection == null ? "" : CURRENT.getOrDefault(connection, "");
+      if (connection == null) return "";
+      String[] pinned = PINNED.get();
+      return pinned != null && pinned[0].equals(connection) ? pinned[1] : CURRENT.getOrDefault(connection, "");
+   }
+
+   /** Whether a dialect key or namespace belongs to no known principal: nothing may be stored under it. */
+   static boolean unknown(String key) {
+      return key != null && key.contains(UNKNOWN_SUFFIX);
    }
 
    /** The dialect key of the current principal: what history is stored and looked up under. */
@@ -71,9 +169,49 @@ final class Principals {
       }
    }
 
-   /** Follows a successful statement of {@code context}: SET/RESET ROLE, SESSION AUTHORIZATION, EXECUTE AS, DISCARD ALL. */
    static void executed(Object context, String sql) {
+      executed(context, sql, () -> true);
+   }
+
+   /**
+    * Follows a successful statement of {@code context}: SET/RESET ROLE, SESSION AUTHORIZATION, EXECUTE AS, DISCARD ALL,
+    * set_config, DO blocks and typed transaction control. {@code autoCommit} is asked only for a role change.
+    */
+   static void executed(Object context, String sql, java.util.function.BooleanSupplier autoCommit) {
       if (context == null || sql == null) return;
+      synchronized (SWITCHED) {
+         State state = SWITCHED.get(context);
+         State next = state == null ? new State() : state;
+         if (follow(next, sql, autoCommit) && state == null) SWITCHED.put(context, next);
+      }
+   }
+
+   /** A failed statement: PostgreSQL then turns the transaction's commit into a rollback. */
+   static void failed(Object context) {
+      synchronized (SWITCHED) {
+         State state = SWITCHED.get(context);
+         if (state != null && state.start != null) state.failed = true;
+      }
+   }
+
+   static void committed(Object context) {
+      synchronized (SWITCHED) {
+         State state = SWITCHED.get(context);
+         if (state != null) state.end(true);
+      }
+   }
+
+   static void rolledBack(Object context, boolean toSavepoint) {
+      synchronized (SWITCHED) {
+         State state = SWITCHED.get(context);
+         if (state == null) return;
+         if (toSavepoint) state.rolledBackToSavepoint();
+         else state.end(false);
+      }
+   }
+
+   /** Applies one statement to {@code state}; true when the state has to be kept. */
+   private static boolean follow(State state, String sql, java.util.function.BooleanSupplier autoCommit) {
       List<String> words = new ArrayList<>();
       var tokens = SqlCompletionContext.TOKEN.matcher(sql);
       while (words.size() < 24 && tokens.find()) {
@@ -82,30 +220,61 @@ final class Principals {
          if (tokens.group().equals(";")) break;
          words.add(tokens.group());
       }
-      if (words.size() < 2) return;
+      if (words.isEmpty()) return false;
       String verb = words.remove(0).toUpperCase(Locale.ROOT);
-      // SET SESSION ROLE, SET LOCAL ROLE, SET SESSION SESSION AUTHORIZATION: drop the scope word.
-      if (verb.equals("SET") && words.size() > 1 && (words.get(0).equalsIgnoreCase("LOCAL")
-            || words.get(0).equalsIgnoreCase("SESSION") && !words.get(1).equalsIgnoreCase("AUTHORIZATION"))) words.remove(0);
-      String head = words.get(0).toUpperCase(Locale.ROOT);
-      boolean authorization = head.equals("AUTHORIZATION")
-         || head.equals("SESSION") && words.size() > 1 && words.get(1).equalsIgnoreCase("AUTHORIZATION");
-      synchronized (SWITCHED) {
-         if (verb.equals("DISCARD") && head.equals("ALL") || verb.equals("RESET") && authorization) SWITCHED.remove(context);
-         else if (verb.equals("RESET") && head.equals("ROLE")) SWITCHED.computeIfAbsent(context, ignored -> new String[2])[1] = null;
-         else if (verb.equals("SET") && head.equals("ROLE"))
-            SWITCHED.computeIfAbsent(context, ignored -> new String[2])[1] = value(words.subList(1, words.size()));
-         else if (verb.equals("SET") && authorization)
-            SWITCHED.put(context, new String[] {value(words.subList(head.equals("SESSION") ? 2 : 1, words.size())), null});
-         else if (verb.equals("EXECUTE") && head.equals("AS") && words.size() > 1)
-            SWITCHED.put(context, new String[] {value(words.subList(1, words.size())), null});
+      String head = words.isEmpty() ? "" : words.get(0).toUpperCase(Locale.ROOT);
+      if (verb.equals("BEGIN") || verb.equals("START") && head.equals("TRANSACTION")) {
+         state.begun = true;
+         return true;
       }
+      if (verb.equals("COMMIT") || verb.equals("END")) {
+         state.end(true);
+         return false;
+      }
+      if (verb.equals("ROLLBACK") || verb.equals("ABORT")) {
+         if (words.stream().anyMatch("TO"::equalsIgnoreCase)) state.rolledBackToSavepoint();
+         else state.end(false);
+         return false;
+      }
+      String[] to = null;
+      boolean local = false;
+      var config = SET_CONFIG.matcher(sql);
+      var block = IN_BLOCK.matcher(sql);
+      if (config.find()) to = unknownSlot(config.group(1));
+      else if (verb.equals("DO") && block.find()) to = unknownSlot(block.group(1));
+      else if (!words.isEmpty()) {
+         // SET SESSION ROLE, SET LOCAL ROLE, SET SESSION SESSION AUTHORIZATION: drop the scope word.
+         if (verb.equals("SET") && words.size() > 1 && (head.equals("LOCAL")
+               || head.equals("SESSION") && !words.get(1).equalsIgnoreCase("AUTHORIZATION"))) {
+            local = head.equals("LOCAL");
+            words.remove(0);
+            head = words.get(0).toUpperCase(Locale.ROOT);
+         }
+         boolean authorization = head.equals("AUTHORIZATION")
+            || head.equals("SESSION") && words.size() > 1 && words.get(1).equalsIgnoreCase("AUTHORIZATION");
+         if (verb.equals("DISCARD") && head.equals("ALL") || verb.equals("RESET") && authorization) to = new String[] {"", ""};
+         else if (verb.equals("RESET") && head.equals("ROLE")) to = new String[] {null, ""};
+         else if (verb.equals("SET") && head.equals("ROLE")) to = new String[] {null, value(words.subList(1, words.size()))};
+         else if (verb.equals("SET") && authorization)
+            to = new String[] {value(words.subList(head.equals("SESSION") ? 2 : 1, words.size())), ""};
+         else if (verb.equals("EXECUTE") && head.equals("AS") && words.size() > 1)
+            to = new String[] {value(words.subList(1, words.size())), ""};
+      }
+      if (to == null) return false;
+      state.change(to, local, state.begun || !autoCommit.getAsBoolean());
+      return true;
    }
 
-   /** The named user or roles, quotes removed; null for NONE or DEFAULT (back to the login's own). */
+   private static String[] unknownSlot(String setting) {
+      return setting.equalsIgnoreCase("role") ? new String[] {null, UNKNOWN} : new String[] {UNKNOWN, UNKNOWN};
+   }
+
+   /** The named user or roles, quotes removed; "" for NONE or DEFAULT (back to the login's own). */
    private static String value(List<String> words) {
+      // PostgreSQL also spells it SET role TO x and SET role = x.
+      if (words.size() > 1 && (words.get(0).equals("=") || words.get(0).equalsIgnoreCase("TO"))) words = words.subList(1, words.size());
       String value = String.join("", words).replace("'", "").replace("\"", "").replace("`", "");
-      return value.isEmpty() || value.equalsIgnoreCase("NONE") || value.equalsIgnoreCase("DEFAULT") ? null : value;
+      return value.equalsIgnoreCase("NONE") || value.equalsIgnoreCase("DEFAULT") ? "" : value;
    }
 
    private static String digest(String value) {

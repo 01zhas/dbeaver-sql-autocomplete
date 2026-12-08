@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learned SQL follows more role changes: `SET LOCAL ROLE` at transaction end, initialisation SQL, and two editors under different roles. When the role cannot be told (a rolled back `SET ROLE`, `set_config`, a `DO` block), nothing learned is shown or stored until `RESET ROLE` or reconnect (#170).
+
 ## 4.0.0-beta.3 — 2026-12-08
 
 Plug-in version `4.0.0.v202612081846-beta3`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta3).

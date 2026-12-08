@@ -81,6 +81,7 @@ final class FeedbackCollector implements AutoCloseable {
       // Value learning as it was when the statement ran: switching it on later must not learn this statement's values.
       boolean values = learnValues;
       String principal = Principals.tag(connection, dialect); // as it was when this was observed
+      if (Principals.unknown(principal)) return false;
       Runnable task = () -> collect(editorId, connection, principal, catalog, schema, sql, type, timestamp, values);
       return type == HistoryIndex.ObservationType.EXECUTION ? publish(task, MAX_QUEUED) : enqueue(task, MAX_QUEUED);
    }
@@ -111,6 +112,7 @@ final class FeedbackCollector implements AutoCloseable {
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String catalog, String schema, String sql, int separator) {
       boolean values = learnValues;
       String principal = Principals.tag(connection, dialect.getDialectId());
+      if (Principals.unknown(principal)) return false;
       return enqueue(() -> {
          String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
          if (masked.charAt(separator) != ';') return;

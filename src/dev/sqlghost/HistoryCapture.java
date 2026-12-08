@@ -69,15 +69,21 @@ public final class HistoryCapture implements BundleActivator {
             if (args[2] == null) {
                remember((DBCStatement) args[0]);
                temporary((DBCStatement) args[0]);
+            } else {
+               var session = ((DBCStatement) args[0]).getSession();
+               if (session != null) Principals.failed(session.getExecutionContext());
             }
             yield null;
          }
          case "handleTransactionCommit" -> {
+            Principals.committed(args[0]);
+            CompletionSession.knowledgeChanged();
             TEMP.committed(args[0]);
             catalogSettled(args[0]);
             yield null;
          }
          case "handleTransactionRollback" -> {
+            Principals.rolledBack(args[0], args[1] != null);
             CompletionSession.knowledgeChanged();
             TEMP.rolledBack(args[0]);
             catalogSettled(args[0]);
@@ -86,6 +92,8 @@ public final class HistoryCapture implements BundleActivator {
          case "handleTransactionAutocommit" -> {
             // Switching autocommit on commits the open transaction (JDBC setAutoCommit).
             if (Boolean.TRUE.equals(args[1])) {
+               Principals.committed(args[0]);
+               CompletionSession.knowledgeChanged();
                TEMP.committed(args[0]);
                catalogSettled(args[0]);
             }
@@ -238,6 +246,11 @@ public final class HistoryCapture implements BundleActivator {
    /** Also selects the principal of {@code context}: editors ask for the catalog before they read or write knowledge. */
    static String activeCatalog(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
       Principals.use(context);
+      return catalogOf(context);
+   }
+
+   /** The catalog alone, for work off the editor's thread: it must not change the editors' principal (#170). */
+   static String catalogOf(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
       var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
       return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
    }
@@ -273,13 +286,24 @@ public final class HistoryCapture implements BundleActivator {
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
-         Principals.executed(var1.getExecutionContext(), sql);
+         var execution = var1.getExecutionContext();
+         Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
          CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
          if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
-         KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
-            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
+         // Under the principal of the session that ran it, whatever another editor of the datasource asks for meanwhile.
+         Principals.as(execution, () -> KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
+            catalogOf(execution), activeSchema(execution)));
          CompletionSession.knowledgeChanged(); // and again once it is readable
+      }
+   }
+
+   private static boolean autoCommit(org.jkiss.dbeaver.model.exec.DBCExecutionContext context, boolean unknown) {
+      try {
+         var transactions = org.jkiss.dbeaver.model.DBUtils.getTransactionManager(context);
+         return transactions == null || transactions.isAutoCommit();
+      } catch (Exception | LinkageError e) {
+         return unknown;
       }
    }
 
@@ -289,14 +313,8 @@ public final class HistoryCapture implements BundleActivator {
          var session = statement.getSession();
          var context = session == null ? null : session.getExecutionContext();
          if (context == null) return;
-         TEMP.executed(context, statement.getQueryString(), () -> {
-            var transactions = org.jkiss.dbeaver.model.DBUtils.getTransactionManager(context);
-            try {
-               return transactions == null || transactions.isAutoCommit();
-            } catch (Exception e) {
-               return true; // unknown: treated as committed, so ON COMMIT DROP relations are not offered
-            }
-         }, activeSchema(context).isEmpty() ? null : activeSchema(context));
+         // Unknown autocommit: treated as committed, so ON COMMIT DROP relations are not offered.
+         TEMP.executed(context, statement.getQueryString(), () -> autoCommit(context, true), activeSchema(context).isEmpty() ? null : activeSchema(context));
       } catch (Exception | LinkageError e) {
          // Never disturb query execution; the relation is simply not offered.
       }

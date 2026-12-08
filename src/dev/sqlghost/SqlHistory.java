@@ -194,7 +194,7 @@ final class SqlHistory {
    }
 
    private void record(String var1, String var2, int var3, int var4, boolean var5) {
-      if (!var1.isEmpty() && var1.length() <= 1024 && var2.length() > 3 && var2.length() <= 512 && !var2.startsWith("--") && !var2.startsWith("/*")) {
+      if (!var1.isEmpty() && !Principals.unknown(var1) && var1.length() <= 1024 && var2.length() > 3 && var2.length() <= 512 && !var2.startsWith("--") && !var2.startsWith("/*")) {
          SqlHistory.Key var6 = new SqlHistory.Key(var1, normalize(var2));
          this.entries
             .merge(
