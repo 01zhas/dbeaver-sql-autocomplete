@@ -25,6 +25,7 @@ Unresponsive database after warm-up: 4.0 keeps 23 of 24 useful, max 55 ms (MEASU
 Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 #159 capitalized fragment added after VA-H2 (then 40 of 51, no longer a holdout); VA-WL stays 69. FAST passes.
 #163 CTE output column added (VA-H2 then 43 of 51, not a holdout). FAST passes.
+10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
 Lead next: #157 installed acceptance, database unavailable from startup, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.

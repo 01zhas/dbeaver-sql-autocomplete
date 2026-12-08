@@ -58,6 +58,8 @@ stop_dbeaver() {
 
 if [[ "${1:-}" == --restart ]]; then
   stop_dbeaver
+  # Large-document runs: replace the script while DBeaver cannot overwrite it.
+  [[ -f /tmp/prefill.sql ]] && cp /tmp/prefill.sql /home/qa/.local/share/DBeaverData/workspace6/General/Scripts/acceptance.sql
   start_dbeaver
   exit 0
 fi

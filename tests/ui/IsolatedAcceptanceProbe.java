@@ -83,7 +83,8 @@ public final class IsolatedAcceptanceProbe {
          return;
       }
       try {
-         bind();
+         // A large-document run keeps the prefilled script: binding would clear it.
+         if (!Boolean.getBoolean("sqlghost.keep") || !title().contains("<" + CONNECTION + ">")) bind();
          var checks = args.length > 1 ? List.of(args).subList(1, args.length) : List.of("VA-01", "VA-02", "VA-03", "VA-04", "VA-05");
          for (String check : checks) {
             int before = failures.size();
@@ -361,7 +362,9 @@ public final class IsolatedAcceptanceProbe {
     */
    private static void workload() throws Exception {
       String table = "QX_WVU_ZY_TSR_CRED_RHUB_REPORT";
-      clear();
+      // -Dsqlghost.keep=true: type at the end of the document already in the editor (large-document run).
+      if (Boolean.getBoolean("sqlghost.keep")) xdo("key", "ctrl+End");
+      else clear();
       for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
          String r = "r" + round + ".";
          step(r + "select", "SEL", "SELECT");

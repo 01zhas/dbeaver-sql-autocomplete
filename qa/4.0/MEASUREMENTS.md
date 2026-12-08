@@ -83,3 +83,9 @@ CTE, subquery shapes and a mixed-case table, one run per version, plug-in not ch
 v3.3.0 33, 4.0 37 (misses 18 -> 14, 1.3x). A first attempt was discarded because the harness typed invalid SQL
 (DBeaver's auto-closed bracket). Missed by 4.0 in every round: the mixed-case table by a lowercase fragment (#159) and
 a CTE's output column after its alias. The two holdouts (1.3x and 1.4x) do not support a 5x claim.
+
+## Large document in an installed DBeaver (10,000 lines, `ff23e7b` against v3.3.0)
+
+Script prefilled while DBeaver was stopped, VA-WL typed at its end, 2 rounds, one run per version. Useful of 48: 17 and
+39. First round after opening: suggestions missing or 0.4-2.3 s late for the first steps in both versions; the second
+round is back to about 1-160 ms. The same restart with a small script showed no such delay. Cause not established.
