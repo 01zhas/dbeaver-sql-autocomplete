@@ -100,3 +100,18 @@ round is back to about 1-160 ms. The same restart with a small script showed no 
 | STANDARD | pass | pass (5b8edc1) |
 
 One run each; shared host, so latencies are not performance evidence.
+
+## Slow connection and server-side requests (2026-12-08, 2a2fc77)
+
+VA-WL, 3 rounds, one run per arm, StarRocks audit log. Statement counts include DBeaver's own queries.
+
+| | v3.3.0 | 4.0 |
+|---|---|---|
+| Direct: statements / information_schema / SHOW | 238 / 12 / 169 | 209 / 13 / 130 |
+| 300 ms per reply: statements / information_schema / SHOW | 218 / 13 / 136 | 200 / 13 / 96 |
+| 300 ms per reply: useful of 72 | 41 | 67 |
+| First table list after `schema.` | 1.0 s | 3.2 s (9 s wait run) |
+| First `lower(` ghost | 0.5 s | 2.0 s |
+
+SHOW statements fell 23-29%; no 5x reduction. #162 stays open: the single lane is still running or holding lookups for the
+half-typed word when the schema's listing is requested. The log also repeats identical exact-name lookups.

@@ -31,5 +31,7 @@ Owner contract (#152): wired. Evidence: STANDARD pass on 5b8edc1; case-fold fix 
 53/54, arm w3); VA-WL 69/72 on w2. Parity with pre-wiring, not an improvement; spent holdout, not generalisation.
 Open: learned row above column after one run (new issue); editor still owns list opening and owned rows; weights
 untuned; knowledge gaps #166.
-Next: STANDARD on the head, delayed/unavailable DB with request counts (#162), fresh holdout, 4.0 PR for review.
+STANDARD pass on 2a2fc77. Slow run: useful 41 -> 67 of 72; #162 open (table list 3.2 s vs 1.0 s, repeated exact lookups).
+Next: #162 (do not queue case variants ahead of the caret lookup; stop repeats), #167, unavailable-from-startup run,
+fresh holdout, 4.0 PR for review.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.
