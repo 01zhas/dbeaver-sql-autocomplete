@@ -12,6 +12,9 @@ discriminate from 3.3.0 (QA contract C); cold-start recall; ranking; 4.0 PR for 
 #172 (owner: typing flicker): reuse session merged (4196d11): FAST, STANDARD 493/0, installed VA 12/12, VA-158,
 replay 69/72. NOT proven installed: flicker probe (test/4.0-172-flicker) still being built; requirements 3, 6, 8 partial.
 beta.2 waits for installed RED on beta.1 and GREEN on the fix. #164 is DBeaver's partitioner (MEASUREMENTS.md).
+#172 at 74ef21d (integrated): FAST, STANDARD 493/0, installed VA 12/12, VA-158, replay 69/72, role isolation GREEN;
+flicker.sh 57 checks, 4 RED, all "zero JDBC requests" (first-time dropdown type-label lookups; per-run set varies).
+beta.2 NOT published: owner asked for passing checks; awaiting the owner's ruling on those lookups.
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
