@@ -40,7 +40,7 @@ final class SuggestionPicker extends PopupDialog {
    private int stickyWidth;
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading, suspended, navigated;
+   private boolean loading, suspended, navigated, stale = true;
    private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
@@ -439,7 +439,15 @@ final class SuggestionPicker extends PopupDialog {
          if (rows != null && !rows.isDisposed()) { refresh(); preload(); }
       }
    }
+   /** #172: the same list for a longer or shorter word, in place: no loading state, no new details for the same row. */
+   void narrow(List<CompletionChoices.Choice> rows) {
+      navigated = false;
+      update(rows, false);
+   }
+   /** The rows on screen, or null while they are stale. */
+   List<CompletionChoices.Choice> shown() { return suspended ? null : choices; }
    void suspend() {
+      stale = true;
       suspended = true;
       navigated = false;
       selectionRevision++; preloadRevision++;
@@ -491,7 +499,12 @@ final class SuggestionPicker extends PopupDialog {
       rows.redraw();
       updateStatus();
       fit();
-      if (!java.util.Objects.equals(previous, selected()) || info == null) showDetails();
+      if (stale || !sameTarget(previous, selected())) { stale = false; showDetails(); }
+   }
+   /** Typing changes what a row inserts, not what it names. */
+   private static boolean sameTarget(CompletionChoices.Choice a, CompletionChoices.Choice b) {
+      return a == b || a != null && b != null && a.label().equals(b.label()) && java.util.Objects.equals(a.column(), b.column())
+         && java.util.Objects.equals(a.function(), b.function());
    }
    private void updateStatus() {
       if (status == null || status.isDisposed()) return;

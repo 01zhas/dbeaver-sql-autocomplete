@@ -80,6 +80,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    /** The rest of a suggestion after Right Arrow accepted its first token. */
    private GhostTextAddIn.Preview acceptedRemainder;
    private long revision;
+   /** #172: the computation typing may continue, the caret it fully answers, and whether its views are on screen. */
+   private CompletionSession session;
+   private GhostTextAddIn.Context answered;
+   private boolean rebased;
+   /** The document stamp of the last edit handled; a caret event with a newer one is part of that edit. */
+   private long documentStamp;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long partitionRetryRevision = -1;
    private PostgresPartitions postgresPartitions;
@@ -112,22 +118,103 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
     * DBeaver's auto-closed brackets and quotes (linked mode), Undo and other document edits change the text silently.
     */
    private final org.eclipse.jface.text.ITextListener onModify = change -> {
-      if (change.getDocumentEvent() == null) return; // a redraw or presentation update, not an edit
+      var event = change.getDocumentEvent();
+      if (event == null) return; // a redraw or presentation update, not an edit
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
-      if (preview != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
-         HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
       this.revision++;
       this.dismissed = null;
-      if (automaticPicker && picker != null && previousPicker != null) {
-         cancelPrediction();
-         cancelMetadata(); clearPreview();
-         picker.suspend();
-      } else this.clear();
+      this.documentStamp = documentStamp();
+      String added = event.getText() == null ? "" : event.getText();
+      var view = continued(event.getOffset(), event.getLength(), added);
+      // #172: typing the ghost is not ignoring it.
+      if (preview != null && CompletionSession.ignores(preview.choice(), added, view)
+            && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
+         HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
+      answered = null;
+      if (view != null) apply(view, previousPicker);
+      else {
+         session = null;
+         rebased = false;
+         if (automaticPicker && picker != null && previousPicker != null) {
+            cancelPrediction();
+            cancelMetadata(); clearPreview();
+            picker.suspend();
+         } else this.clear();
+      }
       this.continuationContext = previousPicker;
       this.automaticPickerRevision = this.revision;
       this.scheduleRefresh();
    };
+
+   private long documentStamp() {
+      return viewer != null && viewer.getDocument() instanceof org.eclipse.jface.text.IDocumentExtension4 document
+         ? document.getModificationStamp() : 0;
+   }
+
+   private CompletionSession.Stamp stamp(String connection) {
+      var execution = editor.getExecutionContext();
+      return CompletionSession.Stamp.of(connection, execution == null || !execution.isConnected() ? -1 : execution.getContextId());
+   }
+
+   private boolean unchangedScope(Context context) {
+      return session == null || session.stamp.equals(stamp(context.connection()));
+   }
+
+   /** The session's view after an edit ending at its caret, or null when the edit is anything else. */
+   private CompletionSession.View continued(int offset, int removed, String inserted) {
+      if (session == null || snippetSession || !providerActive || nativeAssistActive
+            || widget.getSelectionCount() != 0 || widget.getBlockSelection()) return null;
+      int start = session.caret.offset() - removed;
+      if (start < 0 || start > widget.getCharCount()) return null;
+      if (viewer instanceof ITextViewerExtension5 view) start = view.widgetOffset2ModelOffset(start);
+      return start == offset ? session.edit(removed, inserted, revision, stamp(session.caret.connection())) : null;
+   }
+
+   /** Replaces both surfaces with what the session knows for the new caret; nothing still valid is cleared meanwhile. */
+   private void apply(CompletionSession.View view, Context previousPicker) {
+      cancelPrediction();
+      cancelMetadata();
+      session = view.session();
+      var context = view.caret();
+      var inline = view.inline();
+      boolean remainder = preview != null && preview == acceptedRemainder;
+      if (inline == null) clearPreview();
+      else if (inline.suffix().indexOf('\n') < 0) {
+         releaseMultilineSpace();
+         preview = new Preview(context, inline, false);
+         widget.redraw();
+      } else if (reservedLine >= 0) {
+         preview = new Preview(context, inline, false);
+         widget.redraw();
+      } else {
+         clearPreview();
+         show(context, inline, 0); // a restored multiline ghost needs its room again
+      }
+      if (remainder) acceptedRemainder = preview;
+      boolean covered = view.covered();
+      var rows = view.rows();
+      if (picker != null && automaticPicker) {
+         if (rows != null && SurfaceSelector.continuesList(previousPicker, context, valuePicker)
+               && !SurfaceSelector.closesAutomaticList(true, false, rows)) {
+            pickerContext = context;
+            picker.narrow(rows);
+         } else {
+            covered = false;
+            picker.suspend();
+         }
+      } else if (picker != null) {
+         closePicker();
+         covered = false;
+      } else if (rows != null && !rows.isEmpty()) covered = false;
+      rebased = true;
+      if (covered) answered = context;
+   }
+
    private final CaretListener onCaret = var1 -> {
+      if (documentStamp() != this.documentStamp) {
+         this.scheduleRefresh(); // onModify has not seen this edit yet
+         return;
+      }
       if (this.preview != null && this.preview.context().offset() != this.widget.getCaretOffset()
          || this.pickerContext != null && this.pickerContext.offset() != this.widget.getCaretOffset()
             && !(automaticPicker && continuationContext != null && automaticPickerRevision == revision)) {
@@ -137,7 +224,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.scheduleRefresh();
    };
    private final org.eclipse.swt.events.VerifyListener beforeTextChange = event -> {
-      if (this.reservedLine >= 0) clearPreview();
+      // Typing the first line of a multiline ghost keeps its reserved room.
+      if (this.reservedLine >= 0 && !(preview != null && event.start == event.end && event.start == preview.context().offset()
+            && !event.text.isEmpty() && event.text.indexOf('\n') < 0 && preview.choice().suffix().startsWith(event.text))) clearPreview();
    };
    private final org.eclipse.jface.text.IViewportListener viewportChanged = top -> {
       if (preview != null && preview.choice().suffix().indexOf('\n') >= 0) clearPreview();
@@ -175,6 +264,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          if (current != null && !current.display.isDisposed()) {
             current.display.asyncExec(() -> {
                if (current.enabled && current.widget != null && !current.widget.isDisposed()) {
+                  current.answered = null; // new data
                   current.scheduleRefresh();
                }
             });
@@ -205,6 +295,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             this.widget = this.viewer.getTextWidget();
             if (this.widget != null && !this.widget.isDisposed()) {
                this.inlinePainter = this.editor.getSuggestionTextPainter();
+               this.documentStamp = documentStamp();
                this.viewer.addTextListener(this.onModify);
                this.widget.addCaretListener(this.onCaret);
                this.widget.addPaintListener(this.painter);
@@ -384,6 +475,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             else this.closePicker();
          }
 
+         // #172: this caret was answered from the session; nothing is analyzed, generated or fetched again.
+         if (var1.equals(answered) && unchangedScope(var1)) {
+            CompletionSession.REUSED.incrementAndGet();
+            return;
+         }
+         answered = null;
+
          cancelPrediction();
          diagnosticId = PredictionDiagnostics.nextId();
          diagnosticStart = System.nanoTime();
@@ -393,6 +491,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          EditorSnapshot snapshot = editorSnapshot(var3);
          if (var2 && !automaticPicker) {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
+            CompletionSession.ANALYSES.incrementAndGet();
             refreshResolved(new RequestContext(var1, var3, statement, statement == null ? null
                : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), null, true, Long.MAX_VALUE));
          } else if (snapshot != null && (var2 || EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor()))) {
@@ -403,6 +502,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS);
             prediction = predictor.submit(() -> {
                var statement = snapshot.resolve();
+               CompletionSession.ANALYSES.incrementAndGet();
                var analysis = statement == null ? null
                   : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2);
                var semantic = var2 || statement == null || System.nanoTime() >= deadline ? null
@@ -649,6 +749,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          in.namesComplete = names.complete();
          in.namesPending = names.loadIfNeeded() != null;
       }
+      in.partial = fragments != null && !fragments.complete() || schemas != null && !schemas.complete()
+         || sourceMetadata.stream().anyMatch(result -> !result.complete())
+         || target != null && target.localColumns() == null && (names == null || !names.complete())
+         || !joinSite.sites().isEmpty();
       if (fragments != null) {
          in.fragments = fragments.names();
          in.fragmentsPending = fragments.loadIfNeeded() != null;
@@ -743,6 +847,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       String prefix = partial(sql, cursor, analysis, in.sources);
       String typed = context.offset() > 0 ? widget.getText(context.offset() - 1, context.offset() - 1) : "";
       var ui = display;
+      var stamp = stamp(context.connection());
+      CompletionSession.GENERATIONS.incrementAndGet();
       prediction = predictor.submit(() -> {
          // A list is complete; replay and the model always work within the time budget.
          long limit = deadline == Long.MAX_VALUE
@@ -759,9 +865,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             if (engine != null) function = reported.best(engine, limit);
          }
          var request = captured.ranking(prefix, familiar, list, list ? Long.MAX_VALUE : limit);
-         var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(request,
-            new RecommendationOrchestrator.Rules(list, list ? LIST_LIMIT : 0, context.endsLine(),
-               EditorPredictionEligibility.continuesName(typed), function));
+         var rules = new RecommendationOrchestrator.Rules(list, list ? LIST_LIMIT : 0, context.endsLine(),
+            EditorPredictionEligibility.continuesName(typed), function);
+         var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(request, rules);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
             if (!currentPrediction(context, generation)) {
@@ -777,7 +883,26 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             previousPrediction = engine == null ? null : new PredictionEngine.Previous(engine, result);
             var rows = list ? SurfaceSelector.listRows(in.arguments.signature(), offer.rows(), prefix) : null;
             boolean loading = in.namesPending || in.fragmentsPending || in.schemasPending || in.joinsPending || in.sourcesPending;
-            render(context, modelOffset, top == null ? null : RecommendationOrchestrator.choice(top), rows, loading);
+            var ghost = top == null ? null : RecommendationOrchestrator.choice(top);
+            // #172: a ghost carried over by typing is replaced by a better one, never by nothing or by less of itself.
+            if (preview != null && preview.context().equals(context) && (rebased || loading) && unchangedScope(context)
+                  && (ghost == null || preview.choice().suffix().startsWith(ghost.suffix()))) ghost = preview.choice();
+            // While lookups are pending, a narrowed list does not lose rows it already shows.
+            var kept = loading && rebased && picker != null && rows != null && context.equals(pickerContext) ? picker.shown() : null;
+            if (kept != null && kept.stream().map(CompletionChoices.Choice::label).toList()
+                  .containsAll(rows.stream().map(CompletionChoices.Choice::label).toList())) rows = kept;
+            render(context, modelOffset, ghost, rows, loading);
+            rebased = false;
+            // Only opening keywords and verified names can be known to be complete.
+            boolean complete = !loading && !in.knowledgePending && offer.snapshot().pendingProviders().isEmpty()
+               && offer.snapshot().ranked().size() < LIST_LIMIT
+               && offer.snapshot().ranked().stream().noneMatch(c -> c.sources().contains(Recommendation.Source.SAVED_METADATA))
+               && (predict ? prefix.length() >= 2 && !in.partial && (in.sequence == null || in.sequence.missing().isEmpty())
+                     && in.arguments.signature() == null
+                  : in.owned != null && in.ownedType == Recommendation.Type.KEYWORD);
+            session = CompletionSession.start(context, stamp, preview == null ? null : preview.choice(),
+               new CompletionSession.Computed(request, offer.snapshot().ranked(), offer.inlineEdits(), rules,
+                  in.arguments.signature(), complete), session);
          });
       });
    }
@@ -1132,10 +1257,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       Context context = writable && !popupFocused && modifiers == 0 && (shown != null || pendingPicker) ? currentContext() : null;
       boolean visible = shown != null && (shown.choice().suffix().indexOf('\n') < 0 || fitsMultilinePreview(shown.context(), shown.choice().suffix()))
          && (!shown.nativePaint() || inlinePainter != null && inlinePainter.hasContentToShow());
+      // #172: a ghost computed before a role, knowledge or connection change is never accepted.
       var action = GhostKeyAcceptance.action(key, modifiers, writable, popupFocused, visible,
-         shown != null && shown.context().equals(context), nativeAssistActive, pendingPicker);
+         shown != null && shown.context().equals(context) && unchangedScope(context), nativeAssistActive, pendingPicker);
       switch (action) {
-         case DISMISS_STALE -> clearPreview();
+         case DISMISS_STALE -> {
+            clearPreview();
+            answered = null;
+            scheduleRefresh();
+         }
          case DISMISS -> {
             dismissed = context;
             if (context != null && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) {
@@ -1213,7 +1343,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             this.display.asyncExec(() -> {
                if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
                   this.widget.setFocus();
-                  if (selectedContext != null && selectedContext.equals(this.currentContext(true))) {
+                  if (selectedContext != null && selectedContext.equals(this.currentContext(true)) && unchangedScope(selectedContext)) {
                      this.insert(selectedContext, var2x, false);
                   }
                }
@@ -1405,7 +1535,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                String remaining = suffix.substring(added);
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
                   choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
-               if (preview != null && preview.context().equals(after)) acceptedRemainder = preview;
+               if (preview != null && preview.context().equals(after)) {
+                  acceptedRemainder = preview;
+                  session = CompletionSession.start(after, stamp(after.connection()), preview.choice(),
+                     CompletionSession.Computed.GHOST_ONLY, null);
+               }
             }
             scheduleRefresh();
          }
@@ -1449,6 +1583,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void clear() {
+      session = null;
+      answered = null;
+      rebased = false;
       cancelPrediction();
       this.closePicker();
       this.continuationContext = null;
