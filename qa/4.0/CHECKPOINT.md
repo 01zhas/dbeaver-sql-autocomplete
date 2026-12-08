@@ -13,6 +13,9 @@ re-sort per key, metadata timer postponed); #170; #168; StarRocks name saving; V
 and ranking; mutation gate; Codex review of PR #171.
 Also integrated: #178 (list rows read only the table type; repeats 29 -> 3 in the installed run; intermittent flicker
 precondition #179), #176 (column details dropped after DDL; unit-tested only). Closed as already released: #165, #147.
+Later: cold-start columns before FROM (VA-152C) and #174 SQL Server brackets (unit-tested only, limit #180); branch
+build passed STANDARD 493/0, flicker 84/0, VA 13/13. Replay, VA-158, role isolation and 3.3.0 upgrade/rollback passed
+before #174; upgrade from beta.2 needs a version bump first.
 beta.3 candidate is not published: waiting for the owner to say whether it ships as a pre-release only, like beta.1/2.
 
 History below is chronological and partly superseded.
