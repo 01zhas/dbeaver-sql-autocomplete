@@ -27,11 +27,9 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 #163 CTE output column added (VA-H2 then 43 of 51, not a holdout). FAST passes.
 10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
 #165 (deleted saved names served from memory) fixed. Learning matrix and saved-name isolation tests added.
-Owner contract (#152): wired. Evidence: STANDARD pass on 5b8edc1; case-fold fix on top (FAST, installed VA 12/12, VA-HO
-53/54, arm w3); VA-WL 69/72 on w2. Parity with pre-wiring, not an improvement; spent holdout, not generalisation.
-Open: learned row above column after one run (new issue); editor still owns list opening and owned rows; weights
-untuned; knowledge gaps #166.
-STANDARD pass on 2a2fc77. Slow run: useful 41 -> 67 of 72; #162 open (table list 3.2 s vs 1.0 s, repeated exact lookups).
-Next: #162 (do not queue case variants ahead of the caret lookup; stop repeats), #167, unavailable-from-startup run,
-fresh holdout, 4.0 PR for review.
+Owner contract (#152): wired; #162, #167, consultation findings 1 and 3 and the evaluation harness merged (6b82373, FAST).
+Installed on 093a065: STANDARD, VA 12/12, replay 69/72, slow 68/72 with the table list at 1.08 s.
+Decisions: CONSULTATION-DECISIONS.md. Evaluation: tests/eval, `EvalHarness run dev|compare` (not an independent holdout).
+Running: cold-start candidate generation (SELECT list, PARTITION BY); #166 scope and join persistence.
+Open: #168, #164, #156, #158 checklist, #157 installed, unavailable-from-startup, native comparison, 4.0 PR, review, gates.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

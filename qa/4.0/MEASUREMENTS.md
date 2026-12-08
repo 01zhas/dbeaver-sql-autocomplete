@@ -115,3 +115,23 @@ VA-WL, 3 rounds, one run per arm, StarRocks audit log. Statement counts include 
 
 SHOW statements fell 23-29%; no 5x reduction. #162 stays open: the single lane is still running or holding lookups for the
 half-typed word when the schema's listing is requested. The log also repeats identical exact-name lookups.
+
+## After the #162 and #167 fixes (2026-12-08, 093a065, installed, one run, shared host)
+
+| | before | after | v3.3.0 |
+|---|---|---|---|
+| 300 ms: first table list after `schema.` | 3.2 s | 1.08 s | 1.0 s |
+| 300 ms: first `lower(` ghost | 2.0 s | 0.53 s | 0.5 s |
+| 300 ms: useful of 72 / SHOW statements | 67 / 96 | 68 / 84 | 41 / 136 |
+| Direct: useful of 72 | 69 | 69 | 39 |
+
+STANDARD pass; installed acceptance 12/12 (#168 did not recur).
+
+## Headless evaluation baseline (`EvalHarness`, 30 synthetic groups written by an agent: not an independent holdout)
+
+| dev split | candidate recall | recall@1 | MRR | inline correct / wrong |
+|---|---|---|---|---|
+| no history | 0.534 | 0.349 | 0.391 | 0.204 / 0.067 |
+| after 1 execution | 0.887 | 0.861 | 0.871 | 0.770 / 0.036 |
+
+The inline gate and case-fold fixes (6b82373) change no metric on this corpus.
