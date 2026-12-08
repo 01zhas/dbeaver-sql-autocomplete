@@ -47,15 +47,23 @@ public final class EvalHarness {
    }
 
    static List<Group> load(String split) throws IOException {
+      return load(Path.of("tests/eval", split + ".sql"));
+   }
+
+   /** Told the nanoseconds of every request: engine time only, no UI and no JDBC. */
+   static java.util.function.LongConsumer timing = nanos -> {};
+
+   static List<Group> load(Path file) throws IOException {
       var groups = new ArrayList<Group>();
       Group group = null;
       var sql = new StringBuilder();
-      for (String line : Files.readAllLines(Path.of("tests/eval", split + ".sql"))) {
+      for (String line : Files.readAllLines(file)) {
          if (line.startsWith("#")) continue;
          if (line.startsWith("== ")) {
             groups.add(group = new Group(line.substring(3), new LinkedHashMap<>(), new ArrayList<>(), new ArrayList<>()));
          } else if (line.startsWith("table ")) {
-            var parts = line.split(" ");
+            // Tabs after "table " when names contain spaces.
+            var parts = line.indexOf('\t') < 0 ? line.split(" ") : ("table\t" + line.substring(6)).split("\t");
             group.tables().put(parts[1], List.of(parts).subList(2, parts.length));
          } else if (line.startsWith("fk ")) {
             group.keys().add(line.substring(3).split("[.=]"));
@@ -281,8 +289,12 @@ public final class EvalHarness {
    /** The rank in the requested list, whether the pool held the edit, and the ghost shown while typing. */
    private static Row measure(Session session, Variant variant, String id, int state, String typed, boolean abstain,
          BiPredicate<Recommendation, String> right) {
+      long start = System.nanoTime();
       var asked = request(session, typed, true, variant);
+      long between = System.nanoTime();
       var typing = request(session, typed, false, variant);
+      timing.accept(between - start);
+      timing.accept(System.nanoTime() - between);
       boolean generated = false;
       int rank = 0;
       if (asked != null && !abstain) {
@@ -328,6 +340,11 @@ public final class EvalHarness {
 
    /** Each statement is replayed after 0, 1 and 2 successful executions of itself, on top of everything before it. */
    static List<Row> replay(List<Group> groups, Variant variant) throws Exception {
+      return replay(groups, variant, 0, 1, 2);
+   }
+
+   /** The same with the given, ascending, numbers of earlier executions. */
+   static List<Row> replay(List<Group> groups, Variant variant, int... states) throws Exception {
       PredictionEngine.multiline = () -> true;
       var rows = new ArrayList<Row>();
       for (var group : groups) {
@@ -340,9 +357,10 @@ public final class EvalHarness {
                      probe.oneOf().stream().anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())
                         && matches(candidate, prefix, name, name))));
                } else {
-                  for (int state = 0; state <= 2; state++) {
+                  int executed = 0;
+                  for (int state : states) {
+                     for (; executed < state; executed++) session.execute((String) step);
                      statement(session, variant, (String) step, "s" + number, state, rows);
-                     if (state < 2) session.execute((String) step);
                   }
                }
             }

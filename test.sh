@@ -7,12 +7,12 @@ case "$mode" in
   release) exec "${QA_PYTHON:-python3}" qa/release-gate.py "$@" ;;
   memory|soak) exec bash qa/benchmark.sh "$mode" "$@" ;;
   mutation) exec "${QA_PYTHON:-python3}" qa/mutation.py "$@" ;;
-  fast|smoke|legacy|standard|acceptance|integration|performance|public-quality|editor) ;;
+  fast|smoke|legacy|standard|acceptance|integration|performance|public-quality|editor|corpus|audit) ;;
   *) printf 'Unknown test suite %s\n' "$mode" >&2; exit 2 ;;
 esac
 plugins=${DBEAVER_PLUGIN_DIR:-${DBEAVER_DIR:+$DBEAVER_DIR/plugins}}
 : "${plugins:?Set DBEAVER_PLUGIN_DIR or DBEAVER_DIR}"
-if [[ "$mode" != editor && "$mode" != fast ]]; then : "${SQLITE_JAR:?Set SQLITE_JAR}"; fi
+if [[ ! "$mode" =~ ^(editor|fast|corpus|audit)$ ]]; then : "${SQLITE_JAR:?Set SQLITE_JAR}"; fi
 if [[ "$mode" == integration ]]; then
   if [[ "${1:-}" == --containers ]]; then
     shift
@@ -30,6 +30,9 @@ if [[ "$mode" == integration ]]; then
 fi
 output=$(mktemp -d)
 trap '"${QA_PYTHON:-python3}" -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$output"' EXIT
+if [[ "$mode" == audit && -z "${QA_JAR:-}${QA_ARTIFACT:-}" ]]; then
+  printf '%s\n' 'audit runs a frozen candidate: set QA_JAR or QA_ARTIFACT (qa/4.0/AUDITOR.md)' >&2; exit 2
+fi
 bundle=build/sql-ghost-text-experimental.jar
 dependencies=build/dependencies
 if [[ -n "${QA_CLASSES:-}" ]]; then
@@ -106,6 +109,14 @@ run_editor() {
 }
 if [[ "$mode" == editor ]]; then
   run_editor
+  exit
+fi
+if [[ "$mode" == corpus || "$mode" == audit ]]; then
+  [[ $# -gt 0 ]] || { printf 'Usage: ./test.sh %s DIRECTORY\n' "$mode" >&2; exit 2; }
+  javac --release 21 -nowarn -sourcepath tests -cp "$classpath" -d "$output" tests/dev/sqlghost/CorpusEval.java
+  # Anything a run writes goes to the temporary directory; a crash report must not hold fixture text.
+  java -XX:-CreateCoredumpOnCrash -XX:ErrorFile=/dev/null -XX:-HeapDumpOnOutOfMemoryError -Duser.home="$output" \
+    -Djava.io.tmpdir="$output" -cp "$output:$classpath" dev.sqlghost.CorpusEval "$mode" "$@"
   exit
 fi
 if [[ "$mode" == fast ]]; then
