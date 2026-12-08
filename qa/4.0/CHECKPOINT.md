@@ -21,7 +21,8 @@ rank 61 -> 1, ghosts 13 -> 15, 23/24 both). The saved metadata index is opt-in a
 Slow database (300 ms): schema and column cold cases match v3.3.0; the first table list after `schema.` takes 2.9 s
 against 1.0 s (#162, open).
 
-Lead next: #157 installed acceptance, critical and unavailable database, document
+Unresponsive database after warm-up: 4.0 keeps 23 of 24 useful, max 55 ms (MEASUREMENTS.md).
+Lead next: #157 installed acceptance, database unavailable from startup, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

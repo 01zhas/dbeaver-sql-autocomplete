@@ -69,3 +69,10 @@ VA-WL, StarRocks through a latency proxy, one run per version, 3 rounds: 41 -> 6
 10 -> 19 of 24, but 4.0 is later on the cold schema name and misses the first table list after `schema.` and the first
 columns after `alias.`, which v3.3.0 shows after 1.0 and 1.3 s. This is a regression. Critical and unavailable database
 profiles are not measured.
+
+## Unresponsive database (`dabd341` against v3.3.0)
+
+VA-WL, one round on a working StarRocks, then one round in the same DBeaver with every server reply held back
+indefinitely; one run per version. Useful of 24: v3.3.0 10 warm / 16 stalled, 4.0 23 / 23, 4.0 maximum 55 ms while
+stalled. Each version's DBeaver log had one line mentioning `dev.sqlghost`; its content was not captured. A stall
+shorter than the cache lifetime only: a database unavailable from startup is not measured.
