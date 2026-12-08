@@ -69,3 +69,28 @@ Evaluation: freeze training, development and evaluation partitions by schema and
 training (Spider, SParC and BIRD splits already used for tuning must not leak into training). Compare existing engine,
 + n-gram priors, + structural patterns, + personal knowledge: candidate recall, top-1/5, MRR, syntax correctness,
 snippet usefulness, keystrokes, generalization, memory, latency. Keep only what measurably helps unseen SQL.
+
+## Workstream H: adaptive recommendation and low-latency optimization (owner addition, 2026-12-08)
+
+Starts after F (dialect intelligence) and G (pretraining). Most useful recommendation with the least computation,
+metadata access and typing.
+
+1. Cascade L0 validated reuse, L1 incremental filtering and Backspace restore, L2 local retrieval, L3 full pipeline,
+   L4 asynchronous metadata. Fast paths only with established correctness, scope, coverage and ranking equivalence; one
+   ranker, semantic safety never bypassed.
+2. Evaluate, keep only measured wins: memoization with dependency invalidation, incremental ranking, cached invariant
+   features, top-K, prefix/fragment indexes, provider reuse, bounded caches, score-bound early exit, speculation.
+3. Personalization: MRU, MFU, frecency with decay, document and session working sets, per-clause use. Lexical match,
+   semantics, authorization and scope stay above popularity.
+4. Aliases: observed, user conventions, name fragments, initials, camel/underscore splits, join role; no collisions or
+   reserved words; table, subquery, CTE, expression; learned from acceptance and execution.
+5. Proactive: next clause, predicates, typed functions/operators, joins, GROUP BY/ORDER BY, patterns, date filters,
+   partition/index awareness, next table. Bounded, cancellable, lower priority, no extra remote traffic.
+6. Learning: pretrained priors plus user evidence per datasource, dialect, principal, context and working set; separate
+   ignored from manually typed; no single-execution overfit; rejected suggestions cannot dominate.
+7. Measure: ranker and pipeline calls, parser and provider executions, reuse and cache hit ratios, P50/P95/P99, JDBC
+   requests, CPU, allocations, top-1/5, MRR, coverage, keystrokes, personalization after 1/5/10/50/100 executions,
+   prolonged use and restart. Ablations per mechanism; compare incremental answers with fresh ones where equivalence is
+   claimed.
+8. Study established algorithms and open-source/IDE techniques first; group findings into issues under #152; highest
+   impact first; consult ChatGPT on hard trade-offs.
