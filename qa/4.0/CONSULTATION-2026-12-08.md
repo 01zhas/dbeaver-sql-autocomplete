@@ -60,7 +60,7 @@ expected text was in the ghost or the list without a keypress.
 | Holdout 1, before any change in response to it | 44/54 | 47/54 | 1.4x fewer misses; now spent |
 | Holdout 2, likewise | 33/51 | 37/51 | 1.3x fewer misses; now spent |
 | Replay with 300 ms added per server reply | 41/72 | 67/72 | |
-| First table list after `schema.`, 300 ms | 1.0 s | 3.2 s | **regression**, #162 |
+| First table list after `schema.`, 300 ms | 1.0 s | 3.2 s | **regression**, #162; unmerged fix reports 1.08 s |
 | First `lower(` ghost, 300 ms | 0.5 s | 2.0 s | **regression** |
 | Server `SHOW` statements, direct / 300 ms | 169 / 136 | 130 / 96 | includes DBeaver's own |
 | Wiring both surfaces to one ranker, holdout 1 rerun | 53/54 before | 53/54 after | no quality gain |
@@ -255,8 +255,13 @@ lane is still working through lookups for the half-typed schema word (prefix, fr
 the schema's listing is requested. Identical exact-name lookups are later sent repeatedly. `SHOW` count fell only
 23-29%.
 
-**4. Root cause.** Confirmed: head-of-line blocking by obsolete multi-round-trip work; case variants multiply it.
-Not identified: which caller repeats the exact-name lookups (under investigation).
+**4. Root cause (corrected after this document was first written).** My first reading of the server log, obsolete
+half-typed lookups blocking the lane, was mostly wrong. A later investigation found the main cause: a metadata-index
+identity check of 7 round trips running on the same lane (`MetadataSuggestions.indexLoaded`). The repeated exact-name
+lookups came from column-detail reads (`ColumnInspector`). A fix on `fix/4.0-162-slow-listing` (`51f37f7`, not merged
+at the time of writing) defers the check until 10 s idle and reads a table's columns once: reported 1.08 s against
+1.02 s for 3.3.0, one run on a shared host. The check still cannot be interrupted once started, so the general
+question below stands: optional work competes with the caret on one connection.
 
 **5. Constraints.** No unbounded queues or catalogue scans, no inactive polling, request count should fall, DBeaver
 owns the execution context.
