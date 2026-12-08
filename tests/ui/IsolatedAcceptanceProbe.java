@@ -100,6 +100,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
                   case "VA-152C" -> columnsBeforeFrom();
+                  case "VA-176" -> freshAfterDdl();
                   case "VA-142" -> snippetUndo();
                   case "VA-142H" -> snippetHistory();
                   case "VA-142D" -> snippetDisposal();
@@ -249,6 +250,40 @@ public final class IsolatedAcceptanceProbe {
       Thread.sleep(800);
       if (!saved().equalsIgnoreCase("SELECT amount")) throw new AssertionError("inserted: " + saved());
       xdo("key", "Escape");
+   }
+
+   /**
+    * #175, #176, #178: after the plug-in has cached a table list, columns and row labels, DDL run in the editor is
+    * reflected: a created, renamed or dropped name is offered or no longer offered, and a changed column type is shown.
+    */
+   private static void freshAfterDdl() throws Exception {
+      execute("DROP TABLE IF EXISTS sg_ddl_one");
+      execute("DROP TABLE IF EXISTS sg_ddl_two");
+      execute("CREATE TABLE sg_ddl_one (alpha_old integer)");
+      expect(list("SELECT * FROM sg_ddl_", true, "sg_ddl_one"), "sg_ddl_one", "first table list");
+      var before = list("SELECT * FROM sg_ddl_one WHERE alp", true, "alpha_old");
+      expect(before, "alpha_old", "first column list");
+      Thread.sleep(2000); // row labels load after the list
+      System.out.println("  labels before: " + labels(false, "alpha_old"));
+      execute("ALTER TABLE sg_ddl_one RENAME COLUMN alpha_old TO alpha_new");
+      execute("ALTER TABLE sg_ddl_one ALTER COLUMN alpha_new TYPE text");
+      list("SELECT * FROM sg_ddl_one WHERE alp", true, "alpha_new");
+      Thread.sleep(2000);
+      var after = labels(false, "alpha_new");
+      System.out.println("  labels after: " + after);
+      if (after.stream().anyMatch(row -> row.contains("alpha_old"))) throw new AssertionError("renamed column still offered: " + after);
+      var row = after.stream().filter(label -> label.contains("alpha_new")).findFirst()
+         .orElseThrow(() -> new AssertionError("new column missing: " + after));
+      if (row.toLowerCase().contains("int")) throw new AssertionError("stale column type: " + row);
+      execute("CREATE TABLE sg_ddl_two (id integer)");
+      expect(list("SELECT * FROM sg_ddl_", true, "sg_ddl_two"), "sg_ddl_two", "created table");
+      execute("DROP TABLE sg_ddl_one");
+      var tables = list("SELECT * FROM sg_ddl_", true, "sg_ddl_two");
+      Thread.sleep(2000);
+      tables = labels(false, "sg_ddl_two");
+      if (tables.stream().anyMatch(label -> label.contains("sg_ddl_one"))) throw new AssertionError("dropped table still offered: " + tables);
+      execute("DROP TABLE sg_ddl_two");
+      System.out.println("  tables after drop: " + tables);
    }
 
    /** #142: fill the three linked fields, leave with Escape, and one Undo restores the typed text. */

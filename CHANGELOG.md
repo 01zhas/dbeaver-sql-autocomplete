@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 4.0.0-beta.3 — 2026-12-08
+
+Plug-in version `4.0.0.v202612081846-beta3`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta3).
+
+- Fewer repeated database requests while typing (#175, #177, #178). Until a table's details are opened, the list filter no longer matches its column count, primary key or referenced tables.
 - The table cache is asked for again at most once a minute, so a navigator Refresh does not bring the per-key table queries back until reconnect (#177).
 - On SQL Server, a name typed inside an open or auto-closed `[bracket]` is completed and closed (#174).
 - In a select list typed before its `FROM`, an explicitly opened list offers the columns of recently queried tables (#152).

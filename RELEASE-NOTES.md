@@ -1,5 +1,32 @@
 # Release Notes
 
+## 4.0.0-beta.3
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612081846-beta3`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.2 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.2
+
+- Typing a table name no longer queries the server on every key (#175), including again within a minute of a navigator Refresh (#177).
+- Far fewer repeated metadata requests for the list's row labels (#178).
+- Column types and details are re-read after a statement that changes the catalog (#176).
+- Suggestions inside an unclosed quoted name on StarRocks, MySQL and PostgreSQL (#173) and `[bracket]` names on SQL Server (#174).
+- Before `FROM` is written, an opened list offers columns of recently queried tables (#152).
+
+### Behaviour change
+
+- The list filter matches a table row by name, type and description. It matches column count, primary key and referenced tables only after that table's details have been opened (F2).
+
+### Known limitations
+
+- Some metadata statements are still sent twice (#178). On a slow datasource the table cache is not preloaded (#177).
+- Words whose candidate list is incomplete are recomputed (#172). Matching inside quotes and brackets is case-sensitive (#180).
+- SQL Server brackets are covered by unit tests only; no SQL Server was available.
+- Role changes in a rolled-back transaction, with `SET LOCAL ROLE`, or made outside the editor are not seen (#170).
+- Join evidence is not separated by catalog or dialect (#169). StarRocks and MySQL table names are not saved on disk (#157).
+- A list may reorder before the first arrow key (#168). One multi-line suggestion check failed once and has not recurred (#179).
+- Very large scripts are slow to edit in DBeaver itself (#164).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
 ## 4.0.0-beta.2
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612080953-beta2`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.1 and 3.3.0. Back up the DBeaver workspace first.
