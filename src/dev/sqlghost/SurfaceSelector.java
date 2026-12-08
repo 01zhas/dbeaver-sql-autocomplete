@@ -53,7 +53,8 @@ final class SurfaceSelector {
       var statement = request.statement();
       // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
       if (request.requested() || state.nativeAssist()
-            || !context.endsLine() && EditorPredictionEligibility.continuesName(state.nextChar())) return false;
+            || !context.endsLine() && EditorPredictionEligibility.continuesName(state.nextChar())
+               && !CompletionChoices.closesOpenQuote(context.prefix(), state.nextChar())) return false;
       // 3.1.1 (#69): every automatic rule must see the typed revision, not only the dot rule.
       boolean typed = state.typedThisRevision();
       if (EditorPredictionEligibility.automaticColumnPicker(false, false, typed, request.analysis(), context.prefix(),

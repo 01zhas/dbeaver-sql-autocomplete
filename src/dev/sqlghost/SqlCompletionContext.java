@@ -160,10 +160,13 @@ final class SqlCompletionContext {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
       Matcher before = TOKEN.matcher(sql).region(0, cursor);
       while (before.find()) {
-         if (before.end() != cursor || before.start("quoted") < 0 || sql.charAt(before.start()) != '"') continue;
+         if (before.end() != cursor || before.start("quoted") < 0) continue;
          String token = before.group();
-         if (closedDoubleQuote(token)) continue;
-         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
+         char quote = openQuote(token);
+         if (quote == 0 || closed(token)) continue;
+         // The closing quote the editor added by itself is not part of the statement yet.
+         int after = cursor < sql.length() && sql.charAt(cursor) == quote ? cursor + 1 : cursor;
+         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(after);
          Analysis analysis = analyzeInternal(masked, cursor, explicit);
          if (analysis == null || analysis.target() == null) return analysis;
          Target target = analysis.target();
@@ -179,9 +182,32 @@ final class SqlCompletionContext {
       return token.length() >= 2 && token.charAt(0) == '\'' && CLOSED_STRING.matcher(token).matches();
    }
 
-   private static boolean closedDoubleQuote(String token) {
+   /** The identifier quote a typed name starts with ({@code "} or a backtick), or 0. */
+   static char openQuote(String prefix) {
+      return !prefix.isEmpty() && (prefix.charAt(0) == '"' || prefix.charAt(0) == '`') ? prefix.charAt(0) : 0;
+   }
+
+   /** A name without its identifier quotes, for matching. */
+   static String unquoted(String text) {
+      return text.replace("\"", "").replace("`", "");
+   }
+
+   private static final List<String> BACKTICK_DIALECTS = List.of("mysql", "maria", "starrocks", "doris", "hive", "spark",
+      "databricks", "bigquery");
+
+   /** Whether the quote a typed name starts with quotes names in this dialect: elsewhere it opens a string or nothing. */
+   static boolean quotesNames(String prefix, String dialect) {
+      char quote = openQuote(prefix);
+      if (quote == 0) return true;
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean backticks = BACKTICK_DIALECTS.stream().anyMatch(id::contains);
+      return quote == '`' ? backticks || id.contains("sqlite") : !backticks;
+   }
+
+   private static boolean closed(String token) {
+      char quote = token.charAt(0);
       int quotes = 0;
-      for (int i = token.length() - 1; i >= 0 && token.charAt(i) == '"'; i--) quotes++;
+      for (int i = token.length() - 1; i >= 0 && token.charAt(i) == quote; i--) quotes++;
       return token.length() > 1 && quotes % 2 == 1;
    }
 
@@ -194,7 +220,7 @@ final class SqlCompletionContext {
     * any (where {@link #analyzeStatement} abstains as ambiguous), or null. Quoted prefixes are not handled.
     */
    /**
-    * #33: {@link #columnSources} for a partial double-quoted identifier at the caret ({@code SELECT "Art|} or, with an
+    * #33: {@link #columnSources} for a partial quoted identifier at the caret ({@code SELECT "Art|} or, with an
     * auto-closed quote, {@code SELECT "Art|"}). The prefix keeps its opening quote; null when the quote is not at the
     * start of a column position or the statement is not otherwise analyzable.
     */
@@ -202,11 +228,11 @@ final class SqlCompletionContext {
       if (cursor < 0 || cursor > sql.length()) return null;
       int quote = cursor;
       while (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || sql.charAt(quote - 1) == '_' || sql.charAt(quote - 1) == '$')) quote--;
-      if (quote == 0 || sql.charAt(quote - 1) != '"') return null;
+      if (quote == 0 || sql.charAt(quote - 1) != '"' && sql.charAt(quote - 1) != '`') return null;
       quote--;
       if (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || "_$.\"`]".indexOf(sql.charAt(quote - 1)) >= 0)) return null;
       String right = sql.substring(cursor);
-      if (right.startsWith("\"")) right = right.substring(1);
+      if (!right.isEmpty() && right.charAt(0) == sql.charAt(quote)) right = right.substring(1);
       var stripped = columnSources(sql.substring(0, quote) + right, quote);
       return stripped == null || !stripped.prefix().isEmpty() ? null : new Sources(sql.substring(quote, cursor), stripped.sources());
    }

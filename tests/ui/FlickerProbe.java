@@ -216,7 +216,7 @@ public final class FlickerProbe {
       scenario("type-then-backspace", FROM + "QX_W", undo, TABLE, 350, true);
       scenario("rapid", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 40, true);
       scenario("alias-column", WHERE + "pay", chars("load_b"), "payload_body", 350, true);
-      scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, false);   // beta.1 offers nothing inside a backtick name
+      scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, true);
       scenario("internal-fragment", FROM + "rhu", chars("b_rep"), TABLE, 350, true);
       proxy(1500, 0);
       scenario("slow-jdbc-warm", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 350, true);

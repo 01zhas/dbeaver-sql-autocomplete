@@ -70,7 +70,7 @@ final class JdbcNames {
       String anywhere = contains ? "%" : "";
       if ((var9 != null || !var0.supportsSchemasInTableDefinitions()) && (var8 != null || !var0.supportsCatalogsInTableDefinitions())) {
          String var10 = var5 == null ? null : identifier(var0, var5.table());
-         String var11 = identifier(var0, new SqlCompletionContext.Name(var4, var3.prefix().startsWith("\"")));
+         String var11 = identifier(var0, new SqlCompletionContext.Name(var4, SqlCompletionContext.openQuote(var3.prefix()) != 0));
          String var12 = var0.getDatabaseProductName();
          if (var12.equalsIgnoreCase("SQLite") && var10 == null && var0.getDatabaseMinorVersion() >= 37) {
             String var33 = "SELECT name FROM pragma_table_list WHERE schema = ? AND type IN ('table','view','virtual') AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?";
@@ -79,7 +79,7 @@ final class JdbcNames {
             try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
                var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
                var36.setString(2, anywhere + literalPattern(var11, "!") + "%");
-               var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""), complete);
+               var40 = boundedNames(var36, var0, 3, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var40;
@@ -91,7 +91,7 @@ final class JdbcNames {
                var35.setString(1, var10);
                var35.setString(2, var9 != null ? var9 : var8);
                var35.setString(3, literalPattern(var11, "!") + "%");
-               var39 = boundedNames(var35, var0, 4, var3.prefix().startsWith("\""), complete);
+               var39 = boundedNames(var35, var0, 4, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var39;
@@ -110,7 +110,7 @@ final class JdbcNames {
                }
 
                var34.setString(var37++, (var10 == null ? anywhere : "") + literalPattern(var11, "!") + "%");
-               var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""), complete);
+               var41 = boundedNames(var34, var0, var37, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var41;
@@ -135,7 +135,7 @@ final class JdbcNames {
                      // #154: a server that keeps identifier case may also match patterns case-sensitively (StarRocks), so a
                      // table typed in the other case is asked for too.
                      // shortcut: MixedCase names still need their own case, until a driver offers a case-insensitive search.
-                     var patterns = var5 != null || var3.prefix().startsWith("\"") || var4.isEmpty()
+                     var patterns = var5 != null || SqlCompletionContext.openQuote(var3.prefix()) != 0 || var4.isEmpty()
                            || var0.storesUpperCaseIdentifiers() || var0.storesLowerCaseIdentifiers() ? List.of(var17)
                         : java.util.stream.Stream.of(
                               var3.prefix().chars().anyMatch(Character::isUpperCase) ? var17.toUpperCase(Locale.ROOT) : var17,
@@ -160,7 +160,7 @@ final class JdbcNames {
                               var19++;
                               String var21 = var20.getString("TABLE_NAME");
                               String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
-                              String shown = spelling(var0, var22, var3.prefix().startsWith("\""));
+                              String shown = spelling(var0, var22, SqlCompletionContext.openQuote(var3.prefix()) != 0);
                               if (shown != null
                                  && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
                                     : var22.regionMatches(true, 0, var4, 0, var4.length()))
@@ -374,7 +374,7 @@ final class JdbcNames {
       ArrayList var4 = new ArrayList();
 
       for (String var6 : var0) {
-         if (var6.length() > var1.length() && var6.regionMatches(!var1.startsWith("\""), 0, var1, 0, var1.length())) {
+         if (var6.length() > var1.length() && var6.regionMatches(SqlCompletionContext.openQuote(var1) == 0, 0, var1, 0, var1.length())) {
             var4.add(var6.substring(var1.length()));
          }
       }

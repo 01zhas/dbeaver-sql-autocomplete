@@ -40,7 +40,7 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       return new IdentifierProvider("names", pending, context -> {
          var analysis = context.analysis();
          var target = analysis == null ? null : analysis.target();
-         if (target == null) return List.of();
+         if (target == null || !SqlCompletionContext.quotesNames(target.prefix(), context.dialect())) return List.of();
          boolean tables = target.tableSearch();
          String typed = target.prefix(), kind = tables ? "Table" : "Column";
          Function<String, ColumnInspector.Ref> ref = name -> tables ? table(target.schema(), name, false)
@@ -95,6 +95,7 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
    static IdentifierProvider sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, Arguments arguments,
          boolean pending) {
       return new IdentifierProvider("source-columns", pending, context -> {
+         if (sources != null && !SqlCompletionContext.quotesNames(sources.prefix(), context.dialect())) return List.of();
          var all = names.stream().flatMap(List::stream).toList();
          var rows = CompletionChoices.consistentCase(CompletionChoices.sourceColumns(sources, names, BOUND, context.familiarity()),
             sources == null ? "" : sources.prefix(), all, context.dialect());
@@ -235,8 +236,9 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       boolean column = target.relation() != null && target.localColumns() == null;
       if (!column && !target.tableSearch()) return choice;
       String name = target.prefix() + choice.suffix();
-      boolean quoted = name.length() > 1 && name.startsWith("\"") && name.endsWith("\"");
-      if (quoted) name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
+      char quote = SqlCompletionContext.openQuote(name);
+      boolean quoted = quote != 0 && name.length() > 1 && name.charAt(name.length() - 1) == quote;
+      if (quoted) name = name.substring(1, name.length() - 1).replace("" + quote + quote, "" + quote);
       if (!column && (name.isEmpty() || name.indexOf('.') >= 0)) return choice;
       return new Choice(choice.suffix(), choice.label(), null, true,
          column ? new ColumnInspector.Ref(target.relation(), name) : table(target.schema(), name, quoted), 0, null,
@@ -279,10 +281,10 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          Verification verification, Freshness freshness, double syntax, double document, double executed) {
       // The name this row stands for: the label up to its detail.
       int detail = choice.label().indexOf("  ·  ");
-      String word = (detail < 0 ? choice.label() : choice.label().substring(0, detail)).replace("\"", "");
+      String word = SqlCompletionContext.unquoted(detail < 0 ? choice.label() : choice.label().substring(0, detail));
       if (word.endsWith(".")) word = word.substring(0, word.length() - 1);
       var target = context.analysis() == null ? null : context.analysis().target();
-      String typed = (target != null ? target.prefix() : context.prefix()).replace("\"", "");
+      String typed = SqlCompletionContext.unquoted(target != null ? target.prefix() : context.prefix());
       int rank = typed.isEmpty() ? -1 : CompletionChoices.searchRank(typed, word, null);
       double lexical = rank < 0 ? 0 : new double[] {1, 0.9, 0.6, 0.4, 0.2}[rank];
       if (choice.identifier()) {
