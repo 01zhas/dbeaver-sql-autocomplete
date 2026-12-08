@@ -1,0 +1,302 @@
+{
+ "seed": "158",
+ "excluded_structures": {
+  "count": 2869,
+  "sha256": "a5f5e02a16e3f0a0790b47f36f67ba9e1b763d1a1be0a1cd8d9ad083efc2b82f"
+ },
+ "sources": {
+  "starrocks-test": {
+   "verdict": "permitted",
+   "read": 37471,
+   "intentional_error_or_unverified": 753,
+   "training": {
+    "groups": 172,
+    "statements": 6988,
+    "structures": 6558,
+    "sha256": "ce85e78c154e40595f14867d7405e94d2ad7598b3b5c1212b9f51ff5d062c986"
+   },
+   "development": {
+    "groups": 21,
+    "statements": 715,
+    "structures": 704,
+    "sha256": "518b96cfe959559f2550253b009d15df9663f3d27ce667d5e2a504279d090acc"
+   },
+   "evaluation": {
+    "groups": 25,
+    "statements": 1214,
+    "structures": 1098,
+    "sha256": "9601076e2a8878387003e45d971447292acc65277efaf526bcfa983bb563ead5"
+   }
+  },
+  "starrocks-docs": {
+   "verdict": "permitted",
+   "read": 3964,
+   "intentional_error_or_unverified": 757,
+   "training": {
+    "groups": 266,
+    "statements": 1083,
+    "structures": 972,
+    "sha256": "d4338ebf1421e619f35856bb08c99744deda3d2d3e41124c18e91c8a2ba3eb80"
+   },
+   "development": {
+    "groups": 54,
+    "statements": 252,
+    "structures": 247,
+    "sha256": "15fd2a38a001446f58a90eb97ea0a737c81d441ca29520ec18611f8f426ebce4"
+   },
+   "evaluation": {
+    "groups": 44,
+    "statements": 148,
+    "structures": 133,
+    "sha256": "978394d4488b5370465a9abb8a2e1a97bd391d66539cd258a283cb11d17f221c"
+   }
+  },
+  "postgres": {
+   "verdict": "permitted",
+   "read": 50227,
+   "intentional_error_or_unverified": 7023,
+   "training": {
+    "groups": 183,
+    "statements": 9200,
+    "structures": 8278,
+    "sha256": "667c4111ccdd2332c8e0775a0f2b43292c7e0066537b3485abea506593a7b8ba"
+   },
+   "development": {
+    "groups": 27,
+    "statements": 1131,
+    "structures": 1109,
+    "sha256": "298365d61611e7b8bc45fd3471a6c9b7196570bb2233eefd76db22d97a96d2d7"
+   },
+   "evaluation": {
+    "groups": 24,
+    "statements": 1703,
+    "structures": 1486,
+    "sha256": "a5694f2f396d2018928359617d3c59cea53a2e708917a685a7ef87a616d4af6d"
+   }
+  },
+  "db-sample-schemas": {
+   "verdict": "permitted",
+   "read": 21548,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 4,
+    "statements": 297,
+    "structures": 282,
+    "sha256": "cba19be87232594788b5867592454ca8bf3a3aef42c78e40d8089f68f5cf8769"
+   },
+   "development": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "evaluation": {
+    "groups": 1,
+    "statements": 25,
+    "structures": 25,
+    "sha256": "6990e5d43ca9f0578b425b8d0ce8dde8409a21b31a5b1826e5df3db5b3fbeba9"
+   }
+  },
+  "oracle-db-examples": {
+   "verdict": "permitted",
+   "read": 120659,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 163,
+    "statements": 1738,
+    "structures": 1542,
+    "sha256": "1eb4f62fe4386190acb2900ad8a87752c485a889ca49255c6f81d2087fde89a0"
+   },
+   "development": {
+    "groups": 27,
+    "statements": 191,
+    "structures": 187,
+    "sha256": "7f4c7df63734549d77e63878a0455c4743160b9d0d4eb1e3923228e901b6b5e7"
+   },
+   "evaluation": {
+    "groups": 26,
+    "statements": 690,
+    "structures": 450,
+    "sha256": "4a0f87221b191d92861546af307c13d9761e41899f48945e69d1b9728d1454ed"
+   }
+  },
+  "sqlglot": {
+   "verdict": "permitted",
+   "read": 18025,
+   "intentional_error_or_unverified": 65,
+   "training": {
+    "groups": 52,
+    "statements": 6471,
+    "structures": 5956,
+    "sha256": "596ea5fac8a17b9759d6fe8c6b2b5d6b94d92cba5ed622f394d31f62629d94e4"
+   },
+   "development": {
+    "groups": 8,
+    "statements": 1075,
+    "structures": 1074,
+    "sha256": "0e4b63e466369fab62ea27acdd52e0f64df57d5dd0a3f7a34a4174433c02e54e"
+   },
+   "evaluation": {
+    "groups": 9,
+    "statements": 844,
+    "structures": 832,
+    "sha256": "96ba0d1404b444ee19353edd9137ee720f1490922137f0aa94c417109752db60"
+   }
+  },
+  "beaver": {
+   "verdict": "permitted",
+   "read": 330,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 5,
+    "statements": 232,
+    "structures": 232,
+    "sha256": "eb99636da51fd4817ee7ec5a3c35e68825b034220d7f85c68ec928b24db7bbb2"
+   },
+   "development": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "evaluation": {
+    "groups": 1,
+    "statements": 5,
+    "structures": 5,
+    "sha256": "6c00f7b17fc99df1fbbec3886def3fcdd85cb115d5af014245ff5ea40dcde34f"
+   }
+  },
+  "oracle-bird": {
+   "verdict": "unclear",
+   "read": 10588,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "development": {
+    "groups": 10,
+    "statements": 631,
+    "structures": 619,
+    "sha256": "6c1b3ca4c41f5b8fff27f8c7470294b36a1d565036a80635479a94dd462564cb"
+   },
+   "evaluation": {
+    "groups": 70,
+    "statements": 6021,
+    "structures": 4392,
+    "sha256": "37f9bd1ef0ba175a9e3cb454a551d8ef03c5f12c808a95c37754e6e97d89f33e"
+   }
+  },
+  "oracle-sparc": {
+   "verdict": "unclear",
+   "read": 9095,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "development": {
+    "groups": 64,
+    "statements": 676,
+    "structures": 615,
+    "sha256": "3d21637d4f6fb0c298236eda1549b0891b292305c8a88204a61549d959f9282c"
+   },
+   "evaluation": {
+    "groups": 83,
+    "statements": 2810,
+    "structures": 1043,
+    "sha256": "f78fc8b1e0afde45982654d7e572cf2122b09fcfc01ddc16b0a035513f034821"
+   }
+  },
+  "ds-nl2sql": {
+   "verdict": "unclear",
+   "read": 13308,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "development": {
+    "groups": 85,
+    "statements": 983,
+    "structures": 980,
+    "sha256": "c5e09203c59268ca0951c68fe23298ab8076c01ff752a33ea487065b3647709e"
+   },
+   "evaluation": {
+    "groups": 710,
+    "statements": 10149,
+    "structures": 10132,
+    "sha256": "cfd25c87d340a0d5d398e1aafd782d371ad0f835f3476e5ec51e72623c94dbe7"
+   }
+  },
+  "join-order-benchmark": {
+   "verdict": "unclear",
+   "read": 113,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "development": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "evaluation": {
+    "groups": 1,
+    "statements": 97,
+    "structures": 97,
+    "sha256": "893d10b74094c7a3f578906e38df4a8adcdf9f9d44dd554336b475d870bbbd72"
+   }
+  },
+  "benchmarktool": {
+   "verdict": "unclear",
+   "read": 111,
+   "intentional_error_or_unverified": 0,
+   "training": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "development": {
+    "groups": 0,
+    "statements": 0,
+    "structures": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "evaluation": {
+    "groups": 1,
+    "statements": 46,
+    "structures": 46,
+    "sha256": "6deb5f544b96c2e10e55fe5eaa4dc148d1e34ba16e73701a73e8994d50f69993"
+   }
+  }
+ },
+ "inputs": {
+  "beaver.tgz": "d76a1a0883333f9d1e10d5cf9df5646d08ae4af369664ff54a6cfc17fa45b3ae",
+  "benchmarktool.tgz": "98e90a3cbf91076a2133f2f7d6ac7c26ddda917b7b17b509a7e36f256d6a980e",
+  "db-sample-schemas.tgz": "e5365e55840dd1f23a712704951e6d77f928bb0100807781576ff92fa1cff6ad",
+  "ds-nl2sql.json": "28672c3ce9ee40b6a9d1121d5ce98a2ce86bf93360964671a2b0ece645314811",
+  "job.tgz": "6a57357a67950dbd507f8a7cebdbed1d0a3806b3de445b8dd20f82f0d4aa7593",
+  "oracle-bird-dev.jsonl": "1d4958b33a622d062c808d2ac8331f8e962ea022442382d080b1b22754d89355",
+  "oracle-bird-train.jsonl": "fb054c4ab30ad4ab8e98f28ac3a9721a955aa446be29d59058c97b4430ffb27d",
+  "oracle-bird.tgz": "cc4a19c2757e1e064aecc2ea0f7d821f5245ef671729137f3748555acb818c7f",
+  "oracle-db-examples.tgz": "201b3c9f18db57a5b983287054d8c51372b577bfa43e10a093f9e9ca842d2731",
+  "oracle-sparc-dev.jsonl": "f45c26418c4f7b95617f9428c50e8b8500c5f91b637a7a5553417531e608c31a",
+  "oracle-sparc-train.jsonl": "55be79d529c3a8a72a06193adf034421f47c42ec53b49fef67301a2e7262e9f7",
+  "oracle-sparc.tgz": "c3773c994c8815c4443eea7c6cbcbd647e884829ea1bde1510a8b23dc5736d47",
+  "postgres.tgz": "d9ee08115cac2877e8c6a777952069f5d7364cb25cd658eb9eeff114c395767f",
+  "sqlglot.tgz": "742a655301bc1c4a82a9abaa02736b984aa97021e6a21860cade50f46e343dbd",
+  "starrocks.tgz": "80ad1874ef1eb9b6c16ff0c30239ea032d15358fdc3ab9dfe203dc97c83ce982"
+ }
+}
