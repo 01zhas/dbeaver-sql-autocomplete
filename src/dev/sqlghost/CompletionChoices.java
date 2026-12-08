@@ -343,19 +343,21 @@ final class CompletionChoices {
          var source = sources.sources().get(i);
          for (String name : names.get(i)) {
             if (quoted ? !name.startsWith(typed) : name.length() < prefix.length() || !name.regionMatches(true, 0, prefix, 0, prefix.length())) continue;
-            boolean shared = owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
-            if (!seen.add(i + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
+            // No qualifier (#152, no FROM yet): one bare row per name, from the first source that has it.
+            boolean declared = source.qualifier() != null;
+            boolean shared = declared && owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
+            if (!seen.add((declared ? i : -1) + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
             var ref = new ColumnInspector.Ref(source.relation(), name);
             String table = source.relation().table().text();
             if (quoted) {
                String text = (shared ? source.qualifier() + "." : "") + quote + name.replace("" + quote, "" + quote + quote) + quote;
-               candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared ? table : source.qualifier()), null, false, ref, 0, null, null,
+               candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared || !declared ? table : source.qualifier()), null, false, ref, 0, null, null,
                   prefix.length()), name, i));
             } else if (shared) {
                String text = source.qualifier() + "." + name;
                candidates.add(new Candidate(new Choice(text, text + "  ·  " + table, null, false, ref, 0, null, null, prefix.length()), name, i));
             } else if (name.length() > prefix.length()) {
-               candidates.add(new Candidate(new Choice(name.substring(prefix.length()), name + "  ·  " + source.qualifier(), null, true, ref),
+               candidates.add(new Candidate(new Choice(name.substring(prefix.length()), name + "  ·  " + (declared ? source.qualifier() : table), null, true, ref),
                   name, i));
             }
          }

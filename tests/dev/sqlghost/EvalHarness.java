@@ -159,7 +159,7 @@ public final class EvalHarness {
             var resolved = SqlCompletionContext.analyzeStatement(sql, cursor, true);
             if (resolved != null) analysis = resolved;
          }
-         gather(in, session, sql, cursor, statement.completeStart(), analysis, list, !requested && list);
+         gather(in, session, sql, cursor, statement.completeStart(), analysis, list, !requested && list, deadline);
       }
       var inline = in.owned == null ? SqlCompletionContext.analyzeStatement(sql, cursor, false) : null;
       String function = "";
@@ -192,7 +192,7 @@ public final class EvalHarness {
    }
 
    private static void gather(RecommendationOrchestrator.Inputs in, Session session, String sql, int cursor, boolean completeStart,
-         SqlCompletionContext.Analysis analysis, boolean list, boolean automatic) {
+         SqlCompletionContext.Analysis analysis, boolean list, boolean automatic, long deadline) {
       var knowledge = session.knowledge;
       String connection = session.group.name();
       var site = analysis.syntax();
@@ -211,7 +211,9 @@ public final class EvalHarness {
          in.namesComplete = true;
       }
       if (list && target != null && target.tableSearch() && target.schema() == null) in.schemas = List.of(session.group.schema());
-      var columnSources = list && target == null ? SqlCompletionContext.listSources(sql, cursor) : null;
+      var written = list && target == null ? SqlCompletionContext.listSources(sql, cursor) : null;
+      var columnSources = written != null || !list || target != null ? written : SqlCompletionContext.undeclaredSources(sql, cursor,
+         knowledge.statements(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()), List.of("SELECT"), "", deadline));
       in.sources = columnSources;
       if (columnSources != null) in.sourceNames = columnSources.sources().stream().map(source -> session.names(
          new SqlCompletionContext.Target(source.relation(), null, "", source.localColumns()))).toList();

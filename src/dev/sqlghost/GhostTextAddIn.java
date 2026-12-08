@@ -683,7 +683,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var joins = joinSite.sites().isEmpty() ? null
          : HistoryCapture.METADATA.findJoin(context.connection(), execution, joinSite.sites(), metadataReady);
       // #33: an unqualified column with two or more visible relations lists each relation's columns.
-      var columnSources = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
+      var written = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
+      // #152: no relation written yet; offer the columns of recently queried ones, in the list only.
+      var columnSources = written != null || !list || target != null ? written : SqlCompletionContext.undeclaredSources(
+         statement.sql(), statement.cursor(), knowledge.statements(scope, java.util.List.of("SELECT"), "", request.deadline()));
       List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
          .map(source -> HistoryCapture.METADATA.find(context.connection(), execution, new SqlCompletionContext.Target(source.relation(),
             null, SqlCompletionContext.unquoted(columnSources.prefix()), source.localColumns()), null, metadataReady))

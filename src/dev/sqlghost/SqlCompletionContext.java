@@ -258,6 +258,45 @@ final class SqlCompletionContext {
       return plain != null ? plain : quotedColumnSources(sql, cursor);
    }
 
+   private static final int UNDECLARED_STATEMENTS = 16, UNDECLARED_RELATIONS = 4;
+   private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", ",", "(", "+", "-", "/", "*", "=", "<", ">");
+
+   /**
+    * #152: a select list typed before any FROM. The relations of recently executed queries, newest first, so their
+    * verified columns can be listed. Null qualifier: no alias exists yet, so names are inserted bare.
+    */
+   static Sources undeclaredSources(String sql, int cursor, List<HistoryIndex.HistoryRecord> executed) {
+      if (executed.isEmpty() || cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      var analysis = analyzeStatement(sql, cursor, true);
+      if (analysis == null || analysis.target() != null) return null;
+      int start = cursor;
+      while (start > 0 && Character.isUnicodeIdentifierPart(sql.charAt(start - 1))) start--;
+      // Only for a typed word: at an empty slot every column would bury what history knows.
+      if (start == cursor || !Character.isLetter(sql.charAt(start))) return null;
+      var tokens = scopedTokens(sql, cursor).tokens();
+      if (tokens.isEmpty() || !tokens.getFirst().is("SELECT") || tokens.stream().anyMatch(t -> t.is("FROM") || t.is("JOIN"))) return null;
+      int previous = -1;
+      for (int i = 0; i < tokens.size() && tokens.get(i).end() <= start; i++) previous = i;
+      if (previous < 0 || !NAME_AFTER.contains(tokens.get(previous).text().toUpperCase(Locale.ROOT))) return null;
+      // `SELECT * |` is complete; elsewhere `*` multiplies.
+      if (tokens.get(previous).is("*") && previous > 0 && NAME_AFTER.contains(tokens.get(previous - 1).text().toUpperCase(Locale.ROOT))) return null;
+      var found = new LinkedHashMap<String, Source>();
+      for (var record : executed.subList(0, Math.min(executed.size(), UNDECLARED_STATEMENTS))) {
+         if (record.spelling() == null) continue;
+         String text = String.join(" ", record.spelling());
+         var scoped = scopedTokens(text, text.length());
+         for (var scope : scoped.tokens().stream().map(Token::scope).distinct().toList())
+            for (var binding : relations(scoped.tokens(), scope).values()) {
+               var relation = binding.relation();
+               if (binding.columns() != null || found.size() >= UNDECLARED_RELATIONS) continue;
+               found.putIfAbsent(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+                  .filter(java.util.Objects::nonNull).map(Name::key).collect(java.util.stream.Collectors.joining(".")),
+                  new Source(null, relation, null));
+            }
+      }
+      return found.isEmpty() ? null : new Sources(sql.substring(start, cursor), List.copyOf(found.values()));
+   }
+
    static Sources columnSources(String sql, int cursor) {
       Sources[] found = new Sources[1];
       Analysis analysis = analyzeInternal(sql, cursor, true, sources -> found[0] = sources);
