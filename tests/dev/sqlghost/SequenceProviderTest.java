@@ -35,7 +35,7 @@ public final class SequenceProviderTest {
       check(exact != null && fact != null && model != null, "several sources answer at once: " + all);
       check(exact.insertion().startsWith("ER BY") && exact.type() == Type.SEQUENCE, "full construction " + exact);
       check(fact.insertion().equals("ER") && !fact.identity().equals(exact.identity()), "first token stays distinct " + fact);
-      check(exact.signals().executionHistory() == 1 && model.signals().modelConfidence() > 0, "evidence " + all);
+      check(exact.signals().executionHistory() > .65 && exact.signals().executionHistory() < 1 && model.signals().modelConfidence() == 0, "a repeated edit adds no confidence " + all);
 
       // The remembered column is no longer verified: replay must not export it.
       var unverified = provide(index, "SELECT a FROM t WHERE ", "", List.of("b"));

@@ -814,7 +814,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                var signature = in.arguments.signature();
                // The signature heads the list; it inserts nothing, so it is no candidate.
                if (signature != null) rows.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
-               for (var row : offer.rows()) rows.add(RecommendationOrchestrator.choice(row));
+               for (var row : offer.rows()) rows.add(RecommendationOrchestrator.choice(row, prefix));
             }
             boolean loading = in.namesPending || in.fragmentsPending || in.schemasPending || in.joinsPending || in.sourcesPending;
             render(context, modelOffset, top == null ? null : RecommendationOrchestrator.choice(top), rows, loading);

@@ -8,8 +8,13 @@ public final class OrchestratorSurfacesTest {
    private static final String SQL = "SELECT * FROM t WHERE am";
 
    private static RecommendationOrchestrator.Offer offer(String history, List<String> columns, String sql, boolean list) {
+      return offer(history, 1, columns, sql, list);
+   }
+
+   private static RecommendationOrchestrator.Offer offer(String history, int runs, List<String> columns, String sql, boolean list) {
       var index = new HistoryIndex();
-      if (history != null) index.observe("db", "starrocks", "r", history, NOW - 1, HistoryIndex.ObservationType.EXECUTION);
+      for (int i = 0; history != null && i < runs; i++)
+         index.observe("db", "starrocks", "r" + i, history, NOW - 1, HistoryIndex.ObservationType.EXECUTION);
       var analysis = SqlCompletionContext.analyzeStatement(sql, sql.length(), false);
       long deadline = System.nanoTime() + 5_000_000_000L;
       var in = new RecommendationOrchestrator.Inputs();
@@ -37,10 +42,17 @@ public final class OrchestratorSurfacesTest {
          check(at > last, "row is not from the snapshot or out of order " + row);
          last = at;
       }
-      // A replay of executed SQL outranks a verified single column, on both surfaces; the column stays listed.
+      // #167: after one execution the verified column stays first in the list; ghost text offers the continuation (#158).
       check(both.inline().insertion().startsWith("ount >"), "learned ghost " + both.inline());
-      check(both.rows().getFirst() == both.inline(), "learned row first " + both.rows());
-      check(both.rows().stream().anyMatch(row -> row.insertion().equals("ended")), "column kept " + both.rows());
+      var listed = both.rows().stream().map(Recommendation::insertion).toList();
+      check(both.rows().getFirst().type() == Recommendation.Type.COLUMN && listed.indexOf("ount") >= 0
+         && listed.indexOf("ount") < listed.indexOf(both.inline().insertion()), "column before one-run continuation " + listed);
+      check(RecommendationOrchestrator.choice(both.inline(), "am").label().startsWith("amount >"), "label");
+
+      // A habitually executed continuation outranks the verified column on both surfaces; the column stays listed.
+      var habit = offer("SELECT * FROM t WHERE amount > 10", 3, List.of("amount", "amended"), SQL, true);
+      check(habit.inline().insertion().startsWith("ount >") && habit.rows().getFirst() == habit.inline(), "habit first " + habit.rows());
+      check(habit.rows().stream().anyMatch(row -> row.insertion().equals("ount")), "column kept " + habit.rows());
 
       // Without that history the verified columns lead and no ghost is guessed between two of them.
       var cold = offer(null, List.of("amount", "amended"), SQL, true);

@@ -90,12 +90,18 @@ final class RecommendationOrchestrator {
 
    /** The row a surface renders for a candidate: its own presentation when it carries the same edit. */
    static Choice choice(Recommendation candidate) {
+      return choice(candidate, "");
+   }
+
+   /** {@code prefix} is the typed part of the word, so history and model rows read as the word they produce (#167). */
+   static Choice choice(Recommendation candidate, String prefix) {
       var choice = candidate.choice();
       if (choice != null && choice.suffix().equals(candidate.insertion()) && choice.replace() == candidate.replaced()) return choice;
       if (choice != null) return new Choice(candidate.insertion(), choice.label(), choice.learned(), choice.identifier(),
          choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias(), candidate.replaced());
-      String text = candidate.insertion().replace('\n', ' ').strip();
-      return new Choice(candidate.insertion(), "…" + text + (replayed(candidate) ? "  ·  History" : "  ·  Suggestion"), null, false,
+      String typed = prefix.substring(0, Math.max(0, prefix.length() - candidate.replaced()));
+      String text = (typed + candidate.insertion()).replace('\n', ' ').strip();
+      return new Choice(candidate.insertion(), (typed.isEmpty() ? "…" : "") + text + (replayed(candidate) ? "  ·  History" : "  ·  Suggestion"), null, false,
          null, 0, null, null, candidate.replaced());
    }
 
