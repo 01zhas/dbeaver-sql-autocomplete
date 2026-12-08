@@ -3,7 +3,7 @@ package dev.sqlghost;
 import java.util.ArrayList;
 import java.util.List;
 
-/** #182: PostgreSQL window functions before OVER is typed, and words the written statement settles. */
+/** #182: PostgreSQL words the written statement settles. */
 public final class PostgresDialectTest {
    /** The shape of the pg_proc query: schema, name, args, result, prokind, types, names, defaults, variadic, retset. */
    private static final List<String[]> CATALOG = List.of(
@@ -25,15 +25,8 @@ public final class PostgresDialectTest {
    }
 
    public static void main(String[] args) {
-      for (String sql : List.of("SELECT row_n", "SELECT id, row_n", "SELECT id FROM t ORDER BY row_n",
-            "SELECT * FROM (SELECT id FROM t ORDER BY row_n"))
-         check(offered("postgresql", sql, "").contains("row_number("), "window function before OVER: " + sql);
-      for (String sql : List.of("SELECT id FROM t WHERE row_n", "SELECT id FROM t GROUP BY row_n", "SELECT id FROM t GROUP BY id, row_n",
-            "SELECT sum(a) OVER (ORDER BY row_n", "SELECT sum(a) OVER (ORDER BY b, row_n", "SELECT sum(row_n",
-            "SELECT string_agg(a, ',' ORDER BY row_n"))
-         check(offered("postgresql", sql, "").isEmpty(), "no window function: " + sql);
-      check(offered("postgresql", "SELECT la", "(a) FROM t").isEmpty(), "a written call without OVER is not a window call");
-      check(offered("mysql", "SELECT row_n", "").isEmpty(), "other dialects keep requiring OVER");
+      // QA-DBK-007..009: a window function is not a complete call until OVER is written.
+      check(offered("postgresql", "SELECT row_n", "").isEmpty(), "window function offered without OVER");
 
       String insert = "INSERT INTO t (a, b) VALUES (1, 2) ";
       var expected = new ArrayList<String[]>();
