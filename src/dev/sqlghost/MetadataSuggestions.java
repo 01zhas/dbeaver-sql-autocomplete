@@ -118,7 +118,7 @@ final class MetadataSuggestions implements AutoCloseable {
    /** As above, and (#112) tables and views this session created, shown at once, before the live metadata lists them. */
    static Result withTemporary(TempRelations temp, Object context, SqlCompletionContext.Target target, String exact, Result catalog,
          String activeSchema, long now) {
-      if (context == null || target.localColumns() != null || target.prefix().startsWith("\"")) return catalog;
+      if (context == null || target.localColumns() != null || SqlCompletionContext.openQuote(target.prefix()) != 0) return catalog;
       if (target.tableSearch()) {
          boolean tempSchema = target.schema() == null || temporarySchema(target.schema().text());
          List<String> names = new java.util.ArrayList<>(tempSchema ? temp.names(context, target.prefix()) : List.of());
@@ -151,7 +151,7 @@ final class MetadataSuggestions implements AutoCloseable {
    Result fragments(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
       var scope = scope(connection, context);
       String prefix = target.prefix();
-      if (scope == null || !target.tableSearch() || prefix.length() < 3 || prefix.startsWith("\""))
+      if (scope == null || !target.tableSearch() || prefix.length() < 3 || SqlCompletionContext.openQuote(prefix) != 0)
          return new Result(List.of(), List.of(), null);
       String typed = prefix.toLowerCase(java.util.Locale.ROOT);
       var listing = listing(scope, null, target.schema());
@@ -206,7 +206,7 @@ final class MetadataSuggestions implements AutoCloseable {
    Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready, boolean discover) {
       var scope = scope(connection, context);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
-      String typed = target.prefix().replace("\"", "");
+      String typed = SqlCompletionContext.unquoted(target.prefix());
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
       List<String> names = snapshot.names();
@@ -242,11 +242,13 @@ final class MetadataSuggestions implements AutoCloseable {
 
    private Result find(Scope scope, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       if (var3.localColumns() != null) {
-         return new MetadataSuggestions.Result(JdbcNames.suffixes(var3.localColumns(), var3.prefix(), var4), var3.localColumns(), null);
+         List<String> local = quoted(var3.localColumns(), SqlCompletionContext.openQuote(var3.prefix()));
+         return new MetadataSuggestions.Result(JdbcNames.suffixes(local, var3.prefix(), var4), local, null);
       } else if (scope != null) {
          String requestedPrefix = var3.prefix();
-         boolean quoted = requestedPrefix.startsWith("\"");
-         String var10 = quoted ? requestedPrefix.substring(1).replace("\"\"", "\"") : requestedPrefix;
+         char quote = SqlCompletionContext.openQuote(requestedPrefix);
+         boolean quoted = quote != 0;
+         String var10 = quoted ? requestedPrefix.substring(1).replace("" + quote + quote, "" + quote) : requestedPrefix;
          int var11 = var3.tableSearch() ? Math.min(2, var10.length()) : 0;
          int var12 = Math.min(var10.length(), 32);
          String typed = var10.toLowerCase(Locale.ROOT);
@@ -274,8 +276,7 @@ final class MetadataSuggestions implements AutoCloseable {
             }
 
             if (quoted) {
-               var19 = ((List<String>) var19).stream()
-                  .map(name -> "\"" + name.replace("\"", "\"\"") + "\"").toList();
+               var19 = quoted((List<String>) var19, quote);
             }
             // Unknown is not absent: an incomplete page does not hide names other lookups verified.
             if (!snapshot.complete() && !quoted && var16 == var12) {
@@ -293,6 +294,11 @@ final class MetadataSuggestions implements AutoCloseable {
       } else {
          return new MetadataSuggestions.Result(List.of(), List.of(), null);
       }
+   }
+
+   /** Names spelled in the identifier quote being typed; unchanged when none is. */
+   private static List<String> quoted(List<String> names, char quote) {
+      return quote == 0 ? names : names.stream().map(name -> quote + name.replace("" + quote, "" + quote + quote) + quote).toList();
    }
 
    /**
@@ -477,7 +483,7 @@ final class MetadataSuggestions implements AutoCloseable {
    List<String> saved(String datasource, DBCExecutionContext context, SqlCompletionContext.Target target, Runnable ready) {
       MetadataIndex index = HistoryCapture.METADATA_INDEX;
       if (index == null || datasource == null || target == null || !target.tableSearch() || !index.enabled(datasource)) return List.of();
-      String query = target.prefix().replace("\"", "");
+      String query = SqlCompletionContext.unquoted(target.prefix());
       if (query.length() > 32) return List.of();
       String catalog = HistoryCapture.activeCatalog(context);
       String schema = target.schema() != null ? target.schema().key() : HistoryCapture.activeSchema(context);

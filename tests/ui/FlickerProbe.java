@@ -223,7 +223,7 @@ public final class FlickerProbe {
       scenario("type-then-backspace", FROM + "QX_W", undo, TABLE, 350, true);
       scenario("rapid", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 40, true);
       scenario("alias-column", WHERE + "pay", chars("load_b"), "payload_body", 350, true);
-      scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, false);   // beta.1 offers nothing inside a backtick name
+      scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, true);
       // Its type labels are not cached yet: with 1.5 s metadata, rendering may not wait for them.
       proxy(1500, 0);
       scenario("internal-fragment", FROM + "rhu", chars("b_rep"), TABLE, 350, true);
@@ -299,6 +299,23 @@ public final class FlickerProbe {
                   after.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT).endsWith(name.toLowerCase(Locale.ROOT)), after + " row=" + name);
             }
          }
+      }
+      // #173: accepting inside a quoted name leaves exactly one properly closed name.
+      for (boolean closed : new boolean[] {false, true}) {
+         clear();
+         type(WHERE + "`pay");
+         if (closed) { type("`"); xdo("key", "Left"); }
+         Thread.sleep(2500);
+         type("loa");
+         Thread.sleep(2000);
+         var rows = rows();
+         String typed = saved();
+         xdo("key", rows == null ? "Tab" : "Return");
+         Thread.sleep(800);
+         String after = saved();
+         System.out.println("KEY quoted closed=" + closed + " list=" + head(rows) + " typed=" + typed + " after=" + after);
+         check("accept inside a " + (closed ? "closed" : "open") + " backtick name", after.toLowerCase(Locale.ROOT).endsWith("r.`payload_body`")
+            && after.chars().filter(c -> c == '`').count() == 2, after);
       }
       for (var r : painting) r.disable();
    }

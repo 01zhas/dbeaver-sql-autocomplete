@@ -65,6 +65,16 @@ final class CompletionChoices {
    }
 
    /**
+    * Whether {@code next}, right of the caret, closes the identifier quote still open on the line: the editor typed it
+    * by itself, so it is part of the name being completed.
+    */
+   static boolean closesOpenQuote(String linePrefix, String next) {
+      if (next.isEmpty()) return false;
+      char quote = next.charAt(0);
+      return (quote == '"' || quote == '`') && linePrefix.chars().filter(c -> c == quote).count() % 2 == 1;
+   }
+
+   /**
     * The line still edits the same name: after {@code qualifier.}, or a name typed without a qualifier (a FROM or
     * JOIN relation, or a column of a single source, #33). Only identifier characters may change after that point.
     */
@@ -139,7 +149,7 @@ final class CompletionChoices {
     */
    static List<Choice> quotedNames(List<String> names, String fragment, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref,
          String columnAlias, int limit) {
-      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      if (fragment.isEmpty() || SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> name.length() > 2 && name.startsWith("\"") && name.endsWith("\""))
@@ -160,7 +170,7 @@ final class CompletionChoices {
     * Names that need quoting in PostgreSQL are inserted quoted.
     */
    static List<Choice> savedNames(List<String> saved, List<String> live, String fragment, SqlCompletionContext.Name schema, int limit) {
-      if (fragment.startsWith("\"")) return List.of();
+      if (SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       var shown = new java.util.HashSet<String>();
       for (String name : live) shown.add(name.replace("\"", "").toLowerCase(java.util.Locale.ROOT));
       return saved.stream().distinct()
@@ -191,7 +201,7 @@ final class CompletionChoices {
 
    static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit,
          Familiarity familiar) {
-      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      if (fragment.isEmpty() || SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
@@ -215,7 +225,7 @@ final class CompletionChoices {
 
    /** 3.1.1 (#69): the identifier typed in full ranks first in the list (prefix retrieval needs a longer name). */
    static List<Choice> exactFirst(List<Choice> choices, List<String> names, String typed, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref, int limit) {
-      if (typed.isEmpty() || typed.startsWith("\"")) return choices;
+      if (typed.isEmpty() || SqlCompletionContext.openQuote(typed) != 0) return choices;
       String exact = names.stream().filter(name -> name.equalsIgnoreCase(typed)).findFirst().orElse(null);
       if (exact == null) return choices;
       var result = new java.util.ArrayList<Choice>();
@@ -318,9 +328,10 @@ final class CompletionChoices {
       if (sources == null || names.size() != sources.sources().size()) return List.of();
       String prefix = sources.prefix();
       // #33: a partial quoted identifier matches quoted spellings case-sensitively and inserts the quoted name.
-      boolean quoted = prefix.startsWith("\"");
+      char quote = SqlCompletionContext.openQuote(prefix);
+      boolean quoted = quote != 0;
       String typed = quoted ? prefix.substring(1) : prefix;
-      if (typed.indexOf('"') >= 0) return List.of();
+      if (typed.indexOf(quoted ? quote : '"') >= 0) return List.of();
       var owners = new java.util.HashMap<String, Integer>();
       for (List<String> columns : names)
          for (String name : new java.util.LinkedHashSet<>(columns.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList()))
@@ -337,7 +348,7 @@ final class CompletionChoices {
             var ref = new ColumnInspector.Ref(source.relation(), name);
             String table = source.relation().table().text();
             if (quoted) {
-               String text = (shared ? source.qualifier() + "." : "") + "\"" + name.replace("\"", "\"\"") + "\"";
+               String text = (shared ? source.qualifier() + "." : "") + quote + name.replace("" + quote, "" + quote + quote) + quote;
                candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared ? table : source.qualifier()), null, false, ref, 0, null, null,
                   prefix.length()), name, i));
             } else if (shared) {
@@ -360,7 +371,7 @@ final class CompletionChoices {
     * is replaced by the catalog spelling (list only). Mixed-case names ({@code OrderId}) stay as they are where case is ignored.
     */
    static List<Choice> consistentCase(List<Choice> choices, String typed, List<String> names, String dialect) {
-      if (typed.isEmpty() || typed.startsWith("\"")) return choices;
+      if (typed.isEmpty() || SqlCompletionContext.openQuote(typed) != 0) return choices;
       String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
       boolean anyName = id.contains("postgres") || id.contains("sqlite");
       boolean columnNames = anyName || id.contains("mysql") || id.contains("maria") || id.contains("starrocks");

@@ -686,7 +686,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var columnSources = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
       List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
          .map(source -> HistoryCapture.METADATA.find(context.connection(), execution, new SqlCompletionContext.Target(source.relation(),
-            null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, metadataReady))
+            null, SqlCompletionContext.unquoted(columnSources.prefix()), source.localColumns()), null, metadataReady))
          .toList();
 
       var aliasSite = AliasSuggestions.detect(statement.sql(), statement.cursor());
@@ -1504,11 +1504,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // A replacing choice (#33) is accepted whole, over the identifier typed right before the caret; a quoted one also
       // over its opening quote and an auto-closed quote right of the caret.
       String replaced = replace > 0 && replace <= context.prefix().length() ? context.prefix().substring(context.prefix().length() - replace) : "";
-      boolean quoted = replaced.startsWith("\"") && suffix.endsWith("\"");
+      char quote = SqlCompletionContext.openQuote(replaced);
+      boolean quoted = quote != 0 && suffix.endsWith(String.valueOf(quote));
       if (replace > 0 && (partial || replace > context.prefix().length()
             || !(quoted ? replaced.substring(1) : replaced).chars()
                .allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))) return false;
-      int right = quoted && context.offset() < widget.getCharCount() && widget.getTextRange(context.offset(), 1).equals("\"") ? 1 : 0;
+      // A name that closes its quote replaces the closing quote the editor added.
+      String next = context.offset() < widget.getCharCount() ? widget.getTextRange(context.offset(), 1) : "";
+      int right = !partial && suffix.endsWith(next) && CompletionChoices.closesOpenQuote(context.prefix(), next) ? 1 : 0;
       String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
       if (inserted.isEmpty()) return false;
       boolean completed = inserted.length() == suffix.length();
