@@ -18,9 +18,10 @@ VA-WL stays 69/72. FAST and STANDARD (dafb346) pass: 492 tests, 0 incorrect offe
 #161 fixed (FAST). Restart (VA-WL, one round before and after `isolated.sh restart`): learning persists (table-prefix
 rank 61 -> 1, ghosts 13 -> 15, 23/24 both). The saved metadata index is opt-in and was NOT exercised (#157).
 10-round replay and percentiles in MEASUREMENTS.md: 154 -> 230 of 240 (tuned replay). STANDARD passes on a22c49d (492 tests, 0 incorrect offers of 255).
-Slow database (300 ms): schema and column cold cases match v3.3.0; only tables after `schema.` still missing (#162).
+Slow database (300 ms): schema and column cold cases match v3.3.0; the first table list after `schema.` takes 2.9 s
+against 1.0 s (#162, open).
 
-Lead next: the slow cold regression, #157 installed acceptance, critical and unavailable database, document
+Lead next: #157 installed acceptance, critical and unavailable database, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

@@ -507,7 +507,7 @@ public final class IsolatedAcceptanceProbe {
       int rank = 0;
       List<String> rows = List.of();
       String inline = "none";
-      while (System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(2500)) {
+      while (System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(Integer.getInteger("sqlghost.waitMs", 2500))) {
          var shown = pluginRows(addIns);
          rows = shown == null ? List.of() : shown;
          inline = preview(addIns);
