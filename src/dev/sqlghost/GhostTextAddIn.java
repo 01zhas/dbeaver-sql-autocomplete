@@ -768,6 +768,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       List<String> keywords = inline == null || inline.syntax() == null || inline.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(inline.syntax().prefix()));
       var previous = previousPrediction;
+      // Inline predictions name only functions the server reported, not the dialect's word list the list also shows.
+      var reported = inline == null ? null : DatabaseCapabilities.snapshot(context.connection(), editor.getExecutionContext(),
+         context.dialect(), List.of(), inline.syntax() == null ? "" : inline.syntax().prefix(), metadataReady);
       String prefix = partial(sql, cursor, analysis, in.sources);
       String typed = context.offset() > 0 ? widget.getText(context.offset() - 1, context.offset() - 1) : "";
       var ui = display;
@@ -776,15 +779,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          long limit = deadline == Long.MAX_VALUE
             ? System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS) : deadline;
          String function = "";
-         if (inline != null && in.capabilities != null) {
+         if (inline != null) {
             in.sequence = new SequenceProvider(new PredictionPipeline.Request(context.connection(), context.dialect(),
                context.catalog(), context.schema(), sql, cursor, statement.completeStart(),
                (modelOffset - cursor) + ":" + context.catalog() + "\0" + context.schema(), inline, List.copyOf(in.names),
-               in.namesComplete, semantic, keywords, in.capabilities, current -> HistoryCapture.METADATA.cached(scope, current),
+               in.namesComplete, semantic, keywords, reported, current -> HistoryCapture.METADATA.cached(scope, current),
                graph, HistoryCapture.ENGINE, previous, limit, false, System.currentTimeMillis(), traceId, context.revision(),
                traceStart));
             var engine = PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
-            if (engine != null) function = in.capabilities.best(engine, limit);
+            if (engine != null) function = reported.best(engine, limit);
          }
          var request = new Recommendation.Context(context.revision(),
             Objects.hash(context.connection(), context.catalog(), context.schema()), context.connection(), context.dialect(),
