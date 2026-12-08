@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Typing a table name no longer makes DBeaver's background parser query the server on every key: the schema's tables are loaded into DBeaver's own cache once (#175).
+
 ## 4.0.0-beta.2 — 2026-12-08
 
 Plug-in version `4.0.0.v202612080953-beta2`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta2).

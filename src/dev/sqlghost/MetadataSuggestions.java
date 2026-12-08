@@ -13,6 +13,8 @@ import org.jkiss.dbeaver.model.exec.jdbc.JDBCSession;
 import org.jkiss.dbeaver.model.impl.jdbc.JDBCExecutionContext;
 import org.jkiss.dbeaver.model.runtime.VoidProgressMonitor;
 import org.jkiss.dbeaver.model.struct.DBSInstance;
+import org.jkiss.dbeaver.model.struct.DBSObjectContainer;
+import org.jkiss.dbeaver.model.impl.DBObjectNameCaseTransformer;
 
 final class MetadataSuggestions implements AutoCloseable {
    /** #152: one profile per datasource, fed by its metadata and join lookups; it limits background requests only. */
@@ -102,8 +104,52 @@ final class MetadataSuggestions implements AutoCloseable {
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       var scope = scope(var1, var2);
+      if (scope != null && var3.tableSearch() && var3.localColumns() == null) fillNativeCache(scope, var2, var3.schema());
       return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope, var2, var3, var4, var5),
          scope == null ? null : scope.schema(), System.currentTimeMillis());
+   }
+
+   private final java.util.Set<Warmed> warmed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   private record Warmed(String connection, long context, String catalog, String schema, SqlCompletionContext.Name named) {}
+
+   /**
+    * #175: native automatic completion, which Ghost mode turns off, is what filled DBeaver's table cache of a schema;
+    * with it empty DBeaver's background parser queries the server for every partial name typed. Fill it once per
+    * session and schema through DBeaver's own API, on its own thread so no suggestion waits for it. Not retried until
+    * the datasource is cleared; a cache DBeaver already holds costs no request.
+    */
+   void fillNativeCache(Scope scope, DBCExecutionContext context, SqlCompletionContext.Name schema) {
+      var key = new Warmed(scope.connection(), scope.context(), scope.catalog(), scope.schema(), schema);
+      if (warmed.contains(key) || !profile(scope.connection()).permits(true) || !warmed.add(key)) return;
+      Thread thread = new Thread(() -> {
+         try {
+            if (!context.isConnected() || !(context.getDataSource() instanceof DBSObjectContainer root)) return;
+            var monitor = new VoidProgressMonitor();
+            var defaults = context.getContextDefaults();
+            Object catalog = defaults == null ? null : defaults.getDefaultCatalog();
+            Object target;
+            if (schema == null) {
+               target = defaults == null ? null : defaults.getDefaultSchema();
+               if (target == null) target = catalog;
+            } else {
+               target = child(monitor, root, schema, context);
+               if (target == null && catalog instanceof DBSObjectContainer current) target = child(monitor, current, schema, context);
+            }
+            if (target instanceof DBSObjectContainer container) container.getChildren(monitor);
+         } catch (Exception | LinkageError ignored) {
+            // Optional: completion does not depend on it.
+         }
+      }, "SQL Ghost table cache");
+      thread.setDaemon(true);
+      thread.start();
+   }
+
+   private static Object child(VoidProgressMonitor monitor, DBSObjectContainer container, SqlCompletionContext.Name name,
+         DBCExecutionContext context) throws org.jkiss.dbeaver.DBException {
+      Object found = container.getChild(monitor, name.text());
+      return found != null || name.quoted() ? found
+         : container.getChild(monitor, DBObjectNameCaseTransformer.transformName(context.getDataSource(), name.text()));
    }
 
    /**
@@ -663,6 +709,7 @@ final class MetadataSuggestions implements AutoCloseable {
 
    void clear(String connection) {
       clearSaved(connection);
+      warmed.removeIf(key -> java.util.Objects.equals(key.connection(), connection));
       cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }
