@@ -21,6 +21,16 @@ public class RequestThreadTest {
          server.countDown();
          check(ready.await(5, TimeUnit.SECONDS) && List.of("orders").equals(cache.lookup("tables")), "late answer lost");
       }
+      // A hung server must not let lookups pile up: the queue keeps its bound.
+      var hung = new CountDownLatch(1);
+      try (var cache = new CompletionCache<String>(32, 2, System::nanoTime)) {
+         for (int i = 0; i < 10; i++) cache.request("k" + i, () -> {
+            hung.await(5, TimeUnit.SECONDS);
+            return List.of();
+         }, () -> { });
+         check(cache.stats().queued() <= 2 && cache.stats().pending() <= 3, "unbounded queue: " + cache.stats());
+         hung.countDown();
+      }
       System.out.println("Request thread passed");
    }
 
