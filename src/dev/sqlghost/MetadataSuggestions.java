@@ -319,7 +319,7 @@ final class MetadataSuggestions implements AutoCloseable {
     * blip, server restart, failover) DBeaver reconnects the context and the lookup runs once more, as DBeaver's own
     * metadata reads do, instead of failing on the closed JDBC connection until the user runs a statement.
     */
-   private static CompletionCache.Loaded load(MetadataSuggestions.Request request) throws Exception {
+   private CompletionCache.Loaded load(MetadataSuggestions.Request request) throws Exception {
       return recovering(request.context(), () -> loadOnce(request));
    }
 
@@ -339,7 +339,7 @@ final class MetadataSuggestions implements AutoCloseable {
       return result.get();
    }
 
-   private static CompletionCache.Loaded loadOnce(MetadataSuggestions.Request var0) throws Exception {
+   private CompletionCache.Loaded loadOnce(MetadataSuggestions.Request var0) throws Exception {
       DBCExecutionContext var1 = var0.context();
       if (!var1.isConnected()) {
          throw new java.sql.SQLException("not connected"); // unknown, not an empty answer: retried, profiled
@@ -375,7 +375,7 @@ final class MetadataSuggestions implements AutoCloseable {
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, var11.names());
-                     indexLoaded(var1, var6, var8, var9, schema, var11.names(), epoch);
+                     indexLoaded(var14.connection(), var1, var4, var6, var8, var9, schema, var11.names(), epoch);
                   }
                   break label74;
                }
@@ -418,21 +418,43 @@ final class MetadataSuggestions implements AutoCloseable {
       return index == null || context.getDataSource() == null ? null : index.epoch(context.getDataSource().getContainer().getId());
    }
 
-   private static void indexLoaded(DBCExecutionContext context, JDBCSession session, JDBCDatabaseMetaData metadata,
-         String catalog, String schema, List<String> names, MetadataIndexControl.Ticket epoch) {
+   /** Quiet time before the optional identity check may use the datasource's metadata connection. */
+   private static final long IDENTITY_QUIET_MILLIS = 10_000;
+
+   private void indexLoaded(String lane, DBCExecutionContext context, DBCExecutionContext metadataContext, JDBCSession session,
+         JDBCDatabaseMetaData metadata, String catalog, String schema, List<String> names, MetadataIndexControl.Ticket epoch) {
       MetadataIndex index = HistoryCapture.METADATA_INDEX;
       if (index == null || context.getDataSource() == null) return;
       try {
          String datasource = context.getDataSource().getContainer().getId();
          if (!index.enabled(datasource)) return;
          String dialect = MetadataScope.dialect(metadata.getDatabaseProductName());
-         // Identify even when nothing matched: saved names are read only for an identified scope.
          java.sql.Connection connection = session.getOriginal();
-         if (index.identify(datasource, dialect, connection, true) == null || names.isEmpty() || epoch == null) return;
-         index.loaded(epoch, connection, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
+         if (index.checked(datasource, connection)) { // no request
+            admit(index, datasource, dialect, connection, catalog, schema, names, epoch);
+            return;
+         }
+         // #162: the identity check costs several round trips (seven on StarRocks); the names just loaded and the
+         // lookups behind them must not wait for it.
+         cache.whenIdle(String.valueOf(lane), IDENTITY_QUIET_MILLIS, () -> {
+            if (!metadataContext.isConnected()) return;
+            try (DBCSession later = metadataContext.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost metadata index identity")) {
+               if (later instanceof JDBCSession jdbc)
+                  admit(index, datasource, dialect, jdbc.getOriginal(), catalog, schema, names, epoch);
+            } catch (Exception | LinkageError ignored) {
+               // The index is optional.
+            }
+         });
       } catch (Exception | LinkageError ignored) {
          // The index is optional: completion continues from live metadata.
       }
+   }
+
+   private static void admit(MetadataIndex index, String datasource, String dialect, java.sql.Connection connection,
+         String catalog, String schema, List<String> names, MetadataIndexControl.Ticket epoch) {
+      // Identify even when nothing matched: saved names are read only for an identified scope.
+      if (index.identify(datasource, dialect, connection, true) == null || names.isEmpty() || epoch == null) return;
+      index.loaded(epoch, connection, names.stream().map(name -> new MetadataStore.Name(catalog, schema, null, MetadataStore.Kind.TABLE, name)).toList());
    }
 
    /** {@code scope}: the identity the editor's session was verified to, so another role never reads these results. */
