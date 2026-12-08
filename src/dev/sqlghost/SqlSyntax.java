@@ -380,6 +380,10 @@ final class SqlSyntax {
          word = "FROM";
       } else if (typed.length() >= 3 && "LIKE".startsWith(typed) && conditionOperand(words)) {
          word = "LIKE";
+      } else if (typed.length() >= 2 && dialect.contains("starrocks") && (last.equals("LEFT") || last.equals("RIGHT"))
+            && java.util.Set.of("FROM", "ON").contains(activeClause(words))
+            && ("ANTI".startsWith(typed) || "SEMI".startsWith(typed))) {
+         word = "ANTI".startsWith(typed) ? "ANTI" : "SEMI";
       } else {
          String clause = activeClause(words);
          boolean operand = !last.equals("AS") && endsOperand(words, end);
@@ -388,6 +392,9 @@ final class SqlSyntax {
          else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON").contains(clause) && "GROUP".startsWith(typed)) word = "GROUP";
          else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON", "GROUP", "HAVING").contains(clause)
                && "ORDER".startsWith(typed)) word = "ORDER";
+         // StarRocks 2.5+: QUALIFY follows FROM or WHERE.
+         else if (operand && typed.length() >= 2 && dialect.contains("starrocks") && java.util.Set.of("FROM", "WHERE").contains(clause)
+               && "QUALIFY".startsWith(typed)) word = "QUALIFY";
          else if (operand && typed.length() >= 2 && clause.equals("ORDER") && "DESC".startsWith(typed)) word = "DESC";
          else if (typed.length() >= 2 && (clause.equals("ORDER") || clause.equals("GROUP")) && (last.equals("BY") || last.equals(","))
                && columns.stream().noneMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length()))) {

@@ -27,7 +27,8 @@ import dev.sqlghost.EvalMetrics.Row;
  */
 public final class EvalHarness {
    private static final SQLDialect DIALECT = BasicSQLDialect.INSTANCE;
-   private static final String ID = DIALECT.getDialectId();
+   /** Dialect id given to the providers; StarRocksDialectEval sets it, with {@link #catalog}. */
+   static String ID = DIALECT.getDialectId();
    private static final int LIST_LIMIT = 96;
    private static final long SEED = 152;
 
@@ -166,7 +167,7 @@ public final class EvalHarness {
       if (inline != null) {
          List<String> keywords = inline.syntax() == null || inline.syntax().prefix().isBlank() ? List.of()
             : List.copyOf(DIALECT.getMatchedKeywords(inline.syntax().prefix()));
-         var reported = capabilities();
+         var reported = catalog.apply(left);
          in.sequence = new SequenceProvider(new PredictionPipeline.Request(connection, ID, "", schema, sql, cursor,
             statement.completeStart(), "0", inline, List.copyOf(in.names), in.namesComplete, null, keywords, reported,
             target -> new MetadataSuggestions.Result(List.of(), session.names(target), null, true),
@@ -187,9 +188,9 @@ public final class EvalHarness {
          list, list ? LIST_LIMIT : 0, true, EditorPredictionEligibility.continuesName(last), function)), prefix);
    }
 
-   private static DatabaseCapabilities.Snapshot capabilities() {
-      return new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), true);
-   }
+   /** The function catalog for the text left of the caret. */
+   static java.util.function.Function<String, DatabaseCapabilities.Snapshot> catalog =
+      left -> new DatabaseCapabilities.Snapshot("starrocks", "3.5.8", "", List.of(), List.of(), true);
 
    private static void gather(RecommendationOrchestrator.Inputs in, Session session, String sql, int cursor, boolean completeStart,
          SqlCompletionContext.Analysis analysis, boolean list, boolean automatic, long deadline) {
@@ -253,7 +254,7 @@ public final class EvalHarness {
          var template = SqlSyntax.dialectTemplate(PredictionEngine.context(connection, ID, session.group.schema(), sql, cursor, ""));
          if (template != null) in.templateRule = List.of(template);
       }
-      in.capabilities = capabilities();
+      in.capabilities = catalog.apply(sql.substring(0, cursor));
       in.snippets = list && !automatic;
    }
 

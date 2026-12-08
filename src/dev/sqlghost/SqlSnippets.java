@@ -54,6 +54,11 @@ final class SqlSnippets {
 
    /** Whether the caret, at the end of {@code before}, is inside the select list of its innermost query (not WHERE, ON, GROUP BY, HAVING...). */
    static boolean inSelectList(String before) {
+      return "SELECT".equals(clause(before));
+   }
+
+   /** The clause keyword of the innermost query at the end of {@code before}, or null. */
+   static String clause(String before) {
       java.util.ArrayDeque<String> levels = new java.util.ArrayDeque<>();
       String clause = null;
       Matcher words = WORDS.matcher(before);
@@ -68,7 +73,7 @@ final class SqlSnippets {
             if (CLAUSES.contains(upper)) clause = upper;
          }
       }
-      return "SELECT".equals(clause);
+      return clause;
    }
 
    /** As above; {@code before} (the statement text up to the caret) decides where window snippets are valid, else only a select-list slot does. */
