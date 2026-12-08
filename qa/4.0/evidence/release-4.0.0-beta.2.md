@@ -18,7 +18,7 @@ Commit `fa38d0beeac0d24210deaf57fb26caf0f2501c66`. Linux aarch64 DBeaver 26.2.4 
 | Installed acceptance, PostgreSQL | 12 of 12 |
 | Learning after execution; role isolation | passed |
 | Synthetic workload replay, StarRocks | 69 of 72 useful |
-| Flicker and recomputation checks | 72 of 75; the 3 failures are repeated queries sent by DBeaver's parser (#175). beta.1 failed 29 of 56 on the earlier set |
+| Flicker and recomputation checks | 72 of 75; the 3 failures are repeated table queries (#175). beta.1 failed 29 of 56 on the earlier set |
 | Upgrade from beta.1 and from 3.3.0, and rollback to each | passed |
 
 Not run: mutation, soak, performance percentiles, Windows and macOS installed UI, independent review (#128).
