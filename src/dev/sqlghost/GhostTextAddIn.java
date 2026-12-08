@@ -84,8 +84,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private CompletionSession session;
    private GhostTextAddIn.Context answered;
    private boolean rebased;
-   /** The document stamp of the last edit handled; a caret event with a newer one is part of that edit. */
-   private long documentStamp;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long partitionRetryRevision = -1;
    private PostgresPartitions postgresPartitions;
@@ -123,7 +121,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       this.revision++;
       this.dismissed = null;
-      this.documentStamp = documentStamp();
       String added = event.getText() == null ? "" : event.getText();
       var view = continued(event.getOffset(), event.getLength(), added);
       // #172: typing the ghost is not ignoring it.
@@ -145,11 +142,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.automaticPickerRevision = this.revision;
       this.scheduleRefresh();
    };
-
-   private long documentStamp() {
-      return viewer != null && viewer.getDocument() instanceof org.eclipse.jface.text.IDocumentExtension4 document
-         ? document.getModificationStamp() : 0;
-   }
 
    private CompletionSession.Stamp stamp(String connection) {
       var execution = editor.getExecutionContext();
@@ -210,11 +202,15 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (covered) answered = context;
    }
 
-   private final CaretListener onCaret = var1 -> {
-      if (documentStamp() != this.documentStamp) {
-         this.scheduleRefresh(); // onModify has not seen this edit yet
-         return;
-      }
+   private final CaretListener onCaret = event -> {
+      // Backspace moves the caret before the edit is reported (#172): with a session to keep, look once both are done.
+      if (session == null) caretMoved();
+      else display.asyncExec(() -> {
+         if (enabled && widget != null && !widget.isDisposed()) caretMoved();
+      });
+   };
+
+   private void caretMoved() {
       if (this.preview != null && this.preview.context().offset() != this.widget.getCaretOffset()
          || this.pickerContext != null && this.pickerContext.offset() != this.widget.getCaretOffset()
             && !(automaticPicker && continuationContext != null && automaticPickerRevision == revision)) {
@@ -222,7 +218,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
       if (dismissed != null && dismissed.offset() != widget.getCaretOffset()) dismissed = null;
       this.scheduleRefresh();
-   };
+   }
    private final org.eclipse.swt.events.VerifyListener beforeTextChange = event -> {
       // Typing the first line of a multiline ghost keeps its reserved room.
       if (this.reservedLine >= 0 && !(preview != null && event.start == event.end && event.start == preview.context().offset()
@@ -295,7 +291,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             this.widget = this.viewer.getTextWidget();
             if (this.widget != null && !this.widget.isDisposed()) {
                this.inlinePainter = this.editor.getSuggestionTextPainter();
-               this.documentStamp = documentStamp();
                this.viewer.addTextListener(this.onModify);
                this.widget.addCaretListener(this.onCaret);
                this.widget.addPaintListener(this.painter);
@@ -894,7 +889,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             render(context, modelOffset, ghost, rows, loading);
             rebased = false;
             // Only opening keywords and verified names can be known to be complete.
-            boolean complete = !loading && !in.knowledgePending && offer.snapshot().pendingProviders().isEmpty()
+            boolean complete = !loading && !in.knowledgePending
+               // Functions are never loaded where no word of the grammar can stand, so they are not awaited there.
+               && offer.snapshot().pendingProviders().stream().allMatch(name -> name.equals("functions")
+                  && (analysis == null || analysis.syntax() == null))
                && offer.snapshot().ranked().size() < LIST_LIMIT
                && offer.snapshot().ranked().stream().noneMatch(c -> c.sources().contains(Recommendation.Source.SAVED_METADATA))
                && (predict ? prefix.length() >= 2 && !in.partial && (in.sequence == null || in.sequence.missing().isEmpty())
@@ -902,7 +900,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   : in.owned != null && in.ownedType == Recommendation.Type.KEYWORD);
             session = CompletionSession.start(context, stamp, preview == null ? null : preview.choice(),
                new CompletionSession.Computed(request, offer.snapshot().ranked(), offer.inlineEdits(), rules,
-                  in.arguments.signature(), complete), session);
+                  in.arguments.signature(), complete, !predict && in.owned != null), session);
          });
       });
    }

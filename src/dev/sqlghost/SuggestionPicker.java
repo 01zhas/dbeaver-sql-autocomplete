@@ -436,14 +436,18 @@ final class SuggestionPicker extends PopupDialog {
       if (!this.choices.equals(choices) || this.loading != loading || suspended) {
          suspended = false;
          this.choices = choices; this.loading = loading;
-         if (rows != null && !rows.isDisposed()) { refresh(); preload(); }
+         if (rows != null && !rows.isDisposed()) { refresh(); if (!narrowing) preload(); }
       }
    }
    /** #172: the same list for a longer or shorter word, in place: no loading state, no new details for the same row. */
    void narrow(List<CompletionChoices.Choice> rows) {
       navigated = false;
-      update(rows, false);
+      // A preload already running for these rows goes on; restarting it would ask for the same details again.
+      narrowing = rows.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column).allMatch(ref -> ref == null || preloading.contains(ref));
+      try { update(rows, false); } finally { narrowing = false; }
    }
+   private boolean narrowing;
+   private List<ColumnInspector.Ref> preloading = List.of();
    /** The rows on screen, or null while they are stale. */
    List<CompletionChoices.Choice> shown() { return suspended ? null : choices; }
    void suspend() {
@@ -539,6 +543,7 @@ final class SuggestionPicker extends PopupDialog {
       String requestedScope = scope();
       List<ColumnInspector.Ref> refs = visible.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
          .filter(java.util.Objects::nonNull).distinct().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList();
+      preloading = refs;
       preloadNext(refs, 0, revision, requestedScope);
    }
 

@@ -20,7 +20,7 @@ public final class CompletionSessionTest {
       var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(ranking, rules);
       var ghost = offer.inline() == null ? null : RecommendationOrchestrator.choice(offer.inline());
       return CompletionSession.start(at, stamp(), ghost, new CompletionSession.Computed(ranking, offer.snapshot().ranked(),
-         offer.inlineEdits(), rules, null, complete), previous);
+         offer.inlineEdits(), rules, null, complete, in.owned != null), previous);
    }
 
    private static GhostTextAddIn.Context caret(String sql) {
@@ -108,6 +108,11 @@ public final class CompletionSessionTest {
       session = backspace(session, 5);
       check(view.covered() && List.of("salary", "sales_orders", "sales_vat").equals(rows()), "original pool " + rows());
       check(session.edit(1, "", revision + 1, stamp()) == null, "below the only anchor");
+
+      // Tables are searched by a contiguous part, so a name merely holding the letters does not make the pool incomplete.
+      session = computed(from, true, true, tables("sales_orders", "sales_rhub"), null, caret(from));
+      for (String c : List.of("l", "e", "s", "_", "r")) session = type(session, c);
+      check(view.covered() && List.of("sales_rhub").equals(rows()), "contiguous " + rows() + view.covered());
 
       // Partial coverage still narrows what it has, but asks again.
       session = computed(from, true, false, tables("sales_orders", "salary"), null, caret(from));

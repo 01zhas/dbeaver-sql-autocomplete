@@ -47,10 +47,12 @@ final class CompletionSession {
     * @param pool its ranked candidates
     * @param inlineEdits the {@link CandidatePool#edit edits} that may be drawn inline
     * @param complete a longer word cannot add candidates: nothing pending, partial or capped
+    * @param opening opening keywords, which own the caret and never open a list by being typed
     */
    record Computed(Recommendation.Context request, List<Recommendation> pool, Set<String> inlineEdits,
-         RecommendationOrchestrator.Rules rules, DatabaseCapabilities.FunctionInfo signature, boolean complete) {
-      static final Computed GHOST_ONLY = new Computed(null, List.of(), Set.of(), null, null, false);
+         RecommendationOrchestrator.Rules rules, DatabaseCapabilities.FunctionInfo signature, boolean complete,
+         boolean opening) {
+      static final Computed GHOST_ONLY = new Computed(null, List.of(), Set.of(), null, null, false, false);
    }
 
    /**
@@ -141,8 +143,7 @@ final class CompletionSession {
          if (moved == null) {
             // Typed in another case, or still found as a fragment: only a new computation spells it right.
             if (candidate.insertion().regionMatches(true, 0, typed, 0, typed.length())
-                  || candidate.choice() != null && candidate.choice().identifier()
-                     && CompletionChoices.searchRank(unquoted(word), unquoted(name(candidate)), null) >= 0) complete = false;
+                  || candidate.choice() != null && candidate.choice().identifier() && fragment(candidate, word)) complete = false;
             continue;
          }
          rebased.add(moved);
@@ -157,10 +158,10 @@ final class CompletionSession {
       var snapshot = SharedRanker.rank(context, Map.of("session", new Recommendation.Batch(rebased, false)));
       var rules = computed.rules();
       var rows = rules.list() ? SurfaceSelector.dropdown(snapshot, context, rules.limit()) : null;
-      // Without a list only routing knows whether one is due now. A statement opening has none, and it holds just its
-      // ghost, so it answers only while that ghost is being typed.
-      boolean covered = complete && (rules.list() || rest != null && request.analysis() != null
-         && request.analysis().syntax() != null && request.analysis().syntax().slot() == SqlSyntax.Slot.START);
+      // Without a list, typing answers only while the ghost is being typed, and only where routing cannot call for a
+      // list: opening keywords, or a caret that names no relation or column.
+      boolean covered = complete && (rules.list() || rest != null && (computed.opening()
+         || request.analysis() == null || request.analysis().target() == null));
       Choice inline = rest;
       if (inline == null && covered && rules.endsLine()) {
          var top = RecommendationOrchestrator.inline(snapshot, context, rules, rows, inlineEdits);
@@ -204,6 +205,14 @@ final class CompletionSession {
          replaced, candidate.type(), candidate.scope(), candidate.sources(), candidate.verification(), candidate.freshness(),
          new Recommendation.Signals(lexical, s.syntaxContext(), s.documentUse(), s.sessionUse(), s.executionHistory(),
             s.acceptedHistory(), s.modelConfidence(), Math.max(0, insertion.length() - replaced)), row);
+   }
+
+   /** As the providers search: tables by a contiguous part of the name, columns and schemas by its words. */
+   private static boolean fragment(Recommendation candidate, String word) {
+      String name = unquoted(name(candidate)), typed = unquoted(word);
+      return candidate.type() == Recommendation.Type.TABLE
+         ? name.toLowerCase(java.util.Locale.ROOT).contains(typed.toLowerCase(java.util.Locale.ROOT))
+         : CompletionChoices.searchRank(typed, name, null) >= 0;
    }
 
    private static String name(Recommendation candidate) {
