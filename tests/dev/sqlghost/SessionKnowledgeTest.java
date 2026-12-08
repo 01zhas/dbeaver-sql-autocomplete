@@ -19,7 +19,7 @@ public class SessionKnowledgeTest {
          var scope = new KnowledgeEngine.Scope("a", org.jkiss.dbeaver.model.impl.sql.BasicSQLDialect.INSTANCE.getDialectId(), "c", "s");
          check(!knowledge.statements(scope, List.of("SELECT"), "", Long.MAX_VALUE).isEmpty(), "first statement forgotten");
          check(!knowledge.statements(scope, List.of("UPDATE"), "", Long.MAX_VALUE).isEmpty(), "second statement missing");
-         var words = knowledge.familiarity("a", null, 0).executed();
+         var words = knowledge.familiarity(scope, null, 0).executed();
          check(words.contains("first_col") && words.contains("second_col"), "session words " + words);
          System.out.println("Session knowledge passed");
       } finally {
