@@ -22,7 +22,8 @@ Slow database (300 ms): schema and column cold cases match v3.3.0; the first tab
 against 1.0 s (#162, open).
 
 Unresponsive database after warm-up: 4.0 keeps 23 of 24 useful, max 55 ms (MEASUREMENTS.md).
-Lead next: #157 installed acceptance, database unavailable from startup, document
+Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
+Lead next: CTE output columns, #159, #157 installed acceptance, database unavailable from startup, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

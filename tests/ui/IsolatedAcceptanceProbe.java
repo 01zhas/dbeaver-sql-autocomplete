@@ -103,6 +103,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-120" -> bothSurfaces();
                   case "VA-WL" -> workload();
                   case "VA-HO" -> holdout();
+                  case "VA-H2" -> holdout2();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -470,6 +471,65 @@ public final class IsolatedAcceptanceProbe {
       String document = saved();
       System.out.println("WL document\n" + document);
       long statements = document.lines().filter("WHERE o.channel_code = 'web';"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Second holdout: CTE, subquery, CASE, HAVING and LIMIT over a mixed-case table; never tuned against. */
+   private static void holdout2() throws Exception {
+      clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "with", "WIT", "WITH");
+         type0("H paid AS (");
+         xdo("key", "Delete"); // DBeaver auto-closes the bracket; the CTE body is typed before its ")"
+         newline();
+         step(r + "select", "SELE", "SELECT");
+         type0("CT e.dept_id, ");
+         step(r + "avg", "AV", "avg");
+         type0("G(e.base_salary) AS avg_pay");
+         newline();
+         step(r + "table-fragment", "FROM hrx.mast", "Employee_Master");
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0("Employee_Master e");
+         newline();
+         step(r + "date-column", "WHERE e.hir", "hire_date");
+         type0("e_date < '2020-01-01'");
+         newline();
+         step(r + "group", "GROUP BY e.dep", "dept_id");
+         type0("t_id");
+         newline();
+         step(r + "having", "HAV", "HAVING");
+         step(r + "having-call", "ING cou", "count");
+         type0("nt(*) > 3)");
+         newline();
+         step(r + "main-select", "SELE", "SELECT");
+         type0("CT d.dept_name, p.");
+         step(r + "cte-column", "avg", "avg_pay");
+         type0("_pay,");
+         newline();
+         step(r + "case", "CAS", "CASE");
+         step(r + "when", "E WHE", "WHEN");
+         type0("N p.avg_pay > 100 THEN 'high' ");
+         step(r + "else", "ELS", "ELSE");
+         type0("E 'low' END AS band");
+         newline();
+         step(r + "from-cte", "FROM pai", "paid");
+         type0("d p");
+         newline();
+         step(r + "join-table", "JOIN hrx.dep", "department_ref");
+         type0("artment_ref d ");
+         step(r + "on-column", "ON d.id = p.dep", "dept_id");
+         type0("t_id");
+         newline();
+         step(r + "limit", "LIMI", "LIMIT");
+         type0("T 20;");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      long statements = document.lines().filter("LIMIT 20;"::equals).count();
       if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
    }
 

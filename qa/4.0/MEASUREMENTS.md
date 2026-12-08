@@ -76,3 +76,10 @@ VA-WL, one round on a working StarRocks, then one round in the same DBeaver with
 indefinitely; one run per version. Useful of 24: v3.3.0 10 warm / 16 stalled, 4.0 23 / 23, 4.0 maximum 55 ms while
 stalled. Each version's DBeaver log had one line mentioning `dev.sqlghost`; its content was not captured. A stall
 shorter than the cache lifetime only: a database unavailable from startup is not measured.
+
+## Second holdout (VA-H2, `0d3e7b4` against v3.3.0)
+
+CTE, subquery shapes and a mixed-case table, one run per version, plug-in not changed afterwards. Useful of 51:
+v3.3.0 33, 4.0 37 (misses 18 -> 14, 1.3x). A first attempt was discarded because the harness typed invalid SQL
+(DBeaver's auto-closed bracket). Missed by 4.0 in every round: the mixed-case table by a lowercase fragment (#159) and
+a CTE's output column after its alias. The two holdouts (1.3x and 1.4x) do not support a 5x claim.
