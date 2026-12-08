@@ -30,6 +30,10 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 Owner contract (#152): wired; #162, #167, consultation findings 1 and 3 and the evaluation harness merged (6b82373, FAST).
 Installed on 093a065: STANDARD, VA 12/12, replay 69/72, slow 68/72 with the table list at 1.08 s.
 Decisions: CONSULTATION-DECISIONS.md. Evaluation: tests/eval, `EvalHarness run dev|compare` (not an independent holdout).
-Running: cold-start candidate generation (SELECT list, PARTITION BY); #166 scope and join persistence.
+Merged: cold-start candidates and #166. At 35b249d: FAST, STANDARD (493, 0 incorrect offers of 255), installed VA 12/12.
+A keyword glued to a column (introduced by the cold-start merge) is fixed with REG-GLUED-KEYWORD.
+VA-158 installed FAILS: no learned continuation, but the document shows lost newlines and characters after execution, so
+probe or product is not yet decided (#158). Replay 69/72 was measured on 675093b, before the fix.
+Running: public-corpora runner (branch test/4.0-public-corpora).
 Open: #168, #164, #156, #158 checklist, #157 installed, unavailable-from-startup, native comparison, 4.0 PR, review, gates.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.
