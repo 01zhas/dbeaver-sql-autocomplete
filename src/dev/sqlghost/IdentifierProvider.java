@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import dev.sqlghost.CompletionChoices.Choice;
 import dev.sqlghost.Recommendation.Freshness;
 import dev.sqlghost.Recommendation.Source;
@@ -63,6 +64,9 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          var result = new ArrayList<Recommendation>();
          for (var row : rows) result.add(identifier(context, compatible(context, row, arguments), type, scope,
             local ? Source.DOCUMENT : Source.METADATA, local ? Verification.SYNTACTIC : Verification.VERIFIED, Freshness.CURRENT));
+         if (tables && target.schema() == null)
+            for (var row : ctes(context, typed))
+               result.add(identifier(context, row, type, "", Source.DOCUMENT, Verification.SYNTACTIC, Freshness.CURRENT));
          if (tables) {
             var live = new ArrayList<>(names);
             live.addAll(fragments);
@@ -71,6 +75,20 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          }
          return result;
       });
+   }
+
+   /** CTEs whose definition is closed before the caret, spelled as written; quoted ones are left to the user. */
+   private static List<Choice> ctes(Recommendation.Context context, String typed) {
+      String left = context.sql().substring(0, context.cursor() - typed.length());
+      var result = new ArrayList<Choice>();
+      for (String key : SqlCompletionContext.visibleCtes(left, left.length())) {
+         var written = Pattern.compile("(?i)(?<![\\w\"`\\[])" + Pattern.quote(key) + "(?![\\w\"`\\]])").matcher(left);
+         if (!written.find()) continue;
+         String name = written.group();
+         if (name.length() > typed.length() && name.regionMatches(true, 0, typed, 0, typed.length()))
+            result.add(new Choice(name.substring(typed.length()), name + "  ·  CTE", null, false));
+      }
+      return result;
    }
 
    /** Columns of several visible relations (#33); {@code names} holds one verified list per source, in order. */
@@ -108,9 +126,18 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
                   new SqlCompletionContext.Analysis(analysis.target(), analysis.syntax(), visible)))
                result.add(candidate(context, row, Type.ALIAS, "", Source.DOCUMENT, Verification.SYNTACTIC, 1, 0, 0));
          var target = analysis == null ? null : analysis.target();
-         if (target != null && !target.tableSearch())
+         var site = analysis == null ? null : analysis.syntax();
+         // #156: a qualifier of a relation already written, outside the predicate positions handled above.
+         if (context.explicit() && site != null && site.slot() == SqlSyntax.Slot.EXPRESSION && analysis.visibleAliases().isEmpty()
+               && (target == null || !target.tableSearch()) && (!site.prefix().isEmpty() || SqlSyntax.following(
+                  context.sql().substring(0, context.cursor())).isEmpty()))
+            for (var row : CompletionChoices.aliases(SqlCompletionContext.qualifiers(context.sql(), context.cursor()),
+                  site.prefix(), ""))
+               result.add(candidate(context, row, Type.ALIAS, "", Source.DOCUMENT, Verification.SYNTACTIC, 0.5, 0, 0));
+         String typed = target != null ? target.prefix() : site != null ? site.prefix() : null;
+         if (typed != null && (target == null || !target.tableSearch()))
             for (var row : CompletionChoices.outputAliases(
-                  SqlCompletionContext.outputAliases(context.sql(), context.cursor(), context.dialect()), target.prefix()))
+                  SqlCompletionContext.outputAliases(context.sql(), context.cursor(), context.dialect()), typed))
                result.add(candidate(context, row, Type.ALIAS, "", Source.DOCUMENT, Verification.SYNTACTIC, 1, 0, 0));
          if (declaration != null)
             for (String alias : AliasSuggestions.suggest(declaration, learned)) {
