@@ -22,7 +22,29 @@ public final class CandidatePoolTest {
       check(column.sources().equals(Set.of(Source.METADATA, Source.EXACT_HISTORY)), "sources " + column.sources());
       check(column.verification() == Verification.VERIFIED && column.freshness() == Freshness.CURRENT, "strongest state");
       check(column.signals().executionHistory() == 0.8 && column.signals().syntaxContext() == 1, "signals " + column.signals());
+      orchestration(metadata, history);
       System.out.println("CandidatePoolTest passed");
+   }
+
+   private static void orchestration(Recommendation metadata, Recommendation history) {
+      var orchestrator = new RecommendationOrchestrator(List.of(provider("broken", null),
+         provider("metadata", new Batch(List.of(metadata), true)), provider("history", new Batch(List.of(history), false))),
+         (context, candidates) -> candidates);
+      var snapshot = orchestrator.recommend(new Context(7, 3, "c", "d", "", "", "", 0, "", null, null, false, 0));
+      check(snapshot.revision() == 7 && snapshot.scopeEpoch() == 3, "revision binding");
+      check(snapshot.ranked().size() == 1 && snapshot.ranked().get(0).sources().size() == 2, "merged " + snapshot.ranked());
+      check(snapshot.pendingProviders().equals(Set.of("metadata")), "pending " + snapshot.pendingProviders());
+   }
+
+   private static Provider provider(String name, Batch batch) {
+      return new Provider() {
+         public String name() { return name; }
+
+         public Batch provide(Context context) {
+            if (batch == null) throw new IllegalStateException("broken");
+            return batch;
+         }
+      };
    }
 
    private static void check(boolean ok, String message) {
