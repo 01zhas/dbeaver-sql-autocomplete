@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The remaining #172 limits (partial pools, per-key re-sort, metadata delay) were measured and left unchanged; a seeded typing/Backspace test now checks every reused answer against a fresh one. No behaviour change.
+
 ## 4.0.0-beta.3 — 2026-12-08
 
 Plug-in version `4.0.0.v202612081846-beta3`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta3).

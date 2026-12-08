@@ -124,6 +124,7 @@ public final class CompletionSessionTest {
 
       // Wherever a narrowed answer replaces a computation, it equals a fresh one: every position, typing and Backspace.
       differential("salary", "sales_orders", "sales_rhub", "sales_rhub_archive", "sales_vat", "SalesTotals");
+      walk("sa", "salary", "sales", "sales_orders", "sales_rhub", "sales_rhub_archive", "sales_vat", "SalesTotals", "usa_rates");
 
       // Partial coverage still narrows what it has, but asks again.
       session = computed(from, true, false, tables("sales_orders", "salary"), null, caret(from));
@@ -192,6 +193,51 @@ public final class CompletionSessionTest {
          }
       }
       check(covered > 40, "positions compared " + covered);
+   }
+
+   /**
+    * Random typing and Backspace as the editor drives the session: an uncovered or lost caret is computed again over the
+    * previous anchors, and every covered answer equals a fresh computation of that text.
+    */
+   private static void walk(String start, String... names) {
+      String from = "SELECT * FROM " + start;
+      var random = new java.util.Random(172);
+      int covered = 0, computations = 0, keys = 0;
+      for (int round = 0; round < 300; round++) {
+         var session = computed(from, true, random.nextInt(3) > 0, listing(from, names), null, caret(from));
+         var ghosts = new java.util.HashSet<String>();
+         if (fresh(from, listing(from, names)).ghost() != null) ghosts.add(from + fresh(from, listing(from, names)).ghost());
+         String typed = "", goal = names[random.nextInt(names.length)];
+         for (int step = 0; step < 20; step++, keys++) {
+            boolean erase = !typed.isEmpty() && random.nextInt(4) == 0;
+            int next = start.length() + typed.length();
+            String key = erase ? "" : next < goal.length() && random.nextInt(8) > 0 ? goal.substring(next, next + 1)
+               : String.valueOf("sale_trAS".charAt(random.nextInt(9)));
+            typed = erase ? typed.substring(0, typed.length() - 1) : typed + key;
+            view = session.edit(erase ? 1 : 0, key, ++revision, stamp());
+            String now = from + typed;
+            var expected = fresh(now, listing(now, names));
+            if (view != null && view.covered()) {
+               covered++;
+               session = view.session();
+               var rows = view.rows().stream().map(CompletionSessionTest::edit).toList();
+               check(rows.equals(expected.rows()), "rows at " + now + ": " + rows + " fresh " + expected.rows());
+               String ghost = view.inline() == null ? null : view.inline().suffix();
+               // The one allowed difference (#172): the rest of a ghost computed for a shorter text stays.
+               check(java.util.Objects.equals(ghost, expected.ghost()) || ghost != null && ghosts.contains(now + ghost),
+                  "ghost at " + now + ": " + ghost + " fresh " + expected.ghost());
+            } else {
+               computations++;
+               var at = view != null ? view.caret() : new GhostTextAddIn.Context("db", now.length(), now, true, revision,
+                  "starrocks", "", "dw");
+               // Every third lookup is partial, so anchors stack up and Backspace returns through them.
+               session = computed(now, true, random.nextInt(3) > 0, listing(now, names), view != null ? view.session() : null, at);
+               if (expected.ghost() != null) ghosts.add(now + expected.ghost());
+            }
+         }
+      }
+      check(covered > keys / 2 && computations > 0, "covered " + covered + " computed " + computations + " of " + keys);
+      System.out.println("walk: keys=" + keys + " covered=" + covered + " computed=" + computations);
    }
 
    /** The table lookup as the editor gets it: prefix names plus those holding the word. */

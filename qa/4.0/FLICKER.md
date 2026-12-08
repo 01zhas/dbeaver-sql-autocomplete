@@ -99,3 +99,25 @@ Key sent to the first editor paint whose ghost completes the target; paint hooks
 ## Not covered
 
 Quoted identifiers with double quotes (StarRocks uses backticks), ghost consumption by Right across several words followed by typing, connection/role/schema change during a session, ignored-feedback recording (#172 item 11), a really disconnected editor session (only metadata requests were dropped).
+
+## The three remaining limits (2026-12-09): measured, production code unchanged
+
+Installed, `fix/4.0-172-incremental` sources = `feat/4.0-recommendation-engine` (beta.3 evidence head): **84 checks, 0 RED**. Per scenario (`ANALYSES`/`GENERATIONS`/`INCREMENTAL`): every typing, Backspace, rapid, delayed and dropped-metadata scenario 0/0/one per key; select-last-char 3/2/1, mismatch 3/2/2, mismatch-backspace 3/3/0, multiline 1/1/3. Key to useful paint P50 21, P95 46, P99 74, max 77 ms.
+
+CPU time from a throwaway harness (warm JVM, mean of 300, table slot, 10 and 96 candidates):
+
+| Statement chars | analysis | providers + ranker | ranker alone | session edit (UI thread) |
+|---|---|---|---|---|
+| 16 | 0.003 ms | 0.16-0.35 | 0.06-0.17 | 0.09-0.23 |
+| 456 | 0.05 | 0.61-0.80 | 0.28-0.39 | 0.28-0.42 |
+| 4416 (one line) | 0.47 | 5.1-5.4 | 2.4-2.5 | refused (line too long) |
+
+Both timing sets were taken with other containers running: **not performance evidence**, only orders of magnitude.
+
+| Limit | Mechanism | Alternatives | Decision |
+|---|---|---|---|
+| Partial pools recompute | `complete == false` means a longer word can add candidates, so a reused answer could differ from a fresh one. The narrowed rows are shown meanwhile; the recomputation costs one analysis, generation and ranking, off the UI thread except metadata gathering | reuse provider batches or the analysis | Keep. Saves under 1 ms of a ~20 ms paint for ordinary statements and adds a second invalidation rule |
+| Whole pool re-sorted per key | `SharedRanker.rank` runs on the rebased pool | incremental or top-K ranking | Keep. 10 to 96 candidates adds about 0.1 ms; most of the ranker's time is the right-context parse, which depends on the text |
+| Metadata timer postponed | each key cancels and re-arms the 150 ms timer, so lookups start at the first 150 ms pause | maximum wait for the debounce | Keep. It would start lookups for half-typed words, and each prefix is cached separately (#154), so those are extra requests that the next word length does not reuse. Not measured installed |
+
+`CompletionSessionTest` now also drives 6000 seeded keys (typing, mistypes, Backspace, stacked anchors) and compares every covered answer with a fresh computation; it fails when the session stops recomputing the lexical signal. Table names only: columns and history are not in the random walk.
