@@ -114,6 +114,17 @@ public final class CompletionSessionTest {
       for (String c : List.of("l", "e", "s", "_", "r")) session = type(session, c);
       check(view.covered() && List.of("sales_rhub").equals(rows()), "contiguous " + rows() + view.covered());
 
+      // A candidate typed exactly to its end is used up; the longer ghost goes on being answered.
+      var keyword = new RecommendationOrchestrator.Inputs();
+      keyword.owned = List.of(new Choice("RE x = 1", "…", null, false), new Choice("RE", "WHERE  ·  SQL", null, false));
+      session = computed("WHE", false, true, keyword, null, caret("WHE"));
+      session = type(session, "R");
+      session = type(session, "E");
+      check(view.covered() && " x = 1".equals(ghost()), "used up " + ghost() + view.covered());
+
+      // Wherever a narrowed answer replaces a computation, it equals a fresh one: every position, typing and Backspace.
+      differential("salary", "sales_orders", "sales_rhub", "sales_rhub_archive", "sales_vat", "SalesTotals");
+
       // Partial coverage still narrows what it has, but asks again.
       session = computed(from, true, false, tables("sales_orders", "salary"), null, caret(from));
       session = type(session, "l");
@@ -154,6 +165,63 @@ public final class CompletionSessionTest {
       Principals.use("db", session, "analyst", "auditor");
       check(session.edit(0, "E", session.caret.revision() + 1, stamp()) == null, "role changed");
       System.out.println("CompletionSessionTest passed");
+   }
+
+   private static void differential(String... names) {
+      String from = "SELECT * FROM sa";
+      int covered = 0;
+      for (String word : List.of("les_rhub_a", "les_orders", "lary", "les_vat", "lEs", "les_hub")) {
+         var session = computed(from, true, true, listing(from, names), null, caret(from));
+         var carried = computedGhost(from, names);
+         for (int i = 1; i <= 2 * word.length(); i++) {
+            boolean typing = i <= word.length();
+            session = typing ? type(session, word.substring(i - 1, i)) : backspace(session, 1);
+            if (!view.covered()) continue;
+            covered++;
+            String now = from + word.substring(0, typing ? i : 2 * word.length() - i);
+            var narrowed = view;
+            var fresh = fresh(now, listing(now, names));
+            check(narrowed.rows().stream().map(CompletionSessionTest::edit).toList().equals(fresh.rows()),
+               "rows at " + now + ": " + narrowed.rows().stream().map(CompletionSessionTest::edit).toList() + " fresh " + fresh.rows());
+            // The one allowed difference (#172): a ghost being typed stays, even where a fresh one would prefer another.
+            String typed = now.substring(from.length());
+            if (fresh.ghost() != null && !(carried.startsWith(typed) && narrowed.inline() != null
+                  && narrowed.inline().suffix().equals(carried.substring(typed.length()))))
+               check(narrowed.inline() != null && narrowed.inline().suffix().equals(fresh.ghost()),
+                  "ghost at " + now + ": " + narrowed.inline() + " fresh " + fresh.ghost());
+         }
+      }
+      check(covered > 40, "positions compared " + covered);
+   }
+
+   /** The table lookup as the editor gets it: prefix names plus those holding the word. */
+   private static RecommendationOrchestrator.Inputs listing(String sql, String[] names) {
+      var in = tables(names);
+      String word = sql.substring(sql.lastIndexOf(' ') + 1).toLowerCase(java.util.Locale.ROOT);
+      in.fragments = java.util.Arrays.stream(names).filter(n -> n.toLowerCase(java.util.Locale.ROOT).contains(word)).toList();
+      return in;
+   }
+
+   private static String computedGhost(String sql, String[] names) {
+      return java.util.Objects.toString(fresh(sql, listing(sql, names)).ghost(), "");
+   }
+
+   private record Fresh(List<String> rows, String ghost) {}
+
+   private static Fresh fresh(String sql, RecommendationOrchestrator.Inputs in) {
+      var analysis = SqlCompletionContext.analyzeStatement(sql, sql.length(), true);
+      String prefix = analysis.target().prefix();
+      var context = new RequestContext(caret(sql), sql.length(), new GhostTextAddIn.EditorStatement(sql, sql.length(), true),
+         analysis, null, true, Long.MAX_VALUE).ranking(prefix, Familiarity.NONE, true, Long.MAX_VALUE);
+      var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(context,
+         new RecommendationOrchestrator.Rules(true, 96, true, true, ""));
+      return new Fresh(SurfaceSelector.listRows(null, offer.rows(), prefix).stream().map(CompletionSessionTest::edit).toList(),
+         offer.inline() == null ? null : offer.inline().insertion());
+   }
+
+   /** What accepting a row does. */
+   private static String edit(Choice row) {
+      return row.replace() + ":" + row.suffix();
    }
 
    private static void check(boolean ok, String message) {

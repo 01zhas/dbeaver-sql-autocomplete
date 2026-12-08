@@ -141,9 +141,10 @@ final class CompletionSession {
                && (candidate.replaced() != 0 || !candidate.insertion().startsWith(typed))) complete = false;
          var moved = move(candidate, typed, word);
          if (moved == null) {
-            // Typed in another case, or still found as a fragment: only a new computation spells it right.
-            if (candidate.insertion().regionMatches(true, 0, typed, 0, typed.length())
-                  || candidate.choice() != null && candidate.choice().identifier() && fragment(candidate, word)) complete = false;
+            // Typed in another case, or still found as a fragment: only a new computation spells it right. One typed
+            // exactly to its end is simply used up.
+            if (!candidate.insertion().equals(typed) && (candidate.insertion().regionMatches(true, 0, typed, 0, typed.length())
+                  || candidate.choice() != null && candidate.choice().identifier() && fragment(candidate, word))) complete = false;
             continue;
          }
          rebased.add(moved);
@@ -185,7 +186,10 @@ final class CompletionSession {
       String insertion = candidate.insertion();
       int replaced = candidate.replaced();
       var choice = candidate.choice();
-      if (replaced > 0) replaced += typed.length();
+      if (replaced > 0) {
+         if (candidate.type() == Recommendation.Type.TABLE && choice != null && !fragment(candidate, word)) return null;
+         replaced += typed.length();
+      }
       else if (!insertion.startsWith(typed)) return null;
       else if (insertion.length() > typed.length()) insertion = insertion.substring(typed.length());
       else if (choice != null && choice.identifier()) {
