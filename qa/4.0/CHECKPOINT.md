@@ -13,7 +13,10 @@ VA 14/14 before the #179 change.
 PostgreSQL words integrated (window functions stay behind OVER, QA-DBK-007..009); one earlier flicker run had a single
 extra generation in `rapid` (#179), three later runs 84/0. Workstream G: licences and frozen partition in
 qa/research/pretraining-sources.md and tests/eval/partition*; nothing trained.
-Next: Oracle (#182), pretraining experiment on permitted sources only (G), then H. Blocked: Codex review of #171, auditor's
+Pretrained dialect prior (PostgreSQL, StarRocks) integrated: reorders keyword/function candidates only, held-out top-1
++3-4 points, ghosts unchanged (qa/research/pretrained-prior/RESULT.md); STANDARD 493/0, flicker 84/0, VA 14/14.
+Next: measure whether DBeaver's real keyword lists cause the #183 false positives; Oracle (#182); structural patterns
+(G); then H. These dialect and prior gains are headless, not installed. Blocked: Codex review of #171, auditor's
 sealed holdout.
 
 History below is chronological and partly superseded.
