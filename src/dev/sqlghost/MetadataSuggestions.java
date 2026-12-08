@@ -109,19 +109,24 @@ final class MetadataSuggestions implements AutoCloseable {
          scope == null ? null : scope.schema(), System.currentTimeMillis());
    }
 
-   private final java.util.Set<Warmed> warmed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+   private final java.util.Map<Warmed, Long> warmed = new java.util.concurrent.ConcurrentHashMap<>();
+   /** #177: a navigator Refresh empties DBeaver's cache unseen; asking again costs no request while it is filled. */
+   long warmAgainNanos = java.util.concurrent.TimeUnit.MINUTES.toNanos(1);
 
    private record Warmed(String connection, long context, String catalog, String schema, SqlCompletionContext.Name named) {}
 
    /**
     * #175: native automatic completion, which Ghost mode turns off, is what filled DBeaver's table cache of a schema;
     * with it empty DBeaver's background parser queries the server for every partial name typed. Fill it once per
-    * session and schema through DBeaver's own API, on its own thread so no suggestion waits for it. Not retried until
-    * the datasource is cleared; a cache DBeaver already holds costs no request.
+    * session and schema through DBeaver's own API, on its own thread so no suggestion waits for it. Asked again at most
+    * once a minute, or after the datasource is cleared; a cache DBeaver already holds costs no request.
     */
    void fillNativeCache(Scope scope, DBCExecutionContext context, SqlCompletionContext.Name schema) {
       var key = new Warmed(scope.connection(), scope.context(), scope.catalog(), scope.schema(), schema);
-      if (warmed.contains(key) || !profile(scope.connection()).permits(true) || !warmed.add(key)) return;
+      long now = System.nanoTime();
+      Long last = warmed.get(key);
+      if (last != null && now - last < warmAgainNanos || !profile(scope.connection()).permits(true)) return;
+      if (last == null ? warmed.putIfAbsent(key, now) != null : !warmed.replace(key, last, now)) return;
       Thread thread = new Thread(() -> {
          try {
             if (!context.isConnected() || !(context.getDataSource() instanceof DBSObjectContainer root)) return;
@@ -710,7 +715,7 @@ final class MetadataSuggestions implements AutoCloseable {
 
    void clear(String connection) {
       clearSaved(connection);
-      warmed.removeIf(key -> java.util.Objects.equals(key.connection(), connection));
+      warmed.keySet().removeIf(key -> java.util.Objects.equals(key.connection(), connection));
       cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }

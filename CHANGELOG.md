@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The table cache is asked for again at most once a minute, so a navigator Refresh does not bring the per-key table queries back until reconnect (#177).
 - On SQL Server, a name typed inside an open or auto-closed `[bracket]` is completed and closed (#174).
 - In a select list typed before its `FROM`, an explicitly opened list offers the columns of recently queried tables (#152).
 - Column type labels and details are read again after a statement that changes the catalog (#176).

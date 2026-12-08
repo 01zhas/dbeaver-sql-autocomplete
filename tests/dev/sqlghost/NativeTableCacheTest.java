@@ -37,6 +37,9 @@ public class NativeTableCacheTest {
          metadata.clear("db");
          metadata.fillNativeCache(scope, context, name);
          check(loads.poll(5, TimeUnit.SECONDS) != null, "not loaded again after the datasource was cleared");
+         metadata.warmAgainNanos = 0; // #177: after the interval a refreshed (emptied) cache is filled again
+         metadata.fillNativeCache(scope, context, name);
+         check(loads.poll(5, TimeUnit.SECONDS) != null, "not asked again after the interval");
       }
       System.out.println("NativeTableCacheTest passed");
    }
