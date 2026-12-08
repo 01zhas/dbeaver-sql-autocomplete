@@ -103,6 +103,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
                   case "VA-WL" -> workload();
+                  case "VA-158" -> learnOnce();
                   case "VA-HO" -> holdout();
                   case "VA-H2" -> holdout2();
                   default -> throw new IllegalArgumentException(check);
@@ -538,6 +539,38 @@ public final class IsolatedAcceptanceProbe {
    }
 
    /** Types text that is not a measured opportunity. */
+   /**
+    * #158, #152 contract B: execute once, move two lines down, type a related query in the same console; repeated after
+    * 0, 1, 2 and 5 executions. Uses the VA-WL fixture. For the restart cell run it, then {@code isolated.sh restart}, then
+    * run it again with -Dsqlghost.keep=true -Dsqlghost.restarted=true: nothing is executed before the measurement.
+    */
+   private static void learnOnce() throws Exception {
+      String from = " FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT r WHERE r.payload_status = 'ok' ";
+      boolean restarted = Boolean.getBoolean("sqlghost.restarted");
+      if (Boolean.getBoolean("sqlghost.keep")) xdo("key", "ctrl+End");
+      else clear();
+      var missed = new ArrayList<String>();
+      for (int runs = 0; runs <= (restarted ? 0 : 5); runs++) {
+         if (runs > 0) {
+            type0("SELECT r.report_id" + from + "GROUP BY r.report_id;");
+            execute0();
+         }
+         newline();
+         newline();
+         if (runs == 3 || runs == 4) continue;
+         String id = restarted ? "restart." : "n" + runs + ".";
+         step(id + "select", "SEL", "SELECT");
+         step(id + "predicate", "ECT r.report_id FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT r WHERE r.", "payload_status");
+         step(id + "group", "payload_status = 'ok' GRO", "GROUP BY");
+         String shown = ghost();
+         // Only learned SQL can know which column this analyst groups by.
+         if ((runs > 0 || restarted) && !shown.contains("r.report_id")) missed.add(id + "group ghost=" + shown);
+         type0("UP BY r.report_id;"); // finished but never executed: it teaches nothing
+      }
+      System.out.println("VA-158 document\n" + saved());
+      if (!missed.isEmpty()) throw new AssertionError("learned continuation missing: " + missed);
+   }
+
    private static void type0(String text) throws Exception {
       xdo("type", "--delay", "35", "--", text);
       Thread.sleep(150);
