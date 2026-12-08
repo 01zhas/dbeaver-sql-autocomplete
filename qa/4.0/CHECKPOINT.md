@@ -9,6 +9,9 @@ update channels, not merged to main. After it: context orchestrator and principa
 STANDARD 493/0, installed VA 12/12, replay 69/72; role-isolation.sh RED on the beta, GREEN on 8cf90ad (PostgreSQL).
 Next: #170 gaps; StarRocks/MySQL name saving stays off until an installed isolation check; #164; #168; VA-158 does not
 discriminate from 3.3.0 (QA contract C); cold-start recall; ranking; 4.0 PR for Codex; beta.2 after the above.
+#172 (owner: typing flicker): reuse session merged (4196d11): FAST, STANDARD 493/0, installed VA 12/12, VA-158,
+replay 69/72. NOT proven installed: flicker probe (test/4.0-172-flicker) still being built; requirements 3, 6, 8 partial.
+beta.2 waits for installed RED on beta.1 and GREEN on the fix. #164 is DBeaver's partitioner (MEASUREMENTS.md).
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
