@@ -366,8 +366,10 @@ final class SqlSyntax {
       boolean columnPossible = target != null && (!completeColumns && target.localColumns() == null
          || (target.localColumns() == null ? columns : target.localColumns()).stream()
             .anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())));
-      String word = null;
-      if (mysql && end > 0 && last.equals("NUMBER") && words.get(end - 1).equals("INTERVAL")) {
+      String word = dialect.contains("postgres") && !columnPossible ? postgresWord(words, typed) : null;
+      if (word != null) {
+         // PostgreSQL-only grammar, decided above.
+      } else if (mysql && end > 0 && last.equals("NUMBER") && words.get(end - 1).equals("INTERVAL")) {
          var units = INTERVAL_UNITS.stream().filter(unit -> unit.startsWith(typed)).toList();
          if (units.size() == 1) word = units.getFirst();
       } else if (typed.length() >= 3 && mysql && !columnPossible && "CURDATE".startsWith(typed)
@@ -406,6 +408,48 @@ final class SqlSyntax {
       String suffix = word.substring(typed.length());
       if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) suffix = suffix.toLowerCase(Locale.ROOT);
       return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
+   }
+
+   private static final java.util.Set<String> POSTGRES_AGGREGATES = java.util.Set.of("COUNT", "SUM", "AVG", "MIN", "MAX",
+      "ARRAY_AGG", "STRING_AGG", "JSON_AGG", "JSONB_AGG", "JSON_OBJECT_AGG", "JSONB_OBJECT_AGG", "BOOL_AND", "BOOL_OR");
+   private static final java.util.Set<String> POSTGRES_WINDOW_ONLY = java.util.Set.of("ROW_NUMBER", "RANK", "DENSE_RANK",
+      "PERCENT_RANK", "CUME_DIST", "NTILE", "LAG", "LEAD", "FIRST_VALUE", "LAST_VALUE", "NTH_VALUE");
+
+   /**
+    * #182: PostgreSQL words that the written statement settles (ON CONFLICT 9.5+, FILTER 9.4+, the rest older); null when
+    * none does.
+    */
+   private static String postgresWord(List<String> words, String typed) {
+      if (typed.length() < 2) return null;
+      int end = words.size() - 1;
+      String last = words.get(end), previous = end > 0 ? words.get(end - 1) : "";
+      boolean insert = words.getFirst().equals("INSERT"), three = typed.length() >= 3;
+      boolean conflict = insert && words.contains("CONFLICT");
+      String word = null;
+      if (insert && !conflict && last.equals("ON") && !words.contains("JOIN")) word = "CONFLICT";
+      else if (conflict && last.equals("DO")) word = "NOTHING".startsWith(typed) ? "NOTHING" : "UPDATE";
+      else if (conflict && last.equals("UPDATE") && previous.equals("DO")) word = "SET";
+      else if (three && conflict && words.contains("SET") && (last.equals("=") || last.equals("("))) word = "EXCLUDED";
+      else if (three && end == 0 && last.equals("WITH")) word = "RECURSIVE";
+      else if (last.equals("UNION")) word = "ALL";
+      else if (three && (last.equals("JOIN") || last.equals(",") && activeClause(words).equals("FROM"))) word = "LATERAL";
+      else if (last.equals("(") && previous.equals("FILTER")) word = "WHERE";
+      else if (last.equals(")")) {
+         int open = end, depth = 0;
+         for (; open > 0; open--) {
+            if (words.get(open).equals(")")) depth++;
+            else if (words.get(open).equals("(") && --depth == 0) break;
+         }
+         String call = open > 0 ? words.get(open - 1) : "";
+         if (POSTGRES_AGGREGATES.contains(call) && "FILTER".startsWith(typed)) word = "FILTER";
+         else if (POSTGRES_WINDOW_ONLY.contains(call)) word = "OVER";
+      }
+      if (word == null && three && "WINDOW".startsWith(typed) && endsOperand(words, end) && !last.equals("AS")
+            && java.util.Set.of("FROM", "WHERE", "GROUP", "HAVING").contains(activeClause(words))) {
+         // Only a statement that already refers to a named window (OVER w) needs the clause.
+         for (int i = 0; i < end; i++) if (words.get(i).equals("OVER") && !words.get(i + 1).equals("(")) return "WINDOW";
+      }
+      return word != null && word.startsWith(typed) ? word : null;
    }
 
    private static final java.util.regex.Pattern SINGLE_CTE =

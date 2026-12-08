@@ -294,7 +294,28 @@ final class DatabaseCapabilities {
          if (context.tokens().getLast().equals("QUALIFY")) return RANKING.contains(name);
          if (context.tokens().getLast().equals("HAVING")) return false;
       }
+      // #182: pg_proc marks window-only functions; the OVER clause is usually not typed yet.
+      if (function.kind() == Kind.WINDOW_FUNCTION && context.dialect().toLowerCase(Locale.ROOT).contains("postgres")
+            && windowSite(context)) return true;
       return allowedKind(context, function.kind(), automatic);
+   }
+
+   /** The select list or a query's ORDER BY, with no parenthesis already written to the right. */
+   private static boolean windowSite(PredictionEngine.SQLContext context) {
+      if (context.rightText().stripLeading().startsWith("(")) return false;
+      var tokens = context.tokens();
+      String last = tokens.getLast();
+      if (Set.of("SELECT", "DISTINCT", "ALL").contains(last)) return true;
+      if (last.equals(",")) return SqlSnippets.inSelectList(context.leftText());
+      if (!last.equals("BY") || tokens.size() < 2 || !tokens.get(tokens.size() - 2).equals("ORDER")) return false;
+      // Not the ORDER BY of OVER (...), WITHIN GROUP (...), a named window or an aggregate call.
+      int depth = 0;
+      for (int i = tokens.size() - 1; i >= 0; i--) {
+         if (tokens.get(i).equals(")")) depth++;
+         else if (tokens.get(i).equals("(") && depth-- == 0)
+            return i + 1 < tokens.size() && Set.of("SELECT", "WITH").contains(tokens.get(i + 1));
+      }
+      return true;
    }
 
    private static boolean allowedKind(PredictionEngine.SQLContext context, Kind kind, boolean automatic) {
