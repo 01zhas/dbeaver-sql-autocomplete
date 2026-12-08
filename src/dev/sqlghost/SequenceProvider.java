@@ -12,6 +12,7 @@ import dev.sqlghost.Recommendation.*;
  * Every source is asked: none hides another and none is chosen here. One instance serves one request.
  */
 final class SequenceProvider implements Recommendation.Provider {
+   /** A normalized template weighs somewhat less than the statement as executed. */
    private static final double TEMPLATE_CONFIDENCE = .85;
    private final PredictionPipeline.Request request;
    private Set<SqlCompletionContext.Target> missing = Set.of();
@@ -87,10 +88,14 @@ final class SequenceProvider implements Recommendation.Provider {
          case OPERATOR, OTHER -> Type.SEQUENCE;
       };
       boolean statistical = source == Source.STATISTICAL;
-      // A replay of executed SQL is high confidence; a normalized template somewhat less; the model says its own.
-      double confidence = source == Source.TEMPLATE_HISTORY ? TEMPLATE_CONFIDENCE : result.score();
+      // A replay carries how habitual it is (#167), the model its probability. The model repeating a replayed edit adds
+      // no confidence: it learned from the same executions.
+      boolean repeated = statistical && found.stream().anyMatch(c -> c.insertion().equals(result.insertionText())
+         && (c.sources().contains(Source.EXACT_HISTORY) || c.sources().contains(Source.TEMPLATE_HISTORY)));
+      double confidence = repeated ? 0 : result.score();
       found.add(candidate(result.insertionText(), type, source, verified ? Verification.VERIFIED : Verification.SYNTACTIC,
-         verified ? Freshness.CURRENT : Freshness.SAVED, typed, statistical ? 0 : 1, confidence, null));
+         verified ? Freshness.CURRENT : Freshness.SAVED, typed, statistical ? 0 : confidence,
+         source == Source.TEMPLATE_HISTORY ? TEMPLATE_CONFIDENCE * confidence : confidence, null));
    }
 
    private static Recommendation candidate(String insertion, Type type, Source source, Verification verification,

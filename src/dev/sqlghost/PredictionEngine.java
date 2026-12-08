@@ -334,6 +334,7 @@ final class PredictionEngine {
       var latest = matches.getFirst().statementTokens();
       int cut = contestedAt(latest, matches, start, now);
       if (cut <= start) return Result.EMPTY;
+      double habit = habit(matches, latest, start, cut, now);
       for (var match : matches) {
          if (!samePath(match.statementTokens(), latest, start, cut)) continue;
          boolean verified = identifiersConfirmed && sameDefaults(match, catalog, schema);
@@ -341,7 +342,8 @@ final class PredictionEngine {
          var result = replay(context, offered, deadline, verified,
             words, match.spelling(), match.lineBreaks(), Origin.EXACT_HISTORY,
             verified ? state -> singleValue(state, catalog, schema, match.latest()) : null);
-         if (result != Result.EMPTY || expired(deadline)) return result;
+         if (result != Result.EMPTY) return new Result(result.insertionText(), habit, result.explanation());
+         if (expired(deadline)) return result;
       }
       return Result.EMPTY;
    }
@@ -371,6 +373,18 @@ final class PredictionEngine {
       return Integer.MAX_VALUE;
    }
 
+   /**
+    * #167: how habitual a replayed continuation is, u / (u + 1) over the decayed uses u of the statements on its path:
+    * one execution is at most .5, two just now exceed {@link RankingConfig#MIN_FIRST_PROBABILITY}; unused habits fade.
+    */
+   private static double habit(List<HistoryIndex.HistoryRecord> matches, List<String> latest, int start, int cut, long now) {
+      double uses = 0;
+      for (var match : matches)
+         if (samePath(match.statementTokens(), latest, start, cut)) uses += match.weight(now);
+      uses /= HistoryIndex.ObservationType.EXECUTION.weight;
+      return uses / (uses + 1);
+   }
+
    /** Whether {@code words} agree with {@code latest} on [start, end): an older statement may stand in only on the latest's path. */
    private static boolean samePath(List<String> words, List<String> latest, int start, int end) {
       for (int i = start; i < end && i < Math.max(words.size(), latest.size()); i++)
@@ -396,6 +410,7 @@ final class PredictionEngine {
       var latest = eligible.getFirst().statementTokens();
       int cut = contestedAt(latest, eligible, normalized.size(), now);
       if (cut <= normalized.size()) return Result.EMPTY;
+      double habit = habit(eligible, latest, normalized.size(), cut, now);
       for (var match : eligible) {
          if (expired(deadline)) break;
          if (!samePath(match.statementTokens(), latest, normalized.size(), cut)) continue;
@@ -404,7 +419,7 @@ final class PredictionEngine {
          var words = spelling.stream().map(HistoryIndex::key).toList();
          var result = replay(context, offered, deadline, true, cut < words.size() ? words.subList(0, cut) : words,
             spelling, match.lineBreaks(), Origin.TEMPLATE, null);
-         if (result != Result.EMPTY) return result;
+         if (result != Result.EMPTY) return new Result(result.insertionText(), habit, result.explanation());
       }
       return Result.EMPTY;
    }

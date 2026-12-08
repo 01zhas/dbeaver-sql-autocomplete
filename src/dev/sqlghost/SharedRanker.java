@@ -48,11 +48,40 @@ final class SharedRanker {
       // #147: a function never ranks above a column of the queried tables.
       double lowestColumn = safe.stream().filter(candidate -> candidate.choice() != null && candidate.choice().column() != null
             && !candidate.choice().column().table()).mapToDouble(SharedRanker::score).min().orElse(Double.POSITIVE_INFINITY);
-      var ranked = safe.stream().sorted(Comparator.<Recommendation>comparingDouble(candidate -> candidate.type() == Recommendation.Type.FUNCTION
-            ? Math.min(score(candidate), lowestColumn - 1e-9) : score(candidate)).reversed().thenComparing(TIES))
+      // #167: a continuation stands below the verified name it merely extends until it is habitual, then above it. The
+      // model's own support for that name comes from the same executions, so weights alone cannot separate the two.
+      var names = safe.stream().filter(candidate -> candidate.verification() == Recommendation.Verification.VERIFIED
+         && candidate.choice() != null && candidate.choice().identifier()).toList();
+      var placed = new HashMap<Recommendation, Double>();
+      for (var candidate : safe) {
+         double score = score(candidate);
+         if (candidate.type() == Recommendation.Type.FUNCTION) score = Math.min(score, lowestColumn - 1e-9);
+         if (replayed(candidate)) {
+            boolean habitual = candidate.signals().executionHistory() >= RankingConfig.MIN_FIRST_PROBABILITY;
+            for (var name : names) {
+               // A name typed in full (nothing left to insert) stays first.
+               if (name.insertion().isEmpty() || !extends_(candidate, name)) continue;
+               score = habitual ? Math.max(score, score(name) + 1e-9) : Math.min(score, score(name) - 1e-9);
+            }
+         }
+         placed.put(candidate, score);
+      }
+      var ranked = safe.stream().sorted(Comparator.<Recommendation>comparingDouble(placed::get).reversed().thenComparing(TIES))
          .limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
          java.util.Collections.unmodifiableSet(pending));
+   }
+
+   static boolean replayed(Recommendation candidate) {
+      return candidate.sources().contains(Recommendation.Source.EXACT_HISTORY)
+         || candidate.sources().contains(Recommendation.Source.TEMPLATE_HISTORY);
+   }
+
+   /** {@code longer} writes {@code name} and then goes on with something else. */
+   static boolean extends_(Recommendation longer, Recommendation name) {
+      String text = longer.insertion(), start = name.insertion();
+      return longer.replaced() == name.replaced() && text.length() > start.length()
+         && text.regionMatches(true, 0, start, 0, start.length()) && !Character.isUnicodeIdentifierPart(text.codePointAt(start.length()));
    }
 
    static double score(Recommendation candidate) {
