@@ -4,17 +4,12 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
-**Current (2026-12-08).** 4.0.0-beta.1 published as a pre-release at 72ae38d (evidence/release-4.0.0-beta.1.md); not on
-update channels, not merged to main. After it: context orchestrator and principal isolation merged (8cf90ad): FAST,
-STANDARD 493/0, installed VA 12/12, replay 69/72; role-isolation.sh RED on the beta, GREEN on 8cf90ad (PostgreSQL).
-Next: #170 gaps; StarRocks/MySQL name saving stays off until an installed isolation check; #164; #168; VA-158 does not
-discriminate from 3.3.0 (QA contract C); cold-start recall; ranking; 4.0 PR for Codex; beta.2 after the above.
-#172 (owner: typing flicker): reuse session merged (4196d11): FAST, STANDARD 493/0, installed VA 12/12, VA-158,
-replay 69/72. NOT proven installed: flicker probe (test/4.0-172-flicker) still being built; requirements 3, 6, 8 partial.
-beta.2 waits for installed RED on beta.1 and GREEN on the fix. #164 is DBeaver's partitioner (MEASUREMENTS.md).
-#172 at 74ef21d (integrated): FAST, STANDARD 493/0, installed VA 12/12, VA-158, replay 69/72, role isolation GREEN;
-flicker.sh 57 checks, 4 RED, all "zero JDBC requests" (first-time dropdown type-label lookups; per-run set varies).
-beta.2 NOT published: owner asked for passing checks; awaiting the owner's ruling on those lookups.
+**Current (2026-12-08).** 4.0.0-beta.2 published as a pre-release at fa38d0b (evidence/release-4.0.0-beta.2.md); not on
+update channels, not merged to main. Owner ruling: new metadata lookups are fine, repeated ones are not (#175).
+In progress: #175 (agent). Next: merge #173 (branch fix/4.0-173-open-quoted-name) after an installed accept check;
+#172 remaining limits (partial pools recompute, re-sort per key, metadata timer postponed); #170; #168; StarRocks name
+saving; VA-158 discrimination; cold-start recall and ranking; mutation gate; Codex review of PR #171.
+
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
