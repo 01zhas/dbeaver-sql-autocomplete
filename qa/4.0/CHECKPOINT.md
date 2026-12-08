@@ -27,6 +27,9 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 #163 CTE output column added (VA-H2 then 43 of 51, not a holdout). FAST passes.
 10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
 #165 (deleted saved names served from memory) fixed. Learning matrix and saved-name isolation tests added.
-Owner contract (#152) supersedes that plan: see ARCHITECTURE.md ownership table. Production still uses legacy paths.
-Lead next: step A-C of the contract (pool, shared ranker, orchestrator); no case-by-case tuning meanwhile.
+Owner contract (#152): ownership table in ARCHITECTURE.md. At c708cf4 pool, ranker, sequence and identifier providers,
+knowledge engine and orchestrator core are merged and pass FAST; production does not call them yet.
+Running agents: metadata engine (feat/4.0-arch-metadata), editor wiring (feat/4.0-arch-wiring, owns GhostTextAddIn).
+Lead next: merge both, isolated STANDARD, installed acceptance and replays against 1e29b94 for parity, JDBC counts.
+Known: knowledge gaps #166; ranker weights untuned; KnowledgeEngine.executed() thread in DBeaver unverified.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

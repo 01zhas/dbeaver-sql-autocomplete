@@ -56,6 +56,7 @@ record MetadataScope(String datasource, String dialect, String server, String da
       try (Statement statement = connection.createStatement()) {
          statement.setQueryTimeout(2);
          statement.setMaxRows(1);
+         JdbcNames.count("identity");
          try (ResultSet row = statement.executeQuery(POSTGRESQL_IDENTITY)) {
             if (!row.next()) return null;
             return new MetadataScope(datasource, dialect, row.getString(1) + "@" + row.getString(2), row.getString(3),
@@ -72,6 +73,7 @@ record MetadataScope(String datasource, String dialect, String server, String da
          statement.setQueryTimeout(2);
          statement.setMaxRows(1);
          for (int i = 0; i < value.length; i++) {
+            JdbcNames.count("identity");
             try (ResultSet row = statement.executeQuery(STARROCKS_IDENTITY[i])) {
                if (!row.next()) return null;
                value[i] = row.getString(1);

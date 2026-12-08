@@ -1,0 +1,212 @@
+package dev.sqlghost;
+
+import java.lang.reflect.Proxy;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** #152: local-first metadata against a delayed and an unavailable datasource, and profile transitions. */
+public class MetadataEngineTest {
+   private static void check(boolean condition, String message) {
+      if (!condition) throw new AssertionError(message);
+   }
+
+   private static long ms(long value) {
+      return Duration.ofMillis(value).toNanos();
+   }
+
+   private static void await(CountDownLatch latch) throws InterruptedException {
+      check(latch.await(10, TimeUnit.SECONDS), "timed out");
+   }
+
+   /** A case-keeping driver with case-sensitive LIKE (StarRocks); {@code delay} < 0: unavailable. */
+   private static DatabaseMetaData server(long delay, String... tables) {
+      return (DatabaseMetaData) Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(), new Class<?>[] {DatabaseMetaData.class},
+         (proxy, method, args) -> switch (method.getName()) {
+            case "getDatabaseProductName" -> "Fake";
+            case "getSearchStringEscape" -> "\\";
+            case "getIdentifierQuoteString" -> "`";
+            case "supportsSchemasInTableDefinitions", "supportsCatalogsInTableDefinitions",
+                 "storesUpperCaseIdentifiers", "storesLowerCaseIdentifiers" -> false;
+            case "getTables" -> {
+               if (delay < 0) throw new SQLException("unavailable");
+               Thread.sleep(delay);
+               String like = ((String) args[2]).replace("\\", "").replace("%", ".*");
+               yield rows(java.util.Arrays.stream(tables).filter(name -> name.matches(like)).toList());
+            }
+            default -> throw new UnsupportedOperationException(method.getName());
+         });
+   }
+
+   private static ResultSet rows(List<String> names) {
+      var index = new int[] {-1};
+      return (ResultSet) Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(), new Class<?>[] {ResultSet.class},
+         (proxy, method, args) -> switch (method.getName()) {
+            case "next" -> ++index[0] < names.size();
+            case "getString" -> "TABLE_NAME".equals(args[0]) ? names.get(index[0]) : null;
+            default -> null;
+         });
+   }
+
+   private static SqlCompletionContext.Target tables(String prefix) {
+      return new SqlCompletionContext.Target(null, null, prefix, null);
+   }
+
+   private static void load(MetadataSuggestions metadata, String connection, String bucket, DatabaseMetaData server, CountDownLatch done) {
+      metadata.cache.requestResult(new MetadataSuggestions.Lookup(connection, 1, null, null, null, null, bucket, false),
+         () -> JdbcNames.load(server, null, null, tables(bucket), bucket), done::countDown);
+   }
+
+   public static void main(String[] args) throws Exception {
+      localFirst();
+      queue();
+      superseded();
+      profile();
+      System.out.println("Local-first metadata engine scenarios passed; requests " + JdbcNames.requests());
+   }
+
+   private static void localFirst() throws Exception {
+      try (var metadata = new MetadataSuggestions()) {
+         var scope = new MetadataSuggestions.Scope("ds", 1, null, null);
+         var warm = new CountDownLatch(1);
+         load(metadata, "ds", "pa", server(0, "payment", "pay_item"), warm);
+         await(warm);
+         for (long delay : new long[] {300, 1000, 3000, -1}) {
+            var done = new CountDownLatch(1);
+            load(metadata, "ds", "paym" + delay, server(delay), done);
+            long start = System.nanoTime();
+            var names = metadata.cached(scope, tables("paym")).names();
+            check(System.nanoTime() - start < ms(100), "local answer waited for the server at " + delay);
+            check(names.contains("payment"), "local names lost while a lookup is pending: " + names);
+            check(!metadata.cached(scope, tables("zz")).complete(), "unknown must not read as absent");
+            await(done);
+         }
+         // A failed lookup of the typed text keeps what other lookups verified.
+         var failed = new CountDownLatch(1);
+         load(metadata, "ds", "pay_", server(-1), failed);
+         await(failed);
+         check(metadata.cached(scope, tables("pay_")).names().contains("pay_item"), "failure cleared verified names");
+         check(metadata.cached(new MetadataSuggestions.Scope("other", 1, null, null), tables("pa")).names().isEmpty()
+               && metadata.cached(new MetadataSuggestions.Scope("ds", 2, null, null), tables("pa")).names().isEmpty()
+               && metadata.cached(new MetadataSuggestions.Scope("ds", 1, null, "s2"), tables("pa")).names().isEmpty(),
+            "names crossed a scope");
+         // A complete listing answers any search of the scope.
+         var listed = new CountDownLatch(1);
+         load(metadata, "ds", "", server(0, "payment", "refund"), listed);
+         await(listed);
+         var result = metadata.cached(scope, tables("ref"));
+         check(result.names().equals(List.of("refund")) && result.complete() && result.loadIfNeeded() == null, "listing: " + result);
+         // Another datasource does not wait behind a hung one.
+         var hung = new CountDownLatch(1);
+         load(metadata, "hung", "a", server(3000), hung);
+         var other = new CountDownLatch(1);
+         load(metadata, "ds2", "a", server(0), other);
+         check(other.await(1, TimeUnit.SECONDS), "a slow datasource delayed another");
+         await(hung);
+         check(JdbcNames.requests().get("otherCase") > 0 && JdbcNames.requests().get("tables") > JdbcNames.requests().get("otherCase"),
+            "request accounting: " + JdbcNames.requests());
+      }
+   }
+
+   private static void queue() throws Exception {
+      var clock = new AtomicLong();
+      var order = new java.util.concurrent.CopyOnWriteArrayList<String>();
+      try (var cache = new CompletionCache<String>(16, 3, clock::get)) {
+         var running = new CountDownLatch(1);
+         var release = new CountDownLatch(1);
+         cache.request("running", () -> {
+            running.countDown();
+            await(release);
+            return List.of();
+         }, () -> {});
+         await(running);
+         java.util.function.BiConsumer<String, Boolean> ask = (key, speculative) -> cache.requestResult(key, () -> {
+            order.add(key);
+            return new CompletionCache.Loaded(List.of(), true);
+         }, () -> {}, speculative);
+         ask.accept("old", false);
+         ask.accept("listing", false);
+         ask.accept("fragment", true);
+         ask.accept("newest", false); // full: the tail (speculative) goes, never the newest
+         ask.accept("listing", false); // asked again: first
+         release.countDown();
+         for (int i = 0; i < 200 && order.size() < 3; i++) Thread.sleep(10);
+         check(order.equals(List.of("listing", "newest", "old")), "order: " + order);
+
+         var blocked = new CountDownLatch(1);
+         var go = new CountDownLatch(1);
+         cache.request("blocker", () -> {
+            blocked.countDown();
+            await(go);
+            return List.of();
+         }, () -> {});
+         await(blocked);
+         ask.accept("expired", false);
+         clock.addAndGet(CompletionCache.QUEUE_DEADLINE);
+         go.countDown();
+         for (int i = 0; i < 200 && cache.stats().pending() > 0; i++) Thread.sleep(10);
+         check(!order.contains("expired") && cache.needsRefresh("expired"), "a lookup past its deadline was sent");
+      }
+   }
+
+   /** #162: the other-case request gives way to a newer lookup and is asked again later. */
+   private static void superseded() throws Exception {
+      try (var cache = new CompletionCache<String>(8, 4, System::nanoTime)) {
+         var done = new CountDownLatch(2);
+         var started = new CountDownLatch(1);
+         var queued = new CountDownLatch(1);
+         long before = JdbcNames.requests().getOrDefault("otherCase", 0L);
+         cache.requestResult("zz", () -> {
+            started.countDown();
+            await(queued);
+            return JdbcNames.load(server(0), null, null, tables("zz"), "zz");
+         }, done::countDown);
+         await(started);
+         cache.request("next", () -> List.of(), done::countDown);
+         queued.countDown();
+         await(done);
+         check(JdbcNames.requests().getOrDefault("otherCase", 0L) == before, "other case sent ahead of the newer lookup");
+         check(cache.needsRefresh("zz") && !cache.snapshot("zz").complete(), "a partial answer must be asked again");
+      }
+   }
+
+   private static void profile() {
+      var clock = new AtomicLong();
+      var profile = new DatasourceProfile(clock::get);
+      for (int i = 0; i < 7; i++) done(profile, ms(20), true);
+      check(profile.level() == DatasourceProfile.Level.FAST, "fast: " + profile.level());
+      for (int i = 0; i < 5; i++) done(profile, ms(1000), true);
+      check(profile.level() == DatasourceProfile.Level.SLOW, "slow: " + profile.level());
+      check(profile.permits(false) && !profile.permits(true), "SLOW drops speculative work only");
+      done(profile, ms(20), true);
+      check(profile.level() == DatasourceProfile.Level.SLOW, "one good call must not flip the level");
+      for (int i = 0; i < 7; i++) done(profile, ms(300), true);
+      check(profile.level() == DatasourceProfile.Level.NORMAL, "normal: " + profile.level());
+      for (int i = 0; i < 3; i++) done(profile, ms(10), false);
+      check(profile.level() == DatasourceProfile.Level.CRITICAL && !profile.permits(false), "critical backs off");
+      clock.addAndGet(DatasourceProfile.MIN_PROBE);
+      check(profile.permits(false), "recovery probe");
+      done(profile, ms(10), false);
+      clock.addAndGet(DatasourceProfile.MIN_PROBE);
+      check(!profile.permits(false), "a failed probe doubles the wait");
+      clock.addAndGet(DatasourceProfile.MIN_PROBE);
+      for (int i = 0; i < 3; i++) {
+         check(profile.permits(false), "probe " + i);
+         done(profile, ms(300), true);
+      }
+      check(profile.level() == DatasourceProfile.Level.SLOW, "recovered one step: " + profile.level());
+      profile.started();
+      clock.addAndGet(DatasourceProfile.TIMEOUT);
+      check(!profile.permits(false), "nothing is piled behind a hung call");
+   }
+
+   private static void done(DatasourceProfile profile, long latency, boolean success) {
+      profile.started();
+      profile.finished(latency, success, 0);
+   }
+}
