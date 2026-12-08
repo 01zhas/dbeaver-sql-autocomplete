@@ -10,15 +10,26 @@ final class CandidatePool {
    private CandidatePool() {}
 
    /** Uncapped on purpose: a cap here would keep whatever arrived first. Bound the list after ranking. */
-   static List<Recommendation> merge(Collection<Recommendation.Batch> batches) {
+   static List<Recommendation> merge(Collection<Recommendation.Batch> batches, String prefix) {
       var merged = new LinkedHashMap<String, Recommendation>();
       for (var batch : batches) {
          for (var candidate : batch.candidates()) {
-            var existing = merged.get(candidate.identity());
-            merged.put(candidate.identity(), existing == null ? candidate : union(existing, candidate));
+            String key = edit(candidate, prefix);
+            var existing = merged.get(key);
+            merged.put(key, existing == null ? candidate : union(existing, candidate));
          }
       }
       return List.copyOf(merged.values());
+   }
+
+   /** Appending "ers" after "us" and replacing "us" with "users" are one edit, whatever the providers call it. */
+   private static String edit(Recommendation candidate, String prefix) {
+      String insertion = candidate.insertion();
+      int replaced = candidate.replaced();
+      if (replaced > 0 && replaced <= prefix.length() && insertion.startsWith(prefix.substring(prefix.length() - replaced))) {
+         return "0\0" + insertion.substring(replaced);
+      }
+      return replaced + "\0" + insertion;
    }
 
    private static Recommendation union(Recommendation a, Recommendation b) {

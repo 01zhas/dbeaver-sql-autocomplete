@@ -39,7 +39,7 @@ final class SharedRanker {
       byProvider.forEach((name, batch) -> { if (batch.pending()) pending.add(name); });
       // One parse per distinct replaced length.
       var sites = new HashMap<Integer, Optional<PredictionEngine.SQLContext>>();
-      var ranked = CandidatePool.merge(byProvider.values()).stream()
+      var ranked = CandidatePool.merge(byProvider.values(), context.prefix()).stream()
          .filter(candidate -> safe(context, candidate, sites)).sorted(ORDER).limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
          java.util.Collections.unmodifiableSet(pending));

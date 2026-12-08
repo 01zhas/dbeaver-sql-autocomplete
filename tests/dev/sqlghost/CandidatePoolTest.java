@@ -14,14 +14,20 @@ public final class CandidatePoolTest {
          Freshness.SAVED, new Signals(1, 0, 0, 0, 0.8, 0, 0.4, 5), null);
       var longer = new Recommendation(Recommendation.identity(Type.SEQUENCE, "t", 0, "mount > 0"), "mount > 0", 0,
          Type.SEQUENCE, "t", Set.of(Source.EXACT_HISTORY), Verification.SYNTACTIC, Freshness.SAVED, Signals.NONE, null);
-      var one = CandidatePool.merge(List.of(new Batch(List.of(metadata), false), new Batch(List.of(history, longer), false)));
-      var other = CandidatePool.merge(List.of(new Batch(List.of(history, longer), false), new Batch(List.of(metadata), false)));
+      var one = CandidatePool.merge(List.of(new Batch(List.of(metadata), false), new Batch(List.of(history, longer), false)), "");
+      var other = CandidatePool.merge(List.of(new Batch(List.of(history, longer), false), new Batch(List.of(metadata), false)), "");
       // A learned construction stays distinct from its first token.
       check(one.size() == 2 && Set.copyOf(one).equals(Set.copyOf(other)), "order changed the pool: " + one + " / " + other);
       var column = one.stream().filter(c -> c.identity().equals(id)).findFirst().orElseThrow();
       check(column.sources().equals(Set.of(Source.METADATA, Source.EXACT_HISTORY)), "sources " + column.sources());
       check(column.verification() == Verification.VERIFIED && column.freshness() == Freshness.CURRENT, "strongest state");
       check(column.signals().executionHistory() == 0.8 && column.signals().syntaxContext() == 1, "signals " + column.signals());
+      var appended = new Recommendation(Recommendation.identity(Type.SEQUENCE, "", 0, "unt"), "unt", 0, Type.SEQUENCE, "",
+         Set.of(Source.STATISTICAL), Verification.SYNTACTIC, Freshness.SAVED, Signals.NONE, null);
+      var replacing = new Recommendation(id, "mount", 2, Type.COLUMN, "t", Set.of(Source.METADATA), Verification.VERIFIED,
+         Freshness.CURRENT, Signals.NONE, null);
+      var same = CandidatePool.merge(List.of(new Batch(List.of(appended, replacing), false)), "mo");
+      check(same.size() == 1 && same.get(0).type() == Type.COLUMN && same.get(0).sources().size() == 2, "one edit " + same);
       orchestration(metadata, history);
       System.out.println("CandidatePoolTest passed");
    }

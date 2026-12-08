@@ -1,0 +1,73 @@
+package dev.sqlghost;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import dev.sqlghost.Recommendation.*;
+
+/** #152: each source of dropdown rows exports typed, scoped candidates and picks no winner. */
+public final class IdentifierProviderTest {
+   public static void main(String[] args) {
+      var familiar = new Familiarity(Set.of("order_total"), Set.of("order_date"));
+      var column = at("select order_| from shop.orders", familiar, false);
+      var names = IdentifierProvider.names(List.of("order_date", "order_total", "order_id", "net_order_"), List.of(), List.of(),
+         IdentifierProvider.Arguments.NONE, true).provide(column);
+      check(names.pending(), "pending");
+      var total = one(names.candidates(), "total");
+      check(total.type() == Type.COLUMN && total.replaced() == 0 && total.scope().equals(".shop.orders"), "column " + total);
+      check(total.sources().equals(Set.of(Source.METADATA)) && total.verification() == Verification.VERIFIED
+         && total.freshness() == Freshness.CURRENT, "evidence " + total);
+      check(total.signals().documentUse() == 1 && one(names.candidates(), "date").signals().executionHistory() == 1
+         && total.signals().editUtility() == 5, "signals " + total.signals());
+      var fragment = one(names.candidates(), "net_order_");
+      check(fragment.replaced() == 6 && fragment.signals().lexicalMatch() < total.signals().lexicalMatch(), "fragment " + fragment);
+
+      var table = at("select * from ord|", familiar, false);
+      var tables = IdentifierProvider.names(List.of("orders"), List.of("big_orders"), List.of("orders", "orders_old"),
+         IdentifierProvider.Arguments.NONE, false).provide(table).candidates();
+      check(one(tables, "ers").type() == Type.TABLE && one(tables, "big_orders").replaced() == 3, "tables " + tables);
+      var saved = one(tables, "orders_old");
+      check(saved.freshness() == Freshness.SAVED && saved.verification() == Verification.UNKNOWN
+         && saved.sources().equals(Set.of(Source.SAVED_METADATA)) && tables.size() == 3, "saved " + tables);
+      var schema = one(IdentifierProvider.schemas(List.of("ordering"), false).provide(table).candidates(), "ordering.");
+      check(schema.type() == Type.SCHEMA && schema.replaced() == 3, "schema " + schema);
+
+      var where = at("select * from orders o where |", familiar, true);
+      var alias = one(IdentifierProvider.aliases(List.of("o"), null, List.of()).provide(where).candidates(), "o.");
+      check(alias.type() == Type.ALIAS && alias.sources().equals(Set.of(Source.DOCUMENT)), "alias " + alias);
+      var join = IdentifierProvider.joins(List.of("F:a.id = b.a_id\tfk_a", "S:a.name = b.name"), null, false)
+         .provide(where).candidates();
+      check(join.size() == 2 && one(join, "a.id = b.a_id").sources().equals(Set.of(Source.FOREIGN_KEY))
+         && one(join, "a.name = b.name").verification() == Verification.UNKNOWN, "joins " + join);
+
+      var start = at("sel|", familiar, false);
+      var keyword = one(IdentifierProvider.syntax(List.of(), List.of(), Map.of("SELECT", 3)).provide(start).candidates(), "ect");
+      check(keyword.type() == Type.KEYWORD && keyword.signals().executionHistory() == 1
+         && keyword.verification() == Verification.SYNTACTIC, "keyword " + keyword);
+      check(IdentifierProvider.snippets().provide(at("select ca| from t", familiar, false)).candidates().isEmpty(), "snippet auto");
+      var snippets = IdentifierProvider.snippets().provide(at("select ca| from t", familiar, true)).candidates();
+      check(!snippets.isEmpty() && snippets.stream().allMatch(row -> row.type() == Type.SNIPPET && row.replaced() == 2),
+         "snippet explicit " + snippets);
+      System.out.println("IdentifierProviderTest passed");
+   }
+
+   private static Context at(String marked, Familiarity familiar, boolean explicit) {
+      int cursor = marked.indexOf('|');
+      String sql = marked.replace("|", "");
+      var analysis = SqlCompletionContext.analyzeStatement(sql, cursor, true);
+      int start = cursor;
+      while (start > 0 && Character.isJavaIdentifierPart(sql.charAt(start - 1))) start--;
+      return new Context(1, 1, "c", "postgresql", "", "public", sql, cursor, sql.substring(start, cursor), analysis, familiar,
+         explicit, Long.MAX_VALUE);
+   }
+
+   private static Recommendation one(List<Recommendation> rows, String insertion) {
+      var found = rows.stream().filter(row -> row.insertion().equals(insertion)).toList();
+      check(found.size() == 1, "expected one " + insertion + " in " + rows.stream().map(Recommendation::insertion).toList());
+      return found.getFirst();
+   }
+
+   private static void check(boolean ok, String message) {
+      if (!ok) throw new AssertionError(message);
+   }
+}
