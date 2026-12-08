@@ -135,3 +135,27 @@ STANDARD pass; installed acceptance 12/12 (#168 did not recur).
 | after 1 execution | 0.887 | 0.861 | 0.871 | 0.770 / 0.036 |
 
 The inline gate and case-fold fixes (6b82373) change no metric on this corpus.
+
+## #164: where the time goes after opening a 10,000-line script (2026-12-08)
+
+Disposable DBeaver 26.2.4 and StarRocks, the 10,000 one-line statements above (no string, comment or quoted name),
+restart, JFR `profile` inside the container. One run per arm. "Pair" is two keys sent back to back, timed until the
+second is in the document, so it includes the editor's work for the first (40 pairs per phase).
+
+| Pair latency, median / P90 / max (ms) | Stock DBeaver | With the plug-in (`4094207`) |
+|---|---|---|
+| Script as opened | 93 / 420 / 2173 | 106 / 401 / 1460 |
+| String literal typed on the caret's line | 105 / 109 / 110 | 123 / 135 / 271 |
+| The same literal now on an earlier line | 16 / 25 / 27 | 14 / 23 / 28 |
+
+- UI-thread samples are dominated by `FastPartitioner.documentChanged2` -> DBeaver's `SQLPartitionScanner` on every
+  keystroke, with and without the plug-in (stock: 1117 of 1358 samples). In the plug-in VA-WL run 33 of 1729 UI-thread
+  samples have a plug-in frame (about 20 of them `Familiarity.words`).
+- It is not tied to the first minute: it lasts until a literal or comment exists on a line before the edit. VA-WL types
+  its first literals in round 1, which is why round 2 looked normal. That the scanner restarts from the top of the file
+  without such a partition is inferred from the timings, not read in DBeaver's source.
+- Control, same script plus a last line `SELECT 'x';`, VA-WL with the plug-in, same restart: after the first three steps
+  (937 ms ghost, 1977 ms parameter information on a cold start) round 1 shows its suggestions in 1-232 ms; without that
+  line the first nine steps showed none.
+
+Owner of the delay: DBeaver's editor. No plug-in change and no fix claimed.
