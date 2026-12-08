@@ -34,8 +34,11 @@ approval. Each item below is a hypothesis until its experiment has run. Update t
 3. #166 scope and persistence; #168 with the state-machine tests.
 4. #164 profiling; Q3, Q6 only if the measurements point there.
 
-## Needs the owner
+## Owner direction, 2026-12-08
 
-- Permission to download public SQL corpora (for example Spider or BIRD), if wanted: not done without it.
-- Someone other than the implementer to hold a sealed holdout. Without that, every holdout here is semi-independent
-  at best and will be labelled so.
+- Approved: downloading Spider, BIRD, SParC and optionally Spider 2.0 for offline evaluation, within each dataset's
+  licence; datasets are not committed. Public data is never called a sealed holdout.
+- Roles: ChatGPT consults on architecture and QA design; Codex audits implementation and test effectiveness; the owner
+  holds the sealed acceptance dataset, run by a separate auditor against a frozen candidate (`AUDITOR.md`).
+- Priority: #166; cold-start candidates; reuse DBeaver semantics; recall before weights; unseen schemas and
+  structures; Context Engine and Orchestrator; the QA contract of #152. No release before all gates.
