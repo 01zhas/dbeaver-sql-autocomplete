@@ -2,6 +2,7 @@ package dev.sqlghost;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -29,6 +30,8 @@ final class SharedRanker {
 
    private static final Pattern PLACEHOLDER = Pattern.compile("NUMBER|STRING|ALIAS_[0-9]+");
 
+   private static final Pattern WORD_END = Pattern.compile("[^A-Z0-9_]");
+
    private static final Comparator<Recommendation> TIES = Comparator
       .comparing(Recommendation::verification, Comparator.reverseOrder())
       .thenComparing(Recommendation::freshness, Comparator.reverseOrder())
@@ -53,8 +56,11 @@ final class SharedRanker {
       var names = safe.stream().filter(candidate -> candidate.verification() == Recommendation.Verification.VERIFIED
          && candidate.choice() != null && candidate.choice().identifier()).toList();
       var placed = new HashMap<Recommendation, Double>();
+      var prior = DialectPrior.of(context.dialect());
+      var priorContexts = new HashMap<Integer, String[]>();
       for (var candidate : safe) {
          double score = score(candidate);
+         if (prior != null) score += LEARNED * prior(prior, context, candidate, priorContexts);
          if (candidate.type() == Recommendation.Type.FUNCTION) score = Math.min(score, lowestColumn - 1e-9);
          if (replayed(candidate)) {
             boolean habitual = candidate.signals().executionHistory() >= RankingConfig.MIN_FIRST_PROBABILITY;
@@ -70,6 +76,20 @@ final class SharedRanker {
          .limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
          java.util.Collections.unmodifiableSet(pending), java.util.Collections.unmodifiableMap(placed));
+   }
+
+   /** #152 G: how likely the dialect writes this keyword or function here; nothing for names and learned text. */
+   private static double prior(DialectPrior prior, Recommendation.Context context, Recommendation candidate,
+         Map<Integer, String[]> contexts) {
+      boolean function = candidate.type() == Recommendation.Type.FUNCTION;
+      if (!function && candidate.type() != Recommendation.Type.KEYWORD) return 0;
+      String left = context.sql().substring(0, context.cursor() - candidate.replaced());
+      int start = left.length();
+      while (start > 0 && Character.isUnicodeIdentifierPart(left.charAt(start - 1))) start--;
+      String word = WORD_END.split((left.substring(start) + candidate.insertion()).strip().toUpperCase(Locale.ROOT), 2)[0];
+      int typed = start;
+      var before = contexts.computeIfAbsent(candidate.replaced(), n -> prior.contexts(left.substring(0, typed)));
+      return prior.probability(before, function ? word + "(" : word);
    }
 
    static boolean replayed(Recommendation candidate) {

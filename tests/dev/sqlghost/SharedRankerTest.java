@@ -60,6 +60,19 @@ public final class SharedRankerTest {
       check(SurfaceSelector.inline(forward, later).isEmpty() && SurfaceSelector.dropdown(forward, later, 8).isEmpty(), "stale shown");
       var pending = SharedRanker.rank(context, Map.of("metadata", new Batch(List.of(), true)));
       check(pending.pendingProviders().equals(Set.of("metadata")), "pending");
+      // #152 G: before any execution a PostgreSQL or StarRocks keyword follows the dialect prior; other dialects have none.
+      var as = candidate("AS", 0, Type.KEYWORD, Verification.SYNTACTIC, Freshness.CURRENT, new Signals(0, .5, 0, 0, 0, 0, 0, 2));
+      var by = candidate("BY", 0, Type.KEYWORD, Verification.SYNTACTIC, Freshness.CURRENT, new Signals(0, .5, 0, 0, 0, 0, 0, 2));
+      String grouped = "select a from t group ";
+      for (String dialect : List.of("postgresql", "starrocks", "mysql", "sqlite")) {
+         var first = rank(new Context(1, 1, "c", dialect, null, "public", grouped, grouped.length(), "", null, Familiarity.NONE,
+            false, 0), as, by).ranked().getFirst();
+         check(first.equals(dialect.equals("mysql") || dialect.equals("sqlite") ? as : by), dialect + " first " + first.insertion());
+      }
+      // A pack holds keywords, function names, punctuation and the two placeholders: never a corpus name or literal.
+      for (String dialect : List.of("postgresql", "starrocks"))
+         for (String word : DialectPrior.of(dialect).words())
+            check(word.equals("i") || word.matches("[A-Z0-9_]+\\(?|[^\\p{L}\\p{N}]{1,2}"), "pack word " + word);
       System.out.println("SharedRankerTest passed");
    }
 

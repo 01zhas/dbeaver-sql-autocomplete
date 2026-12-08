@@ -1,6 +1,7 @@
 # Dialect pretraining sources: licences and partition (workstream G, step 1)
 
-Checked 2026-12-09. Nothing is trained, vendored or committed from these sources. The verdicts are an engineering
+Checked 2026-12-09. No statement of these sources is vendored or committed; keyword counts trained from the PostgreSQL and
+StarRocks sources ship with their notices (`pretrained-prior/RESULT.md`). The verdicts are an engineering
 reading of the stated licences, **not legal advice**; "derived statistics" means counts, n-grams and abstract patterns
 shipped in the plug-in, with no identifiers, literals or statements.
 

@@ -1,0 +1,233 @@
+diff --git a/src/dev/sqlghost/DialectPrior.java b/src/dev/sqlghost/DialectPrior.java
+new file mode 100644
+index 0000000..78fbb47
+--- /dev/null
++++ b/src/dev/sqlghost/DialectPrior.java
+@@ -0,0 +1,62 @@
++package dev.sqlghost;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++
++/** EXPERIMENT ONLY (#152 workstream G): next keyword/function probability from a tests/eval/dialect_prior.py pack. */
++final class DialectPrior {
++   static DialectPrior active;
++   /** Any of "stat" (statistical engine prior), "rank" (shared ranker signal), "gen" (extra keyword candidates). */
++   static Set<String> arms = Set.of();
++   private static final double K = 20;
++   private final Map<String, Map<String, Integer>> rows = new HashMap<>();
++
++   static DialectPrior load(Path pack) throws IOException {
++      var result = new DialectPrior();
++      for (String line : Files.readAllLines(pack)) {
++         var part = line.split("\t", -1);
++         result.rows.computeIfAbsent(part[0], k -> new HashMap<>()).put(part[1], Integer.parseInt(part[2]));
++      }
++      return result;
++   }
++
++   static boolean on(String arm) {
++      return active != null && arms.contains(arm);
++   }
++
++   boolean known(String word) {
++      return rows.get("").containsKey(word);
++   }
++
++   private String normal(List<String> tokens, int at) {
++      String word = tokens.get(at).toUpperCase(Locale.ROOT);
++      if (at + 1 < tokens.size() && tokens.get(at + 1).equals("(") && known(word + "(")) return word + "(";
++      if (word.equals("NUMBER") || word.equals("STRING")) return "?";
++      if (known(word)) return word;
++      char first = word.charAt(0);
++      return Character.isLetter(first) || first == '_' || first == '"' || first == '`' ? "i" : word;
++   }
++
++   /** P(word | up to two words before), each order smoothed towards the shorter one. */
++   double p(List<String> tokens, String word) {
++      int n = tokens.size();
++      String last = n == 0 ? "^" : normal(tokens, n - 1);
++      String before = n == 0 ? "" : n == 1 ? "^ " : normal(tokens, n - 2) + " ";
++      double p = 1e-4;
++      for (String context : new String[] {"", last, before + last}) {
++         var row = rows.get(context);
++         if (row != null) p = (row.getOrDefault(word, 0) + K * p) / (row.get("*") + K);
++      }
++      return p;
++   }
++
++   Set<String> vocabulary() {
++      return rows.get("").keySet();
++   }
++}
+diff --git a/src/dev/sqlghost/PredictionEngine.java b/src/dev/sqlghost/PredictionEngine.java
+index 45d9c46..e47a96b 100644
+--- a/src/dev/sqlghost/PredictionEngine.java
++++ b/src/dev/sqlghost/PredictionEngine.java
+@@ -218,6 +218,15 @@ final class PredictionEngine {
+          lexical[n] = lexicalScore(context.partialToken(), candidate.token());
+          graphScores[n] = relevance.getOrDefault(candidate.objectId(), 0.0);
+       }
++      if (DialectPrior.on("stat")) {
++         long others = candidates.stream().filter(c -> c.tokenType() != TokenType.KEYWORD).count();
++         for (int n = 0; n < count; n++) {
++            var c = candidates.get(n);
++            prior[n] = 1e-4 + (c.tokenType() == TokenType.KEYWORD
++               ? DialectPrior.active.p(context.tokens(), c.token().toUpperCase(Locale.ROOT).split(" ")[0])
++               : DialectPrior.active.p(context.tokens(), "i") / others);
++         }
++      }
+       prior = PredictionMath.normalize(prior);
+       var ngrams = evidence.ngrams();
+       double[] markov = NGramModelAdapter.predict(prior, evidence);
+diff --git a/src/dev/sqlghost/RecommendationOrchestrator.java b/src/dev/sqlghost/RecommendationOrchestrator.java
+index c56e59b..b5f97e1 100644
+--- a/src/dev/sqlghost/RecommendationOrchestrator.java
++++ b/src/dev/sqlghost/RecommendationOrchestrator.java
+@@ -241,6 +241,7 @@ final class RecommendationOrchestrator {
+       if (!in.continuations.isEmpty()) result.add(continuations(in.continuations));
+       if (!in.aliasRule.isEmpty() || !in.joinRule.isEmpty() || !in.templateRule.isEmpty()) result.add(rules(in));
+       if (in.sequence != null) result.add(in.sequence);
++      if (DialectPrior.on("gen")) result.add(prior());
+       return result;
+    }
+ 
+@@ -254,6 +255,28 @@ final class RecommendationOrchestrator {
+       });
+    }
+ 
++   private static Recommendation.Provider prior() {
++      return new IdentifierProvider("prior", false, context -> {
++         var site = context.analysis() == null ? null : context.analysis().syntax();
++         if (site == null || site.slot() == SqlSyntax.Slot.START || site.slot() == SqlSyntax.Slot.RELATION) return List.of();
++         String left = context.sql().substring(0, context.cursor()), typed = site.prefix();
++         if (!left.endsWith(typed) || typed.isEmpty() && !left.endsWith(" ")) return List.of();
++         var tokens = HistoryIndex.tokenize(left.substring(0, left.length() - typed.length())).stream()
++            .map(HistoryIndex.Lexeme::token).toList();
++         var result = new ArrayList<Recommendation>();
++         for (String word : DialectPrior.active.vocabulary()) {
++            if (word.equals("i") || word.equals("*") || word.endsWith("(")) continue;
++            if (word.length() <= typed.length() || !word.regionMatches(true, 0, typed, 0, typed.length())) continue;
++            if (DialectPrior.active.p(tokens, word) < .05 || !SqlSyntax.allowsKeyword(context.dialect(), tokens, word)) continue;
++            String text = !typed.isEmpty() && typed.equals(typed.toLowerCase(java.util.Locale.ROOT))
++               ? word.toLowerCase(java.util.Locale.ROOT) : word;
++            result.add(row(new Choice(text.substring(typed.length()), text, null, false), Type.KEYWORD, Source.GRAMMAR,
++               Verification.SYNTACTIC, typed.isEmpty() ? 0 : .9, 0, text.length() - typed.length()));
++         }
++         return result;
++      });
++   }
++
+    private static Recommendation.Provider continuations(List<SqlHistory.Suggestion> lines) {
+       return new IdentifierProvider("continuations", false, context -> {
+          var result = new ArrayList<Recommendation>();
+diff --git a/src/dev/sqlghost/SharedRanker.java b/src/dev/sqlghost/SharedRanker.java
+index 5669b5b..4b373c1 100644
+--- a/src/dev/sqlghost/SharedRanker.java
++++ b/src/dev/sqlghost/SharedRanker.java
+@@ -55,6 +55,17 @@ final class SharedRanker {
+       var placed = new HashMap<Recommendation, Double>();
+       for (var candidate : safe) {
+          double score = score(candidate);
++         if (DialectPrior.on("rank") && (candidate.type() == Recommendation.Type.KEYWORD
++               || candidate.type() == Recommendation.Type.FUNCTION)) {
++            String left = context.sql().substring(0, context.cursor() - candidate.replaced());
++            int start = left.length();
++            while (start > 0 && Character.isUnicodeIdentifierPart(left.charAt(start - 1))) start--;
++            var tokens = HistoryIndex.tokenize(left.substring(0, start)).stream().map(HistoryIndex.Lexeme::token).toList();
++            String text = (left.substring(start) + candidate.insertion()).strip().toUpperCase(java.util.Locale.ROOT);
++            String word = text.split("[^A-Z0-9_]", 2)[0];
++            if (candidate.type() == Recommendation.Type.FUNCTION) word += "(";
++            score += LEARNED * DialectPrior.active.p(tokens, word);
++         }
+          if (candidate.type() == Recommendation.Type.FUNCTION) score = Math.min(score, lowestColumn - 1e-9);
+          if (replayed(candidate)) {
+             boolean habitual = candidate.signals().executionHistory() >= RankingConfig.MIN_FIRST_PROBABILITY;
+diff --git a/tests/dev/sqlghost/PriorEval.java b/tests/dev/sqlghost/PriorEval.java
+new file mode 100644
+index 0000000..efa5836
+--- /dev/null
++++ b/tests/dev/sqlghost/PriorEval.java
+@@ -0,0 +1,76 @@
++package dev.sqlghost;
++
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import dev.sqlghost.EvalMetrics.Row;
++
++/** EXPERIMENT ONLY: {@code PriorEval PACK_DIR development|evaluation arm ...}; "none" is production. Aggregates only. */
++public final class PriorEval {
++   public static void main(String[] args) throws Exception {
++      for (String dialect : List.of("postgresql", "starrocks")) {
++         Path pack = Path.of(args[0], dialect + ".prior");
++         var loads = new ArrayList<Long>();
++         for (int i = 0; i < 11; i++) {
++            long start = System.nanoTime();
++            DialectPrior.active = DialectPrior.load(pack);
++            loads.add(System.nanoTime() - start);
++         }
++         System.out.printf(Locale.ROOT, "%n## %s: pack %d bytes, load first %.1f ms, median %.1f ms%n", dialect,
++            java.nio.file.Files.size(pack), loads.get(0) / 1e6, loads.stream().sorted().toList().get(5) / 1e6);
++         if (System.getProperty("sqlghost.state") == null) EvalHarness.ID = dialect;
++         for (String set : List.of(args[1], "workload")) {
++            boolean workload = set.equals("workload");
++            var groups = EvalHarness.load(workload ? Path.of("tests/eval", dialect + "-dialect.sql")
++               : Path.of(args[0], dialect + "-" + set + ".sql"));
++            EvalHarness.catalog = left -> !workload
++               ? new DatabaseCapabilities.Snapshot(dialect, "", "", List.of(), List.of(), true)
++               : dialect.equals("starrocks") ? StarRocksDialectEval.snapshot(List.of(), left)
++               : PostgresDialectEval.snapshot(List.of(), left);
++            System.out.printf("%-8s %-14s %6s %6s %6s %6s %6s %8s %8s %7s %7s%n", set.substring(0, 3), "arms", "n", "recall", "r@1",
++               "r@5", "MRR", "ghostOK", "ghostBad", "p50ms", "p95ms");
++            DialectPrior.arms = Set.of();
++            EvalHarness.replay(groups, EvalHarness.Variant.PRODUCTION, 0); // warm-up
++            for (int a = 2; a < args.length; a++) {
++               DialectPrior.arms = Set.of(args[a].split(","));
++               var nanos = new ArrayList<Long>();
++               EvalHarness.timing = nanos::add;
++               var rows = EvalHarness.replay(groups, EvalHarness.Variant.PRODUCTION, Integer.getInteger("sqlghost.state", 0));
++               EvalHarness.timing = n -> {};
++               Collections.sort(nanos);
++               print(args[a], rows, nanos);
++               if (!workload && !set.equals("bird")) print(" kw/function", keywords(groups, rows), nanos);
++            }
++         }
++      }
++      System.exit(0);
++   }
++
++   /** The positions whose expected token is a keyword or function name of the pack. */
++   private static List<Row> keywords(List<EvalHarness.Group> groups, List<Row> rows) {
++      var sql = new HashMap<String, String>();
++      for (var group : groups) sql.put(group.name(), (String) group.steps().getFirst());
++      return rows.stream().filter(row -> {
++         String text = sql.get(row.group());
++         int cursor = Integer.parseInt(row.id().substring(row.id().indexOf(':') + 1));
++         for (var token : HistoryIndex.tokenize(text)) {
++            if (token.start() != cursor && token.start() != cursor - 2) continue;
++            String word = text.substring(token.start(), token.end()).toUpperCase(Locale.ROOT);
++            return DialectPrior.active.known(word) || text.startsWith("(", token.end()) && DialectPrior.active.known(word + "(");
++         }
++         return false;
++      }).toList();
++   }
++
++   private static void print(String name, List<Row> rows, List<Long> nanos) {
++      System.out.printf(Locale.ROOT, "         %-14s %6d %6.3f %6.3f %6.3f %6.3f %8d %8d %7.2f %7.2f%n", name, rows.size(),
++         EvalMetrics.RECALL.of(rows), EvalMetrics.R1.of(rows), EvalMetrics.R5.of(rows), EvalMetrics.MRR.of(rows),
++         rows.stream().filter(r -> r.inline() == EvalMetrics.Inline.CORRECT).count(),
++         rows.stream().filter(r -> r.inline() == EvalMetrics.Inline.WRONG).count(),
++         nanos.get(nanos.size() / 2) / 1e6, nanos.get(nanos.size() * 95 / 100) / 1e6);
++   }
++}
