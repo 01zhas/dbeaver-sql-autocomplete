@@ -5,6 +5,9 @@ PASS means evidence checked while writing this file. Installed rows rest on loca
 committed) that do **not embed a source SHA or artifact checksum**; their SHA is the one the checkpoint or measurements
 record, and none is the frozen exact candidate. No row has independent review.
 
+Since `ef6c603` the first line of every `isolated.sh probe` log names the artifact's SHA-256 and the harness commit.
+The rows below predate it, and the artifact's own source commit is still not embedded.
+
 RED = the requirement observed failing on an old build or a broken copy. "none" = no such observation checked.
 
 ## A. Oracle and corpus
