@@ -156,6 +156,6 @@ second is in the document, so it includes the editor's work for the first (40 pa
   without such a partition is inferred from the timings, not read in DBeaver's source.
 - Control, same script plus a last line `SELECT 'x';`, VA-WL with the plug-in, same restart: after the first three steps
   (937 ms ghost, 1977 ms parameter information on a cold start) round 1 shows its suggestions in 1-232 ms; without that
-  line the first nine steps showed none.
+  line, steps 4-10 (FROM keyword to alias columns) showed nothing.
 
 Owner of the delay: DBeaver's editor. No plug-in change and no fix claimed.
