@@ -11,6 +11,9 @@ is filled once while native completion is off; FAST, STANDARD 493/0, flicker 84/
 other engines, very large schemas and Refresh not run, #177). Next: #172 remaining limits (partial pools recompute,
 re-sort per key, metadata timer postponed); #170; #168; StarRocks name saving; VA-158 discrimination; cold-start recall
 and ranking; mutation gate; Codex review of PR #171.
+Also integrated: #178 (list rows read only the table type; repeats 29 -> 3 in the installed run; intermittent flicker
+precondition #179), #176 (column details dropped after DDL; unit-tested only). Closed as already released: #165, #147.
+beta.3 candidate is not published: waiting for the owner to say whether it ships as a pre-release only, like beta.1/2.
 
 History below is chronological and partly superseded.
 
