@@ -1,5 +1,24 @@
 # Release Notes
 
+## 4.0.0-beta.2
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612080953-beta2`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.1 and 3.3.0. Back up the DBeaver workspace first.
+
+### Fixed since beta.1
+
+- Typing and Backspace no longer blank the ghost text or close and reopen the list while the same word is edited, and the suggestions already computed are reused (#172).
+- Learned SQL is separated by database user and role; after `SET ROLE` it is no longer offered (#157).
+
+### Known limitations
+
+- While typing, the list can ask the database again for a column type or table label it already read; this does not delay drawing (#175).
+- Words whose candidate list is still incomplete are recomputed, keeping the current ghost text.
+- Role changes made inside a rolled-back transaction, with `SET LOCAL ROLE`, or outside the editor are not seen (#170).
+- Nothing is offered inside an unclosed quoted name on StarRocks (#173).
+- A list may reorder before the first arrow key press (#168); very large scripts are slow to edit in DBeaver itself (#164).
+- StarRocks and MySQL table names are not saved on disk (#157).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
 ## 4.0.0-beta.1
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612080557-beta1`. Not a stable release: not independently reviewed, and not on the update channels. Back up the DBeaver workspace before installing.

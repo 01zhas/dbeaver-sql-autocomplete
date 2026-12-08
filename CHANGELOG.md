@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 4.0.0-beta.2 — 2026-12-08
+
+Plug-in version `4.0.0.v202612080953-beta2`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta2).
+
+- No flicker or recomputation while a word is typed or erased (#172); learned SQL per database user and role (#157).
+
 ## 4.0.0-beta.1 — 2026-12-08
 
 Plug-in version `4.0.0.v202612080557-beta1`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta1).

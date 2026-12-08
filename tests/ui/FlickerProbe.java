@@ -179,7 +179,14 @@ public final class FlickerProbe {
          check(name + " no picker open/close/suspend", counts.get("pickerOpen") + counts.get("pickerClose") + counts.get("pickerSuspend") == 0,
             counts.get("pickerOpen") + "/" + counts.get("pickerClose") + "/" + counts.get("pickerSuspend"));
          check(name + " zero full provider generations", counts.get("generation") == 0, counts.get("generation"));
-         check(name + " zero JDBC requests", jdbc.isEmpty(), jdbc.size());
+         // #172 owner ruling: a lookup for metadata not yet read is allowed; asking again for an answered one is not.
+         // SET CATALOG and KILL QUERY are session housekeeping, reported in jdbc= and tracked as a separate issue.
+         var other = jdbc.stream().filter(sql -> !housekeeping(sql) && !sql.matches("(?is)\\s*(select\\b.*|show\\b.*|desc.*)")).toList();
+         check(name + " only metadata lookups reach the database", other.isEmpty(), other);
+         var repeated = repeated(start, end);
+         check(name + " no repeated metadata lookup", repeated.isEmpty(), repeated);
+         // offered() judges a one-line completion only; a multiline ghost is covered by the blank-frame check.
+         if (gapMs >= 300 && !name.startsWith("multiline")) check(name + " rendering keeps up with every key", recall == keys.size(), recall + " of " + keys.size());
       }
    }
 
@@ -217,7 +224,10 @@ public final class FlickerProbe {
       scenario("rapid", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 40, true);
       scenario("alias-column", WHERE + "pay", chars("load_b"), "payload_body", 350, true);
       scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, false);   // beta.1 offers nothing inside a backtick name
+      // Its type labels are not cached yet: with 1.5 s metadata, rendering may not wait for them.
+      proxy(1500, 0);
       scenario("internal-fragment", FROM + "rhu", chars("b_rep"), TABLE, 350, true);
+      proxy(0, 0);
       proxy(1500, 0);
       scenario("slow-jdbc-warm", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 350, true);
       proxy(0, 1);
@@ -491,6 +501,30 @@ public final class FlickerProbe {
          // The probe's own Ctrl+S sends nothing; everything in the window is the editor's.
          if (at >= from && at <= to) result.add(m.group(2).replaceAll("/\\*.*?\\*/ ?", ""));
       }
+      return result;
+   }
+
+   private static boolean housekeeping(String sql) {
+      return sql.startsWith("SET CATALOG") || sql.startsWith("KILL QUERY");
+   }
+
+   /** Lookups in the window whose full text the server had already answered since the proxy started. */
+   private static List<String> repeated(long from, long to) throws Exception {
+      var line = java.util.regex.Pattern.compile("\"ts\": ([0-9.]+).*\"sql\": \"((?:[^\"\\\\]|\\\\.)*)\", \"digest\": \"(\\w+)\".*\"outcome\": \"(\\w+)\"");
+      var answered = new java.util.HashSet<String>();
+      var result = new ArrayList<String>();
+      boolean any = false;
+      for (String row : Files.readAllLines(PROXY_LOG)) {
+         var m = line.matcher(row);
+         if (!m.find()) continue;
+         any = true;
+         long at = (long) (Double.parseDouble(m.group(1)) * 1000);
+         String sql = m.group(2).replaceAll("/\\*.*?\\*/ ?", "");
+         if (housekeeping(sql)) continue;
+         if (at >= from && at <= to && answered.contains(m.group(3))) result.add(sql);
+         if (m.group(4).equals("ok")) answered.add(m.group(3));
+      }
+      if (!any) throw new AssertionError("the proxy log has no digests: repeats cannot be detected");
       return result;
    }
 
