@@ -1,7 +1,9 @@
 package dev.sqlghost;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -13,6 +15,71 @@ final class SurfaceSelector {
    static final double INLINE_MIN_SCORE = .25, INLINE_MIN_MARGIN = .05;
 
    private SurfaceSelector() {}
+
+   /**
+    * The editor's list as one request sees it.
+    *
+    * @param automatic the open or pending list was opened by typing
+    * @param values it holds literal values rather than names
+    * @param continuation the context of the list before this revision, or null
+    * @param nextChar the character right of the caret, or empty
+    */
+   record ListState(boolean automatic, boolean values, GhostTextAddIn.Context continuation, boolean typedThisRevision,
+         boolean nativeAssist, String nextChar) {}
+
+   /** Whether {@code after} still filters the list opened at {@code before}: same scope and word start, longer name. */
+   static boolean continuesList(GhostTextAddIn.Context before, GhostTextAddIn.Context after, boolean values) {
+      return before != null && after != null && Objects.equals(before.connection(), after.connection())
+         && Objects.equals(before.dialect(), after.dialect()) && Objects.equals(before.catalog(), after.catalog())
+         && Objects.equals(before.schema(), after.schema())
+         && before.offset() - before.prefix().length() == after.offset() - after.prefix().length()
+         && (values ? after.prefix().startsWith(before.prefix())
+            : CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix()));
+   }
+
+   /** The user keeps typing the name an identifier list is filtering. */
+   static boolean continuesNames(RequestContext request, ListState state) {
+      var analysis = request.analysis();
+      var statement = request.statement();
+      return (analysis.target() != null && (!analysis.target().tableSearch() || state.automatic())
+            || analysis.target() == null && state.automatic()
+               && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
+         && continuesList(state.continuation(), request.caret(), state.values());
+   }
+
+   /** Whether typing opens the compact list here: a surface rule, independent of what the list will hold. */
+   static boolean opensList(RequestContext request, ListState state, boolean continuing) {
+      var context = request.caret();
+      var statement = request.statement();
+      // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
+      if (request.requested() || state.nativeAssist()
+            || !context.endsLine() && EditorPredictionEligibility.continuesName(state.nextChar())) return false;
+      // 3.1.1 (#69): every automatic rule must see the typed revision, not only the dot rule.
+      boolean typed = state.typedThisRevision();
+      if (EditorPredictionEligibility.automaticColumnPicker(false, false, typed, request.analysis(), context.prefix(),
+            continuing)) return true;
+      String left = statement.sql().substring(0, statement.cursor());
+      var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+      var sources = SqlCompletionContext.columnSources(statement.sql(), statement.cursor());
+      return EditorPredictionEligibility.automaticNameList(false, false, typed, resolved, left)
+         || EditorPredictionEligibility.automaticSourceList(false, false, typed, sources, left)
+         || EditorPredictionEligibility.automaticEmptySlot(false, false, typed, resolved, sources, left,
+            SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
+   }
+
+   /** The list as drawn: the signature of the surrounding call, which inserts nothing, then the ranked rows. */
+   static List<CompletionChoices.Choice> listRows(DatabaseCapabilities.FunctionInfo signature, List<Recommendation> ranked,
+         String prefix) {
+      var rows = new ArrayList<CompletionChoices.Choice>();
+      if (signature != null) rows.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
+      for (var row : ranked) rows.add(RecommendationOrchestrator.choice(row, prefix));
+      return rows;
+   }
+
+   /** 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only. */
+   static boolean closesAutomaticList(boolean automatic, boolean loading, List<CompletionChoices.Choice> rows) {
+      return automatic && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier);
+   }
 
    /**
     * The best append-only candidate, or nothing. Only that one is gated: when it is not confident, a lower-ranked one

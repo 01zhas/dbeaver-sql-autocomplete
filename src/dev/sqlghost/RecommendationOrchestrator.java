@@ -31,6 +31,92 @@ final class RecommendationOrchestrator {
     */
    record Rules(boolean list, int limit, boolean endsLine, boolean typedName, String function) {}
 
+   /** Which way one request goes; the editor only applies it. */
+   enum Path { REMAINDER, VALUES, CLOSE_VALUES, OPENING, NO_STATEMENT, SUPPRESSED, NAMES }
+
+   /**
+    * @param list a list is shown
+    * @param opens typing opens the compact list now
+    * @param resetContinuation the pending-list continuation of the previous revision is forgotten
+    * @param owned rows that own the caret (see {@link Inputs#owned}), or null
+    * @param analysis for {@link Path#NAMES}, the analysis the providers are asked with
+    */
+   record Route(Path path, boolean list, boolean opens, boolean resetContinuation, List<Choice> owned, Type ownedType,
+         SqlCompletionContext.Analysis analysis) {
+      private static Route of(Path path, boolean list, boolean reset) {
+         return new Route(path, list, false, reset, null, Type.KEYWORD, null);
+      }
+
+      private static Route owned(Path path, boolean list, boolean reset, List<Choice> rows, Type type) {
+         return new Route(path, list, false, reset, rows, type, null);
+      }
+   }
+
+   /** The unaccepted rest of a partially accepted suggestion and the context it was verified for. */
+   record Remainder(GhostTextAddIn.Context context, Choice choice) {}
+
+   /** Sources of caret-owning rows, each asked only when the earlier ones leave the caret free. */
+   interface OwnedSources {
+      /** Null without a partial acceptance. */
+      Remainder remainder();
+
+      List<LiteralValues.Suggestion> learnedValues();
+
+      /** Current date or instant for a temporal comparison; may start a column type lookup. */
+      List<Choice> temporal();
+
+      /** The statement-opening rows, or null where this caret does not open a statement. */
+      List<Choice> opening();
+   }
+
+   /**
+    * After a partial acceptance the rest of the suggestion was verified for exactly this context, so a refresh
+    * keeps it instead of letting a shorter rule (for example the alias after WHERE) replace it.
+    */
+   static boolean keepsRemainder(GhostTextAddIn.Context remainder, GhostTextAddIn.Context current, boolean explicit) {
+      return !explicit && remainder != null && remainder.equals(current);
+   }
+
+   /** Precedence of one request: accepted remainder, values, statement opening, then the common candidate pool. */
+   static Route route(RequestContext request, SurfaceSelector.ListState state, OwnedSources sources) {
+      var context = request.caret();
+      var statement = request.statement();
+      var analysis = request.analysis();
+      boolean requested = request.requested();
+      var remainder = sources.remainder();
+      // As a value it is not re-checked against the caret site, which may now lie inside a literal.
+      if (remainder != null && keepsRemainder(remainder.context(), context, requested))
+         return Route.owned(Path.REMAINDER, false, false, List.of(remainder.choice()), Type.VALUE);
+      if (statement != null && !state.nativeAssist() && !(requested && state.automatic() && !state.values())) {
+         var values = sources.learnedValues();
+         var offered = new ArrayList<Choice>();
+         for (var value : values) offered.add(new Choice(value.insertion(), value.value() + "  ·  Value", null, false));
+         for (var temporal : sources.temporal())
+            if (offered.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) offered.add(temporal);
+         if (!offered.isEmpty()) {
+            // One learned value is Ghost Text at the end of a line; anything else is the compact list.
+            boolean list = !(offered.size() == 1 && values.size() == 1 && !requested && context.endsLine());
+            return Route.owned(Path.VALUES, list, list, offered, Type.VALUE);
+         }
+         if (state.values()) return Route.of(Path.CLOSE_VALUES, false, false);
+      }
+      var opening = sources.opening();
+      if (opening != null)
+         return Route.owned(Path.OPENING, requested, true, requested ? opening : statement == null ? List.of()
+            : PredictionPipeline.rule(statement.sql(), statement.cursor(), opening), Type.KEYWORD);
+      if (statement == null || analysis == null) return Route.of(Path.NO_STATEMENT, requested, true);
+
+      boolean continuing = SurfaceSelector.continuesNames(request, state);
+      boolean opens = SurfaceSelector.opensList(request, state, continuing);
+      if (opens) {
+         var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+         if (resolved != null) analysis = resolved;
+      }
+      boolean list = requested || opens;
+      return new Route(!list && !context.endsLine() ? Path.SUPPRESSED : Path.NAMES, list, opens, requested || !continuing,
+         null, Type.KEYWORD, analysis);
+   }
+
    /** What both surfaces show: {@code inline} (may be null) and {@code rows} are elements of {@code snapshot.ranked()}. */
    record Offer(Recommendation.Snapshot snapshot, Recommendation inline, List<Recommendation> rows) {}
 
