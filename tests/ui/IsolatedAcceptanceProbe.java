@@ -578,7 +578,7 @@ public final class IsolatedAcceptanceProbe {
 
    /** Enter belongs to the editor: close any list first, so it cannot accept a row. */
    private static void newline() throws Exception {
-      if (editorAddIns.stream().anyMatch(addIn -> get(addIn, "picker") != null || get(addIn, "preview") != null)) {
+      if (editorAddIns != null && editorAddIns.stream().anyMatch(addIn -> get(addIn, "picker") != null || get(addIn, "preview") != null)) {
          xdo("key", "Escape");
          Thread.sleep(250);
       }

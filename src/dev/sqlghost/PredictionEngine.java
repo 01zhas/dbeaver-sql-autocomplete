@@ -506,7 +506,8 @@ final class PredictionEngine {
                if (candidate != null) consumed = 2;
             } else if (look != null) {
                candidate = candidateAt(look, offered, expected, true);
-               if (candidate != null && candidate.tokenType() == TokenType.ALIAS) candidate = null;
+               // The look-ahead only binds names declared later. A keyword found there would ignore the missing space (colFROM).
+               if (candidate != null && (candidate.tokenType() == TokenType.ALIAS || candidate.tokenType() == TokenType.KEYWORD)) candidate = null;
             }
          }
          if (candidate == null || i - start + consumed > MAX_SUGGESTION_TOKENS || expired(deadline)) break;
