@@ -11,7 +11,7 @@ Experimental pre-release for testing. Plug-in version `4.0.0.v202612080953-beta2
 
 ### Known limitations
 
-- While typing, the list can ask the database again for a column type or table label it already read; this does not delay drawing (#175).
+- While typing, DBeaver's own background parser can repeat a StarRocks table query (#175).
 - Words whose candidate list is still incomplete are recomputed, keeping the current ghost text.
 - Role changes made inside a rolled-back transaction, with `SET LOCAL ROLE`, or outside the editor are not seen (#170).
 - Nothing is offered inside an unclosed quoted name on StarRocks (#173).
