@@ -1,0 +1,73 @@
+package dev.sqlghost;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * What each surface shows from one {@link SharedRanker} snapshot (#152). Both only filter; neither re-orders. A snapshot
+ * of another revision or scope shows nothing.
+ */
+final class SurfaceSelector {
+   /** Initial, untuned. */
+   static final double INLINE_MIN_SCORE = .40, INLINE_MIN_MARGIN = .05;
+
+   private SurfaceSelector() {}
+
+   /**
+    * The best append-only candidate, or nothing. Only that one is gated: when it is not confident, a lower-ranked one
+    * does not take its place.
+    */
+   static Optional<Recommendation> inline(Recommendation.Snapshot snapshot, Recommendation.Context context) {
+      if (stale(snapshot, context)) return Optional.empty();
+      return snapshot.ranked().stream().filter(SurfaceSelector::appendable).findFirst()
+         .filter(top -> confident(top, snapshot.ranked()));
+   }
+
+   static List<Recommendation> dropdown(Recommendation.Snapshot snapshot, Recommendation.Context context, int limit) {
+      if (stale(snapshot, context)) return List.of();
+      String typed = unquoted(context.prefix());
+      return snapshot.ranked().stream()
+         .filter(candidate -> CompletionChoices.searchRank(typed, unquoted(result(candidate, context.prefix())), null) >= 0)
+         .limit(limit).toList();
+   }
+
+   private static boolean stale(Recommendation.Snapshot snapshot, Recommendation.Context context) {
+      return snapshot.revision() != context.revision() || snapshot.scopeEpoch() != context.scopeEpoch();
+   }
+
+   /** Ghost text cannot replace typed characters, and a name only remembered from disk needs the list's check first (#86). */
+   private static boolean appendable(Recommendation candidate) {
+      boolean savedName = candidate.freshness() == Recommendation.Freshness.SAVED && switch (candidate.type()) {
+         case TABLE, COLUMN, SCHEMA, JOIN -> true;
+         default -> false;
+      };
+      return candidate.replaced() == 0 && !savedName;
+   }
+
+   /**
+    * Either the statistical model is sure, or the edit is at least grammatical and clearly ahead of every candidate that
+    * disagrees with it. A longer or shorter form of the same text is not a rival.
+    */
+   private static boolean confident(Recommendation top, List<Recommendation> ranked) {
+      double score = SharedRanker.score(top);
+      if (score < INLINE_MIN_SCORE) return false;
+      if (top.signals().modelConfidence() >= RankingConfig.MIN_FIRST_PROBABILITY) return true;
+      if (top.verification() == Recommendation.Verification.UNKNOWN) return false;
+      for (var other : ranked) {
+         if (other == top || other.replaced() == top.replaced()
+               && (other.insertion().startsWith(top.insertion()) || top.insertion().startsWith(other.insertion()))) continue;
+         if (score - SharedRanker.score(other) < INLINE_MIN_MARGIN) return false;
+      }
+      return true;
+   }
+
+   /** The token as it would read after the edit. */
+   private static String result(Recommendation candidate, String prefix) {
+      return prefix.substring(0, Math.max(0, prefix.length() - candidate.replaced())) + candidate.insertion();
+   }
+
+   private static String unquoted(String text) {
+      return text.replace("\"", "").replace("`", "").toLowerCase(Locale.ROOT);
+   }
+}
