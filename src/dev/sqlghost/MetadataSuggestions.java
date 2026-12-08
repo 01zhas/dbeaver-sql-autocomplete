@@ -429,6 +429,8 @@ final class MetadataSuggestions implements AutoCloseable {
          String datasource = context.getDataSource().getContainer().getId();
          if (!index.enabled(datasource)) return;
          String dialect = MetadataScope.dialect(metadata.getDatabaseProductName());
+         // 4.0 beta: names are not saved for StarRocks and MySQL until the installed isolation check of #157 passes.
+         if (MetadataScope.STARROCKS.equals(dialect)) return;
          java.sql.Connection connection = session.getOriginal();
          if (index.checked(datasource, connection)) { // no request
             admit(index, datasource, dialect, connection, catalog, schema, names, epoch);

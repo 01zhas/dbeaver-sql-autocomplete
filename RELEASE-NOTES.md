@@ -1,5 +1,30 @@
 # Release Notes
 
+## 4.0.0-beta.1
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612080557-beta1`. Not a stable release: not independently reviewed, and not on the update channels. Back up the DBeaver workspace before installing.
+
+### What's new since 3.3.0
+
+- One recommendation pipeline for Ghost Text and the list: one candidate pool, one ranker.
+- A statement executed once is learned and offered again; learned continuations compete with database names.
+- More suggestions before any history exists (next clause keywords, `OVER (`, `count(*`).
+- Slow databases: the first table and column lists arrive sooner; local suggestions do not wait for optional metadata work.
+- Learned lines and joins are kept per connection, dialect, catalog and schema; joins survive a restart (#166).
+
+### Changes to saved data
+
+- Line completions learned by 3.3.0 or earlier stay in the history file but are no longer offered, because they carry no schema. Execution history is kept.
+- StarRocks and MySQL table names are not saved on disk in this beta (#157).
+
+### Known limitations
+
+- Per-user and per-role separation of saved PostgreSQL names has not been checked in an installed DBeaver (#157); learned history is separated by connection and schema, not by database user.
+- The first minute after opening a 10,000-line script can be slow (#164).
+- A list may reorder before the first arrow key press (#168).
+- The 4.0 goal of five times fewer missed suggestions is not met.
+- No independent review (#128). Linux aarch64 is the only installed platform tested.
+
 ## 3.3.0
 
 Stable release. Plug-in version `3.3.0.v202612062009`. Updates 3.2.5 in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.

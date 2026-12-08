@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 4.0.0-beta.1 — 2026-12-08
+
+Plug-in version `4.0.0.v202612080557-beta1`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta1).
+
+- Shared recommendation pipeline, learning after one execution, per-schema learned knowledge (#152, #166), more cold-start suggestions, faster first lists on slow databases (#162).
 - A column of the queried table is listed ahead of a database function with the same prefix (#147).
 - With the automatic list open, the table or column completion is drawn inline beside it too, and a prediction that arrives late no longer erases that text (#146).
 - Enter is no longer swallowed when the selected name is already typed in full (#148).
