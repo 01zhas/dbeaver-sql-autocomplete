@@ -44,3 +44,57 @@ Shared types: `Recommendation` (candidate, context, provider, batch, snapshot) a
 
 Order: A pool and adapters, B ranker, C orchestrator and removal of old paths, D knowledge, metadata and scheduling,
 E installed acceptance. Legacy paths still produce every suggestion until step C lands.
+
+### As wired (5b8edc1)
+
+```mermaid
+flowchart TD
+  A[GhostTextAddIn: events, context capture, gather inputs, list opening, render, keys, metadata scheduling] --> O[RecommendationOrchestrator]
+  KE[KnowledgeEngine] --> A
+  ME[MetadataSuggestions, CompletionCache, DatasourceProfile] --> A
+  O --> IP[IdentifierProvider]
+  O --> SP[SequenceProvider]
+  IP --> CP[CandidatePool: merge by resulting edit]
+  SP --> CP
+  CP --> SR[SharedRanker: safety filter, one score, cap 256]
+  SR --> S[Snapshot]
+  S --> I[SurfaceSelector.inline]
+  S --> D[SurfaceSelector.dropdown]
+```
+
+```mermaid
+classDiagram
+  class Provider { <<interface>> +name() +provide(Context) Batch }
+  class Recommendation { insertion; replaced; type; sources; verification; freshness; signals }
+  class Snapshot { revision; scopeEpoch; ranked; pendingProviders }
+  Provider <|.. IdentifierProvider
+  Provider <|.. SequenceProvider
+  Provider --> Recommendation
+  RecommendationOrchestrator --> Provider
+  RecommendationOrchestrator --> CandidatePool
+  RecommendationOrchestrator --> SharedRanker
+  SharedRanker --> Snapshot
+  SurfaceSelector --> Snapshot
+```
+
+```mermaid
+sequenceDiagram
+  participant E as GhostTextAddIn
+  participant M as Metadata engine
+  participant O as Orchestrator
+  E->>M: find(target): local answer, optional refresh
+  E->>O: offer(context, rules)
+  O->>O: providers, pool, rank
+  O-->>E: Offer(snapshot, inline, rows)
+  E->>M: run refresh for missing or stale scopes
+  M-->>E: ready
+  E->>O: offer again for the current revision
+```
+
+Not yet as the contract describes:
+- The editor still gathers provider inputs, decides when a list opens, and picks the exclusive "owned" rows (accepted
+  remainder, values, statement opening); there is no context object layering L0-L3.
+- Inline eligibility depends on which provider supplied a candidate (`RecommendationOrchestrator.INLINE`), and beside a
+  list the inline text may fall back to the first list row.
+- `PredictionPipeline.predict` remains as a headless driver; `opening` and `rule` are still called by the editor.
+- Ranker weights are hand-set and untuned.
