@@ -256,6 +256,7 @@ public final class HistoryCapture implements BundleActivator {
       MetadataIndex index = METADATA_INDEX;
       if (index != null && index.enabled(connection)) index.invalidate(connection);
       UNSETTLED.add(connection);
+      CompletionSession.knowledgeChanged();
    }
 
    private static void catalogSettled(Object context) {
