@@ -109,6 +109,9 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-158" -> learnOnce();
                   case "VA-HO" -> holdout();
                   case "VA-H2" -> holdout2();
+                  case "VA-182" -> dialect("positive", POSTGRES_OFFERS, true);
+                  case "VA-152D" -> dialect("positive", STARROCKS_OFFERS, true);
+                  case "VA-183" -> dialect("forbidden", forbidden(), false);
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -691,6 +694,139 @@ public final class IsolatedAcceptanceProbe {
          if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
       }
       return "none";
+   }
+
+   // ----- #152, #182, #183: what DBeaver's real dialect offers at a caret. {word, text before the caret} -----
+
+   private static final String[][] POSTGRES_OFFERS = {
+      {"conflict", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') ON CONF"},
+      {"update", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') on conflict (product_id) do up"},
+      {"nothing", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') ON CONFLICT DO NO"},
+      {"excluded", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') on conflict (product_id) do update set product_name = excl"},
+      {"returning", "delete from sales.product where product_id = 1 retu"},
+      {"recursive", "WITH RECUR"},
+      {"recursive", "with re"},
+      {"filter", "SELECT customer_id, count(*) FIL"},
+      {"filter", "select sum(total_amount) filt"},
+      {"where", "SELECT customer_id, count(*) FILTER (WH"},
+      {"on", "SELECT DISTINCT O"},
+      {"lateral", "SELECT c.customer_id FROM sales.customer c CROSS JOIN LAT"},
+      {"over", "SELECT customer_id, row_number() ov"},
+      {"row_number", "SELECT customer_id, row_n"},
+      {"string_agg", "SELECT customer_id, string_a"},
+      {"array_agg", "SELECT customer_id, array_ag"},
+      {"ilike", "SELECT customer_id FROM sales.customer WHERE email ILI"},
+      {"nulls", "select order_id from sales.orders order by shipped_date nu"},
+      {"where", "SELECT order_id FROM sales.orders o w"},
+      {"group", "SELECT status, count(*) FROM sales.orders g"},
+      {"order", "SELECT order_id FROM sales.orders o WHERE o.total_amount > 0 o"},
+      {"limit", "SELECT order_id FROM sales.orders ORDER BY order_id l"},
+      {"join", "SELECT o.order_id FROM sales.orders o LEFT j"},
+      {"between", "SELECT order_id FROM sales.orders WHERE total_amount b"}};
+   private static final String[][] STARROCKS_OFFERS = {
+      {"qualify", "SELECT id FROM shopq.order_item_ledger QU"},
+      {"qualify", "SELECT id FROM shopq.order_item_ledger WHERE id > 0 qu"},
+      {"row_number", "SELECT id FROM shopq.order_item_ledger QUALIFY row_n"},
+      {"anti", "SELECT o.id FROM shopq.order_item_ledger o LEFT an"},
+      {"semi", "SELECT o.id FROM shopq.order_item_ledger o LEFT se"},
+      {"left", "SELECT o.id FROM shopq.order_item_ledger o le"},
+      {"sum", "SELECT channel_code, su"},
+      {"max_by", "SELECT channel_code, max_b"},
+      {"min_by", "SELECT channel_code, min_b"},
+      {"group_concat", "SELECT customer_id, group_c"},
+      {"approx_count_distinct", "SELECT channel_code, approx_co"},
+      {"percentile_approx", "SELECT channel_code, percentile_a"},
+      {"bitmap_union_count", "SELECT channel_code, bitmap_union_c"},
+      {"row_number", "SELECT id, row_n"},
+      {"get_json_string", "SELECT get_json_s"},
+      {"date_trunc", "SELECT date_t"},
+      {"lateral", "SELECT o.id FROM shopq.order_item_ledger o CROSS JOIN lat"},
+      {"unnest", "SELECT o.id FROM shopq.order_item_ledger o CROSS JOIN LATERAL un"},
+      {"where", "SELECT id FROM shopq.order_item_ledger o w"},
+      {"group", "SELECT channel_code, count(*) FROM shopq.order_item_ledger g"},
+      {"order", "SELECT id FROM shopq.order_item_ledger o WHERE o.amount_net > 0 o"},
+      {"limit", "SELECT id FROM shopq.order_item_ledger ORDER BY id l"},
+      {"join", "SELECT o.id FROM shopq.order_item_ledger o LEFT j"},
+      {"between", "SELECT id FROM shopq.order_item_ledger WHERE amount_net b"}};
+
+   /** Words the connection's database rejects at the caret. */
+   private static String[][] forbidden() {
+      if (CONNECTION.contains("StarRocks")) return new String[][] {
+      {"qualify", "SELECT id FROM shopq.order_item_ledger WHERE qu"},
+      {"returning", "DELETE FROM shopq.order_item_ledger WHERE id = 1 retu"},
+      {"ilike", "SELECT id FROM shopq.order_item_ledger WHERE channel_code il"},
+      {"row_number", "SELECT id FROM shopq.order_item_ledger WHERE row_n"},
+      {"row_number", "SELECT id, count(*) FROM shopq.order_item_ledger GROUP BY id HAVING row_n"},
+      {"max_by", "SELECT id FROM shopq.order_item_ledger WHERE amount_net > 0, max_b"},
+      {"conflict", "INSERT INTO shopq.order_item_ledger (id) VALUES (1) ON conf"},
+      {"filter", "SELECT count(*) fil"},
+      {"recursive", "WITH recur"},
+      {"unbounded", "SELECT sum(amount_net) OVER (ORDER BY created_at ROWS BETWEEN unbo"}};
+      if (CONNECTION.contains("MySQL")) return new String[][] {
+      {"conflict", "INSERT INTO sales.product (product_id) VALUES (1) ON conf"},
+      {"filter", "SELECT count(*) fil"},
+      {"on", "SELECT DISTINCT o"},
+      {"nulls", "SELECT order_id FROM sales.orders ORDER BY shipped_date nu"},
+      {"returning", "DELETE FROM sales.product WHERE product_id = 1 retu"},
+      {"qualify", "SELECT row_number() OVER (ORDER BY id) FROM shopq.order_item_ledger qu"},
+      {"anti", "SELECT o.id FROM shopq.order_item_ledger o LEFT an"}};
+      if (CONNECTION.contains("SQLite")) return new String[][] {
+      {"on", "SELECT DISTINCT o"},
+      {"qualify", "SELECT row_number() OVER (ORDER BY id) FROM shopq.order_item_ledger qu"}};
+      return new String[][] {
+      {"filter", "SELECT total_amount fil"},
+      {"filter", "SELECT lower(status) fil"},
+      {"recursive", "SELECT recur"},
+      {"lateral", "SELECT lat"},
+      {"row_number", "SELECT order_id FROM sales.orders WHERE row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY customer_id HAVING row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY customer_id, row_n"},
+      {"conflict", "SELECT order_id FROM sales.orders o JOIN sales.customer c ON conf"},
+      {"conflict", "UPDATE sales.product SET list_price = 1 ON conf"},
+      {"excluded", "SELECT order_id FROM sales.orders WHERE status = excl"},
+      {"nothing", "SELECT order_id FROM sales.orders WHERE status = noth"},
+      {"qualify", "SELECT order_id FROM sales.orders qu"}};
+   }
+
+   /**
+    * Types each case into the cleared editor and records the automatic suggestions, then the explicit request when no
+    * list opened ("explicit"). A word is offered when the inline text completes it or a list row names it.
+    */
+   private static void dialect(String kind, String[][] cases, boolean wanted) throws Exception {
+      var wrong = new ArrayList<String>();
+      for (String[] one : cases) {
+         String word = one[0], sql = one[1];
+         clear();
+         var addIns = addIns();
+         type0(sql);
+         Thread.sleep(1500);
+         String inline = preview(addIns);
+         var rows = pluginRows(addIns);
+         String how = "auto";
+         if (rows == null) {
+            xdo("key", "ctrl+alt+g");
+            Thread.sleep(2500);
+            rows = pluginRows(addIns);
+            how = "explicit";
+            if (inline.equals("none")) inline = preview(addIns);
+         }
+         if (rows == null) rows = List.of();
+         var named = java.util.regex.Pattern.compile("(?i)(?<![A-Za-z0-9_])" + word + "(?![A-Za-z0-9_])");
+         int rank = 0;
+         for (int i = 0; i < rows.size() && rank == 0; i++) if (named.matcher(rows.get(i).split("  ")[0]).find()) rank = i + 1;
+         var typed = java.util.regex.Pattern.compile("[A-Za-z0-9_]*$").matcher(sql);
+         typed.find();
+         boolean ghost = !inline.equals("none") && named.matcher((typed.group() + inline.substring(1, inline.length() - 1)).strip())
+            .lookingAt();
+         System.out.println("DIALECT\t" + kind + "\t" + word + "\toffered=" + (rank > 0 || ghost) + "\trank=" + rank + "\tghost="
+            + inline.replace("\n", "\\n") + "\t" + how + "\tsql=" + sql + "\tlist=" + rows.stream().limit(6).toList());
+         if ((rank > 0 || ghost) != wanted) wrong.add(word + " | " + sql);
+         xdo("key", "Escape");
+         Thread.sleep(200);
+      }
+      System.out.println("DIALECT " + kind + " " + (cases.length - wrong.size()) + "/" + cases.length + " as expected");
+      if (!wrong.isEmpty()) throw new AssertionError((wanted ? "not offered: " : "offered: ") + wrong);
    }
 
    /** #142: earlier history, cancelled fields, an edit outside the fields and two templates in a row. */

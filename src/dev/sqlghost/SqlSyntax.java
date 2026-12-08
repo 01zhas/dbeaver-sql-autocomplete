@@ -250,6 +250,31 @@ final class SqlSyntax {
       };
    }
 
+   /**
+    * #183: DBeaver lists every dialect keyword that matches the typed letters. False for the few words (upper case) that
+    * installed checks showed where their dialect rejects them; everything else stays. {@code tokens}: before the word.
+    */
+   static boolean offersHere(String dialect, List<String> tokens, String word, boolean function) {
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean starrocks = id.contains("starrocks"), mysql = id.contains("mysql"), postgres = id.contains("postgres");
+      String last = tokens.isEmpty() ? "" : tokens.getLast();
+      if (word.equals("ROW_NUMBER"))
+         return tokens.contains("QUALIFY") || !java.util.Set.of("WHERE", "GROUP", "HAVING").contains(activeClause(tokens));
+      if (function) return true;
+      return switch (word) {
+         case "FILTER" -> !starrocks && !mysql && last.equals(")");
+         case "RECURSIVE" -> !starrocks && last.equals("WITH");
+         case "LATERAL" -> last.equals("FROM") || last.equals("JOIN") || last.equals(",") && activeClause(tokens).equals("FROM");
+         case "CONFLICT" -> last.equals("ON") && tokens.contains("INSERT");
+         case "NOTHING" -> last.equals("DO");
+         case "QUALIFY" -> !tokens.isEmpty() && endsOperand(tokens, tokens.size() - 1);
+         case "RETURNING" -> !starrocks && !mysql;
+         case "NULLS" -> !mysql;
+         case "ON" -> postgres || !last.equals("DISTINCT");
+         default -> true;
+      };
+   }
+
    static boolean allowsKeyword(String dialect, List<String> tokens, String keyword) {
       if (!keyword.equalsIgnoreCase("DISTINCT") || dialect == null || !dialect.toLowerCase(Locale.ROOT).contains("mysql")
             || tokens.isEmpty()) return true;

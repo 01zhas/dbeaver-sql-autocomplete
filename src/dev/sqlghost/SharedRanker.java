@@ -84,12 +84,31 @@ final class SharedRanker {
       boolean function = candidate.type() == Recommendation.Type.FUNCTION;
       if (!function && candidate.type() != Recommendation.Type.KEYWORD) return 0;
       String left = context.sql().substring(0, context.cursor() - candidate.replaced());
+      int typed = wordStart(left);
+      var before = contexts.computeIfAbsent(candidate.replaced(), n -> prior.contexts(left.substring(0, typed)));
+      String word = word(left.substring(typed), candidate);
+      return prior.probability(before, function ? word + "(" : word);
+   }
+
+   /** #183: a keyword or function the dialect rejects here. */
+   private static boolean offersHere(Recommendation.Context context, Recommendation candidate) {
+      boolean function = candidate.type() == Recommendation.Type.FUNCTION;
+      if (!function && candidate.type() != Recommendation.Type.KEYWORD) return true;
+      String left = context.sql().substring(0, context.cursor() - candidate.replaced());
+      int typed = wordStart(left);
+      return SqlSyntax.offersHere(context.dialect(),
+         HistoryIndex.tokenize(left.substring(0, typed)).stream().map(HistoryIndex.Lexeme::token).toList(),
+         word(left.substring(typed), candidate), function);
+   }
+
+   private static int wordStart(String left) {
       int start = left.length();
       while (start > 0 && Character.isUnicodeIdentifierPart(left.charAt(start - 1))) start--;
-      String word = WORD_END.split((left.substring(start) + candidate.insertion()).strip().toUpperCase(Locale.ROOT), 2)[0];
-      int typed = start;
-      var before = contexts.computeIfAbsent(candidate.replaced(), n -> prior.contexts(left.substring(0, typed)));
-      return prior.probability(before, function ? word + "(" : word);
+      return start;
+   }
+
+   private static String word(String typed, Recommendation candidate) {
+      return WORD_END.split((typed + candidate.insertion()).strip().toUpperCase(Locale.ROOT), 2)[0];
    }
 
    static boolean replayed(Recommendation candidate) {
@@ -138,6 +157,7 @@ final class SharedRanker {
       if (insertion.isBlank() || replaced < 0 || replaced > context.prefix().length() || replaced > cursor) return false;
       // A learned or temporal value stands inside or right of a literal; LiteralValues already checked its right context.
       if (candidate.type() == Recommendation.Type.VALUE) return true;
+      if (!offersHere(context, candidate)) return false;
       boolean name = candidate.choice() != null && candidate.choice().identifier();
       for (var word : HistoryIndex.tokenize(insertion)) {
          if (word.token().equals(";")) return false;
