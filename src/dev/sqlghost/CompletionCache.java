@@ -7,7 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -30,7 +30,7 @@ final class CompletionCache<K> implements AutoCloseable {
    CompletionCache(int maxEntries, int queueSize, LongSupplier clock) {
       this.maxEntries = maxEntries;
       this.clock = clock;
-      this.worker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(queueSize), task -> {
+      this.worker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, newestFirst(queueSize), task -> {
          Thread thread = new Thread(task, "SQL Ghost metadata");
          thread.setDaemon(true);
          return thread;
@@ -66,6 +66,13 @@ final class CompletionCache<K> implements AutoCloseable {
 
    void request(K key, Load load, Runnable ready) {
       requestResult(key, () -> new Loaded(load.get(), false), ready);
+   }
+
+   /** #162: the newest lookup is the one at the caret; on a slow server older ones must not run ahead of it. */
+   private static BlockingQueue<Runnable> newestFirst(int size) {
+      return new java.util.concurrent.LinkedBlockingDeque<>(size) {
+         @Override public boolean offer(Runnable task) { return offerFirst(task); }
+      };
    }
 
    void requestResult(K key, LoadResult load, Runnable ready) {
