@@ -27,3 +27,16 @@ provider hides the others. Ranking is the order of concatenation (`withSyntax`, 
 | Candidates | CompletionChoices.Choice | add origin where ranking needs it |
 | Ranking and validation | CompletionChoices | one ordering function for both surfaces |
 | Presentation | SuggestionPicker, ghost painter | already coexist (#146) |
+
+## Candidate model and ranking: migration plan (2026-12-08)
+
+From a read-only design pass. Ghost text is a gated, multi-token decision and the list is for recall, so one scoring
+function for both is not planned: it would risk the zero-incorrect-offers property. Instead:
+
+1. Tag `CompletionChoices.Choice` with its origin (and verified or not); no behaviour change.
+2. Replace the chain of list merges with one `CompletionChoices.order(rows, limit)`, proven identical by a
+   characterization test written first.
+3. Only if replays show the surfaces disagreeing often: lift the list row that matches a validated ghost.
+
+None of these is expected to reduce holdout misses. This narrows the owner's "shared ranking" requirement and should be
+reported as such.

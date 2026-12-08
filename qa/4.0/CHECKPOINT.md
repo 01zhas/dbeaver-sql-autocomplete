@@ -26,6 +26,8 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 #159 capitalized fragment added after VA-H2 (then 40 of 51, no longer a holdout); VA-WL stays 69. FAST passes.
 #163 CTE output column added (VA-H2 then 43 of 51, not a holdout). FAST passes.
 10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
+#165 (deleted saved names served from memory) fixed. Learning matrix and saved-name isolation tests added.
+Plan for candidate model and list ordering: ARCHITECTURE.md. Ghost and list will NOT share one score.
 Lead next: #157 installed acceptance, database unavailable from startup, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
