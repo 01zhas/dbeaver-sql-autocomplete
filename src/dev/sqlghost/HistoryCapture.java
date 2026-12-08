@@ -55,10 +55,12 @@ public final class HistoryCapture implements BundleActivator {
             }
             INSPECTOR.release(context);
             TEMP.reset(context);
+            Principals.reset(context);
             yield null;
          }
          case "handleContextOpen" -> {
             TEMP.reset(args[0]);
+            Principals.reset(args[0]);
             yield null;
          }
          case "handleStatementExecuteEnd" -> {
@@ -107,6 +109,7 @@ public final class HistoryCapture implements BundleActivator {
       cacheInstall = runsFromOsgiCache(var1.getBundle().getLocation());
       if (cacheInstall) this.log.warn("SQL Ghost Text is installed in DBeaver's OSGi cache; starting DBeaver with -clean removes it (#72). Reinstall it from the portable ZIP.");
 
+      Principals.homes = new PreferenceHomes();
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
          // Cheap: no thread, file or request until a datasource is opted in and used.
@@ -208,7 +211,29 @@ public final class HistoryCapture implements BundleActivator {
       return defaults == null || defaults.schemaName() == null ? "" : defaults.schemaName();
    }
 
+   /** The first seen login of each datasource, kept in the plug-in's preferences (a digest, never the name). */
+   private static final class PreferenceHomes extends java.util.concurrent.ConcurrentHashMap<String, String> {
+      @Override public String computeIfAbsent(String connection, java.util.function.Function<? super String, ? extends String> own) {
+         String known = get(connection);
+         if (known != null) return known;
+         known = GhostPreferences.STORE.getString("principal." + connection);
+         if (known.isEmpty()) {
+            known = own.apply(connection);
+            GhostPreferences.STORE.setValue("principal." + connection, known);
+            try {
+               GhostPreferences.STORE.save();
+            } catch (IOException ignored) {
+               // asked again after a restart
+            }
+         }
+         put(connection, known);
+         return known;
+      }
+   }
+
+   /** Also selects the principal of {@code context}: editors ask for the catalog before they read or write knowledge. */
    static String activeCatalog(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
+      Principals.use(context);
       var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
       return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
    }
@@ -242,6 +267,7 @@ public final class HistoryCapture implements BundleActivator {
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
+         Principals.executed(var1.getExecutionContext(), sql);
          if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),

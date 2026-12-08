@@ -63,7 +63,7 @@ final class SqlHistory {
     * Rows of older files carry the bare connection id, so they stay in the file but match no scope.
     */
    static String scope(String connection, String dialect, String catalog, String schema) {
-      return connection == null ? null : String.join("\0", connection, java.util.Objects.toString(dialect, ""),
+      return connection == null ? null : String.join("\0", connection, java.util.Objects.toString(Principals.tag(connection, dialect), ""),
          java.util.Objects.toString(catalog, ""), java.util.Objects.toString(schema, ""));
    }
 
@@ -81,6 +81,7 @@ final class SqlHistory {
 
    synchronized void remember(String connection, String sql, String dialect, String catalog, String schema) {
       if (connection == null || sql == null || sql.length() > MAX_STATEMENT_LENGTH) return;
+      String tagged = Principals.tag(connection, dialect);
       if (dialect != null) connection = scope(connection, dialect, catalog, schema);
       boolean persistable = true;
       Iterator<String> lines = sql.lines().iterator();
@@ -110,7 +111,7 @@ final class SqlHistory {
             record(connection, "FROM " + key + " " + binding.alias(), 1, 0, true);
          }
          if (dialect != null)
-            record(connection, "FROM " + scopedAliasKey(binding.relation(), dialect, catalog, schema) + " " + binding.alias(), 1, 0, true);
+            record(connection, "FROM " + scopedAliasKey(binding.relation(), tagged, catalog, schema) + " " + binding.alias(), 1, 0, true);
       }
       rebuildStatementCounts();
    }
@@ -155,13 +156,13 @@ final class SqlHistory {
    synchronized void acceptAlias(String connection, AliasSuggestions.Site site, String alias,
          String dialect, String catalog, String schema) {
       if (connection == null || site == null || site.object() == null || !AliasSuggestions.validDeclaration(site, alias)) return;
-      record(scope(connection, dialect, catalog, schema), "FROM " + scopedAliasKey(site, dialect, catalog, schema) + " " + alias, 0, 1, true);
+      record(scope(connection, dialect, catalog, schema), "FROM " + scopedAliasKey(site, Principals.tag(connection, dialect), catalog, schema) + " " + alias, 0, 1, true);
    }
 
    synchronized List<String> learnedAliases(String connection, AliasSuggestions.Site site,
          String dialect, String catalog, String schema) {
       if (site == null || site.object() == null) return List.of();
-      String namespace = scope(connection, dialect, catalog, schema), digest = scopedAliasKey(site, dialect, catalog, schema);
+      String namespace = scope(connection, dialect, catalog, schema), digest = scopedAliasKey(site, Principals.tag(connection, dialect), catalog, schema);
       var result = new java.util.LinkedHashSet<>(learnedAliases(namespace, digest));
       // Rows of older files under the bare connection: only the digest ones prove their scope.
       result.addAll(learnedAliases(connection, digest));

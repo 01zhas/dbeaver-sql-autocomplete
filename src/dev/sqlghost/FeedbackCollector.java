@@ -61,7 +61,7 @@ final class FeedbackCollector implements AutoCloseable {
             for (var entry : file.read()) {
                history.observe(entry, false);
                // A row without a recorded schema cannot place its unqualified tables.
-               if (entry.schema() != null) joins(entry.connection(), entry.schema(), entry.sql(), entry.type());
+               if (entry.schema() != null) joins(entry.connection(), entry.dialect(), entry.schema(), entry.sql(), entry.type());
             }
          } catch (java.io.IOException error) {
             report.accept(error);
@@ -80,7 +80,8 @@ final class FeedbackCollector implements AutoCloseable {
       long timestamp = clock.getAsLong();
       // Value learning as it was when the statement ran: switching it on later must not learn this statement's values.
       boolean values = learnValues;
-      Runnable task = () -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp, values);
+      String principal = Principals.tag(connection, dialect); // as it was when this was observed
+      Runnable task = () -> collect(editorId, connection, principal, catalog, schema, sql, type, timestamp, values);
       return type == HistoryIndex.ObservationType.EXECUTION ? publish(task, MAX_QUEUED) : enqueue(task, MAX_QUEUED);
    }
 
@@ -109,6 +110,7 @@ final class FeedbackCollector implements AutoCloseable {
    boolean manuallyDelimited(String editorId, String connection, org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences, String catalog, String schema, String sql, int separator) {
       boolean values = learnValues;
+      String principal = Principals.tag(connection, dialect.getDialectId());
       return enqueue(() -> {
          String masked = org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql);
          if (masked.charAt(separator) != ';') return;
@@ -116,7 +118,7 @@ final class FeedbackCollector implements AutoCloseable {
          if (bounds.end() != separator) return;
          String statement = masked.substring(bounds.start(), separator);
          if (AstConfirmation.completeQuery(statement, dialect, preferences))
-            collect(editorId, connection, dialect.getDialectId(), catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
+            collect(editorId, connection, principal, catalog, schema, statement, HistoryIndex.ObservationType.MANUAL_INPUT,
                clock.getAsLong(), values);
       }, MAX_QUEUED);
    }
@@ -200,13 +202,13 @@ final class FeedbackCollector implements AutoCloseable {
          if (unpublished >= MAX_QUEUED) publishEvictions();
          else scheduleEvictions();
       }
-      joins(event.connection(), event.schema(), event.sql(), event.type());
+      joins(event.connection(), event.dialect(), event.schema(), event.sql(), event.type());
       dirty = true;
    }
 
-   private void joins(String connection, String schema, String sql, HistoryIndex.ObservationType type) {
+   private void joins(String connection, String dialect, String schema, String sql, HistoryIndex.ObservationType type) {
       if (type == HistoryIndex.ObservationType.EXECUTION || type == HistoryIndex.ObservationType.MANUAL_INPUT)
-         graph.completed(connection, schema, sql);
+         graph.completed(connection, Principals.suffixOf(dialect), schema, sql);
    }
 
    private synchronized void scheduleEvictions() {

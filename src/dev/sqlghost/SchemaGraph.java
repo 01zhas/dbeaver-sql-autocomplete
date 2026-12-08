@@ -34,8 +34,11 @@ final class SchemaGraph {
    private static final int MAX_PAIRS = 2048;
    private final LinkedHashMap<String, Catalog> catalogs = new LinkedHashMap<>(16, .75f, true);
 
-   private synchronized Catalog catalog(String connection, boolean create) {
-      if (connection == null) return null;
+   private Catalog catalog(String connection, boolean create) {
+      return connection == null ? null : entry(connection + Principals.suffix(connection), create);
+   }
+
+   private synchronized Catalog entry(String connection, boolean create) {
       var catalog = create ? catalogs.computeIfAbsent(connection, ignored -> new Catalog()) : catalogs.get(connection);
       if (catalogs.size() > MAX_CATALOGS) catalogs.pollFirstEntry();
       return catalog;
@@ -99,8 +102,13 @@ final class SchemaGraph {
    }
 
    void completed(String connection, String schema, String sql) {
+      completed(connection, Principals.suffix(connection), schema, sql);
+   }
+
+   /** As above, for the principal that ran the statement (see {@link Principals}). */
+   void completed(String connection, String principal, String schema, String sql) {
       var parsed = SqlCompletionContext.sourceSignature(sql, sql.length());
-      var catalog = catalog(connection, !parsed.isEmpty());
+      var catalog = connection == null ? null : entry(connection + principal, !parsed.isEmpty());
       if (catalog == null) return;
       synchronized (catalog) {
          var sources = parsed.stream().map(name -> canonical(schema, name)).distinct().limit(MAX_CANDIDATES).toList();
@@ -151,16 +159,23 @@ final class SchemaGraph {
 
    /** Forgets what the closed session verified; observations stay and apply again once their tables are verified. */
    void invalidate(String connection) {
-      var catalog = catalog(connection, false);
-      if (catalog == null) return;
-      synchronized (catalog) {
+      List<Catalog> all;
+      synchronized (this) {
+         all = catalogs.entrySet().stream().filter(entry -> owns(connection, entry.getKey())).map(Map.Entry::getValue).toList();
+      }
+      for (var catalog : all) synchronized (catalog) {
          catalog.nodes.clear();
          catalog.verified.clear();
          publish(catalog);
       }
    }
 
-   synchronized void clear(String connection) { catalogs.remove(connection); }
+   synchronized void clear(String connection) { catalogs.keySet().removeIf(key -> owns(connection, key)); }
+
+   /** Whether a graph key is this connection's, under any principal. */
+   private static boolean owns(String connection, String key) {
+      return key.equals(connection) || key.startsWith(connection + "\u0001");
+   }
 
    Graph<String,DefaultWeightedEdge> snapshotGraph(String connection) {
       var catalog = catalog(connection, false);
