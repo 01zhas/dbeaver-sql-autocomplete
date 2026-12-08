@@ -27,10 +27,9 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 #163 CTE output column added (VA-H2 then 43 of 51, not a holdout). FAST passes.
 10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
 #165 (deleted saved names served from memory) fixed. Learning matrix and saved-name isolation tests added.
-Owner contract (#152): all modules and the editor wiring merged at 5b8edc1; ghost and list filter one snapshot; FAST passes.
-Verifying now: isolated STANDARD, installed VA set and VA-WL/VA-HO replays against 1e29b94 (arm w2).
-Risks to check installed: learned rows topping automatic lists (Enter), lists after a background hop, ghost cleared when
-replay misses 20 ms, multi-value automatic list closing (unfiled). Editor still owns list opening and the exclusive
-value/opening/remainder rows. Ranker weights untuned (inline floor .25). Knowledge gaps #166.
-Then: delayed/unavailable DB with request counts (#162), update ARCHITECTURE.md with real boundaries and UML, 4.0 PR.
+Owner contract (#152): wired. Evidence: STANDARD pass on 5b8edc1; case-fold fix on top (FAST, installed VA 12/12, VA-HO
+53/54, arm w3); VA-WL 69/72 on w2. Parity with pre-wiring, not an improvement; spent holdout, not generalisation.
+Open: learned row above column after one run (new issue); editor still owns list opening and owned rows; weights
+untuned; knowledge gaps #166.
+Next: STANDARD on the head, delayed/unavailable DB with request counts (#162), fresh holdout, 4.0 PR for review.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

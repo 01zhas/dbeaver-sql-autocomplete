@@ -89,3 +89,14 @@ a CTE's output column after its alias. The two holdouts (1.3x and 1.4x) do not s
 Script prefilled while DBeaver was stopped, VA-WL typed at its end, 2 rounds, one run per version. Useful of 48: 17 and
 39. First round after opening: suggestions missing or 0.4-2.3 s late for the first steps in both versions; the second
 round is back to about 1-160 ms. The same restart with a small script showed no such delay. Cause not established.
+
+## Wired recommendation engine (2026-12-08, installed disposable DBeaver 26.2.4)
+
+| Check | Pre-wiring | Wired |
+|---|---|---|
+| Acceptance set (12) | 12 pass (1e29b94) | 11 pass at 5b8edc1 (VA-139 failed), 12 pass after the case fold |
+| VA-WL useful of 72 | 69 | 69 (5b8edc1) |
+| VA-HO useful of 54 (spent holdout) | 53 | 53; expected name often rank 2 behind a learned continuation after round 1 |
+| STANDARD | pass | pass (5b8edc1) |
+
+One run each; shared host, so latencies are not performance evidence.
