@@ -443,7 +443,8 @@ final class SuggestionPicker extends PopupDialog {
    void narrow(List<CompletionChoices.Choice> rows) {
       navigated = false;
       // A preload already running for these rows goes on; restarting it would ask for the same details again.
-      narrowing = rows.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column).allMatch(ref -> ref == null || preloading.contains(ref));
+      narrowing = rows.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
+         .allMatch(ref -> ref == null || preloading.contains(ref) || HistoryCapture.INSPECTOR.cachedInfo(context, ref) != null);
       try { update(rows, false); } finally { narrowing = false; }
    }
    private boolean narrowing;
