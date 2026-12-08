@@ -4,19 +4,14 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
-**Current (2026-12-08).** 4.0.0-beta.2 published as a pre-release at fa38d0b (evidence/release-4.0.0-beta.2.md); not on
-update channels, not merged to main. Owner ruling: new metadata lookups are fine, repeated ones are not (#175).
-After beta.2 on this branch (unreleased): #173 open quoted names; #175 repeated table queries (DBeaver's table cache
-is filled once while native completion is off; FAST, STANDARD 493/0, flicker 84/0, VA 12/12 on StarRocks/PostgreSQL;
-other engines, very large schemas and Refresh not run, #177). Next: #172 remaining limits (partial pools recompute,
-re-sort per key, metadata timer postponed); #170; #168; StarRocks name saving; VA-158 discrimination; cold-start recall
-and ranking; mutation gate; Codex review of PR #171.
-Also integrated: #178 (list rows read only the table type; repeats 29 -> 3 in the installed run; intermittent flicker
-precondition #179), #176 (column details dropped after DDL; unit-tested only). Closed as already released: #165, #147.
-Later: cold-start columns before FROM (VA-152C) and #174 SQL Server brackets (unit-tested only, limit #180); branch
-build passed STANDARD 493/0, flicker 84/0, VA 13/13. Replay, VA-158, role isolation and 3.3.0 upgrade/rollback passed
-before #174; upgrade from beta.2 needs a version bump first.
-beta.3 candidate is not published: waiting for the owner to say whether it ships as a pre-release only, like beta.1/2.
+**Current (2026-12-09).** 4.0.0-beta.3 published as a pre-release at 4ee3fbf (evidence/release-4.0.0-beta.3.md); 3.3.0
+stays latest; nothing merged to main. Next phase: PHASE2.md (workstreams A-H).
+Since beta.3 on this branch: StarRocks dialect step (#181, #182 remain), #170 role gaps (installed role check 10/10;
+uncertain role stores and shows nothing; SQL Server REVERT open), #172 limits measured and kept (differential test),
+#179 cut replay marked unfinished (inferred cause, not reproduced). STANDARD 493/0, flicker 84/0 on the latest commit;
+VA 14/14 before the #179 change.
+Next: PostgreSQL and Oracle dialect work (#182), then pretraining (G), then H. Blocked: Codex review of #171, auditor's
+sealed holdout.
 
 History below is chronological and partly superseded.
 
