@@ -123,10 +123,13 @@ final class JdbcNames {
                      // shortcut: MixedCase names still need their own case, until a driver offers a case-insensitive search.
                      var patterns = var5 != null || var3.prefix().startsWith("\"") || var4.isEmpty()
                            || var0.storesUpperCaseIdentifiers() || var0.storesLowerCaseIdentifiers() ? List.of(var17)
-                        : java.util.stream.Stream.of(var17, var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT)).distinct().toList();
+                        : java.util.stream.Stream.of(
+                              var3.prefix().chars().anyMatch(Character::isUpperCase) ? var17.toUpperCase(Locale.ROOT) : var17,
+                              var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT)).distinct().toList();
 
                      for (String pattern : patterns) {
-                        if (caseIgnored) break;
+                        // A prefix lookup that answered needs no other case; a fragment may match names in both.
+                        if (caseIgnored || !contains && !var18.isEmpty()) break;
                         var19 = 0;
                         try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
                            while (var18.size() < 96 && var19 < 192 && var20.next()) {
@@ -142,7 +145,8 @@ final class JdbcNames {
                                  && (var10 == null || sameScope(var0, var10, var21))) {
                                  if (!var18.contains(shown)) var18.add(shown);
                                  // A name matched in another case proves the server ignores case: one request is enough.
-                                 caseIgnored |= pattern.equals(var17) && !var22.contains(var4);
+                                 caseIgnored |= pattern.equals(patterns.getFirst())
+                                 && !var22.contains(pattern.equals(var17) ? var4 : var4.toUpperCase(Locale.ROOT));
                               }
                            }
                         }
