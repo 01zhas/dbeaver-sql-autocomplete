@@ -488,7 +488,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
             CompletionSession.ANALYSES.incrementAndGet();
             refreshResolved(new RequestContext(var1, var3, statement, statement == null ? null
-               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), null, true, Long.MAX_VALUE));
+               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true, snapshot.dialect().getDialectId()), null, true, Long.MAX_VALUE));
          } else if (snapshot != null && (var2 || EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor()))) {
             long generation = predictionGeneration;
             long traceId = diagnosticId, traceStart = diagnosticStart;
@@ -499,7 +499,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                var statement = snapshot.resolve();
                CompletionSession.ANALYSES.incrementAndGet();
                var analysis = statement == null ? null
-                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2);
+                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2, snapshot.dialect().getDialectId());
                var semantic = var2 || statement == null || System.nanoTime() >= deadline ? null
                   : SemanticAliases.inspect(syntax, snapshot.dialect(), var3, var3 - statement.cursor(), statement.sql());
                if (Thread.currentThread().isInterrupted() || ui.isDisposed()) {
@@ -683,7 +683,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var joins = joinSite.sites().isEmpty() ? null
          : HistoryCapture.METADATA.findJoin(context.connection(), execution, joinSite.sites(), metadataReady);
       // #33: an unqualified column with two or more visible relations lists each relation's columns.
-      var written = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
+      var written = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor(), context.dialect()) : null;
       // #152: no relation written yet; offer the columns of recently queried ones, in the list only.
       var columnSources = written != null || !list || target != null ? written : SqlCompletionContext.undeclaredSources(
          statement.sql(), statement.cursor(), knowledge.statements(scope, java.util.List.of("SELECT"), "", request.deadline()));
@@ -835,7 +835,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       int cursor = statement == null ? 0 : statement.cursor();
       // Learned and statistical continuations: only at the end of a line.
       var inline = predict && context.endsLine() && statement != null
-         ? SqlCompletionContext.analyzeStatement(sql, cursor, false) : null;
+         ? SqlCompletionContext.analyzeStatement(sql, cursor, false, context.dialect()) : null;
       List<String> keywords = inline == null || inline.syntax() == null || inline.syntax().prefix().isBlank() ? List.of()
          : List.copyOf(editor.getSQLDialect().getMatchedKeywords(inline.syntax().prefix()));
       var previous = previousPrediction;
@@ -1387,7 +1387,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       int modelOffset = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(context.offset()) : context.offset();
       EditorStatement statement = editorStatement(modelOffset);
       if (statement == null) return List.of();
-      var sources = SqlCompletionContext.scopeSources(statement.sql(), statement.cursor());
+      var sources = SqlCompletionContext.scopeSources(statement.sql(), statement.cursor(), context.dialect());
       if (sources == null) return List.of();
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
       if (scope == null) return List.of();
@@ -1508,13 +1508,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // over its opening quote and an auto-closed quote right of the caret.
       String replaced = replace > 0 && replace <= context.prefix().length() ? context.prefix().substring(context.prefix().length() - replace) : "";
       char quote = SqlCompletionContext.openQuote(replaced);
-      boolean quoted = quote != 0 && suffix.endsWith(String.valueOf(quote));
+      boolean quoted = quote != 0 && suffix.endsWith(String.valueOf(SqlCompletionContext.closing(quote)));
       if (replace > 0 && (partial || replace > context.prefix().length()
             || !(quoted ? replaced.substring(1) : replaced).chars()
                .allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))) return false;
       // A name that closes its quote replaces the closing quote the editor added.
       String next = context.offset() < widget.getCharCount() ? widget.getTextRange(context.offset(), 1) : "";
-      int right = !partial && suffix.endsWith(next) && CompletionChoices.closesOpenQuote(context.prefix(), next) ? 1 : 0;
+      int right = !partial && suffix.endsWith(next) && CompletionChoices.closesOpenQuote(context.prefix(), next, context.dialect()) ? 1 : 0;
       String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
       if (inserted.isEmpty()) return false;
       boolean completed = inserted.length() == suffix.length();

@@ -50,7 +50,7 @@ final class PredictionEngine {
 
    private static SQLContext context(String connection, String dialect, String schema, String sql, int cursor, String scopeId,
          String historyCatalog, String historySchema) {
-      var parser = SqlCompletionContext.analyzeStatement(sql, cursor, false);
+      var parser = SqlCompletionContext.analyzeStatement(sql, cursor, false, dialect);
       if (parser == null) return null;
       String left = sql.substring(0, cursor);
       String partial = parser.target() != null ? parser.target().prefix() : parser.syntax() == null ? "" : parser.syntax().prefix();

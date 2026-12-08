@@ -237,8 +237,9 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       if (!column && !target.tableSearch()) return choice;
       String name = target.prefix() + choice.suffix();
       char quote = SqlCompletionContext.openQuote(name);
-      boolean quoted = quote != 0 && name.length() > 1 && name.charAt(name.length() - 1) == quote;
-      if (quoted) name = name.substring(1, name.length() - 1).replace("" + quote + quote, "" + quote);
+      char end = SqlCompletionContext.closing(quote);
+      boolean quoted = quote != 0 && name.length() > 1 && name.charAt(name.length() - 1) == end;
+      if (quoted) name = name.substring(1, name.length() - 1).replace("" + end + end, "" + end);
       if (!column && (name.isEmpty() || name.indexOf('.') >= 0)) return choice;
       return new Choice(choice.suffix(), choice.label(), null, true,
          column ? new ColumnInspector.Ref(target.relation(), name) : table(target.schema(), name, quoted), 0, null,

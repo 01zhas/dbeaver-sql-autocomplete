@@ -54,13 +54,13 @@ final class SurfaceSelector {
       // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
       if (request.requested() || state.nativeAssist()
             || !context.endsLine() && EditorPredictionEligibility.continuesName(state.nextChar())
-               && !CompletionChoices.closesOpenQuote(context.prefix(), state.nextChar())) return false;
+               && !CompletionChoices.closesOpenQuote(context.prefix(), state.nextChar(), context.dialect())) return false;
       // 3.1.1 (#69): every automatic rule must see the typed revision, not only the dot rule.
       boolean typed = state.typedThisRevision();
       if (EditorPredictionEligibility.automaticColumnPicker(false, false, typed, request.analysis(), context.prefix(),
             continuing)) return true;
       String left = statement.sql().substring(0, statement.cursor());
-      var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+      var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true, context.dialect());
       var sources = SqlCompletionContext.columnSources(statement.sql(), statement.cursor());
       return EditorPredictionEligibility.automaticNameList(false, false, typed, resolved, left)
          || EditorPredictionEligibility.automaticSourceList(false, false, typed, sources, left)
@@ -161,6 +161,6 @@ final class SurfaceSelector {
    }
 
    private static String unquoted(String text) {
-      return text.replace("\"", "").replace("`", "").toLowerCase(Locale.ROOT);
+      return SqlCompletionContext.unquoted(text).toLowerCase(Locale.ROOT);
    }
 }

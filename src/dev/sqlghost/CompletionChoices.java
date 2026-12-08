@@ -68,9 +68,17 @@ final class CompletionChoices {
     * Whether {@code next}, right of the caret, closes the identifier quote still open on the line: the editor typed it
     * by itself, so it is part of the name being completed.
     */
-   static boolean closesOpenQuote(String linePrefix, String next) {
+   static boolean closesOpenQuote(String linePrefix, String next, String dialect) {
       if (next.isEmpty()) return false;
       char quote = next.charAt(0);
+      if (quote == ']') {
+         if (!SqlCompletionContext.bracketsNames(dialect)) return false;
+         // The last token must be a bracket name still open: a `[` inside a string or comment is not one.
+         var tokens = SqlCompletionContext.TOKEN.matcher(linePrefix);
+         String last = "";
+         while (tokens.find()) last = tokens.end() == linePrefix.length() && tokens.start("quoted") >= 0 ? tokens.group() : "";
+         return last.startsWith("[") && (last.length() - last.replaceAll("]+$", "").length()) % 2 == 0;
+      }
       return (quote == '"' || quote == '`') && linePrefix.chars().filter(c -> c == quote).count() % 2 == 1;
    }
 
@@ -331,7 +339,7 @@ final class CompletionChoices {
       char quote = SqlCompletionContext.openQuote(prefix);
       boolean quoted = quote != 0;
       String typed = quoted ? prefix.substring(1) : prefix;
-      if (typed.indexOf(quoted ? quote : '"') >= 0) return List.of();
+      if (typed.indexOf(quoted ? SqlCompletionContext.closing(quote) : '"') >= 0) return List.of();
       var owners = new java.util.HashMap<String, Integer>();
       for (List<String> columns : names)
          for (String name : new java.util.LinkedHashSet<>(columns.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList()))
@@ -350,7 +358,7 @@ final class CompletionChoices {
             var ref = new ColumnInspector.Ref(source.relation(), name);
             String table = source.relation().table().text();
             if (quoted) {
-               String text = (shared ? source.qualifier() + "." : "") + quote + name.replace("" + quote, "" + quote + quote) + quote;
+               String text = (shared ? source.qualifier() + "." : "") + SqlCompletionContext.quote(name, quote);
                candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared || !declared ? table : source.qualifier()), null, false, ref, 0, null, null,
                   prefix.length()), name, i));
             } else if (shared) {

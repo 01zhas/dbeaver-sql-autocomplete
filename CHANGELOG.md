@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On SQL Server, a name typed inside an open or auto-closed `[bracket]` is completed and closed (#174).
 - In a select list typed before its `FROM`, an explicitly opened list offers the columns of recently queried tables (#152).
 - Column type labels and details are read again after a statement that changes the catalog (#176).
 - Typing a table name no longer makes DBeaver's background parser query the server on every key: the schema's tables are loaded into DBeaver's own cache once (#175).

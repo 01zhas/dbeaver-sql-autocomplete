@@ -227,6 +227,6 @@ final class CompletionSession {
    }
 
    private static String unquoted(String text) {
-      return text.replace("\"", "").replace("`", "");
+      return SqlCompletionContext.unquoted(text);
    }
 }

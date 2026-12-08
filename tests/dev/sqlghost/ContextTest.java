@@ -21,7 +21,7 @@ public class ContextTest {
    public static void main(String[] args) {
       // #143: an explicit list before any FROM asks for column sources and must get "none", not an exception.
       for (String sql : new String[] {"select cas", "select a, cas", "select ", "select 1 where "})
-         if (SqlCompletionContext.listSources(sql, sql.length()) != null) throw new AssertionError("no relation yet: " + sql);
+         if (SqlCompletionContext.listSources(sql, sql.length(), null) != null) throw new AssertionError("no relation yet: " + sql);
       boundaryCases();
       columnAlias("select L.id| from users L join orders R on L.id = R.id", "L");
       columnAlias("select R.id| from users L join orders R on L.id = R.id", "R");

@@ -211,7 +211,7 @@ public final class EvalHarness {
          in.namesComplete = true;
       }
       if (list && target != null && target.tableSearch() && target.schema() == null) in.schemas = List.of(session.group.schema());
-      var written = list && target == null ? SqlCompletionContext.listSources(sql, cursor) : null;
+      var written = list && target == null ? SqlCompletionContext.listSources(sql, cursor, null) : null;
       var columnSources = written != null || !list || target != null ? written : SqlCompletionContext.undeclaredSources(sql, cursor,
          knowledge.statements(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()), List.of("SELECT"), "", deadline));
       in.sources = columnSources;

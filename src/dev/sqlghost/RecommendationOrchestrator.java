@@ -109,7 +109,7 @@ final class RecommendationOrchestrator {
       boolean continuing = SurfaceSelector.continuesNames(request, state);
       boolean opens = SurfaceSelector.opensList(request, state, continuing);
       if (opens) {
-         var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+         var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true, request.caret().dialect());
          if (resolved != null) analysis = resolved;
       }
       boolean list = requested || opens;

@@ -228,7 +228,7 @@ final class MetadataSuggestions implements AutoCloseable {
 
    private static String plain(String name) {
       String lower = name.toLowerCase(Locale.ROOT);
-      return lower.startsWith("\"") || lower.startsWith("`") ? lower.substring(1) : lower;
+      return lower.startsWith("\"") || lower.startsWith("`") || lower.startsWith("[") ? lower.substring(1) : lower;
    }
 
    /**
@@ -294,7 +294,8 @@ final class MetadataSuggestions implements AutoCloseable {
          String requestedPrefix = var3.prefix();
          char quote = SqlCompletionContext.openQuote(requestedPrefix);
          boolean quoted = quote != 0;
-         String var10 = quoted ? requestedPrefix.substring(1).replace("" + quote + quote, "" + quote) : requestedPrefix;
+         char end = SqlCompletionContext.closing(quote);
+         String var10 = quoted ? requestedPrefix.substring(1).replace("" + end + end, "" + end) : requestedPrefix;
          int var11 = var3.tableSearch() ? Math.min(2, var10.length()) : 0;
          int var12 = Math.min(var10.length(), 32);
          String typed = var10.toLowerCase(Locale.ROOT);
@@ -344,7 +345,7 @@ final class MetadataSuggestions implements AutoCloseable {
 
    /** Names spelled in the identifier quote being typed; unchanged when none is. */
    private static List<String> quoted(List<String> names, char quote) {
-      return quote == 0 ? names : names.stream().map(name -> quote + name.replace("" + quote, "" + quote + quote) + quote).toList();
+      return quote == 0 ? names : names.stream().map(name -> SqlCompletionContext.quote(name, quote)).toList();
    }
 
    /**
