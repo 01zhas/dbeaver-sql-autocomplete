@@ -28,6 +28,12 @@ public final class CandidatePoolTest {
          Freshness.CURRENT, Signals.NONE, null);
       var same = CandidatePool.merge(List.of(new Batch(List.of(appended, replacing), false)), "mo");
       check(same.size() == 1 && same.get(0).type() == Type.COLUMN && same.get(0).sources().size() == 2, "one edit " + same);
+      // VA-139: a learned "ount" after "MO" is the column the list writes as "MOUNT", not a second row.
+      var cased = new Recommendation(Recommendation.identity(Type.COLUMN, "t", 2, "MOUNT"), "MOUNT", 2, Type.COLUMN, "t",
+         Set.of(Source.METADATA), Verification.VERIFIED, Freshness.CURRENT, Signals.NONE,
+         new CompletionChoices.Choice("MOUNT", "MOUNT  ·  Column", null, true));
+      var folded = CandidatePool.merge(List.of(new Batch(List.of(appended), false), new Batch(List.of(cased), false)), "MO");
+      check(folded.size() == 1 && folded.get(0).insertion().equals("MOUNT") && folded.get(0).sources().size() == 2, "cased " + folded);
       orchestration(metadata, history);
       System.out.println("CandidatePoolTest passed");
    }

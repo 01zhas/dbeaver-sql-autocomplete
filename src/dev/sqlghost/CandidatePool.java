@@ -19,7 +19,31 @@ final class CandidatePool {
             merged.put(key, existing == null ? candidate : union(existing, candidate));
          }
       }
+      foldCase(merged, prefix);
       return List.copyOf(merged.values());
+   }
+
+   /**
+    * A row without its own presentation (history or model text) that spells a listed unquoted name in another case is that
+    * name. Two listed names differing only in case stay apart: a database may keep both.
+    */
+   private static void foldCase(LinkedHashMap<String, Recommendation> merged, String prefix) {
+      var listed = new java.util.HashMap<String, String>();
+      merged.forEach((key, candidate) -> {
+         if (candidate.choice() != null && candidate.choice().identifier())
+            listed.merge(result(candidate, prefix), key, (a, b) -> a.compareTo(b) <= 0 ? a : b);
+      });
+      for (var key : List.copyOf(merged.keySet())) {
+         var candidate = merged.get(key);
+         if (candidate.choice() != null || candidate.insertion().matches("(?s).*[\"'`].*")) continue;
+         String name = listed.get(result(candidate, prefix));
+         if (name != null && !name.equals(key)) merged.put(name, union(merged.get(name), merged.remove(key)));
+      }
+   }
+
+   private static String result(Recommendation candidate, String prefix) {
+      return (prefix.substring(0, Math.max(0, prefix.length() - candidate.replaced())) + candidate.insertion())
+         .toLowerCase(java.util.Locale.ROOT);
    }
 
    /** Appending "ers" after "us" and replacing "us" with "users" are one edit, whatever the providers call it. */
