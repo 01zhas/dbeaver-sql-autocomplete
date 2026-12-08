@@ -69,7 +69,8 @@ final class SequenceProvider implements Recommendation.Provider {
       if (!fact.isEmpty()) found.add(candidate(fact, fact.endsWith(")") ? Type.FUNCTION : Type.KEYWORD, Source.GRAMMAR,
          Verification.SYNTACTIC, Freshness.CURRENT, typed, 0, 0, null));
       missing = Set.copyOf(sources.missing);
-      return new Batch(List.copyOf(found), !missing.isEmpty());
+      // #179: past the deadline replay keeps only the tokens validated so far, so the next key computes again.
+      return new Batch(List.copyOf(found), !missing.isEmpty() || System.nanoTime() >= deadline);
    }
 
    /** A replayed or generated construction; its source already validated every step against the right context. */

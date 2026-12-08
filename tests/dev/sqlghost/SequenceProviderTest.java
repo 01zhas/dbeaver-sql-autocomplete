@@ -9,14 +9,18 @@ public final class SequenceProviderTest {
    private static final long NOW = 1_800_000_000_000L;
 
    private static List<Recommendation> provide(HistoryIndex index, String sql, String right, List<String> columns) {
+      return batch(index, sql, right, columns, 5_000_000_000L).candidates();
+   }
+
+   private static Batch batch(HistoryIndex index, String sql, String right, List<String> columns, long budgetNanos) {
       var analysis = SqlCompletionContext.analyzeStatement(sql + right, sql.length(), false);
       var capabilities = new DatabaseCapabilities.Snapshot("", "", "", List.of(), List.of(), false);
-      long deadline = System.nanoTime() + 5_000_000_000L;
+      long deadline = System.nanoTime() + budgetNanos;
       var request = new PredictionPipeline.Request("db", "starrocks", null, null, sql + right, sql.length(), true, "s", analysis,
          columns, true, null, List.of(), capabilities, target -> new MetadataSuggestions.Result(List.of(), columns, null, true),
          SchemaGraph.asGraph(java.util.Map.of()), new PredictionEngine(index), null, deadline, true, NOW, 0, 0, 0);
       return new SequenceProvider(request).provide(new Recommendation.Context(1, 1, "db", "starrocks", null, null, sql + right,
-         sql.length(), "", analysis, null, false, deadline)).candidates();
+         sql.length(), "", analysis, null, false, deadline));
    }
 
    private static Recommendation of(List<Recommendation> all, Source source) {
@@ -46,6 +50,9 @@ public final class SequenceProviderTest {
       // An edit never repeats what already stands right of the caret.
       var before = provide(index, "SELECT a FROM t WHERE a > 1 ORD", " BY a", List.of("a"));
       check(before.stream().noneMatch(candidate -> candidate.insertion().contains("BY")), "right context repeated " + before);
+      // #179: a replay cut by its time budget is unfinished, so a session must not reuse it as complete.
+      check(!batch(index, "SELECT a FROM t WHERE a > 1 ORD", "", List.of("a"), 5_000_000_000L).pending(), "finished replay pending");
+      check(batch(index, "SELECT a FROM t WHERE a > 1 ORD", "", List.of("a"), -1).pending(), "cut replay reported complete");
       System.out.println("SequenceProviderTest passed");
    }
 
