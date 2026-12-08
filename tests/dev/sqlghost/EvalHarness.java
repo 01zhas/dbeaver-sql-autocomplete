@@ -290,7 +290,7 @@ public final class EvalHarness {
          var ordered = variant.order().apply(snapshot.ranked());
          generated = ordered.stream().anyMatch(c -> right.test(c, asked.prefix()));
          var rows = SurfaceSelector.dropdown(new Recommendation.Snapshot(snapshot.revision(), snapshot.scopeEpoch(), ordered,
-            snapshot.pendingProviders()), asked.context(), LIST_LIMIT);
+            snapshot.pendingProviders(), snapshot.scores()), asked.context(), LIST_LIMIT);
          for (int i = 0; i < rows.size() && rank == 0; i++) if (right.test(rows.get(i), asked.prefix())) rank = i + 1;
       }
       var ghost = typing == null ? null : typing.offer().inline();
