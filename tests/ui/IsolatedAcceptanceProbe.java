@@ -99,6 +99,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-139" -> typedCase();
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
+                  case "VA-152C" -> columnsBeforeFrom();
                   case "VA-142" -> snippetUndo();
                   case "VA-142H" -> snippetHistory();
                   case "VA-142D" -> snippetDisposal();
@@ -237,6 +238,16 @@ public final class IsolatedAcceptanceProbe {
       expect(list("SELECT cas", true, "Snippet"), "Snippet", "before FROM");
       xdo("key", "Escape");
       expect(list("SELECT a, cas", true, "Snippet"), "Snippet", "second select item");
+      xdo("key", "Escape");
+   }
+
+   /** #152: before any FROM, a column of an already queried table is listed and inserted bare. Needs sg_rows (VA-139). */
+   private static void columnsBeforeFrom() throws Exception {
+      execute("SELECT * FROM sg_rows");
+      expect(list("SELECT am", true, "sg_rows"), "amount  ·  sg_rows", "queried column before FROM");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().equalsIgnoreCase("SELECT amount")) throw new AssertionError("inserted: " + saved());
       xdo("key", "Escape");
    }
 
