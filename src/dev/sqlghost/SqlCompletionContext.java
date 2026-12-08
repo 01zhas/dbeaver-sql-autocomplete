@@ -486,6 +486,12 @@ final class SqlCompletionContext {
       return false;
    }
 
+   /** The aliases, or table names when unaliased, of the relations written in the caret's scopes. */
+   static List<String> qualifiers(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      return visibleAliases(scoped.tokens(), scoped.atCursor());
+   }
+
    static List<String> visibleCtes(String sql, int cursor) {
       var scoped = scopedTokens(sql, cursor);
       var names = new java.util.LinkedHashSet<String>();

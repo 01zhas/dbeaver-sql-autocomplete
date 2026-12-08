@@ -163,6 +163,7 @@ final class SqlSyntax {
                   }
                }
             }
+            if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty()) var5.addAll(following(context));
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && !var4.isEmpty()) {
                var5.addAll(CLAUSES);
                if (dialectMatches != null) {
@@ -212,6 +213,41 @@ final class SqlSyntax {
       } else {
          return List.of();
       }
+   }
+
+   private static final List<String> AFTER_SOURCE = List.of("WHERE", "JOIN", "LEFT JOIN", "GROUP BY", "ORDER BY", "LIMIT");
+
+   /**
+    * #156: the words grammar allows next at an empty position that the expression list lacks: later clauses after a complete
+    * operand, {@code OVER (} after a window call, the window's own clauses, and {@code *} in {@code count(}.
+    */
+   static List<String> following(String before) {
+      if (before.isEmpty() || !Character.isWhitespace(before.charAt(before.length() - 1)) && !before.endsWith("(")) return List.of();
+      var words = HistoryIndex.tokenize(before).stream().map(HistoryIndex.Lexeme::token).toList();
+      int end = words.size() - 1;
+      if (end < 1) return List.of();
+      if (words.get(end).equals("(")) return words.get(end - 1).equals("COUNT") ? List.of("*")
+         : words.get(end - 1).equals("OVER") ? List.of("PARTITION BY", "ORDER BY") : List.of();
+      if (!endsOperand(words, end)) return List.of();
+      int open = end, depth = 0;
+      for (; open >= 0; open--) {
+         if (words.get(open).equals(")")) depth++;
+         else if (words.get(open).equals("(") && depth-- == 0) break;
+      }
+      boolean window = open > 0 && words.get(open - 1).equals("OVER");
+      if (window) {
+         var inside = words.subList(open, words.size());
+         return inside.contains("PARTITION") && !inside.contains("ORDER") ? List.of("ORDER BY") : List.of();
+      }
+      return switch (activeClause(words)) {
+         case "SELECT" -> words.get(end).equals(")") && windowCall(words) ? List.of("OVER (", "FROM") : List.of("FROM");
+         case "FROM", "ON" -> AFTER_SOURCE;
+         case "WHERE" -> List.of("GROUP BY", "ORDER BY", "LIMIT");
+         case "GROUP" -> List.of("HAVING", "ORDER BY", "LIMIT");
+         case "HAVING" -> List.of("ORDER BY", "LIMIT");
+         case "ORDER" -> List.of("LIMIT");
+         default -> List.of();
+      };
    }
 
    static boolean allowsKeyword(String dialect, List<String> tokens, String keyword) {

@@ -313,6 +313,8 @@ public final class EvalHarness {
                return from >= 0 && sql.substring(0, cursor).endsWith(prefix)
                   && matches(candidate, prefix, sql.substring(from), sql.substring(Math.min(from, token.start()), token.end()));
             });
+            if (state == 0 && !row.generated() && Boolean.getBoolean("sqlghost.misses"))
+               System.out.println("MISS\t" + row.clause() + "\t" + sql.substring(0, cursor).replace('\n', ' ') + "\t|" + sql.substring(cursor).replace('\n', ' '));
             // Characters already accepted by an earlier ghost cannot be saved twice.
             int saved = 0;
             if (row.saved() > 0 && cursor >= covered) {

@@ -48,7 +48,42 @@ public final class IdentifierProviderTest {
       var snippets = IdentifierProvider.snippets().provide(at("select ca| from t", familiar, true)).candidates();
       check(!snippets.isEmpty() && snippets.stream().allMatch(row -> row.type() == Type.SNIPPET && row.replaced() == 2),
          "snippet explicit " + snippets);
+      cold(familiar);
       System.out.println("IdentifierProviderTest passed");
+   }
+
+   /** #156: what grammar and the statement itself settle with no history. */
+   private static void cold(Familiarity familiar) {
+      offers("select hive from apiary.frames where hive = 1 |", "group by", familiar);
+      offers("select hive, count(*) from apiary.frames group by hive |", "order by", familiar);
+      offers("select hive |", "from", familiar);
+      offers("select count(|", "*", familiar);
+      offers("select rank() |", "over (", familiar);
+      offers("select rank() over (|", "partition by", familiar);
+      offers("select rank() over (partition by hive |", "order by", familiar);
+      offers("select 1 from apiary.frames fr order by fr|", ".", familiar);
+      offers("select 1 from apiary.frames fr join apiary.hives hv on 1 = 1 group by |", "hv.", familiar);
+      offers("with ripe as (select 1 from apiary.frames) select 1 from ri|", "pe", familiar);
+      offers("select max(w) as heaviest from apiary.frames fr join apiary.hives hv on 1 = 1 order by hea|", "viest", familiar);
+      check(rows("with ripe as (select 1 from ri|", familiar).stream().noneMatch(row -> row.insertion().equals("pe")), "own CTE");
+      check(rows("select hive from apiary.frames where |", familiar).stream().noneMatch(row -> row.insertion().equals("group by")),
+         "no clause where an operand is due");
+   }
+
+   private static List<Recommendation> rows(String marked, Familiarity familiar) {
+      var context = at(marked, familiar, true);
+      var result = new java.util.ArrayList<Recommendation>();
+      result.addAll(IdentifierProvider.names(List.of(), List.of(), List.of(), IdentifierProvider.Arguments.NONE, false)
+         .provide(context).candidates());
+      result.addAll(IdentifierProvider.aliases(context.analysis().visibleAliases(), null, List.of()).provide(context).candidates());
+      result.addAll(IdentifierProvider.syntax(List.of(), List.of(), Map.of()).provide(context).candidates());
+      return result;
+   }
+
+   private static void offers(String marked, String insertion, Familiarity familiar) {
+      var rows = rows(marked, familiar);
+      check(rows.stream().anyMatch(row -> row.insertion().equalsIgnoreCase(insertion)),
+         marked + " lacks " + insertion + ": " + rows.stream().map(Recommendation::insertion).toList());
    }
 
    private static Context at(String marked, Familiarity familiar, boolean explicit) {
