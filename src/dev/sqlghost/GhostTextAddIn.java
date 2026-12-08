@@ -517,7 +517,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
       }
       var opening = PredictionPipeline.opening(analysis, context.prefix(), requested,
-         editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(context.connection()));
+         editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(lineScope(context)));
       if (opening != null) {
          automaticPickerRevision = -1L;
          continuationContext = null;
@@ -582,6 +582,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
    }
 
+   private static KnowledgeEngine.Scope lineScope(Context context) {
+      return new KnowledgeEngine.Scope(context.connection(), context.dialect(), context.catalog(), context.schema());
+   }
+
    /** Reads metadata, history and dialect facts already in memory into {@code in} and schedules the missing loads. */
    private void gather(RecommendationOrchestrator.Inputs in, Context context, int modelOffset, EditorStatement statement,
          SqlCompletionContext.Analysis analysis, SemanticAliases.Scope semantic, boolean list) {
@@ -606,7 +610,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // Learned line continuations: only at the end of a line.
       List<SqlHistory.Suggestion> continuations = !list || !context.endsLine() || site == null && target == null
             || !predicateAliases.isEmpty() ? List.of()
-         : knowledge.recentContinuations(context.connection(), statement.historyPrefix());
+         : knowledge.recentContinuations(scope, statement.historyPrefix());
       if (target == null || !target.tableSearch()) in.continuations = continuations;
       String learnedToken = continuations.isEmpty() ? null : SqlHistory.firstToken(continuations.getFirst().suffix());
 
@@ -712,7 +716,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          in.statementKeywords = List.copyOf(dialect.getCompletionStatementKeywords());
       if (site != null && site.slot() == SqlSyntax.Slot.EXPRESSION && !site.prefix().isEmpty())
          in.dialectMatches = List.copyOf(dialect.getMatchedKeywords(site.prefix()));
-      in.statementStarts = knowledge.statementStarts(context.connection());
+      in.statementStarts = knowledge.statementStarts(scope);
       if (site != null && SqlSyntax.dialectTemplatePrefix(site.prefix())) {
          var template = SqlSyntax.dialectTemplate(PredictionEngine.context(context.connection(), context.dialect(), context.schema(),
             statement.sql(), statement.cursor(), ""));
@@ -757,7 +761,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       long generation = predictionGeneration;
       long traceId = diagnosticId, traceStart = diagnosticStart;
       var familiar = list && in.owned == null
-         ? HistoryCapture.KNOWLEDGE.familiarity(context.connection(), viewer.getDocument(), modelOffset) : Familiarity.NONE;
+         ? HistoryCapture.KNOWLEDGE.familiarity(lineScope(context), viewer.getDocument(), modelOffset) : Familiarity.NONE;
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
       var graph = HistoryCapture.KNOWLEDGE.relations(context.connection());
       String sql = statement == null ? "" : statement.sql();
@@ -1466,8 +1470,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
       if (completed && context.connection() != null) {
          indexAccepted(context.connection(), choice);
-         if (choice.learned() != null) HistoryCapture.HISTORY.accept(context.connection(), choice.learned());
-         else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(context.connection(), context.prefix() + inserted);
+         if (choice.learned() != null) HistoryCapture.HISTORY.accept(lineScope(context).lines(), choice.learned());
+         else if (choice.identifier()) HistoryCapture.HISTORY.acceptIdentifier(lineScope(context).lines(), context.prefix() + inserted);
          else if (confirmed != null && choice.cursorBack() == 0 && confirmed.cursor() >= inserted.length()) {
             int start = confirmed.cursor() - inserted.length();
             if (confirmed.sql().substring(start, confirmed.cursor()).equals(inserted)) {

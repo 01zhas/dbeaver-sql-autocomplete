@@ -51,7 +51,7 @@ public final class HistoryCapture implements BundleActivator {
                String connection = source.getContainer().getId();
                METADATA.clear(connection);
                DatabaseCapabilities.invalidate(connection);
-               GRAPH.clear(connection);
+               GRAPH.invalidate(connection);
             }
             INSPECTOR.release(context);
             TEMP.reset(context);

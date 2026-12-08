@@ -128,7 +128,7 @@ public final class EvalHarness {
 
       var values = LiteralValues.suggestions(session.index, connection, ID, "", schema, sql, cursor, now);
       var opening = values.isEmpty() ? PredictionPipeline.opening(analysis, linePrefix, requested,
-         DIALECT.getCompletionStatementKeywords(), knowledge.statementStarts(connection)) : null;
+         DIALECT.getCompletionStatementKeywords(), knowledge.statementStarts(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()))) : null;
       boolean list = requested;
       if (!values.isEmpty()) {
          in.owned = values.stream().map(v -> new CompletionChoices.Choice(v.insertion(), v.value() + "  ·  Value", null, false)).toList();
@@ -171,7 +171,7 @@ public final class EvalHarness {
          : analysis != null && analysis.syntax() != null ? analysis.syntax().prefix() : "";
       if (!left.endsWith(prefix)) prefix = "";
       var familiar = list && in.owned == null
-         ? knowledge.familiarity(connection, new org.eclipse.jface.text.Document(typed), typed.length()) : Familiarity.NONE;
+         ? knowledge.familiarity(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()), new org.eclipse.jface.text.Document(typed), typed.length()) : Familiarity.NONE;
       var context = new Recommendation.Context(1, 1, connection, ID, "", schema, sql, cursor, prefix, analysis, familiar, list, deadline);
       var providers = RecommendationOrchestrator.providers(in).stream().filter(p -> !variant.without().contains(p.name())).toList();
       String last = left.isEmpty() ? "" : left.substring(left.length() - 1);
@@ -196,7 +196,7 @@ public final class EvalHarness {
                || site.prefix().isEmpty() && EditorPredictionEligibility.endsWithWhere(sql, cursor)))
          in.aliasRule = PredictionPipeline.rule(sql, cursor, predicateAliases);
       if (list && (site != null || target != null) && predicateAliases.isEmpty() && (target == null || !target.tableSearch()))
-         in.continuations = knowledge.recentContinuations(connection,
+         in.continuations = knowledge.recentContinuations(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()),
             SqlCompletionContext.historyPrefix(sql.substring(0, cursor), completeStart));
       if (target != null) {
          in.names = session.names(target);
@@ -238,7 +238,7 @@ public final class EvalHarness {
       if (site != null && site.slot() == SqlSyntax.Slot.START) in.statementKeywords = List.copyOf(DIALECT.getCompletionStatementKeywords());
       if (site != null && site.slot() == SqlSyntax.Slot.EXPRESSION && !site.prefix().isEmpty())
          in.dialectMatches = List.copyOf(DIALECT.getMatchedKeywords(site.prefix()));
-      in.statementStarts = knowledge.statementStarts(connection);
+      in.statementStarts = knowledge.statementStarts(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()));
       if (site != null && SqlSyntax.dialectTemplatePrefix(site.prefix())) {
          var template = SqlSyntax.dialectTemplate(PredictionEngine.context(connection, ID, session.group.schema(), sql, cursor, ""));
          if (template != null) in.templateRule = List.of(template);

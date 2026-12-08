@@ -28,7 +28,10 @@ record KnowledgeEngine(SqlHistory lines, HistoryIndex index, SchemaGraph graph, 
    /** Bound on the execution thread; normal publication takes milliseconds. */
    private static final long PUBLISH_WAIT_MILLIS = 500;
 
-   record Scope(String connection, String dialect, String catalog, String schema) {}
+   record Scope(String connection, String dialect, String catalog, String schema) {
+      /** The line history namespace of this scope. */
+      String lines() { return SqlHistory.scope(connection, dialect, catalog, schema); }
+   }
 
    /** Learns one successfully executed statement. Never call it for failed or unexecuted SQL. */
    void executed(String connection, String sql, SQLDialect dialect, String catalog, String schema) {
@@ -50,19 +53,19 @@ record KnowledgeEngine(SqlHistory lines, HistoryIndex index, SchemaGraph graph, 
    CompletableFuture<Void> published() { return feedback.published(); }
 
    /** Words near the caret of this document, and of executed or accepted history. */
-   Familiarity familiarity(String connection, IDocument document, int cursor) {
-      return Familiarity.of(document, cursor, lines.usedWords(connection));
+   Familiarity familiarity(Scope scope, IDocument document, int cursor) {
+      return Familiarity.of(document, cursor, lines.usedWords(scope.lines()));
    }
 
-   List<SqlHistory.Suggestion> lineMatches(String connection, String prefix, boolean scanEarlierTokens) {
-      return lines.suggestions(connection, prefix, scanEarlierTokens);
+   List<SqlHistory.Suggestion> lineMatches(Scope scope, String prefix, boolean scanEarlierTokens) {
+      return lines.suggestions(scope.lines(), prefix, scanEarlierTokens);
    }
 
-   List<SqlHistory.Suggestion> recentContinuations(String connection, String statement) {
-      return lines.recentContinuations(connection, statement);
+   List<SqlHistory.Suggestion> recentContinuations(Scope scope, String statement) {
+      return lines.recentContinuations(scope.lines(), statement);
    }
 
-   Map<String, Integer> statementStarts(String connection) { return lines.statementStarts(connection); }
+   Map<String, Integer> statementStarts(Scope scope) { return lines.statementStarts(scope.lines()); }
 
    List<String> aliases(Scope scope, AliasSuggestions.Site site) {
       return lines.learnedAliases(scope.connection(), site, scope.dialect(), scope.catalog(), scope.schema());
