@@ -20,4 +20,4 @@ Commit `72ae38d03ae0cb03af0d2fa238e3fb687653c289`, plug-in `4.0.0.v202612080557-
 | Installed synthetic workload replay, StarRocks | 69 of 72 useful |
 | Install, in-place upgrade from 3.3.0, replace and roll back to 3.3.0 | passed; learned files survived |
 
-Not run: mutation, soak, performance percentiles, Windows, macOS installed UI, independent review (#128). GitHub Actions results are not available (#19).
+Not run: mutation, soak, performance percentiles, Windows, macOS installed UI, independent review (#128). No GitHub Actions run was made for this commit.
