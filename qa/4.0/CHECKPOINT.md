@@ -10,7 +10,10 @@ Since beta.3 on this branch: StarRocks dialect step (#181, #182 remain), #170 ro
 uncertain role stores and shows nothing; SQL Server REVERT open), #172 limits measured and kept (differential test),
 #179 cut replay marked unfinished (inferred cause, not reproduced). STANDARD 493/0, flicker 84/0 on the latest commit;
 VA 14/14 before the #179 change.
-Next: PostgreSQL and Oracle dialect work (#182), then pretraining (G), then H. Blocked: Codex review of #171, auditor's
+PostgreSQL words integrated (window functions stay behind OVER, QA-DBK-007..009); one earlier flicker run had a single
+extra generation in `rapid` (#179), three later runs 84/0. Workstream G: licences and frozen partition in
+qa/research/pretraining-sources.md and tests/eval/partition*; nothing trained.
+Next: Oracle (#182), pretraining experiment on permitted sources only (G), then H. Blocked: Codex review of #171, auditor's
 sealed holdout.
 
 History below is chronological and partly superseded.
