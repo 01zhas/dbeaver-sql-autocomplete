@@ -321,6 +321,7 @@ public final class IsolatedAcceptanceProbe {
       String shown = awaitGhost(suffix == null ? null : "'" + suffix + "'");
       String selected = labels.size() > 1 ? labels.get(1).split("  ·")[0] : "";
       if (suffix == null && labels.size() < 2) throw new AssertionError("need two rows: " + labels);
+      if (suffix == null) System.out.println("  rows at open " + labels + ", with ghost " + visibleLabels());
       for (String key : keys.split(" ")) {
          xdo("key", key);
          Thread.sleep(400);
