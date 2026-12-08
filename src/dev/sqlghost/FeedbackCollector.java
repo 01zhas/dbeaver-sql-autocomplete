@@ -55,7 +55,7 @@ final class FeedbackCollector implements AutoCloseable {
    void open(java.nio.file.Path path, java.util.function.Consumer<Exception> report) {
       log = report;
       worker.setRemoveOnCancelPolicy(true);
-      enqueue(() -> {
+      publish(() -> {
          file = new PredictionHistoryFile(path);
          try {
             for (var entry : file.read()) history.observe(entry, false);
@@ -76,7 +76,8 @@ final class FeedbackCollector implements AutoCloseable {
       long timestamp = clock.getAsLong();
       // Value learning as it was when the statement ran: switching it on later must not learn this statement's values.
       boolean values = learnValues;
-      return enqueue(() -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp, values), MAX_QUEUED);
+      Runnable task = () -> collect(editorId, connection, dialect, catalog, schema, sql, type, timestamp, values);
+      return type == HistoryIndex.ObservationType.EXECUTION ? publish(task, MAX_QUEUED) : enqueue(task, MAX_QUEUED);
    }
 
    private void collect(String editorId, String connection, String dialect, String catalog, String schema, String sql,
@@ -127,7 +128,7 @@ final class FeedbackCollector implements AutoCloseable {
    void finish(String editorId) { enqueue(() -> commit(pending.remove(editorId)), MAX_QUEUED + CONTROL_RESERVE); }
 
    boolean clear(String connection) {
-      return enqueue(() -> {
+      return publish(() -> {
          pending.values().removeIf(item -> item.connection().equals(connection));
          history.clear(connection);
          rebuild.remove(connection);
@@ -187,8 +188,9 @@ final class FeedbackCollector implements AutoCloseable {
          sessionIds.remove(evicted.id());
          rebuild.add(evicted.connection());
       }
-      if (rebuild.isEmpty()) history.observe(entry, true);
-      else {
+      // An execution is readable at once, also while a full journal waits to rebuild; the rebuild then replaces it.
+      if (rebuild.isEmpty() || event.type() == HistoryIndex.ObservationType.EXECUTION) history.observe(entry, true);
+      if (!rebuild.isEmpty()) {
          rebuild.add(entry.connection());
          unpublished++;
          if (unpublished >= MAX_QUEUED) publishEvictions();
@@ -239,6 +241,22 @@ final class FeedbackCollector implements AutoCloseable {
       worker.execute(task);
       return true;
    }
+
+   private volatile java.util.concurrent.CompletableFuture<Void> published = java.util.concurrent.CompletableFuture.completedFuture(null);
+
+   /** Enqueues a change that readers must be able to wait for. The single FIFO worker makes the latest cover all earlier. */
+   private synchronized boolean publish(Runnable task, int limit) {
+      var done = new java.util.concurrent.CompletableFuture<Void>();
+      if (!enqueue(() -> {
+         try { task.run(); }
+         finally { done.complete(null); }
+      }, limit)) return false;
+      published = done;
+      return true;
+   }
+
+   /** Completes when every journal load, execution and clear accepted before this call is in memory. */
+   java.util.concurrent.CompletableFuture<Void> published() { return published.copy(); }
 
    record Stats(int queued, long rejected) {}
    synchronized Stats stats() { return new Stats(worker.getQueue().size(), rejected); }

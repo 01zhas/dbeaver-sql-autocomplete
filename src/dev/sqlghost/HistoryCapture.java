@@ -22,6 +22,7 @@ public final class HistoryCapture implements BundleActivator {
    static final PredictionEngine ENGINE = new PredictionEngine(INDEX);
    static final SchemaGraph GRAPH = new SchemaGraph();
    static final FeedbackCollector FEEDBACK = new FeedbackCollector(INDEX, GRAPH);
+   static final KnowledgeEngine KNOWLEDGE = new KnowledgeEngine(HISTORY, INDEX, GRAPH, FEEDBACK);
    static final SemanticAliases SEMANTICS = new SemanticAliases();
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
@@ -243,12 +244,8 @@ public final class HistoryCapture implements BundleActivator {
          String sql = var0.getQueryString();
          if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
-         var dialect = var1.getDataSource().getSQLDialect();
-         HISTORY.remember(var3.getId(), sql, dialect == null ? null : dialect.getDialectId(),
+         KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
-         if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
-            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
-            org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);
       }
    }
 
