@@ -5,6 +5,31 @@ Isolated DBeaver 26.2.4 (Xvfb, real X11 keys), synthetic StarRocks fixture behin
 - **beta.1**: published `sql-ghost-text-4.0.0-beta.1.zip` (SHA-256 `71ecdd3e0f1f5977…`; the `-portable.zip` holds the same two bundle files).
 - **fix**: ZIP built locally from `feat/4.0-recommendation-engine` at `3f81d1c` (SHA-256 `c565980644791325…`; it still carries the beta1 version string).
 
+## Session fix on `fix/4.0-172-completion-session` (d479a4e)
+
+Full probe, ZIP SHA-256 `bf1c54b967b84fd3…`: **57 checks, 4 RED** (beta.1: 29 RED of 56). All four are "zero JDBC requests". The tables further down describe the earlier build `3f81d1c` and are kept as history.
+
+| Scenario | Blank | Picker | Gen | JDBC |
+|---|---|---|---|---|
+| `SEL` + `EC` | 0/10 | 0/0/0 | 0 | 0 |
+| long name, 16 | 0/45 | 0/0/0 | 0 | 13 (RED) |
+| Backspace, 6 | 0/17 | 0/0/0 | 0 | 1 (RED) |
+| type 5, Backspace 5 | 0/28 | 0/0/0 | 0 | 0 |
+| rapid, 16 | 0/8 | 0/0/0 | 0 | 0 |
+| alias column, 6 | 0/21 | 0/0/0 | 0 | 0 |
+| internal fragment, 5 (list only) | n/a | 0/0/0 | 0 | 9 (RED) |
+| metadata delayed, warm, 16 | 0/45 | 0/0/0 | 0 | 2 (RED) |
+| metadata dropped, warm, 6 | 0/18 | 0/0/0 | 0 | 0 |
+| multiline ghost, 3 | 0/12 | none | 0 | 0 |
+
+The remaining JDBC requests are the dropdown's lazy row-label lookups (`SuggestionPicker.preload` -> `ColumnInspector.inspect`) for rows not looked up before: these scenarios run no analysis and no provider generation. Instrumentation of an earlier run showed 29 loads, 27 of them distinct and none cached beforehand (not repeated for `slow-jdbc-warm`, which is inferred from its zero counters). The count varies between runs. Removing them would drop type labels from the list.
+
+Input to useful paint (same caveats as below): P50 20 ms, P95 37 ms, P99 42 ms, max 51 ms.
+
+**The probe detects the regression.** Throwaway build with the old clearing restored (`CompletionSession.View view = null;` in `GhostTextAddIn.onModify`, not committed), groups `flicker multiline`: **29 RED of 50**, e.g. long name 32/68 blank frames, 16 suspends, 16 generations, 31 JDBC; Backspace 12/28 blank, 6 generations; rapid 28/34 blank; multiline 6/13 blank, 3 generations.
+
+No probe check was changed. `qa/isolated/flicker.sh` was made executable.
+
 ## Run it against any ZIP
 
 ```bash
