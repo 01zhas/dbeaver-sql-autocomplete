@@ -47,7 +47,7 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override") || args[1].equals("bind")
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override") || args[1].equals("bind") || args[1].equals("role")
             || args[1].equals("responsive") || args[1].equals("staleness"))) {
          try {
             if (!title().contains("<" + CONNECTION + ">")) bind();
@@ -56,6 +56,7 @@ public final class IsolatedAcceptanceProbe {
             else if (args[1].equals("prefs-index")) preferencesIndex();
             else if (args[1].equals("prefs-open")) preferencesOpen();
             else if (args[1].equals("saved")) savedNames();
+            else if (args[1].equals("role")) roleSwitch();
             else if (args[1].equals("optin")) prototypeArm();
             else if (args[1].equals("override")) connectionOverride();
             else if (args[1].equals("bind")) step("bound", true, title());
@@ -1390,6 +1391,37 @@ public final class IsolatedAcceptanceProbe {
       String text = saved();
       step("missing saved name not inserted", text.equalsIgnoreCase("SELECT * FROM sales.idx_saved"), text);
       optIn(datasource, false);
+   }
+
+   /**
+    * #157, installed, PostgreSQL with DBeaver's separate metadata connection (see qa/acceptance/role-isolation.sh): names
+    * and SQL learned as the login are not offered after SET ROLE in the editor session, and come back after RESET ROLE.
+    */
+   private static void roleSwitch() throws Exception {
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      String datasource = match.group(1);
+      optIn(datasource, true);
+      var rows = list("SELECT * FROM sales.idx_role", true, "idx_role_probe");
+      pick(rows, "idx_role_probe");
+      Thread.sleep(1000);
+      execute("SELECT zz_role_marker FROM sales.idx_role_probe;");
+      String typed = "SELECT zz_role_m";
+      step("login is offered its own SQL", list(typed, false, "zz_role_marker").toString().contains("zz_role_marker")
+         || ghost().contains("arker"), ghost());
+      execute("SET ROLE sg_restricted;");
+      rows = list("SELECT * FROM sales.idx_role", true);
+      step("no saved name for another role", rows.stream().noneMatch(row -> row.contains("Saved name")), rows);
+      rows = list(typed, false);
+      Thread.sleep(1500);
+      step("login's SQL not offered to the role", !rows.toString().contains("zz_role_marker") && !ghost().contains("arker"), rows + " ghost=" + ghost());
+      execute("RESET ROLE;");
+      rows = list(typed, false, "zz_role_marker");
+      Thread.sleep(1500);
+      step("login's SQL back after RESET ROLE", rows.toString().contains("zz_role_marker") || ghost().contains("arker"), rows + " ghost=" + ghost());
+      optIn(datasource, false);
+      clear();
    }
 
    /** #87: prepares the prototype arm: opted in, identified, and one accepted table admitted (index not empty). */

@@ -162,7 +162,7 @@ final class HistoryIndex {
 
    List<Value> values(String connection, String dialect, String catalog, String schema, LiteralValues.Site site, long now) {
       var index = connection == null ? null : connections.get(connection);
-      var row = index == null ? null : index.values.get(new ValueKey(dialect, catalog, schema, site));
+      var row = index == null ? null : index.values.get(new ValueKey(Principals.tag(connection, dialect), catalog, schema, site));
       if (row == null) return List.of();
       return row.entrySet().stream().map(entry -> new Value(entry.getKey(),
             entry.getValue().read(1, now) + entry.getValue().read(2, now), entry.getValue().raw(), entry.getValue().latest()))
@@ -397,6 +397,7 @@ final class HistoryIndex {
    }
 
    List<HistoryRecord> latest(String connection, String dialect, String catalog, String schema, List<String> prefix, String partial, long deadline) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.exact.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
@@ -408,6 +409,7 @@ final class HistoryIndex {
 
    List<HistoryRecord> latestTemplates(String connection, String dialect, String catalog, String schema, List<String> prefix,
          String partial, long deadline) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.templates.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
@@ -420,6 +422,7 @@ final class HistoryIndex {
 
    Evidence lookup(String connection, String dialect, String catalog, String schema, Site site, List<String> exact, List<String> template,
          List<String> candidates, List<String> normalizedCandidates, long now) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size());
       long revision = index.revision;
@@ -459,6 +462,7 @@ final class HistoryIndex {
 
    /** Decayed counts of {@code candidates} at a {@link #qualifiedSlot}; empty for an unknown slot. */
    Counts qualified(String connection, String dialect, String catalog, String schema, List<String> slot, List<String> candidates, long now) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null || slot == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size()).template();
       var row = index.qualified.get(new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)));
