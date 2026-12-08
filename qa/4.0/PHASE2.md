@@ -19,3 +19,27 @@ baseline, failure mechanism, alternatives, smallest sufficient change, measureme
 architecture or algorithm decisions go to ChatGPT as focused consultations (the owner relays them). Verified
 intermediate betas are published as experimental pre-releases under the existing gates; 3.3.0 stays latest stable; no
 unreviewed code into main; the sealed holdout belongs to the auditor.
+
+## Workstream F: dialect intelligence and smart snippets (owner addition, 2026-12-08)
+
+Order: StarRocks first, then PostgreSQL and Oracle. SQLite, MySQL and generic JDBC must not regress.
+
+1. Knowledge packs: audit and extend `DatabaseCapabilities`, `SqlSyntax`, `SqlSnippets`, existing packs and DBeaver
+   integration. Version-aware grammar and clause order, functions and overloads with argument and return types,
+   operators, casts, literals, quoting, aggregate/window/JSON/array/temporal expressions, analytical, DDL, DML and
+   administrative statements, dialect extensions and restrictions. Sources: docs.starrocks.io, postgresql.org/docs,
+   docs.oracle.com. Reuse catalogs, runtime introspection and existing grammars; do not recreate them. Record documented
+   and server-verified capabilities separately. Take facts from the documentation; do not copy its text, and check the
+   licence of any grammar or corpus before vendoring it.
+2. Semantic snippets: context activation, metadata-aware typed placeholders, alias resolution, linked fields, nesting,
+   completion of partly written constructs, multiline, dialect variants, correct cursor and one-step Undo. Patterns:
+   window functions, deduplication, CTEs and recursion, conditional aggregation, JSON, date/time, rolling metrics,
+   top-N per group, joins, array expansion, MERGE/upsert where supported, partition-aware queries.
+3. Learned snippets: typed-placeholder structures from successful executions, generalized across compatible tables,
+   columns and aliases within dialect, authorization and scope; frequency, recency, context and acceptance evidence.
+4. Integration: same candidate pool and shared ranker for Ghost Text and list; no separate engine, no LLM; local
+   knowledge never waits for JDBC.
+5. Validation: documentation-derived, permitted public and synthetic workloads; incomplete SQL at every relevant
+   position; syntax, function/overload recall, arguments, snippet applicability, placeholders, cross-dialect false
+   positives, versions, generalization, latency, keystrokes. State for each result: installed, real database, or unit
+   only. No Oracle instance exists yet in the test environment.
