@@ -19,3 +19,6 @@ after `LIKE`. Cold only (first round): `curdate`, `INTERVAL`, `DAY`, `FROM`, `LI
 
 Limits: one run per build (the others had probe defects and are discarded), local database only, no slow profile, no
 native comparison, no document-growth or restart measurement. Latencies are from one sample per step: no percentiles.
+
+Run-to-run spread: a later single run of the same 3.3.0 artifact scored 42/72 (10 rounds elsewhere: 154/240). Treat single-run
+differences of a few opportunities as noise; the 39 above is one sample, not a constant.
