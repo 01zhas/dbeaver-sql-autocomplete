@@ -36,5 +36,7 @@ VA-158 installed passes on StarRocks (35b249d; 1, 2, 5 executions; restart arm n
 probe line-break bug and a run against PostgreSQL, which lacks the table. Replay 69/72 was measured before the fix.
 Public corpora runner merged (tests/eval/CORPORA.md, qa/4.0/AUDITOR.md). Evaluation split, run once, candidate recall
 after 0 executions: Spider .721, SParC .673, BIRD .613; after 1: .93-.94 (exact repetition, not transfer).
+f4dec38: row order is kept while navigating (#168 stays open, never reproduced); STANDARD 493/0, installed VA 12/12.
+Cold-start misses on public development BIRD analysed (CORPORA.md): no provider change justified.
 Open: #168, #164, #156, #158 checklist, #157 installed, unavailable-from-startup, native comparison, 4.0 PR, review, gates.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.
