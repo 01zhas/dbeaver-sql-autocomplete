@@ -1406,20 +1406,22 @@ public final class IsolatedAcceptanceProbe {
       var rows = list("SELECT * FROM sales.idx_role", true, "idx_role_probe");
       pick(rows, "idx_role_probe");
       Thread.sleep(1000);
-      execute("SELECT zz_role_marker FROM sales.idx_role_probe;");
-      String typed = "SELECT zz_role_m";
-      step("login is offered its own SQL", list(typed, false, "zz_role_marker").toString().contains("zz_role_marker")
-         || ghost().contains("arker"), ghost());
+      // Only learned SQL can know which column follows ORDER BY.
+      execute("SELECT zz_role_marker FROM sales.idx_role_probe ORDER BY zz_role_marker;");
+      String typed = "SELECT zz_role_marker FROM sales.idx_role_probe ORD";
+      list(typed, false);
+      Thread.sleep(1500);
+      step("login is offered its own SQL", ghost().contains("zz_role_marker"), ghost());
       execute("SET ROLE sg_restricted;");
       rows = list("SELECT * FROM sales.idx_role", true);
       step("no saved name for another role", rows.stream().noneMatch(row -> row.contains("Saved name")), rows);
       rows = list(typed, false);
       Thread.sleep(1500);
-      step("login's SQL not offered to the role", !rows.toString().contains("zz_role_marker") && !ghost().contains("arker"), rows + " ghost=" + ghost());
+      step("login's SQL not offered to the role", !ghost().contains("zz_role_marker"), rows + " ghost=" + ghost());
       execute("RESET ROLE;");
-      rows = list(typed, false, "zz_role_marker");
+      rows = list(typed, false);
       Thread.sleep(1500);
-      step("login's SQL back after RESET ROLE", rows.toString().contains("zz_role_marker") || ghost().contains("arker"), rows + " ghost=" + ghost());
+      step("login's SQL back after RESET ROLE", ghost().contains("zz_role_marker"), rows + " ghost=" + ghost());
       optIn(datasource, false);
       clear();
    }

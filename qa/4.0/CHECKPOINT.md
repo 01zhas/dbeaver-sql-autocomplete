@@ -4,6 +4,13 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
+**Current (2026-12-08).** 4.0.0-beta.1 published as a pre-release at 72ae38d (evidence/release-4.0.0-beta.1.md); not on
+update channels, not merged to main. After it: context orchestrator and principal isolation merged (8cf90ad): FAST,
+STANDARD 493/0, installed VA 12/12, replay 69/72; role-isolation.sh RED on the beta, GREEN on 8cf90ad (PostgreSQL).
+Next: #170 gaps; StarRocks/MySQL name saving stays off until an installed isolation check; #164; #168; VA-158 does not
+discriminate from 3.3.0 (QA contract C); cold-start recall; ranking; 4.0 PR for Codex; beta.2 after the above.
+History below is chronological and partly superseded.
+
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
 StarRocks persisted metadata (#157); parentheses/linked-mode edits; familiarity ranking; learning (#155, #156 partial);
 inline continuation beside an open automatic list (#120).
