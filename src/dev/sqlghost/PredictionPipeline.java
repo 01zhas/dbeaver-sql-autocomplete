@@ -79,70 +79,106 @@ final class PredictionPipeline {
       return HistoryIndex.key(name).equals(expected);
    }
 
+   /**
+    * The sources of one request, shared by the first-hit {@link #predict} and by {@link SequenceProvider}, which asks
+    * every one. Each method runs one source; none decides whether another runs.
+    */
+   static final class Sources {
+      final PredictionEngine.SQLContext context;
+      /** Replay targets whose metadata was not cached (at most two). */
+      final Set<SqlCompletionContext.Target> missing = new LinkedHashSet<>();
+      private final Request request;
+      private final Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank;
+      private final BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> replayCandidates;
+
+      Sources(Request request) {
+         this.request = request;
+         String scope = request.statementId() + SqlCompletionContext.scopePath(request.sql(), request.cursor());
+         context = PredictionEngine.scopedContext(request.connection(), request.dialect(), request.catalog(), request.schema(),
+            request.sql(), request.cursor(), scope);
+         var target = request.analysis().target();
+         var semantic = request.semantic();
+         var identifiers = new IdentifierIndex(request.verifiedNames());
+         var engine = request.engine();
+         long deadline = request.deadline();
+         BiFunction<PredictionEngine.SQLContext, Boolean, List<PredictionEngine.Ranked>> rank = (state, requireComplete) -> {
+            var current = state.parser().target();
+            boolean sameTarget = target != null && current != null && target.tableSearch() == current.tableSearch()
+               && Objects.equals(target.relation(), current.relation()) && Objects.equals(target.schema(), current.schema());
+            boolean metadataComplete = sameTarget && request.completeMetadata();
+            if (requireComplete && current != null && current.localColumns() == null && !metadataComplete) {
+               PredictionDiagnostics.record(request.traceId(), request.revision(), PredictionDiagnostics.Outcome.METADATA_UNAVAILABLE,
+                  PredictionDiagnostics.Source.STATISTICAL, 0, 0, request.traceStart());
+            }
+            var matches = sameTarget && (!requireComplete || metadataComplete)
+               ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
+            if (matches == null) return List.of();
+            var candidates = PredictionEngine.candidates(state, matches, List.of(), request.keywords(), metadataComplete, requireComplete);
+            if (state == context && semantic != null) candidates = candidates.stream().filter(candidate -> switch (candidate.tokenType()) {
+               case TABLE -> semantic.expectsTable();
+               case COLUMN -> semantic.expectsColumn() && semantic.columns().stream().anyMatch(candidate.token()::equalsIgnoreCase);
+               case ALIAS -> semantic.aliases().stream().anyMatch(candidate.token()::equalsIgnoreCase);
+               case KEYWORD -> semantic.predictedWords().isEmpty() ||
+                  semantic.predictedWords().stream().anyMatch(candidate.token()::equalsIgnoreCase);
+               default -> true;
+            }).toList();
+            var ranked = engine.distribution(state, candidates, request.graph(), request.now());
+            if (state == context) PredictionDiagnostics.ranked(request.traceId(), request.revision(), ranked, request.traceStart());
+            return ranked;
+         };
+         replayCandidates = (state, expected) -> {
+            var current = state.parser().target();
+            if (current == null) {
+               var offered = PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
+               // #156: a remembered call replays only for a function verified for this server; replay checks the "(".
+               if (!SqlSyntax.WINDOW_CALLS.contains(expected) && request.capabilities().arguments(new SqlCompletionContext.FunctionCall(
+                     expected.toLowerCase(java.util.Locale.ROOT), 0)) == null) return offered;
+               var result = new java.util.ArrayList<>(offered);
+               result.add(new PredictionEngine.Candidate(expected, expected, PredictionEngine.TokenType.OTHER, expected, "", false, true));
+               return result;
+            }
+            var snapshot = current.equals(target)
+               ? new MetadataSuggestions.Result(List.of(), request.verifiedNames(), null, request.completeMetadata())
+               : request.cachedMetadata().apply(current);
+            if (current.localColumns() == null && !snapshot.complete()) {
+               if (missing.size() < 2) missing.add(current);
+               return PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
+            }
+            var verified = snapshot.names().stream().filter(name -> sameName(name, expected)).toList();
+            return PredictionEngine.candidates(state, verified, List.of(), request.keywords(), snapshot.complete());
+         };
+         statisticalRank = state -> rank.apply(state, true);
+      }
+
+      PredictionEngine.Result exact() {
+         return request.completeStart() ? request.engine().latestExact(context, replayCandidates, request.deadline(), true,
+            request.catalog(), request.schema(), request.now()) : PredictionEngine.Result.EMPTY;
+      }
+
+      PredictionEngine.Result template() {
+         return request.completeStart() ? request.engine().predictTemplate(context, replayCandidates, request.deadline(),
+            request.catalog(), request.schema(), request.now()) : PredictionEngine.Result.EMPTY;
+      }
+
+      PredictionEngine.Result statistical() {
+         var engine = request.engine();
+         return engine.stabilize(engine.predict(context, statisticalRank, request.deadline()), request.previous(), context,
+            statisticalRank, request.deadline());
+      }
+
+      String grammarFact() {
+         return SqlSyntax.grammarFact(context, request.verifiedNames(), request.completeMetadata());
+      }
+   }
+
    static Response predict(Request request) {
-      String scope = request.statementId() + SqlCompletionContext.scopePath(request.sql(), request.cursor());
-      var context = PredictionEngine.scopedContext(request.connection(), request.dialect(), request.catalog(), request.schema(),
-         request.sql(), request.cursor(), scope);
-      var target = request.analysis().target();
-      var semantic = request.semantic();
-      var identifiers = new IdentifierIndex(request.verifiedNames());
-      var engine = request.engine();
+      var sources = new Sources(request);
+      var context = sources.context;
       long deadline = request.deadline();
-      BiFunction<PredictionEngine.SQLContext, Boolean, List<PredictionEngine.Ranked>> rank = (state, requireComplete) -> {
-         var current = state.parser().target();
-         boolean sameTarget = target != null && current != null && target.tableSearch() == current.tableSearch()
-            && Objects.equals(target.relation(), current.relation()) && Objects.equals(target.schema(), current.schema());
-         boolean metadataComplete = sameTarget && request.completeMetadata();
-         if (requireComplete && current != null && current.localColumns() == null && !metadataComplete) {
-            PredictionDiagnostics.record(request.traceId(), request.revision(), PredictionDiagnostics.Outcome.METADATA_UNAVAILABLE,
-               PredictionDiagnostics.Source.STATISTICAL, 0, 0, request.traceStart());
-         }
-         var matches = sameTarget && (!requireComplete || metadataComplete)
-            ? identifiers.matching(state.partialToken(), deadline) : List.<String>of();
-         if (matches == null) return List.of();
-         var candidates = PredictionEngine.candidates(state, matches, List.of(), request.keywords(), metadataComplete, requireComplete);
-         if (state == context && semantic != null) candidates = candidates.stream().filter(candidate -> switch (candidate.tokenType()) {
-            case TABLE -> semantic.expectsTable();
-            case COLUMN -> semantic.expectsColumn() && semantic.columns().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-            case ALIAS -> semantic.aliases().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-            case KEYWORD -> semantic.predictedWords().isEmpty() ||
-               semantic.predictedWords().stream().anyMatch(candidate.token()::equalsIgnoreCase);
-            default -> true;
-         }).toList();
-         var ranked = engine.distribution(state, candidates, request.graph(), request.now());
-         if (state == context) PredictionDiagnostics.ranked(request.traceId(), request.revision(), ranked, request.traceStart());
-         return ranked;
-      };
-      var missing = new LinkedHashSet<SqlCompletionContext.Target>();
-      BiFunction<PredictionEngine.SQLContext, String, List<PredictionEngine.Candidate>> replayCandidates = (state, expected) -> {
-         var current = state.parser().target();
-         if (current == null) {
-            var offered = PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
-            // #156: a remembered call replays only for a function verified for this server; replay checks the "(".
-            if (!SqlSyntax.WINDOW_CALLS.contains(expected) && request.capabilities().arguments(new SqlCompletionContext.FunctionCall(
-                  expected.toLowerCase(java.util.Locale.ROOT), 0)) == null) return offered;
-            var result = new java.util.ArrayList<>(offered);
-            result.add(new PredictionEngine.Candidate(expected, expected, PredictionEngine.TokenType.OTHER, expected, "", false, true));
-            return result;
-         }
-         var snapshot = current.equals(target)
-            ? new MetadataSuggestions.Result(List.of(), request.verifiedNames(), null, request.completeMetadata())
-            : request.cachedMetadata().apply(current);
-         if (current.localColumns() == null && !snapshot.complete()) {
-            if (missing.size() < 2) missing.add(current);
-            return PredictionEngine.candidates(state, List.of(), List.of(), request.keywords());
-         }
-         var verified = snapshot.names().stream().filter(name -> sameName(name, expected)).toList();
-         return PredictionEngine.candidates(state, verified, List.of(), request.keywords(), snapshot.complete());
-      };
-      String catalog = request.catalog(), schema = request.schema();
-      var exact = request.completeStart()
-         ? engine.latestExact(context, replayCandidates, deadline, true, catalog, schema, request.now()) : PredictionEngine.Result.EMPTY;
+      var exact = sources.exact();
       var source = exact != PredictionEngine.Result.EMPTY ? PredictionDiagnostics.Source.EXACT : PredictionDiagnostics.Source.NONE;
-      if (exact == PredictionEngine.Result.EMPTY && request.completeStart())
-         exact = engine.predictTemplate(context, replayCandidates, deadline, catalog, schema, request.now());
+      if (exact == PredictionEngine.Result.EMPTY) exact = sources.template();
       if (exact != PredictionEngine.Result.EMPTY && source == PredictionDiagnostics.Source.NONE) source = PredictionDiagnostics.Source.TEMPLATE;
-      Function<PredictionEngine.SQLContext, List<PredictionEngine.Ranked>> statisticalRank = state -> rank.apply(state, true);
       var learned = exact;
       if (learned == PredictionEngine.Result.EMPTY && !request.offerColumnPicker()) {
          String function = request.capabilities().best(context, deadline);
@@ -153,10 +189,10 @@ final class PredictionPipeline {
       }
       var result = learned != PredictionEngine.Result.EMPTY ? learned
          : request.offerColumnPicker() ? PredictionEngine.Result.EMPTY
-         : engine.stabilize(engine.predict(context, statisticalRank, deadline), request.previous(), context, statisticalRank, deadline);
+         : sources.statistical();
       if (source == PredictionDiagnostics.Source.NONE && !result.insertionText().isEmpty()) source = PredictionDiagnostics.Source.STATISTICAL;
       if (result.insertionText().isEmpty() && !request.offerColumnPicker()) {
-         String fact = SqlSyntax.grammarFact(context, request.verifiedNames(), request.completeMetadata());
+         String fact = sources.grammarFact();
          if (!fact.isEmpty()) {
             result = new PredictionEngine.Result(fact, 1, List.of());
             source = PredictionDiagnostics.Source.FUNCTION;
@@ -167,6 +203,6 @@ final class PredictionPipeline {
          : context == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT
          : result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE : PredictionDiagnostics.Outcome.SUCCESS;
       PredictionDiagnostics.record(request.traceId(), request.revision(), outcome, source, -1, result.score(), request.traceStart());
-      return new Response(context, result, source, outcome, missing);
+      return new Response(context, result, source, outcome, sources.missing);
    }
 }
