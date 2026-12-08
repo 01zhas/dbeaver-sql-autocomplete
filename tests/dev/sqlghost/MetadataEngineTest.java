@@ -66,6 +66,8 @@ public class MetadataEngineTest {
       localFirst();
       queue();
       superseded();
+      optionalWork();
+      columnReads();
       profile();
       System.out.println("Local-first metadata engine scenarios passed; requests " + JdbcNames.requests());
    }
@@ -173,6 +175,56 @@ public class MetadataEngineTest {
          check(JdbcNames.requests().getOrDefault("otherCase", 0L) == before, "other case sent ahead of the newer lookup");
          check(cache.needsRefresh("zz") && !cache.snapshot("zz").complete(), "a partial answer must be asked again");
       }
+   }
+
+   /** #162: optional server work (the index identity check) never gets ahead of the lookup at the caret. */
+   private static void optionalWork() throws Exception {
+      try (var cache = new CompletionCache<String>(8, 4, System::nanoTime)) {
+         var order = new java.util.concurrent.CopyOnWriteArrayList<String>();
+         var done = new CountDownLatch(3);
+         cache.request("first", () -> {
+            cache.whenIdle("", 100, () -> {
+               order.add("identity");
+               done.countDown();
+            });
+            Thread.sleep(300); // 300 ms per reply
+            order.add("first");
+            return List.of();
+         }, done::countDown);
+         cache.request("caret", () -> {
+            order.add("caret");
+            return List.of();
+         }, done::countDown);
+         await(done);
+         check(order.equals(List.of("first", "caret", "identity")), "order: " + order);
+      }
+   }
+
+   /** #162: inspecting several columns of one table reads its columns once. */
+   private static void columnReads() throws Exception {
+      var asked = new java.util.ArrayList<Object>();
+      var md = (DatabaseMetaData) Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(), new Class<?>[] {DatabaseMetaData.class},
+         (proxy, method, args) -> switch (method.getName()) {
+            case "getSearchStringEscape" -> "\\";
+            case "getColumns" -> {
+               asked.add(args[3]);
+               String[] columns = args[3] == null ? new String[] {"id", "name"} : new String[] {"added"};
+               var index = new int[] {-1};
+               yield Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(), new Class<?>[] {ResultSet.class},
+                  (rows, call, values) -> switch (call.getName()) {
+                     case "next" -> ++index[0] < columns.length;
+                     case "getString" -> "COLUMN_NAME".equals(values[0]) ? columns[index[0]] : null;
+                     default -> null;
+                  });
+            }
+            default -> null;
+         });
+      var cache = new java.util.HashMap<ColumnInspector.FactsKey, ColumnInspector.CachedColumns>();
+      var key = new ColumnInspector.FactsKey(null, null, "c", null, "t", null);
+      for (String column : new String[] {"id", "name", "id"}) ColumnInspector.sharedColumns(cache, key, () -> 0, md, column);
+      check(asked.equals(java.util.Collections.singletonList(null)), "column requests: " + asked);
+      ColumnInspector.sharedColumns(cache, key, () -> 0, md, "added");
+      check(asked.size() == 2 && "added".equals(asked.get(1)), "a column added later is asked for: " + asked);
    }
 
    private static void profile() {

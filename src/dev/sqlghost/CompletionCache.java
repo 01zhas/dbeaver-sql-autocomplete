@@ -64,6 +64,30 @@ final class CompletionCache<K> implements AutoCloseable {
       });
    }
 
+   /**
+    * #162: optional server work of a lane. It starts only after {@code quietMillis} without a new foreground lookup and
+    * with nothing running or queued, so the lookup at the caret does not wait behind it.
+    * shortcut: once started it is not interrupted.
+    */
+   void whenIdle(String name, long quietMillis, Runnable task) {
+      long seen;
+      synchronized (this) {
+         if (closed) return;
+         seen = lane(name).foreground().get();
+      }
+      java.util.concurrent.CompletableFuture.delayedExecutor(quietMillis, TimeUnit.MILLISECONDS).execute(() -> {
+         synchronized (this) {
+            if (closed) return;
+            Lane target = lane(name);
+            if (target.foreground().get() == seen && target.worker().getActiveCount() == 0 && target.worker().getQueue().isEmpty()) {
+               target.worker().execute(task);
+               return;
+            }
+         }
+         whenIdle(name, quietMillis, task);
+      });
+   }
+
    /** On a worker: a newer foreground lookup of this datasource arrived after the running one started. */
    static boolean superseded() {
       var check = SUPERSEDED.get();
