@@ -81,6 +81,11 @@ public class GrammarFactTest {
          expect(dialect, "SELECT a FROM t o", "");
          expect(dialect, "SELECT x AS ab, y AS ac FROM t ORDER BY a", "");
       }
+      // #163: a CTE output column after the CTE's alias, before and after the alias is declared.
+      String cte = "WITH paid AS (SELECT e.dept_id, AVG(e.x) AS avg_pay FROM s.t e GROUP BY e.dept_id)\n";
+      expect("starrocks", cte + "SELECT d.name, p.avg", "_pay");
+      expect("starrocks", cte + "SELECT p.dept_id FROM paid p WHERE p.avg", "_pay");
+      expect("starrocks", cte + "SELECT d.name FROM s.d d WHERE d.avg", "");
       // A real column with that prefix wins over the built-in.
       if (predict("starrocks", where + "cur", List.of("currency", "curve")).startsWith("date"))
          throw new AssertionError("column hidden");

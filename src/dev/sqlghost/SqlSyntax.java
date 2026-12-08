@@ -312,7 +312,10 @@ final class SqlSyntax {
     * otherwise. Consulted only after history and the model have nothing.
     */
    static String grammarFact(PredictionEngine.SQLContext context, Collection<String> columns, boolean completeColumns) {
-      if (context == null || context.parser().syntax() == null || context.tokens().isEmpty()) return "";
+      if (context == null) return "";
+      String cteColumn = unboundCteColumn(context.leftText());
+      if (!cteColumn.isEmpty()) return PredictionEngine.validInsertion(context, cteColumn) ? cteColumn : "";
+      if (context.parser().syntax() == null || context.tokens().isEmpty()) return "";
       String prefix = context.partialToken();
       if (!prefix.matches("[A-Za-z]+") || !context.leftText().endsWith(prefix)
             || !context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return "";
@@ -360,6 +363,29 @@ final class SqlSyntax {
       String suffix = word.substring(typed.length());
       if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) suffix = suffix.toLowerCase(Locale.ROOT);
       return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
+   }
+
+   private static final java.util.regex.Pattern SINGLE_CTE =
+      java.util.regex.Pattern.compile("(?is)^\\s*WITH\\s+\\w+\\s+AS\\s*\\(");
+   private static final java.util.regex.Pattern QUALIFIED_TAIL = java.util.regex.Pattern.compile("\\b([A-Za-z_]\\w*)\\.([A-Za-z_]\\w+)$");
+
+   /**
+    * #163: {@code alias.pre|} in the main query of a single CTE, before the alias is declared: the CTE's only output
+    * alias with that prefix.
+    */
+   private static String unboundCteColumn(String left) {
+      var head = SINGLE_CTE.matcher(left);
+      var tail = QUALIFIED_TAIL.matcher(left);
+      if (!head.find() || !tail.find()) return "";
+      int end = head.end();
+      for (int depth = 1; end < left.length() && depth > 0; end++) {
+         if (left.charAt(end) == '(') depth++;
+         else if (left.charAt(end) == ')') depth--;
+      }
+      if (end >= tail.start() || left.substring(end).stripLeading().startsWith(",")
+            || java.util.regex.Pattern.compile("(?i)\\b(FROM|JOIN)\\s+[\\w.]+\\s+(AS\\s+)?" + tail.group(1) + "\\b")
+               .matcher(left).find()) return "";
+      return selectAliasSuffix(left.substring(head.end(), end), tail.group(2));
    }
 
    /** {@code JOIN [schema.]table alias} just typed: only the join condition may start with O. */
