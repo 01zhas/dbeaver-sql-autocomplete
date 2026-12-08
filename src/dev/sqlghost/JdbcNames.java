@@ -18,6 +18,19 @@ final class JdbcNames {
    static final String SCHEMAS = "\u0002";
    private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
 
+   /** #152: JDBC metadata requests sent, by kind; "otherCase" and "retry" are the repeats among them. */
+   private static final java.util.Map<String, java.util.concurrent.atomic.LongAdder> REQUESTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+   static void count(String kind) {
+      REQUESTS.computeIfAbsent(kind, ignored -> new java.util.concurrent.atomic.LongAdder()).increment();
+   }
+
+   static java.util.Map<String, Long> requests() {
+      var counts = new java.util.TreeMap<String, Long>();
+      REQUESTS.forEach((kind, count) -> counts.put(kind, count.sum()));
+      return counts;
+   }
+
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
       return load(var0, var1, var2, var3, var4).names();
    }
@@ -35,12 +48,13 @@ final class JdbcNames {
          if (!fragment.isEmpty()) return schemasMatching(metadata, catalog, fragment);
          return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
       }
-      var names = read(metadata, catalog, schema, target, bucket, complete);
-      return new CompletionCache.Loaded(names, complete[0]);
+      boolean[] partial = {false};
+      var names = read(metadata, catalog, schema, target, bucket, complete, partial);
+      return new CompletionCache.Loaded(names, complete[0], partial[0], true);
    }
 
    private static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3,
-         String var4, boolean[] complete) throws SQLException {
+         String var4, boolean[] complete, boolean[] partial) throws SQLException {
       SqlCompletionContext.Relation var5 = var3.relation();
       SqlCompletionContext.Name var6 = var5 == null ? null : var5.catalog();
       SqlCompletionContext.Name var7 = var5 == null ? var3.schema() : var5.schema();
@@ -133,7 +147,14 @@ final class JdbcNames {
                         // #159: the capitalized spelling (mast -> Master) is asked only when nothing else matched.
                         // shortcut: a fragment spanning two capitalized words is still missed.
                         if (caseIgnored || !var18.isEmpty() && (!contains || pattern.equals(capitalized(var17)))) break;
+                        // #162: a newer lookup is waiting; the other spellings are asked when this one is wanted again.
+                        if (!pattern.equals(patterns.getFirst()) && CompletionCache.superseded()) {
+                           partial[0] = true;
+                           break;
+                        }
                         var19 = 0;
+                        count(var5 == null ? "tables" : "columns");
+                        if (!pattern.equals(patterns.getFirst())) count("otherCase");
                         try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
                            while (var18.size() < 96 && var19 < 192 && var20.next()) {
                               var19++;
@@ -156,7 +177,7 @@ final class JdbcNames {
                         full |= var18.size() >= 96 || var19 >= 192;
                      }
 
-                     complete[0] = !full;
+                     complete[0] = !full && !partial[0];
                      return var18;
                   }
                }
@@ -176,6 +197,7 @@ final class JdbcNames {
    }
 
    private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete) throws SQLException {
+      count("query");
       var0.setInt(var2, 96);
       ArrayList var3 = new ArrayList(96);
       int visited = 0;
@@ -210,6 +232,7 @@ final class JdbcNames {
          statement.setString(2, fragment);
          statement.setString(3, pattern + "%");
          statement.setInt(4, CompletionCache.MAX_NAMES + 1);
+         count("schemas");
          try (var rows = statement.executeQuery()) {
             while (rows.next()) {
                if (names.size() == CompletionCache.MAX_NAMES) return new CompletionCache.Loaded(names, false);
@@ -227,6 +250,7 @@ final class JdbcNames {
     */
    static List<String> schemas(DatabaseMetaData metadata, String catalog, boolean[] complete) throws SQLException {
       var names = new ArrayList<String>();
+      count("schemas");
       int visited = 0;
       boolean sqlite = metadata.getDatabaseProductName().equalsIgnoreCase("SQLite");
       boolean catalogs = !sqlite && !metadata.supportsSchemasInTableDefinitions() && metadata.supportsCatalogsInTableDefinitions();
@@ -265,6 +289,7 @@ final class JdbcNames {
       var matches = new ArrayList<String>();
       int visited = 0;
       boolean scanned;
+      count("schemas");
       try (var statement = sqlite ? metadata.getConnection().prepareStatement("SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq") : null;
            ResultSet rows = sqlite ? statement.executeQuery() : catalogs ? metadata.getCatalogs() : metadata.getSchemas(catalog, pattern)) {
          while (visited < SCAN_LIMIT && rows.next()) {

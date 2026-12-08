@@ -88,12 +88,12 @@ public class CompletionCacheTest {
          };
          cache.request("first", blocked, () -> {});
          await(started);
-         cache.request("second", blocked, () -> {});
-         CountDownLatch rejected = new CountDownLatch(1);
-         cache.request("third", blocked, rejected::countDown);
-         await(rejected);
-         check(!cache.needsRefresh("third"), "Saturated queue must back off instead of leaving loading stuck");
+         cache.request("second", blocked, () -> { throw new AssertionError("a displaced lookup must not run"); });
+         CountDownLatch newest = new CountDownLatch(1);
+         cache.request("third", () -> List.of("name"), newest::countDown);
+         check(cache.needsRefresh("second"), "The oldest queued lookup makes room and can be asked again");
          release.countDown();
+         await(newest);
       }
       try (var cache = new CompletionCache<String>(2, 1, clock::get)) {
          CountDownLatch running = new CountDownLatch(1);
