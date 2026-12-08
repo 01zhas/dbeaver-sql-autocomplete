@@ -21,6 +21,7 @@ Experimental pre-release for testing. Plug-in version `4.0.0.v202612081846-beta3
 - Some metadata statements are still sent twice (#178). On a slow datasource the table cache is not preloaded (#177).
 - Words whose candidate list is incomplete are recomputed (#172). Matching inside quotes and brackets is case-sensitive (#180).
 - SQL Server brackets are covered by unit tests only; no SQL Server was available.
+- Re-reading column types after DDL (#176) is covered by unit tests only: the installed check verified current names, not displayed types.
 - Role changes in a rolled-back transaction, with `SET LOCAL ROLE`, or made outside the editor are not seen (#170).
 - Join evidence is not separated by catalog or dialect (#169). StarRocks and MySQL table names are not saved on disk (#157).
 - A list may reorder before the first arrow key (#168). One multi-line suggestion check failed once and has not recurred (#179).
