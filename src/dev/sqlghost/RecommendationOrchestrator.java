@@ -55,12 +55,7 @@ final class RecommendationOrchestrator {
          if (eligible.stream().anyMatch(RecommendationOrchestrator::replayed))
             eligible = eligible.stream().filter(candidate -> candidate.type() != Type.JOIN || replayed(candidate)).toList();
          inline = SurfaceSelector.inline(snapshot, context, eligible).orElse(null);
-         // #120, #146: beside a list, once part of a name is typed, the completion of that name by the first row.
-         if (inline == null && rules.typedName() && !rows.isEmpty()) {
-            var first = rows.getFirst();
-            if (first.replaced() == 0 && first.choice() != null && first.choice().identifier()
-                  && first.freshness() != Freshness.SAVED) inline = first;
-         }
+         if (inline == null && rules.typedName()) inline = SurfaceSelector.besideList(rows);
       }
       return new Offer(snapshot, inline, rows);
    }

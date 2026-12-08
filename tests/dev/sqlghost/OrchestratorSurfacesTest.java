@@ -95,6 +95,15 @@ public final class OrchestratorSurfacesTest {
       var typed = offerNames(List.of("amount"), true);
       check(typed.inline() != null && typed.inline() == typed.rows().getFirst(), "name beside list " + typed);
       check(offerNames(List.of("amount"), false).inline() == null, "ghost without a typed name");
+      // The inline margin is judged on the score that ordered the snapshot: a function held below a column is no rival.
+      var keyword = row("nd", Recommendation.Type.KEYWORD, Recommendation.Verification.SYNTACTIC, null);
+      var weak = new Recommendation("weak", "ge", 0, Recommendation.Type.COLUMN, "", java.util.Set.of(Recommendation.Source.METADATA),
+         Recommendation.Verification.UNKNOWN, Recommendation.Freshness.CURRENT, Recommendation.Signals.NONE,
+         new CompletionChoices.Choice("ge", "age  ·  Column", null, true, new ColumnInspector.Ref(relation, "age")));
+      var ordered = rank(keyword, weak, function);
+      check(ordered.ranked().equals(List.of(keyword, weak, function)), "order " + ordered.ranked());
+      check(ordered.score(function) < ordered.score(weak), "held below " + ordered);
+      check(SurfaceSelector.inline(ordered, contextFor()).orElse(null) == keyword, "raw score used for the margin");
       System.out.println("OrchestratorSurfacesTest passed");
    }
 
@@ -114,11 +123,14 @@ public final class OrchestratorSurfacesTest {
          new Recommendation.Signals(.9, 1, 0, 0, 0, 0, 0, 4), choice);
    }
 
-   private static Recommendation.Snapshot rank(Recommendation... rows) {
+   private static Recommendation.Context contextFor() {
       String sql = "SELECT * FROM t WHERE a";
-      var context = new Recommendation.Context(1, 1, "db", "starrocks", null, null, sql, sql.length(), "a", null,
+      return new Recommendation.Context(1, 1, "db", "starrocks", null, null, sql, sql.length(), "a", null,
          Familiarity.NONE, true, Long.MAX_VALUE);
-      return SharedRanker.rank(context, java.util.Map.of("p", new Recommendation.Batch(List.of(rows), false)));
+   }
+
+   private static Recommendation.Snapshot rank(Recommendation... rows) {
+      return SharedRanker.rank(contextFor(), java.util.Map.of("p", new Recommendation.Batch(List.of(rows), false)));
    }
 
    private static void check(boolean ok, String message) {

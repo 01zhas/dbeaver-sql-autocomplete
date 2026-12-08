@@ -30,7 +30,18 @@ final class SurfaceSelector {
       // #158, #167: ghost text still offers a once-executed continuation of the name the list puts first.
       return first.map(top -> eligible.stream().filter(longer -> appendable(longer) && SharedRanker.replayed(longer)
             && SharedRanker.extends_(longer, top)).findFirst().orElse(top))
-         .filter(top -> confident(top, eligible));
+         .filter(top -> confident(top, eligible, snapshot));
+   }
+
+   /**
+    * #120, #146: beside an open list, once part of a name is typed, the ghost completes it with the first row. No
+    * confidence gate on purpose: the list shows the alternatives. Still append-only, a listed name, and not merely saved.
+    */
+   static Recommendation besideList(List<Recommendation> rows) {
+      if (rows.isEmpty()) return null;
+      var first = rows.getFirst();
+      return first.replaced() == 0 && first.choice() != null && first.choice().identifier()
+         && first.freshness() != Recommendation.Freshness.SAVED ? first : null;
    }
 
    static List<Recommendation> dropdown(Recommendation.Snapshot snapshot, Recommendation.Context context, int limit) {
@@ -63,15 +74,15 @@ final class SurfaceSelector {
     * Either it replays executed SQL or the statistical model is sure, or the edit is at least grammatical and clearly ahead of every candidate that
     * disagrees with it. A longer or shorter form of the same text is not a rival.
     */
-   private static boolean confident(Recommendation top, List<Recommendation> ranked) {
-      double score = SharedRanker.score(top);
+   private static boolean confident(Recommendation top, List<Recommendation> ranked, Recommendation.Snapshot snapshot) {
+      double score = snapshot.score(top);
       if (score < INLINE_MIN_SCORE) return false;
       if (SharedRanker.replayed(top) || top.signals().modelConfidence() >= RankingConfig.MIN_FIRST_PROBABILITY) return true;
       if (top.verification() == Recommendation.Verification.UNKNOWN) return false;
       for (var other : ranked) {
          if (other == top || other.replaced() == top.replaced()
                && (other.insertion().startsWith(top.insertion()) || top.insertion().startsWith(other.insertion()))) continue;
-         if (score - SharedRanker.score(other) < INLINE_MIN_MARGIN) return false;
+         if (score - snapshot.score(other) < INLINE_MIN_MARGIN) return false;
       }
       return true;
    }

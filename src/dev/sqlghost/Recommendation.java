@@ -65,6 +65,14 @@ record Recommendation(String identity, String insertion, int replaced, Type type
       Batch provide(Context context);
    }
 
-   /** What both surfaces consume for one revision. {@code ranked} is best first; surfaces only filter it. */
-   record Snapshot(long revision, long scopeEpoch, List<Recommendation> ranked, Set<String> pendingProviders) {}
+   /**
+    * What both surfaces consume for one revision. {@code ranked} is best first; surfaces only filter it. {@code scores}
+    * are the values that produced that order, after every ranking rule.
+    */
+   record Snapshot(long revision, long scopeEpoch, List<Recommendation> ranked, Set<String> pendingProviders,
+         java.util.Map<Recommendation, Double> scores) {
+      double score(Recommendation candidate) {
+         return scores.get(candidate);
+      }
+   }
 }

@@ -69,7 +69,7 @@ final class SharedRanker {
       var ranked = safe.stream().sorted(Comparator.<Recommendation>comparingDouble(placed::get).reversed().thenComparing(TIES))
          .limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
-         java.util.Collections.unmodifiableSet(pending));
+         java.util.Collections.unmodifiableSet(pending), java.util.Collections.unmodifiableMap(placed));
    }
 
    static boolean replayed(Recommendation candidate) {

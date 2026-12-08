@@ -31,13 +31,13 @@ final class CandidatePool {
       var listed = new java.util.HashMap<String, String>();
       merged.forEach((key, candidate) -> {
          if (candidate.choice() != null && candidate.choice().identifier())
-            listed.merge(result(candidate, prefix), key, (a, b) -> a.compareTo(b) <= 0 ? a : b);
+            listed.merge(result(candidate, prefix), key, (a, b) -> ""); // two names: attach to neither
       });
       for (var key : List.copyOf(merged.keySet())) {
          var candidate = merged.get(key);
          if (candidate.choice() != null || candidate.insertion().matches("(?s).*[\"'`].*")) continue;
          String name = listed.get(result(candidate, prefix));
-         if (name != null && !name.equals(key)) merged.put(name, union(merged.get(name), merged.remove(key)));
+         if (name != null && !name.isEmpty() && !name.equals(key)) merged.put(name, union(merged.get(name), merged.remove(key)));
       }
    }
 
