@@ -7,6 +7,14 @@ import dev.sqlghost.Recommendation.*;
 /** #152: equal edits merge their evidence, whatever order providers answer in. */
 public final class CandidatePoolTest {
    public static void main(String[] args) {
+      // #168: a late row never moves the rows the user is stepping through.
+      var a = new CompletionChoices.Choice("a", "a", null, true);
+      var b = new CompletionChoices.Choice("b", "b", null, true);
+      var late = new CompletionChoices.Choice("c", "c", null, true);
+      var order = CompletionChoices.keepOrder(java.util.List.of(a, b), java.util.List.of(late, b, a));
+      if (!order.equals(java.util.List.of(a, b, late))) throw new AssertionError(order);
+      if (!CompletionChoices.keepOrder(java.util.List.of(a, b), java.util.List.of(late, b)).equals(java.util.List.of(b, late)))
+         throw new AssertionError("a removed row leaves");
       String id = Recommendation.identity(Type.COLUMN, "t", 0, "mount");
       var metadata = new Recommendation(id, "mount", 0, Type.COLUMN, "t", Set.of(Source.METADATA), Verification.VERIFIED,
          Freshness.CURRENT, new Signals(1, 1, 0, 0, 0, 0, 0, 5), null);

@@ -40,7 +40,7 @@ final class SuggestionPicker extends PopupDialog {
    private int stickyWidth;
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading, suspended;
+   private boolean loading, suspended, navigated;
    private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
@@ -431,6 +431,8 @@ final class SuggestionPicker extends PopupDialog {
       return getShell().computeSize(SWT.DEFAULT, SWT.DEFAULT, true);
    }
    void update(List<CompletionChoices.Choice> choices, boolean loading) {
+      // #168: once the user is stepping through the rows, late results must not move them. Typing resets this.
+      if (navigated && !suspended) choices = CompletionChoices.keepOrder(this.choices, choices);
       if (!this.choices.equals(choices) || this.loading != loading || suspended) {
          suspended = false;
          this.choices = choices; this.loading = loading;
@@ -439,6 +441,7 @@ final class SuggestionPicker extends PopupDialog {
    }
    void suspend() {
       suspended = true;
+      navigated = false;
       selectionRevision++; preloadRevision++;
       cancelSample(); info = null;
       if (samples != null && !samples.isDisposed()) samples.setEnabled(false);
@@ -668,6 +671,7 @@ final class SuggestionPicker extends PopupDialog {
    boolean moveSelection(int direction) {
       if (suspended) return true;
       if (visible == null || visible.isEmpty()) return false;
+      navigated = true;
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); rows.redraw(); showDetails(); return true;
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }

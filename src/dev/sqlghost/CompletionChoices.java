@@ -251,6 +251,21 @@ final class CompletionChoices {
       return Math.floorMod(var0 + var1, var2);
    }
 
+   /** #168: rows already listed keep their order; a row new in {@code next} goes after them, and a gone row leaves. */
+   static List<CompletionChoices.Choice> keepOrder(List<CompletionChoices.Choice> shown, List<CompletionChoices.Choice> next) {
+      var rest = new java.util.ArrayList<>(next);
+      var kept = new java.util.ArrayList<CompletionChoices.Choice>();
+      for (var old : shown) {
+         for (int i = 0; i < rest.size(); i++) {
+            var row = rest.get(i);
+            if (row.label().equals(old.label()) && java.util.Objects.equals(row.column(), old.column())
+                  && row.identifier() == old.identifier()) { kept.add(rest.remove(i)); break; }
+         }
+      }
+      kept.addAll(rest);
+      return kept;
+   }
+
    static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
       if (var0.isEmpty()) {
          return -1;
