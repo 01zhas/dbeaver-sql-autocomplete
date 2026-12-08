@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Column type labels and details are read again after a statement that changes the catalog (#176).
 - Typing a table name no longer makes DBeaver's background parser query the server on every key: the schema's tables are loaded into DBeaver's own cache once (#175).
 
 ## 4.0.0-beta.2 — 2026-12-08

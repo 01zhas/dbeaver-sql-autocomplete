@@ -253,6 +253,7 @@ public final class HistoryCapture implements BundleActivator {
    private static void catalogChanged(String connection) {
       DatabaseCapabilities.invalidate(connection);
       METADATA.clear(connection);
+      INSPECTOR.invalidate(connection);
       MetadataIndex index = METADATA_INDEX;
       if (index != null && index.enabled(connection)) index.invalidate(connection);
       UNSETTLED.add(connection);

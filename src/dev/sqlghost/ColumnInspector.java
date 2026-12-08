@@ -70,6 +70,22 @@ final class ColumnInspector implements AutoCloseable {
    /** Liveness of each pending batch's requesters; a batch that nobody wants any more is skipped by the worker (#7). */
    private final Map<List<Consumer<Info>>, List<java.util.function.BooleanSupplier>> wanted = new java.util.IdentityHashMap<>();
 
+   /** Bumped by {@link #invalidate}: a lookup started before a DDL statement delivers its result but is not cached. */
+   private volatile long ddl;
+
+   /** #176: a statement changed the catalog, so what was read from this datasource may be wrong. */
+   void invalidate(String connection) {
+      java.util.function.Predicate<DBCExecutionContext> changed = context -> context.getDataSource() != null
+         && connection.equals(context.getDataSource().getContainer().getId());
+      synchronized (pendingInfo) {
+         ddl++;
+         infos.keySet().removeIf(key -> changed.test(key.context()));
+         examples.keySet().removeIf(key -> changed.test(key.context()));
+         facts.keySet().removeIf(key -> changed.test(key.context()));
+         columns.keySet().removeIf(key -> changed.test(key.context()));
+      }
+   }
+
    Info cachedInfo(DBCExecutionContext context, Ref ref) {
       if (context == null || !context.isConnected()) return null;
       Info full = fresh(infos.get(key(context, ref)), System.nanoTime());
@@ -121,6 +137,7 @@ final class ColumnInspector implements AutoCloseable {
             }
             Info result;
             boolean[] complete = {true};
+            long started = ddl;
             try (DBCSession session = open(context)) {
                FactsSource shared = cachedFacts(context);
                result = session instanceof JDBCSession jdbc ? label ? readTable(jdbc.getMetaData(), ref.relation(), false) : read(jdbc.getMetaData(), ref, (md, c, sc, t, ft) -> {
@@ -129,7 +146,7 @@ final class ColumnInspector implements AutoCloseable {
                   return f;
                }, cachedColumns(context)) : new Info("JDBC metadata unavailable", Types.OTHER);
                synchronized (pendingInfo) {
-                  if (pendingInfo.get(key) == batch) infos.put(key, new CachedInfo(System.nanoTime(), result, complete[0]));
+                  if (pendingInfo.get(key) == batch && started == ddl) infos.put(key, new CachedInfo(System.nanoTime(), result, complete[0]));
                }
             } catch (Exception e) { result = new Info("Could not load column details: " + message(e), Types.OTHER); }
             finishInfo(key, batch, result);

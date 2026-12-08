@@ -243,7 +243,35 @@ public class ColumnInspectorTest {
       check(ColumnInspector.fresh(partial, 29 * s) == info && ColumnInspector.fresh(partial, 31 * s) == null, "Incomplete info expires at 30 s");
       check(ColumnInspector.fresh(full, 31 * s) == info && ColumnInspector.fresh(full, 601 * s) == null, "Complete info lives 10 minutes");
    }
+   private static <T> T proxy(Class<T> type, java.util.function.Function<String, Object> answer) {
+      return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (self, method, args) ->
+         method.getName().equals("equals") ? self == args[0] : method.getName().equals("hashCode") ? System.identityHashCode(self)
+            : answer.apply(method.getName())));
+   }
+   /** #176: what was read before a DDL statement is not shown after it; other datasources keep theirs. */
+   private static void ddlInvalidates() throws Exception {
+      var container = proxy(org.jkiss.dbeaver.model.DBPDataSourceContainer.class, m -> m.equals("getId") ? "db" : null);
+      var source = proxy(org.jkiss.dbeaver.model.DBPDataSource.class, m -> m.equals("getContainer") ? container : null);
+      var session = proxy(org.jkiss.dbeaver.model.exec.DBCSession.class, m -> null);
+      var context = proxy(org.jkiss.dbeaver.model.exec.DBCExecutionContext.class, m -> switch (m) {
+         case "isConnected" -> true;
+         case "getDataSource" -> source;
+         case "openSession" -> session;
+         default -> null;
+      });
+      var ref = new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("t", false)), "c");
+      try (var inspector = new ColumnInspector()) {
+         var done = new java.util.concurrent.CountDownLatch(1);
+         inspector.inspect(context, ref, info -> done.countDown());
+         check(done.await(5, java.util.concurrent.TimeUnit.SECONDS) && inspector.cachedInfo(context, ref) != null, "Result is cached");
+         inspector.invalidate("other");
+         check(inspector.cachedInfo(context, ref) != null, "Another datasource's DDL keeps the cache");
+         inspector.invalidate("db");
+         check(inspector.cachedInfo(context, ref) == null, "DDL on this datasource drops the cache");
+      }
+   }
    public static void main(String[] args) throws Exception {
+      ddlInvalidates();
       caseSummary();
       factsRecovery();
       infoExpiry();
