@@ -28,9 +28,8 @@ public final class CandidatePoolTest {
 
    private static void orchestration(Recommendation metadata, Recommendation history) {
       var orchestrator = new RecommendationOrchestrator(List.of(provider("broken", null),
-         provider("metadata", new Batch(List.of(metadata), true)), provider("history", new Batch(List.of(history), false))),
-         (context, candidates) -> candidates);
-      var snapshot = orchestrator.recommend(new Context(7, 3, "c", "d", "", "", "", 0, "", null, null, false, 0));
+         provider("metadata", new Batch(List.of(metadata), true)), provider("history", new Batch(List.of(history), false))));
+      var snapshot = orchestrator.recommend(new Context(7, 3, "c", "postgresql", "", "", "SELECT ", 7, "", null, null, false, 0));
       check(snapshot.revision() == 7 && snapshot.scopeEpoch() == 3, "revision binding");
       check(snapshot.ranked().size() == 1 && snapshot.ranked().get(0).sources().size() == 2, "merged " + snapshot.ranked());
       check(snapshot.pendingProviders().equals(Set.of("metadata")), "pending " + snapshot.pendingProviders());

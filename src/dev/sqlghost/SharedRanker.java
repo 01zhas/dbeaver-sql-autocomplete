@@ -21,6 +21,8 @@ final class SharedRanker {
    /** Characters saved stop counting here, so long text is not rewarded for being long. */
    static final int UTILITY_CAP = 8;
 
+   static final int LIMIT = 256;
+
    private static final Pattern PLACEHOLDER = Pattern.compile("NUMBER|STRING|ALIAS_[0-9]+");
 
    private static final Comparator<Recommendation> ORDER = Comparator.comparingDouble(SharedRanker::score).reversed()
@@ -38,7 +40,7 @@ final class SharedRanker {
       // One parse per distinct replaced length.
       var sites = new HashMap<Integer, Optional<PredictionEngine.SQLContext>>();
       var ranked = CandidatePool.merge(byProvider.values()).stream()
-         .filter(candidate -> safe(context, candidate, sites)).sorted(ORDER).toList();
+         .filter(candidate -> safe(context, candidate, sites)).sorted(ORDER).limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
          java.util.Collections.unmodifiableSet(pending));
    }

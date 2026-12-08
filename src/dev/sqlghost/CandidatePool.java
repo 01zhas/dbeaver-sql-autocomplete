@@ -7,18 +7,15 @@ import java.util.List;
 
 /** The common candidate pool: equal edits become one candidate carrying the union of their evidence (#152). */
 final class CandidatePool {
-   static final int LIMIT = 256;
-
    private CandidatePool() {}
 
-   /** Order of {@code batches} must not matter to the ranker: merging keeps the strongest of every attribute. */
+   /** Uncapped on purpose: a cap here would keep whatever arrived first. Bound the list after ranking. */
    static List<Recommendation> merge(Collection<Recommendation.Batch> batches) {
       var merged = new LinkedHashMap<String, Recommendation>();
       for (var batch : batches) {
          for (var candidate : batch.candidates()) {
             var existing = merged.get(candidate.identity());
-            if (existing != null) merged.put(candidate.identity(), union(existing, candidate));
-            else if (merged.size() < LIMIT) merged.put(candidate.identity(), candidate);
+            merged.put(candidate.identity(), existing == null ? candidate : union(existing, candidate));
          }
       }
       return List.copyOf(merged.values());
