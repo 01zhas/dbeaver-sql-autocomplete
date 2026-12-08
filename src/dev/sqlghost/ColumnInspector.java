@@ -639,6 +639,7 @@ final class ColumnInspector implements AutoCloseable {
          });
          infos.keySet().removeIf(key -> key.context() == context);
          facts.keySet().removeIf(key -> key.context() == context);
+         columns.keySet().removeIf(key -> key.context() == context);
          examples.keySet().removeIf(key -> key.context() == context);
       }
    }
@@ -649,6 +650,8 @@ final class ColumnInspector implements AutoCloseable {
          pendingInfo.clear();
          wanted.clear();
          infos.clear();
+         facts.clear();
+         columns.clear();
          examples.clear();
       }
    }

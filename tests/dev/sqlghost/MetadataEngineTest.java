@@ -63,6 +63,7 @@ public class MetadataEngineTest {
    }
 
    public static void main(String[] args) throws Exception {
+      releaseDropsColumns();
       localFirst();
       queue();
       superseded();
@@ -225,6 +226,25 @@ public class MetadataEngineTest {
       check(asked.equals(java.util.Collections.singletonList(null)), "column requests: " + asked);
       ColumnInspector.sharedColumns(cache, key, () -> 0, md, "added");
       check(asked.size() == 2 && "added".equals(asked.get(1)), "a column added later is asked for: " + asked);
+   }
+
+   /** #175 review: a closed context keeps no cached columns, like its other cached metadata. */
+   @SuppressWarnings("unchecked")
+   private static void releaseDropsColumns() throws Exception {
+      var context = (org.jkiss.dbeaver.model.exec.DBCExecutionContext) Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(),
+         new Class<?>[] {org.jkiss.dbeaver.model.exec.DBCExecutionContext.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "hashCode" -> 1;
+            case "equals" -> proxy == args[0];
+            default -> null;
+         });
+      try (var inspector = new ColumnInspector()) {
+         var field = ColumnInspector.class.getDeclaredField("columns");
+         field.setAccessible(true);
+         var columns = (java.util.Map<ColumnInspector.FactsKey, ColumnInspector.CachedColumns>) field.get(inspector);
+         columns.put(new ColumnInspector.FactsKey(context, null, "c", null, "t", null), new ColumnInspector.CachedColumns(0, java.util.List.of()));
+         inspector.release(context);
+         check(columns.isEmpty(), "columns kept after release: " + columns.size());
+      }
    }
 
    private static void profile() {
