@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# #157 installed check: PostgreSQL, separate metadata connection, SET ROLE in the editor session. Disposable containers
-# sqlghost-iso-157*, synthetic data. Needs the isolated.sh inputs (DBEAVER_TGZ, QA_LINUX_JDK, drivers).
+# #157, #170 installed check: PostgreSQL, separate metadata connection, role changes in the editor session. Disposable containers
+# sqlghost-iso-170*, synthetic data. Needs the isolated.sh inputs (DBEAVER_TGZ, QA_LINUX_JDK, drivers).
 #   role-isolation.sh <plugin-p2.zip>
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-ZIP=$1 PG=sqlghost-iso-157pg NAME=157role
+ZIP=$1 PG=sqlghost-iso-170pg NAME=170role
 cleanup() { docker rm -f "sqlghost-iso-$NAME" "$PG" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 cleanup
