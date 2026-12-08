@@ -406,6 +406,21 @@ final class PredictionEngine {
       var templates = history.latestTemplates(context.connectionId(), context.dialect(), catalog, schema,
             normalized, context.partialToken(), deadline);
       var eligible = templates.stream().filter(match -> match.observations() >= 2 && sameDefaults(match, catalog, schema)).toList();
+      var result = replayTemplates(context, offered, deadline, now, normalized, currentAliases, eligible);
+      if (result != Result.EMPTY || !normalized.contains("FROM")) return result;
+      // #158: no statement starts like this one; one of the same shape about other tables or columns may.
+      var typed = prefix.stream().map(lexeme -> context.leftText().substring(lexeme.start(), lexeme.end())).toList();
+      var shapes = history.latestTemplates(context.connectionId(), context.dialect(), catalog, schema, List.of(), "", deadline)
+         .stream().filter(match -> sameDefaults(match, catalog, schema))
+         .map(match -> match.transferred(normalized, typed)).filter(java.util.Objects::nonNull)
+         .filter(match -> match.statementTokens().get(normalized.size()).startsWith(HistoryIndex.key(context.partialToken())))
+         .toList();
+      return replayTemplates(context, offered, deadline, now, normalized, currentAliases, shapes);
+   }
+
+   private static Result replayTemplates(SQLContext context, BiFunction<SQLContext, String, List<Candidate>> offered,
+         long deadline, long now, List<String> normalized, Map<Integer, SqlCompletionContext.AliasUse> currentAliases,
+         List<HistoryIndex.HistoryRecord> eligible) {
       if (eligible.isEmpty()) return Result.EMPTY;
       var latest = eligible.getFirst().statementTokens();
       int cut = contestedAt(latest, eligible, normalized.size(), now);

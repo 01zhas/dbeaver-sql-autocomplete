@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Learned statements transfer to other tables, columns and aliases of the same shape once `FROM` is typed, after one execution (#158). Same connection, principal, dialect and schema only; every replayed column is checked against current metadata. Measured headlessly (`GeneralizationEval`); not yet checked in an installed DBeaver.
+
 ## 4.0.0-beta.4 — 2026-12-09
 
 Plug-in version `4.0.0.v202612082249-beta4`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta4).
