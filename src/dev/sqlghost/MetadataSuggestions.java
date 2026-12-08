@@ -151,7 +151,7 @@ final class MetadataSuggestions implements AutoCloseable {
          var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, target.schema(),
             JdbcNames.CONTAINS + fragment, false);
          var snapshot = cache.snapshot(lookup);
-         Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+         Runnable refresh = snapshot.refresh() ? () -> cache.requestResult(lookup, () -> fromListing(new Request(lookup, context, target)), ready) : null;
          // A complete answer to this very fragment stands alone.
          List<String> known = snapshot.complete() ? List.of() : knownTables(scope, target.schema(), name -> name.contains(typed));
          if (snapshot.names() == null) return new Result(List.of(), known, refresh);
@@ -230,7 +230,7 @@ final class MetadataSuggestions implements AutoCloseable {
             var snapshot = this.cache.snapshot(var18);
             List var19 = snapshot.names();
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
-            Runnable refresh = var2 != null && snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> load(request), var5) : null;
+            Runnable refresh = var2 != null && snapshot.refresh() ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (var19 == null) {
                List<String> known = !var3.tableSearch() || quoted ? List.of()
                   : knownTables(scope, var3.schema(), name -> name.startsWith(var10.toLowerCase(Locale.ROOT)));
@@ -251,6 +251,28 @@ final class MetadataSuggestions implements AutoCloseable {
       } else {
          return new MetadataSuggestions.Result(List.of(), List.of(), null);
       }
+   }
+
+   /**
+    * #162: a lookup waiting in the queue is answered by a complete listing of its schema or relation that arrived
+    * meanwhile, so a slow server is not asked again and the lookups behind it do not wait.
+    */
+   private CompletionCache.Loaded fromListing(MetadataSuggestions.Request request) throws Exception {
+      var key = request.lookup();
+      if (!key.quoted() && !key.bucket().isEmpty()) {
+         var all = cache.snapshot(new Lookup(key.connection(), key.context(), key.catalog(), key.schema(), key.relation(),
+            key.explicitSchema(), "", false));
+         if (all.complete()) {
+            boolean contains = key.bucket().startsWith(JdbcNames.CONTAINS);
+            String typed = contains ? key.bucket().substring(JdbcNames.CONTAINS.length()) : key.bucket();
+            return new CompletionCache.Loaded(all.names().stream().filter(name -> {
+               String plain = name.toLowerCase(Locale.ROOT);
+               if (plain.startsWith("\"") || plain.startsWith("`")) plain = plain.substring(1);
+               return contains ? plain.contains(typed) : plain.startsWith(typed);
+            }).toList(), true);
+         }
+      }
+      return load(request);
    }
 
    /**
