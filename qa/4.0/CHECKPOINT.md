@@ -6,9 +6,11 @@ Private workload SQL is never committed: use the synthetic fixture.
 
 **Current (2026-12-08).** 4.0.0-beta.2 published as a pre-release at fa38d0b (evidence/release-4.0.0-beta.2.md); not on
 update channels, not merged to main. Owner ruling: new metadata lookups are fine, repeated ones are not (#175).
-In progress: #175 (agent). Next: merge #173 (branch fix/4.0-173-open-quoted-name) after an installed accept check;
-#172 remaining limits (partial pools recompute, re-sort per key, metadata timer postponed); #170; #168; StarRocks name
-saving; VA-158 discrimination; cold-start recall and ranking; mutation gate; Codex review of PR #171.
+After beta.2 on this branch (unreleased): #173 open quoted names; #175 repeated table queries (DBeaver's table cache
+is filled once while native completion is off; FAST, STANDARD 493/0, flicker 84/0, VA 12/12 on StarRocks/PostgreSQL;
+other engines, very large schemas and Refresh not run, #177). Next: #172 remaining limits (partial pools recompute,
+re-sort per key, metadata timer postponed); #170; #168; StarRocks name saving; VA-158 discrimination; cold-start recall
+and ranking; mutation gate; Codex review of PR #171.
 
 History below is chronological and partly superseded.
 
