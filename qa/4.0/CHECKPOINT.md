@@ -32,8 +32,9 @@ Installed on 093a065: STANDARD, VA 12/12, replay 69/72, slow 68/72 with the tabl
 Decisions: CONSULTATION-DECISIONS.md. Evaluation: tests/eval, `EvalHarness run dev|compare` (not an independent holdout).
 Merged: cold-start candidates and #166. At 35b249d: FAST, STANDARD (493, 0 incorrect offers of 255), installed VA 12/12.
 A keyword glued to a column (introduced by the cold-start merge) is fixed with REG-GLUED-KEYWORD.
-VA-158 installed FAILS: no learned continuation, but the document shows lost newlines and characters after execution, so
-probe or product is not yet decided (#158). Replay 69/72 was measured on 675093b, before the fix.
-Running: public-corpora runner (branch test/4.0-public-corpora).
+VA-158 installed passes on StarRocks (35b249d; 1, 2, 5 executions; restart arm not run). Its earlier failures were a
+probe line-break bug and a run against PostgreSQL, which lacks the table. Replay 69/72 was measured before the fix.
+Public corpora runner merged (tests/eval/CORPORA.md, qa/4.0/AUDITOR.md). Evaluation split, run once, candidate recall
+after 0 executions: Spider .721, SParC .673, BIRD .613; after 1: .93-.94 (exact repetition, not transfer).
 Open: #168, #164, #156, #158 checklist, #157 installed, unavailable-from-startup, native comparison, 4.0 PR, review, gates.
 Open PRs awaiting review: #137 #138 #141 #144 #150 #151.

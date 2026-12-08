@@ -544,6 +544,7 @@ public final class IsolatedAcceptanceProbe {
     * 0, 1, 2 and 5 executions. Uses the VA-WL fixture. For the restart cell run it, then {@code isolated.sh restart}, then
     * run it again with -Dsqlghost.keep=true -Dsqlghost.restarted=true: nothing is executed before the measurement.
     */
+   // Needs the StarRocks workload fixture (as VA-WL): on another database every execution fails and nothing is learned.
    private static void learnOnce() throws Exception {
       String from = " FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT r WHERE r.payload_status = 'ok' ";
       boolean restarted = Boolean.getBoolean("sqlghost.restarted");
@@ -552,6 +553,8 @@ public final class IsolatedAcceptanceProbe {
       var missed = new ArrayList<String>();
       for (int runs = 0; runs <= (restarted ? 0 : 5); runs++) {
          if (runs > 0) {
+            newline(); // the previous unfinished statement ends at its ";": start the executed one on its own line
+            newline();
             type0("SELECT r.report_id" + from + "GROUP BY r.report_id;");
             execute0();
          }
