@@ -23,7 +23,7 @@ final class CandidatePool {
    }
 
    /** Appending "ers" after "us" and replacing "us" with "users" are one edit, whatever the providers call it. */
-   private static String edit(Recommendation candidate, String prefix) {
+   static String edit(Recommendation candidate, String prefix) {
       String insertion = candidate.insertion();
       int replaced = candidate.replaced();
       if (replaced > 0 && replaced <= prefix.length() && insertion.startsWith(prefix.substring(prefix.length() - replaced))) {

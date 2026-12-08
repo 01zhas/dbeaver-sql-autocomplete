@@ -12,8 +12,10 @@ import dev.sqlghost.Recommendation.*;
  * Every source is asked: none hides another and none is chosen here. One instance serves one request.
  */
 final class SequenceProvider implements Recommendation.Provider {
+   private static final double TEMPLATE_CONFIDENCE = .85;
    private final PredictionPipeline.Request request;
    private Set<SqlCompletionContext.Target> missing = Set.of();
+   private final java.util.Map<String, PredictionEngine.Result> results = new java.util.HashMap<>();
 
    /**
     * @param request inputs the {@link Context} does not carry (history engine, verified names, capabilities and so on).
@@ -33,36 +35,46 @@ final class SequenceProvider implements Recommendation.Provider {
       return missing;
    }
 
+   /** The replayed or generated result behind an insertion, for stabilizing the next prediction; null if none. */
+   PredictionEngine.Result result(String insertion) {
+      return results.get(insertion);
+   }
+
    /** {@code context.sql()} is the active statement and {@code context.cursor()} the caret within it. */
    @Override public Batch provide(Context at) {
-      if (at.analysis() == null) return Batch.EMPTY;
+      var analysis = request.analysis() != null ? request.analysis() : at.analysis();
+      if (analysis == null) return Batch.EMPTY;
+      // A requested list has no deadline of its own; replay and the model keep theirs.
+      long deadline = Math.min(request.deadline(), at.deadlineNanos());
       var sources = new PredictionPipeline.Sources(new PredictionPipeline.Request(at.connection(), at.dialect(), at.catalog(),
-         at.schema(), at.sql(), at.cursor(), request.completeStart(), request.statementId(), at.analysis(), request.verifiedNames(),
+         at.schema(), at.sql(), at.cursor(), request.completeStart(), request.statementId(), analysis, request.verifiedNames(),
          request.completeMetadata(), request.semantic(), request.keywords(), request.capabilities(), request.cachedMetadata(),
-         request.graph(), request.engine(), request.previous(), at.deadlineNanos(), false, request.now(), request.traceId(),
+         request.graph(), request.engine(), request.previous(), deadline, false, request.now(), request.traceId(),
          at.revision(), request.traceStart()));
       var context = sources.context;
       if (context == null) return Batch.EMPTY;
       var found = new ArrayList<Recommendation>();
-      learned(found, Source.EXACT_HISTORY, sources.exact());
-      learned(found, Source.TEMPLATE_HISTORY, sources.template());
-      for (var choice : request.capabilities().popup(context, at.deadlineNanos())) {
+      boolean typed = !context.partialToken().isEmpty();
+      learned(found, Source.EXACT_HISTORY, sources.exact(), typed);
+      learned(found, Source.TEMPLATE_HISTORY, sources.template(), typed);
+      for (var choice : request.capabilities().popup(context, deadline)) {
          if (!PredictionEngine.validInsertion(context, choice.suffix())) continue;
          boolean verified = choice.function().overloads().stream().anyMatch(DatabaseCapabilities.Descriptor::verified);
          found.add(candidate(choice.suffix(), Type.FUNCTION, Source.FUNCTION_CATALOG,
-            verified ? Verification.VERIFIED : Verification.UNKNOWN, Freshness.CURRENT, 0, 0, choice));
+            verified ? Verification.VERIFIED : Verification.SYNTACTIC, Freshness.CURRENT, typed, 0, 0, choice));
       }
-      learned(found, Source.STATISTICAL, sources.statistical());
+      learned(found, Source.STATISTICAL, sources.statistical(), typed);
       String fact = sources.grammarFact();
       if (!fact.isEmpty()) found.add(candidate(fact, fact.endsWith(")") ? Type.FUNCTION : Type.KEYWORD, Source.GRAMMAR,
-         Verification.SYNTACTIC, Freshness.CURRENT, 0, 0, null));
+         Verification.SYNTACTIC, Freshness.CURRENT, typed, 0, 0, null));
       missing = Set.copyOf(sources.missing);
       return new Batch(List.copyOf(found), !missing.isEmpty());
    }
 
    /** A replayed or generated construction; its source already validated every step against the right context. */
-   private static void learned(List<Recommendation> found, Source source, PredictionEngine.Result result) {
+   private void learned(List<Recommendation> found, Source source, PredictionEngine.Result result, boolean typed) {
       if (result.insertionText().isEmpty()) return;
+      results.putIfAbsent(result.insertionText(), result);
       var tokens = result.explanation().stream().map(PredictionEngine.Ranked::candidate).toList();
       boolean verified = !tokens.isEmpty() && tokens.stream().allMatch(PredictionEngine.Candidate::metadataVerified);
       var type = tokens.size() != 1 ? Type.SEQUENCE : switch (tokens.getFirst().tokenType()) {
@@ -73,14 +85,16 @@ final class SequenceProvider implements Recommendation.Provider {
          case OPERATOR, OTHER -> Type.SEQUENCE;
       };
       boolean statistical = source == Source.STATISTICAL;
+      // A replay of executed SQL is high confidence; a normalized template somewhat less; the model says its own.
+      double confidence = source == Source.TEMPLATE_HISTORY ? TEMPLATE_CONFIDENCE : result.score();
       found.add(candidate(result.insertionText(), type, source, verified ? Verification.VERIFIED : Verification.SYNTACTIC,
-         verified ? Freshness.CURRENT : Freshness.SAVED, statistical ? 0 : 1, statistical ? result.score() : 0, null));
+         verified ? Freshness.CURRENT : Freshness.SAVED, typed, statistical ? 0 : 1, confidence, null));
    }
 
    private static Recommendation candidate(String insertion, Type type, Source source, Verification verification,
-         Freshness freshness, double history, double model, CompletionChoices.Choice choice) {
+         Freshness freshness, boolean typed, double history, double model, CompletionChoices.Choice choice) {
       return new Recommendation(Recommendation.identity(type, "", 0, insertion), insertion, 0, type, "",
          java.util.Collections.unmodifiableSet(EnumSet.of(source)), verification, freshness,
-         new Signals(1, 1, 0, 0, history, 0, model, insertion.length()), choice);
+         new Signals(typed ? .9 : 0, 1, 0, 0, history, 0, model, insertion.length()), choice);
    }
 }

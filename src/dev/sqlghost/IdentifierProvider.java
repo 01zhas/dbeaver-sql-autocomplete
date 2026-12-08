@@ -90,7 +90,8 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          var target = context.analysis() == null ? null : context.analysis().target();
          if (target == null || !target.tableSearch() || target.schema() != null) return List.of();
          return CompletionChoices.schemas(names, target.prefix(), BOUND).stream()
-            .map(row -> identifier(context, row, Type.SCHEMA, "", Source.METADATA, Verification.VERIFIED, Freshness.CURRENT)).toList();
+            // Behind tables that match as well.
+            .map(row -> build(context, row, Type.SCHEMA, "", Source.METADATA, Verification.VERIFIED, Freshness.CURRENT, 0.5, 0, 0)).toList();
       });
    }
 

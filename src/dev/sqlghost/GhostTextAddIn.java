@@ -39,6 +39,7 @@ import org.jkiss.dbeaver.ui.editors.sql.suggestion.SQLSuggestionTextPainter;
 
 public final class GhostTextAddIn implements SQLEditorAddIn {
    private static final int METADATA_DELAY_MS = 150;
+   private static final int LIST_LIMIT = 96;
    private SQLEditor editor;
    private TextViewer viewer;
    private IHandlerService handlers;
@@ -78,8 +79,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.Preview preview;
    /** The rest of a suggestion after Right Arrow accepted its first token. */
    private GhostTextAddIn.Preview acceptedRemainder;
-   private GhostTextAddIn.ChoicesAt choices;
-   private int selected;
    private long revision;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
    private long partitionRetryRevision = -1;
@@ -121,7 +120,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.dismissed = null;
       if (automaticPicker && picker != null && previousPicker != null) {
          cancelPrediction();
-         choices = null; selected = 0;
          cancelMetadata(); clearPreview();
          picker.suspend();
       } else this.clear();
@@ -282,7 +280,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       parameterInfo = null;
       parameterCall = parameterDismissed = null;
       this.preview = null;
-      this.choices = null;
       this.dismissed = null;
       this.previousPrediction = null;
       this.widget = null;
@@ -416,10 +413,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                }
                ui.asyncExec(() -> {
                   if (currentPrediction(var1, generation)) {
-                     // A list already open for this keystroke is refreshed here and predicts nothing by itself.
-                     boolean openList = var2 && automaticPicker;
                      refreshResolved(var1, var2, var3, statement, analysis, deadline, semantic);
-                     if (openList && statement != null) predictBesideList(var1, var3, statement, deadline, semantic);
                   } else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                      PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                });
@@ -428,7 +422,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             hideParameterInfo();
             if (var2 && automaticPicker) closePicker();
             trace(snapshot == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT : PredictionDiagnostics.Outcome.BLANK_LINE, 0);
-            present(var1, var3, List.of(), false, false);
+            render(var1, var3, null, null, false);
          }
       } else {
          hideParameterInfo();
@@ -469,478 +463,379 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             : CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix()));
    }
 
-   private void refreshResolved(Context var1, boolean var2, int var3, EditorStatement statement,
-         SqlCompletionContext.Analysis var20, long deadline, SemanticAliases.Scope semantic) {
-         updateParameterInfo(var1, statement);
-         if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), var1, var2)) {
-            present(var1, var3, List.of(acceptedRemainder.choice()), false, false);
-            return;
-         }
-         if (offerValues(var1, var2, var3, statement)) return;
-         SqlSyntax.Site site = var20 == null ? null : var20.syntax();
-         var opening = PredictionPipeline.opening(var20, var1.prefix(), var2, editor.getSQLDialect().getCompletionStatementKeywords(),
-            HistoryCapture.HISTORY.statementStarts(var1.connection()));
-         if (opening != null) {
-            automaticPickerRevision = -1L;
-            continuationContext = null;
-            cancelMetadata();
-            present(var1, var3, var2 ? opening : validatedRule(statement, opening), var2, false);
-            return;
-         }
-         boolean continuingPicker = var20 != null && (var20.target() != null && (!var20.target().tableSearch() || automaticPicker)
-               || var20.target() == null && automaticPicker && statement != null
-                  && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
-            && continuesPicker(continuationContext, var1);
-         // 3.1.1 (#69): captured before the reset below; every automatic rule must see the typed revision, not only the dot rule.
-         boolean typedThisRevision = this.automaticPickerRevision == var1.revision();
-         boolean offerColumnPicker = EditorPredictionEligibility.automaticColumnPicker(var2, nativeAssistActive,
-            typedThisRevision, var20, var1.prefix(), continuingPicker);
+   /**
+    * Captures what this caret offers from memory and hands it to the orchestrator; both surfaces render its one
+    * snapshot. The editor decides only whether a list is shown and which metadata loads are started.
+    *
+    * @param requested a list was asked for, or is already open for this context
+    */
+   private void refreshResolved(Context context, boolean requested, int modelOffset, EditorStatement statement,
+         SqlCompletionContext.Analysis analysis, long deadline, SemanticAliases.Scope semantic) {
+      updateParameterInfo(context, statement);
+      var knowledge = HistoryCapture.KNOWLEDGE;
+      var in = new RecommendationOrchestrator.Inputs();
+      var published = knowledge.published();
+      in.knowledgePending = !published.isDone();
+      if (in.knowledgePending) published.whenComplete((done, failed) -> metadataReady.run());
 
-         if (var2 || !continuingPicker) {
-            this.automaticPickerRevision = -1L;
-            this.continuationContext = null;
-         }
-         // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
-         String nextChar = var1.offset() < widget.getCharCount() ? widget.getText(var1.offset(), var1.offset()) : "";
-         boolean identifierBoundary = var1.endsLine() || !EditorPredictionEligibility.continuesName(nextChar);
-         // The column list must not depend on learned history: replay would otherwise win and hide it.
-         if (offerColumnPicker && identifierBoundary && statement != null) {
-            openAutomaticColumnPicker(var1, var3, statement);
-            predictBesideList(var1, var3, statement, deadline, semantic);
-            return;
-         }
-         var predicateAliases = CompletionChoices.predicateAliases(var20);
-         if (semantic != null && var20 != null && !predicateAliases.isEmpty()) {
-            predicateAliases = CompletionChoices.predicateAliases(new SqlCompletionContext.Analysis(var20.target(), var20.syntax(),
-               var20.visibleAliases().stream().filter(alias -> semantic.aliases().stream().anyMatch(alias::equalsIgnoreCase)).toList()));
-         }
-         if (!var2 && statement != null && !predicateAliases.isEmpty() && var20.visibleAliases().size() == 1
-               && (site.prefix().equalsIgnoreCase("WHERE") || site.prefix().isEmpty()
-                  && EditorPredictionEligibility.endsWithWhere(statement.sql(), statement.cursor()))) {
-            present(var1, var3, validatedRule(statement, predicateAliases), false, false);
-            return;
-         }
-         List<SqlHistory.Suggestion> var21 = !var2 || var20 == null || var20.syntax() == null && var20.target() == null
-               || !predicateAliases.isEmpty() || !var1.endsLine() ? List.of()
-            : HistoryCapture.HISTORY.recentContinuations(var1.connection(), statement.historyPrefix());
-         SqlCompletionContext.Target var6 = var20 == null ? null : var20.target();
-         String var7 = var21.isEmpty() ? null : SqlHistory.firstToken(var21.getFirst().suffix());
-         MetadataSuggestions.Result var8 = var6 == null
-            ? null
-            : HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), var6, var7, this.metadataReady);
-         // #54: in the list only, tables and views found by a fragment of their name.
-         MetadataSuggestions.Result fragmentResult = var2 && var6 != null && var6.tableSearch()
-            ? HistoryCapture.METADATA.fragments(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady) : null;
-         // 3.1.1 (#68): schemas in an unqualified relation slot.
-         MetadataSuggestions.Result schemaResult = var2 && var6 != null && var6.tableSearch() && var6.schema() == null
-            ? HistoryCapture.METADATA.schemas(var1.connection(), this.editor.getExecutionContext(), var6, var1.dialect(), this.metadataReady,
-               EditorPredictionEligibility.schemaDiscovery(this.automaticPicker, var6.prefix())) : null;
-         AliasSuggestions.Site automaticAliasSite = !var2 && statement != null
-            ? AliasSuggestions.detect(statement.sql(), statement.cursor()) : null;
-         List<String> automaticLearnedAliases = automaticAliasSite == null ? List.of()
-            : HistoryCapture.HISTORY.learnedAliases(var1.connection(), automaticAliasSite, var1.dialect(),
-               HistoryCapture.activeCatalog(editor.getExecutionContext()), var1.schema());
-         var aliasRelation = automaticAliasSite == null ? null : automaticAliasSite.object();
-         var defaults = this.editor.getExecutionContext() == null || this.editor.getExecutionContext().getContextDefaults() == null
-            ? null : this.editor.getExecutionContext().getContextDefaults().getCachedDefault();
-         String activeCatalog = defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
-         boolean catalogMatches = aliasRelation != null && (aliasRelation.catalog() == null
-            || (aliasRelation.catalog().quoted() ? aliasRelation.catalog().key().equals(activeCatalog)
-               : aliasRelation.catalog().key().equalsIgnoreCase(activeCatalog)));
-         String tablePrefix = aliasRelation == null ? "" : aliasRelation.table().quoted()
-            ? "\"" + aliasRelation.table().text().replace("\"", "\"\"") + "\"" : aliasRelation.table().text();
-         var tableTarget = aliasRelation == null ? null
-            : new SqlCompletionContext.Target(null, aliasRelation.schema(), tablePrefix, null);
-         MetadataSuggestions.Result aliasMetadata = !automaticLearnedAliases.isEmpty() && catalogMatches
-            ? HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(), tableTarget, null, this.metadataReady)
-            : null;
-         JoinSuggestions.Query joinSite = statement == null || !var2 && (nativeAssistActive || !var1.endsLine())
-            ? new JoinSuggestions.Query(List.of(), null) : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
-         MetadataSuggestions.Result joinResult = joinSite.sites().isEmpty() ? null
-            : HistoryCapture.METADATA.findJoin(var1.connection(), this.editor.getExecutionContext(), joinSite.sites(), this.metadataReady);
-         // #33: an unqualified column with two or more visible relations lists each relation's columns.
-         SqlCompletionContext.Sources columnSources = var2 && var6 == null && statement != null
-            ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
-         List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
-            .map(source -> HistoryCapture.METADATA.find(var1.connection(), this.editor.getExecutionContext(),
-               new SqlCompletionContext.Target(source.relation(), null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, this.metadataReady))
-            .toList();
-         boolean sourcesLoading = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
-         boolean joinLoading = joinResult != null && joinResult.loadIfNeeded() != null;
-         boolean aliasLoading = aliasMetadata != null && aliasMetadata.loadIfNeeded() != null;
-         boolean fragmentLoading = fragmentResult != null && fragmentResult.loadIfNeeded() != null;
-         boolean schemaLoading = schemaResult != null && schemaResult.loadIfNeeded() != null;
-         boolean var9 = var8 != null && var8.loadIfNeeded() != null || joinLoading || aliasLoading || sourcesLoading || fragmentLoading || schemaLoading;
-         if (var9) {
-            this.loadMetadata = () -> {
-               if (var1.equals(this.currentContext())) {
-                  if (var8 != null && var8.loadIfNeeded() != null) var8.loadIfNeeded().run();
-                  if (joinLoading) joinResult.loadIfNeeded().run();
-                  if (aliasLoading) aliasMetadata.loadIfNeeded().run();
-                  for (var result : sourceMetadata) if (result.loadIfNeeded() != null) result.loadIfNeeded().run();
-                  if (fragmentLoading) fragmentResult.loadIfNeeded().run();
-                  if (schemaLoading) schemaResult.loadIfNeeded().run();
-               }
-            };
-            this.display.timerExec(150, this.metadataTimer);
-         }
-
-         if (!var2 && aliasMetadata != null) {
-            var aliases = AliasSuggestions.learned(automaticAliasSite, automaticLearnedAliases,
-               semantic == null ? List.of() : semantic.aliases(), aliasMetadata.names(), aliasMetadata.complete());
-            if (!aliases.isEmpty()) {
-               String alias = aliases.getFirst();
-               String suffix = alias.substring(automaticAliasSite.prefix().length());
-               var valid = validatedRule(statement, List.of(new CompletionChoices.Choice(suffix, alias + "  ·  Alias", null, false)));
-               if (!valid.isEmpty()) {
-                  present(var1, var3, valid, false, false);
-                  return;
-               }
-            }
-         }
-         if (!var2 && statement != null && site != null && SqlSyntax.dialectTemplatePrefix(site.prefix()) && System.nanoTime() < deadline) {
-            var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
-               statement.sql(), statement.cursor(), "");
-            var template = SqlSyntax.dialectTemplate(context);
-            if (template != null && PredictionEngine.fitsRight(context, template.suffix())) {
-               present(var1, var3, List.of(template), false, false);
-               return;
-            }
-         }
-         if (!var2 && identifierBoundary && statement != null && var20 != null) {
-            boolean offerNameList = offerColumnPicker || EditorPredictionEligibility.automaticNameList(false, nativeAssistActive,
-               typedThisRevision,
-               SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
-               statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticSourceList(false, nativeAssistActive, typedThisRevision,
-                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()))
-               || EditorPredictionEligibility.automaticEmptySlot(false, nativeAssistActive, typedThisRevision,
-                  SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true),
-                  SqlCompletionContext.columnSources(statement.sql(), statement.cursor()), statement.sql().substring(0, statement.cursor()),
-                  SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
-            String foreignKey = joinResult == null || joinLoading ? null : JoinSuggestions.inlinePredicate(joinResult.names(), joinSite.leftExpression());
-            var foreignKeyGhost = foreignKey == null ? List.<CompletionChoices.Choice>of()
-               : validatedRule(statement, List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
-            // 3.1.1 (#69): an eligible identifier list opens before history replay is consulted; replay must not hide it.
-            // The list chooses identifiers; Ghost Text continues the SQL elsewhere (and again after acceptance).
-            if (offerNameList) {
-               openAutomaticColumnPicker(var1, var3, statement);
-               // #120: the list does not hide a valid inline continuation; both are shown and each may be accepted.
-               if (var1.endsLine() && !nativeAssistActive) {
-                  predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline,
-                     semantic, false, foreignKeyGhost);
-               }
-               return;
-            }
-            if (var1.endsLine()) {
-               predict(var1, var3, statement, var20, var8 == null ? List.of() : var8.names(), var8 != null && var8.complete(), deadline, semantic,
-                  false, foreignKeyGhost);
-               return;
-            }
-         }
-         if (!var2 && !var1.endsLine()) trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
-         if (offerColumnPicker) {
-            pickerContext = var1;
-            automaticPicker = true;
-            var2 = true;
-         }
-         if (!var2) {
-            present(var1, var3, List.of(), false, false);
-            return;
-         }
-
-         String var10 = var6 == null ? "" : var6.prefix();
-         String var11 = var6 != null && var6.tableSearch() ? "Table" : "Column";
-         List<SqlHistory.Suggestion> var12 = var6 != null && var6.tableSearch() ? List.of() : var21;
-         SqlSyntax.Site var13 = var20 == null ? null : var20.syntax();
-         String syntaxContext = statement == null ? var1.prefix() : statement.sql().substring(0, statement.cursor());
-         List var15 = SqlSyntax.choices(var13, List.of(), var2, syntaxContext, this.editor.getSQLDialect().getDialectId(),
-            var13 != null && var13.slot() == SqlSyntax.Slot.START ? this.editor.getSQLDialect().getCompletionStatementKeywords() : List.of(),
-            var13 != null && var13.slot() == SqlSyntax.Slot.EXPRESSION && !var13.prefix().isEmpty()
-               ? this.editor.getSQLDialect().getMatchedKeywords(var13.prefix()) : List.of());
-         // #28: snippets, in an explicitly opened list only.
-         if (var2 && !automaticPicker && var13 != null) {
-            int lineEnd = widget.getOffsetAtLine(widget.getLineAtOffset(var1.offset())) + widget.getLine(widget.getLineAtOffset(var1.offset())).length();
-            var withSnippets = new java.util.ArrayList<Object>(var15);
-            withSnippets.addAll(SqlSnippets.choices(var13, this.editor.getSQLDialect().getDialectId(),
-               widget.getTextRange(var1.offset(), Math.max(0, lineEnd - var1.offset())), "lower".equals(SqlHistory.keywordStyle(syntaxContext)), syntaxContext));
-            var15 = withSnippets;
-         }
-         int var16 = var2 ? 96 : 8;
-         // Names this document or successful history already used rank first among equal matches.
-         Familiarity familiar = Familiarity.of(viewer.getDocument(), var3, HistoryCapture.HISTORY.usedWords(var1.connection()));
-         List var17 = var8 == null ? List.of() : (var2 && !var8.names().isEmpty() ? CompletionChoices.familiarSuffixes(var8.names(), var10, var7, var16, familiar) : var8.suffixes());
-         List var18 = CompletionChoices.withSyntax(CompletionChoices.combine(var17, var10, var11, var12, var16), var15, var16);
-         if (var6 != null && var6.relation() != null && var6.localColumns() == null) {
-            List<CompletionChoices.Choice> annotated = new java.util.ArrayList<>();
-            for (Object item : var18) {
-               CompletionChoices.Choice choice = (CompletionChoices.Choice) item;
-               if (choice.identifier()) {
-                  String name = var10 + choice.suffix();
-                  if (name.startsWith("\"") && name.endsWith("\"")) name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
-                  choice = new CompletionChoices.Choice(choice.suffix(), choice.label(), choice.learned(), true,
-                     new ColumnInspector.Ref(var6.relation(), name), 0, null, var20.columnAlias());
-               }
-               annotated.add(choice);
-            }
-            var18 = annotated;
-         } else if (var6 != null && var6.tableSearch()) {
-            // Table candidates carry their relation so F2 can show verified table metadata.
-            List<CompletionChoices.Choice> annotated = new java.util.ArrayList<>();
-            for (Object item : var18) {
-               CompletionChoices.Choice choice = (CompletionChoices.Choice) item;
-               if (choice.identifier() && choice.column() == null) {
-                  String name = var10 + choice.suffix();
-                  boolean quoted = name.startsWith("\"") && name.endsWith("\"") && name.length() > 1;
-                  if (quoted) name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
-                  if (!name.isEmpty() && name.indexOf('.') < 0) choice = new CompletionChoices.Choice(choice.suffix(), choice.label(), choice.learned(), true,
-                     new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, quoted)), null));
-               }
-               annotated.add(choice);
-            }
-            var18 = annotated;
-         }
-         // #73: names that need quoting are found by the unquoted fragment and inserted quoted.
-         if (var2 && var8 != null && var6 != null && !var8.names().isEmpty() && var6.localColumns() == null) {
-            boolean tables = var6.tableSearch();
-            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.quotedNames(var8.names(), var10, tables ? "Table" : "Column",
-               name -> tables ? new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, true)), null)
-                  : var6.relation() == null ? null : new ColumnInspector.Ref(var6.relation(), name),
-               var20 == null ? null : var20.columnAlias(), var16), var16);
-         }
-         if (fragmentResult != null && !fragmentResult.names().isEmpty())
-            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.relationFragments(fragmentResult.names(), var10, var6.schema(), var16, familiar), var16);
-         // #86 (ADR-001): saved table names of an opted-in connection, after the live rows, in explicit and automatic lists
-         // (the saved names are what a slow server cannot yet give; each is checked live before it is inserted).
-         if (var2 && var6 != null && var6.tableSearch()) {
-            List<String> saved = HistoryCapture.METADATA.saved(var1.connection(), this.editor.getExecutionContext(), var6, this.metadataReady);
-            if (!saved.isEmpty()) {
-               var live = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
-               if (fragmentResult != null) live.addAll(fragmentResult.names());
-               var18 = CompletionChoices.withSyntax(var18, CompletionChoices.savedNames(saved, live, var10, var6.schema(), 8), var16);
-            }
-         }
-         if (schemaResult != null && !schemaResult.names().isEmpty())
-            var18 = CompletionChoices.withSyntax(var18, CompletionChoices.schemas(schemaResult.names(), var10, var16), var16);
-         if (var8 != null && var6 != null && !var8.names().isEmpty()) {
-            // 3.1.1 (#35, #69): column fragments of the resolved relation, and the exact identifier first.
-            if (!var6.tableSearch() && var6.relation() != null)
-               var18 = CompletionChoices.withSyntax(var18, CompletionChoices.columnFragments(var8.names(), var10, var6.relation(),
-                  var20.columnAlias(), var16, familiar), var16);
-            var18 = CompletionChoices.exactFirst(var18, var8.names(), var10, var6.tableSearch() ? "Table" : "Column",
-               name -> var6.tableSearch()
-                  ? new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, var6.schema(), new SqlCompletionContext.Name(name, false)), null)
-                  : var6.relation() == null ? null : new ColumnInspector.Ref(var6.relation(), name), var16);
-         }
-         if (columnSources != null)
-            var18 = CompletionChoices.withSyntax(CompletionChoices.sourceColumns(columnSources,
-               sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList(), var16, familiar), var18, var16);
-         if (statement != null && var6 != null && !var6.tableSearch())
-            var18 = CompletionChoices.withSyntax(CompletionChoices.outputAliases(
-               SqlCompletionContext.outputAliases(statement.sql(), statement.cursor(), var1.dialect()), var10), var18, var16);
-         if (statement != null && var10.isEmpty())
-            var18 = CompletionChoices.withSyntax(CompletionChoices.groupingExpressions(
-               SqlCompletionContext.ungroupedExpressions(statement.sql(), statement.cursor())), var18, var16);
-         CompletionChoices.Choice likeTemplate = SqlSyntax.likeTemplate(var13, var1.prefix());
-         if (likeTemplate != null) var18 = CompletionChoices.withSyntax(List.of(likeTemplate), var18, var16);
-         if (statement != null && var13 != null && var13.prefix().length() >= 2) {
-            var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(), statement.sql(), statement.cursor(), "");
-            var capabilities = DatabaseCapabilities.snapshot(var1.connection(), this.editor.getExecutionContext(), var1.dialect(),
-               List.copyOf(this.editor.getSQLDialect().getFunctions()), var13.prefix(), this.metadataReady);
-            var18 = CompletionChoices.afterColumns(var18, capabilities.popup(context, deadline), var16);
-            var template = SqlSyntax.dialectTemplate(context);
-            if (template != null) var18 = CompletionChoices.withSyntax(List.of(template), var18, var16);
-         }
-         if (statement != null && System.nanoTime() < deadline) {
-            var call = SqlCompletionContext.functionCall(statement.sql(), statement.cursor());
-            if (call != null) {
-               var execution = editor.getExecutionContext();
-               var capabilities = DatabaseCapabilities.snapshot(var1.connection(), execution, var1.dialect(),
-                  List.of(), call.name(), metadataReady);
-               var signature = capabilities.arguments(call);
-               if (signature != null) {
-                  var arguments = new java.util.ArrayList<CompletionChoices.Choice>();
-                  arguments.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
-                  int pending = 0;
-                  var context = PredictionEngine.context(var1.connection(), var1.dialect(), var1.schema(),
-                     statement.sql(), statement.cursor(), "");
-                  for (Object item : var18) {
-                     if (System.nanoTime() >= deadline) break;
-                     var choice = (CompletionChoices.Choice) item;
-                     if (choice.column() == null || choice.column().table() || choice.learned() != null
-                           || !PredictionEngine.validInsertion(context, choice.suffix())) continue;
-                     var info = HistoryCapture.INSPECTOR.cachedInfo(execution, choice.column());
-                     if (info == null) {
-                        if (pending++ < 8) HistoryCapture.INSPECTOR.inspect(execution, choice.column(),
-                           loaded -> { if (!loaded.typeName().isBlank()) metadataReady.run(); });
-                     } else if (signature.compatibility(info.typeName()) == DatabaseCapabilities.Compatibility.COMPATIBLE) {
-                        arguments.add(new CompletionChoices.Choice(choice.suffix(), choice.label() + "  ·  Compatible argument",
-                           null, true, choice.column(), 0, signature, choice.columnAlias()));
-                     }
-                  }
-                  var18 = CompletionChoices.withSyntax(arguments, var18, var16);
-               }
-            }
-         }
-         if (!predicateAliases.isEmpty()) var18 = CompletionChoices.withSyntax(predicateAliases, var18, var16);
-         AliasSuggestions.Site aliasSite = statement == null ? null : AliasSuggestions.detect(statement.sql(), statement.cursor());
-         if (aliasSite != null) {
-            var editorAliases = HistoryCapture.SEMANTICS.find(new SemanticAliases.Request(this.editor, var1.revision(), var3), this.metadataReady);
-            if (editorAliases.loadIfNeeded() != null) editorAliases.loadIfNeeded().run();
-            if (!editorAliases.names().isEmpty()) {
-               java.util.Set<String> used = new java.util.HashSet<>(aliasSite.used());
-               for (String name : editorAliases.names()) used.add(name.toLowerCase(java.util.Locale.ROOT));
-               aliasSite = new AliasSuggestions.Site(aliasSite.relation(), aliasSite.table(), aliasSite.prefix(),
-                  java.util.Set.copyOf(used), aliasSite.object(), aliasSite.tableStart(), aliasSite.tableEnd());
-            }
-            List<String> learnedAliases = HistoryCapture.HISTORY.learnedAliases(var1.connection(), aliasSite, var1.dialect(),
-               HistoryCapture.activeCatalog(editor.getExecutionContext()), var1.schema());
-            AliasSuggestions.Site currentAliasSite = aliasSite;
-            List<CompletionChoices.Choice> aliasChoices = AliasSuggestions.suggest(currentAliasSite, learnedAliases).stream()
-               .map(alias -> new CompletionChoices.Choice(alias.substring(currentAliasSite.prefix().length()), alias + "  ·  Alias", null, false))
-               .toList();
-            var18 = CompletionChoices.withSyntax(aliasChoices, var18, var16);
-         }
-         if (joinResult != null && !joinResult.names().isEmpty()) {
-            List<CompletionChoices.Choice> joins = joinResult.names().stream()
-               .map(condition -> {
-                  boolean key = condition.startsWith("F:");
-                  String[] parts = condition.substring(2).split("\t", -1);
-                  String text = JoinSuggestions.rightSide(parts[0], joinSite.leftExpression());
-                  String note = key && parts.length >= 5 ? JoinSuggestions.multiplicationNote(JoinSuggestions.Cardinality.valueOf(parts[2]),
-                     parts[3], parts[4], statement.sql()) : "";
-                  String indexed = key && parts.length >= 6 ? parts[5] : "";
-                  boolean virtual = key && parts.length >= 7 && parts[6].equals("virtual");
-                  String label = key ? (virtual ? "  ·  Virtual foreign key" : "  ·  Foreign key") + (parts.length > 1 ? " " + parts[1] : "") + (note.isEmpty() ? "" : "  ·  " + note)
-                        + (indexed.isEmpty() ? "" : "  ·  " + indexed)
-                     : "  ·  Similar columns (check)";
-                  return text == null ? null : new CompletionChoices.Choice(text, text + label, null, false);
-               }).filter(java.util.Objects::nonNull).toList();
-            var18 = CompletionChoices.withSyntax(joins, var18, var16);
-         }
-         var known = new java.util.ArrayList<String>(var8 == null ? List.of() : var8.names());
-         if (columnSources != null) sourceMetadata.forEach(source -> known.addAll(source.names()));
-         present(var1, var3, CompletionChoices.consistentCase(var18, var10.isEmpty() && columnSources != null ? columnSources.prefix() : var10,
-            known, var1.dialect()), var2, var9);
-   }
-
-   private List<CompletionChoices.Choice> validatedRule(EditorStatement statement, List<CompletionChoices.Choice> choices) {
-      return statement == null ? List.of() : PredictionPipeline.rule(statement.sql(), statement.cursor(), choices);
-   }
-
-   private void cancelPrediction() {
-      predictionGeneration++;
-      if (prediction != null) prediction.cancel(true);
-      if (prediction instanceof Runnable task) predictor.remove(task);
-      prediction = null;
-   }
-
-   private boolean currentPrediction(Context context, long generation) {
-      return enabled && widget != null && !widget.isDisposed() && generation == predictionGeneration
-         && PredictionEngine.current(generation, predictionGeneration, context, currentContext(), dismissed);
-   }
-
-   private void predict(Context editorContext, int modelOffset, EditorStatement statement,
-         SqlCompletionContext.Analysis analysis, List<String> verifiedNames, boolean completeMetadata, long deadline, SemanticAliases.Scope semantic,
-         boolean offerColumnPicker, List<CompletionChoices.Choice> foreignKeyGhost) {
-      if (System.nanoTime() >= deadline) {
-         trace(PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED, 0);
-         if (offerColumnPicker) openAutomaticColumnPicker(editorContext, modelOffset, statement);
-         else present(editorContext, modelOffset, foreignKeyGhost, false, false);
+      // An accepted remainder was verified for exactly this context and owns it.
+      if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), context, requested)) {
+         in.owned = List.of(acceptedRemainder.choice());
+         in.ownedType = Recommendation.Type.SEQUENCE;
+         publish(context, modelOffset, statement, analysis, in, false, false, deadline, null);
          return;
       }
+      if (statement != null && !nativeAssistActive && !(requested && automaticPicker && !valuePicker)) {
+         var values = knowledge.feedback().learnValues ? LiteralValues.suggestions(knowledge.index(), context.connection(),
+            context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis())
+            : List.<LiteralValues.Suggestion>of();
+         var offered = new java.util.ArrayList<CompletionChoices.Choice>();
+         for (var value : values) offered.add(new CompletionChoices.Choice(value.insertion(), value.value() + "  ·  Value", null, false));
+         for (var temporal : temporalChoices(context, statement))
+            if (offered.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) offered.add(temporal);
+         if (!offered.isEmpty()) {
+            in.owned = offered;
+            in.ownedType = Recommendation.Type.VALUE;
+            // One learned value is Ghost Text at the end of a line; anything else is the compact list.
+            boolean list = !(offered.size() == 1 && values.size() == 1 && !requested && context.endsLine());
+            if (list) {
+               automaticPickerRevision = -1L;
+               continuationContext = null;
+               cancelMetadata();
+               pickerContext = context;
+               automaticPicker = !requested || automaticPicker;
+               valuePicker = true;
+            }
+            publish(context, modelOffset, statement, analysis, in, list, false, deadline, null);
+            return;
+         }
+         if (valuePicker) {
+            closePicker();
+            render(context, modelOffset, null, null, false);
+            return;
+         }
+      }
+      var opening = PredictionPipeline.opening(analysis, context.prefix(), requested,
+         editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(context.connection()));
+      if (opening != null) {
+         automaticPickerRevision = -1L;
+         continuationContext = null;
+         cancelMetadata();
+         in.owned = requested ? opening : statement == null ? List.of()
+            : PredictionPipeline.rule(statement.sql(), statement.cursor(), opening);
+         publish(context, modelOffset, statement, analysis, in, requested, false, deadline, null);
+         return;
+      }
+      if (statement == null || analysis == null) {
+         automaticPickerRevision = -1L;
+         continuationContext = null;
+         render(context, modelOffset, null, requested ? List.of() : null, false);
+         return;
+      }
+
+      boolean continuingPicker = (analysis.target() != null && (!analysis.target().tableSearch() || automaticPicker)
+            || analysis.target() == null && automaticPicker
+               && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
+         && continuesPicker(continuationContext, context);
+      // 3.1.1 (#69): captured before the reset below; every automatic rule must see the typed revision, not only the dot rule.
+      boolean typedThisRevision = automaticPickerRevision == context.revision();
+      // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
+      String nextChar = context.offset() < widget.getCharCount() ? widget.getText(context.offset(), context.offset()) : "";
+      boolean identifierBoundary = context.endsLine() || !EditorPredictionEligibility.continuesName(nextChar);
+      boolean opens = !requested && identifierBoundary && !nativeAssistActive
+         && automaticList(typedThisRevision, analysis, context, statement, continuingPicker);
+      if (requested || !continuingPicker) {
+         automaticPickerRevision = -1L;
+         continuationContext = null;
+      }
+      if (opens) {
+         var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+         if (resolved != null) analysis = resolved;
+         pickerContext = context;
+         automaticPicker = true;
+         // Keys pressed before the list is drawn are treated as pressed against a pending list.
+         continuationContext = context;
+         automaticPickerRevision = context.revision();
+      }
+      boolean list = requested || opens;
+      if (!list && !context.endsLine()) {
+         trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
+         render(context, modelOffset, null, null, false);
+         return;
+      }
+      gather(in, context, modelOffset, statement, analysis, semantic, list);
+      publish(context, modelOffset, statement, analysis, in, list, true, deadline, semantic);
+   }
+
+   /** Whether typing opens the compact list here: a surface rule, independent of what the list will hold. */
+   private boolean automaticList(boolean typedThisRevision, SqlCompletionContext.Analysis analysis, Context context,
+         EditorStatement statement, boolean continuingPicker) {
+      if (EditorPredictionEligibility.automaticColumnPicker(false, false, typedThisRevision, analysis, context.prefix(),
+            continuingPicker)) return true;
+      String left = statement.sql().substring(0, statement.cursor());
+      var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
+      var sources = SqlCompletionContext.columnSources(statement.sql(), statement.cursor());
+      return EditorPredictionEligibility.automaticNameList(false, false, typedThisRevision, resolved, left)
+         || EditorPredictionEligibility.automaticSourceList(false, false, typedThisRevision, sources, left)
+         || EditorPredictionEligibility.automaticEmptySlot(false, false, typedThisRevision, resolved, sources, left,
+            SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
+   }
+
+   /** Reads metadata, history and dialect facts already in memory into {@code in} and schedules the missing loads. */
+   private void gather(RecommendationOrchestrator.Inputs in, Context context, int modelOffset, EditorStatement statement,
+         SqlCompletionContext.Analysis analysis, SemanticAliases.Scope semantic, boolean list) {
+      var knowledge = HistoryCapture.KNOWLEDGE;
+      var execution = editor.getExecutionContext();
+      var dialect = editor.getSQLDialect();
+      var scope = new KnowledgeEngine.Scope(context.connection(), context.dialect(),
+         HistoryCapture.activeCatalog(execution), context.schema());
+      var site = analysis.syntax();
+      var target = analysis.target();
+      var predicateAliases = CompletionChoices.predicateAliases(analysis);
+      var visible = analysis.visibleAliases();
+      if (semantic != null && !predicateAliases.isEmpty()) {
+         visible = visible.stream().filter(alias -> semantic.aliases().stream().anyMatch(alias::equalsIgnoreCase)).toList();
+         predicateAliases = CompletionChoices.predicateAliases(new SqlCompletionContext.Analysis(target, site, visible));
+      }
+      in.visibleAliases = list ? visible : List.of();
+      // A single visible alias right after WHERE is offered inline.
+      if (!predicateAliases.isEmpty() && analysis.visibleAliases().size() == 1 && site != null && (site.prefix().equalsIgnoreCase("WHERE")
+            || site.prefix().isEmpty() && EditorPredictionEligibility.endsWithWhere(statement.sql(), statement.cursor())))
+         in.aliasRule = PredictionPipeline.rule(statement.sql(), statement.cursor(), predicateAliases);
+      // Learned line continuations: only at the end of a line.
+      List<SqlHistory.Suggestion> continuations = !list || !context.endsLine() || site == null && target == null
+            || !predicateAliases.isEmpty() ? List.of()
+         : knowledge.recentContinuations(context.connection(), statement.historyPrefix());
+      if (target == null || !target.tableSearch()) in.continuations = continuations;
+      String learnedToken = continuations.isEmpty() ? null : SqlHistory.firstToken(continuations.getFirst().suffix());
+
+      var names = target == null ? null
+         : HistoryCapture.METADATA.find(context.connection(), execution, target, learnedToken, metadataReady);
+      // #54: in the list only, tables and views found by a fragment of their name.
+      var fragments = list && target != null && target.tableSearch()
+         ? HistoryCapture.METADATA.fragments(context.connection(), execution, target, metadataReady) : null;
+      // 3.1.1 (#68): schemas in an unqualified relation slot.
+      var schemas = list && target != null && target.tableSearch() && target.schema() == null
+         ? HistoryCapture.METADATA.schemas(context.connection(), execution, target, context.dialect(), metadataReady,
+            EditorPredictionEligibility.schemaDiscovery(automaticPicker, target.prefix())) : null;
+      var joinSite = !list && nativeAssistActive ? new JoinSuggestions.Query(List.of(), null)
+         : JoinSuggestions.query(statement.sql().substring(0, statement.cursor()));
+      var joins = joinSite.sites().isEmpty() ? null
+         : HistoryCapture.METADATA.findJoin(context.connection(), execution, joinSite.sites(), metadataReady);
+      // #33: an unqualified column with two or more visible relations lists each relation's columns.
+      var columnSources = list && target == null ? SqlCompletionContext.listSources(statement.sql(), statement.cursor()) : null;
+      List<MetadataSuggestions.Result> sourceMetadata = columnSources == null ? List.of() : columnSources.sources().stream()
+         .map(source -> HistoryCapture.METADATA.find(context.connection(), execution, new SqlCompletionContext.Target(source.relation(),
+            null, columnSources.prefix().replace("\"", ""), source.localColumns()), null, metadataReady))
+         .toList();
+
+      var aliasSite = AliasSuggestions.detect(statement.sql(), statement.cursor());
+      MetadataSuggestions.Result aliasMetadata = null;
+      if (aliasSite != null && list) {
+         var editorAliases = HistoryCapture.SEMANTICS.find(new SemanticAliases.Request(editor, context.revision(), modelOffset),
+            metadataReady);
+         if (editorAliases.loadIfNeeded() != null) editorAliases.loadIfNeeded().run();
+         if (!editorAliases.names().isEmpty()) {
+            var used = new java.util.HashSet<>(aliasSite.used());
+            for (String name : editorAliases.names()) used.add(name.toLowerCase(java.util.Locale.ROOT));
+            aliasSite = new AliasSuggestions.Site(aliasSite.relation(), aliasSite.table(), aliasSite.prefix(),
+               java.util.Set.copyOf(used), aliasSite.object(), aliasSite.tableStart(), aliasSite.tableEnd());
+         }
+         in.declaration = aliasSite;
+         in.learnedAliases = knowledge.aliases(scope, aliasSite);
+      } else if (aliasSite != null) {
+         // Without a list only a learned alias of a verified table is offered.
+         var learned = knowledge.aliases(scope, aliasSite);
+         var relation = aliasSite.object();
+         var defaults = execution == null || execution.getContextDefaults() == null ? null
+            : execution.getContextDefaults().getCachedDefault();
+         String activeCatalog = defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
+         if (!learned.isEmpty() && relation != null && (relation.catalog() == null || (relation.catalog().quoted()
+               ? relation.catalog().key().equals(activeCatalog) : relation.catalog().key().equalsIgnoreCase(activeCatalog)))) {
+            String table = relation.table().quoted() ? "\"" + relation.table().text().replace("\"", "\"\"") + "\""
+               : relation.table().text();
+            aliasMetadata = HistoryCapture.METADATA.find(context.connection(), execution,
+               new SqlCompletionContext.Target(null, relation.schema(), table, null), null, metadataReady);
+            var aliases = AliasSuggestions.learned(aliasSite, learned, semantic == null ? List.of() : semantic.aliases(),
+               aliasMetadata.names(), aliasMetadata.complete());
+            if (!aliases.isEmpty()) {
+               String alias = aliases.getFirst();
+               in.aliasRule = PredictionPipeline.rule(statement.sql(), statement.cursor(), List.of(new CompletionChoices.Choice(
+                  alias.substring(aliasSite.prefix().length()), alias + "  ·  Alias", null, false)));
+            }
+         }
+      }
+
+      var loads = new java.util.ArrayList<Runnable>();
+      for (var result : java.util.Arrays.asList(fragments, schemas, joins, aliasMetadata))
+         if (result != null && result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
+      for (var result : sourceMetadata) if (result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
+      // The queue is newest-first: the caret target's lookup is submitted last so that it is sent first.
+      if (names != null && names.loadIfNeeded() != null) loads.add(names.loadIfNeeded());
+      if (!loads.isEmpty()) {
+         loadMetadata = () -> {
+            if (context.equals(currentContext())) loads.forEach(Runnable::run);
+         };
+         display.timerExec(METADATA_DELAY_MS, metadataTimer);
+      }
+
+      if (names != null) {
+         in.names = names.names();
+         in.namesComplete = names.complete();
+         in.namesPending = names.loadIfNeeded() != null;
+      }
+      if (fragments != null) {
+         in.fragments = fragments.names();
+         in.fragmentsPending = fragments.loadIfNeeded() != null;
+      }
+      if (schemas != null) {
+         in.schemas = schemas.names();
+         in.schemasPending = schemas.loadIfNeeded() != null;
+      }
+      // #86 (ADR-001): saved table names of an opted-in connection; each is checked live before it is inserted.
+      if (list && target != null && target.tableSearch())
+         in.saved = HistoryCapture.METADATA.saved(context.connection(), execution, target, metadataReady);
+      in.sources = columnSources;
+      in.sourceNames = sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList();
+      in.sourcesPending = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
+      if (joins != null) {
+         in.joins = joins.names();
+         in.joinsPending = joins.loadIfNeeded() != null;
+         in.leftExpression = joinSite.leftExpression();
+         // #18: only a single foreign key is offered inline.
+         String foreignKey = in.joinsPending ? null : JoinSuggestions.inlinePredicate(joins.names(), joinSite.leftExpression());
+         if (foreignKey != null) in.joinRule = PredictionPipeline.rule(statement.sql(), statement.cursor(),
+            List.of(new CompletionChoices.Choice(foreignKey, foreignKey + "  ·  Foreign key", null, false)));
+      }
+      if (site != null && site.slot() == SqlSyntax.Slot.START)
+         in.statementKeywords = List.copyOf(dialect.getCompletionStatementKeywords());
+      if (site != null && site.slot() == SqlSyntax.Slot.EXPRESSION && !site.prefix().isEmpty())
+         in.dialectMatches = List.copyOf(dialect.getMatchedKeywords(site.prefix()));
+      in.statementStarts = knowledge.statementStarts(context.connection());
+      if (site != null && SqlSyntax.dialectTemplatePrefix(site.prefix())) {
+         var template = SqlSyntax.dialectTemplate(PredictionEngine.context(context.connection(), context.dialect(), context.schema(),
+            statement.sql(), statement.cursor(), ""));
+         if (template != null) in.templateRule = List.of(template);
+      }
+      in.capabilities = DatabaseCapabilities.snapshot(context.connection(), execution, context.dialect(),
+         list && site != null && site.prefix().length() >= 2 ? List.copyOf(dialect.getFunctions()) : List.of(),
+         site == null ? "" : site.prefix(), metadataReady);
+      in.arguments = arguments(context, statement, target, columnSources, in);
+      in.snippets = list && !automaticPicker;
+   }
+
+   /** The signature of the call around the caret, with the column types already cached; missing ones are loaded. */
+   private IdentifierProvider.Arguments arguments(Context context, EditorStatement statement, SqlCompletionContext.Target target,
+         SqlCompletionContext.Sources sources, RecommendationOrchestrator.Inputs in) {
+      var call = SqlCompletionContext.functionCall(statement.sql(), statement.cursor());
+      if (call == null) return IdentifierProvider.Arguments.NONE;
+      var execution = editor.getExecutionContext();
+      var signature = DatabaseCapabilities.snapshot(context.connection(), execution, context.dialect(), List.of(), call.name(),
+         metadataReady).arguments(call);
+      if (signature == null) return IdentifierProvider.Arguments.NONE;
+      var refs = new java.util.ArrayList<ColumnInspector.Ref>();
+      if (target != null && target.relation() != null && target.localColumns() == null)
+         for (String name : in.names) refs.add(new ColumnInspector.Ref(target.relation(), name));
+      if (sources != null)
+         for (int i = 0; i < in.sourceNames.size(); i++)
+            for (String name : in.sourceNames.get(i)) refs.add(new ColumnInspector.Ref(sources.sources().get(i).relation(), name));
+      var types = new java.util.HashMap<ColumnInspector.Ref, String>();
+      int pending = 0;
+      for (var ref : refs) {
+         var info = HistoryCapture.INSPECTOR.cachedInfo(execution, ref);
+         if (info != null) types.put(ref, info.typeName());
+         else if (pending++ < 8) HistoryCapture.INSPECTOR.inspect(execution, ref,
+            loaded -> { if (!loaded.typeName().isBlank()) metadataReady.run(); });
+      }
+      return new IdentifierProvider.Arguments(signature, types::get);
+   }
+
+   /** Runs the orchestrator off the UI thread and renders its snapshot if this revision is still current. */
+   private void publish(Context context, int modelOffset, EditorStatement statement, SqlCompletionContext.Analysis analysis,
+         RecommendationOrchestrator.Inputs in, boolean list, boolean predict, long deadline, SemanticAliases.Scope semantic) {
       long generation = predictionGeneration;
       long traceId = diagnosticId, traceStart = diagnosticStart;
-      String dialect = editorContext.dialect();
-      String schema = editorContext.schema();
-      String catalog = editorContext.catalog();
-      String statementId = (modelOffset - statement.cursor()) + ":" + catalog + "\0" + schema;
-      List<String> keywords = analysis.syntax() == null || analysis.syntax().prefix().isBlank() ? List.of()
-         : List.copyOf(editor.getSQLDialect().getMatchedKeywords(analysis.syntax().prefix()));
-      var capabilities = DatabaseCapabilities.snapshot(editorContext.connection(), editor.getExecutionContext(), dialect,
-         List.of(), analysis.syntax() == null ? "" : analysis.syntax().prefix(), metadataReady);
-      var scopeSnapshot = MetadataSuggestions.scope(editorContext.connection(), editor.getExecutionContext());
+      var familiar = list && in.owned == null
+         ? HistoryCapture.KNOWLEDGE.familiarity(context.connection(), viewer.getDocument(), modelOffset) : Familiarity.NONE;
+      var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
+      var graph = HistoryCapture.KNOWLEDGE.relations(context.connection());
+      String sql = statement == null ? "" : statement.sql();
+      int cursor = statement == null ? 0 : statement.cursor();
+      // Learned and statistical continuations: only at the end of a line.
+      var inline = predict && context.endsLine() && statement != null
+         ? SqlCompletionContext.analyzeStatement(sql, cursor, false) : null;
+      List<String> keywords = inline == null || inline.syntax() == null || inline.syntax().prefix().isBlank() ? List.of()
+         : List.copyOf(editor.getSQLDialect().getMatchedKeywords(inline.syntax().prefix()));
       var previous = previousPrediction;
-      var names = List.copyOf(verifiedNames);
-      var graph = HistoryCapture.GRAPH.snapshotGraph(editorContext.connection());
+      String prefix = partial(sql, cursor, analysis, in.sources);
+      String typed = context.offset() > 0 ? widget.getText(context.offset() - 1, context.offset() - 1) : "";
       var ui = display;
       prediction = predictor.submit(() -> {
-         var response = PredictionPipeline.predict(new PredictionPipeline.Request(editorContext.connection(), dialect, catalog, schema,
-            statement.sql(), statement.cursor(), statement.completeStart(), statementId, analysis, names, completeMetadata, semantic,
-            keywords, capabilities, current -> HistoryCapture.METADATA.cached(scopeSnapshot, current), graph, HistoryCapture.ENGINE,
-            previous, deadline, offerColumnPicker, System.currentTimeMillis(), traceId, editorContext.revision(), traceStart));
-         var context = response.context();
-         var result = response.result();
-         var missing = response.missing();
+         // A list is complete; replay and the model always work within the time budget.
+         long limit = deadline == Long.MAX_VALUE
+            ? System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS) : deadline;
+         String function = "";
+         if (inline != null && in.capabilities != null) {
+            in.sequence = new SequenceProvider(new PredictionPipeline.Request(context.connection(), context.dialect(),
+               context.catalog(), context.schema(), sql, cursor, statement.completeStart(),
+               (modelOffset - cursor) + ":" + context.catalog() + "\0" + context.schema(), inline, List.copyOf(in.names),
+               in.namesComplete, semantic, keywords, in.capabilities, current -> HistoryCapture.METADATA.cached(scope, current),
+               graph, HistoryCapture.ENGINE, previous, limit, false, System.currentTimeMillis(), traceId, context.revision(),
+               traceStart));
+            var engine = PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
+            if (engine != null) function = in.capabilities.best(engine, limit);
+         }
+         var request = new Recommendation.Context(context.revision(),
+            Objects.hash(context.connection(), context.catalog(), context.schema()), context.connection(), context.dialect(),
+            context.catalog(), context.schema(), sql, cursor, prefix, analysis, familiar, list, list ? Long.MAX_VALUE : limit);
+         var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(request,
+            new RecommendationOrchestrator.Rules(list, list ? LIST_LIMIT : 0, context.endsLine(),
+               EditorPredictionEligibility.continuesName(typed), function));
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
          ui.asyncExec(() -> {
-            if (!currentPrediction(editorContext, generation)) {
-               PredictionDiagnostics.record(traceId, editorContext.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
+            if (!currentPrediction(context, generation)) {
+               PredictionDiagnostics.record(traceId, context.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                   PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                return;
             }
-            Runnable replayMetadataReady = () -> {
-               if (!ui.isDisposed()) ui.asyncExec(() -> {
-                  if (currentPrediction(editorContext, generation)) scheduleRefresh();
-               });
-            };
-            boolean loadingReplayMetadata = false;
-            for (var need : missing) {
-               var metadata = HistoryCapture.METADATA.find(editorContext.connection(), editor.getExecutionContext(),
-                  need, null, replayMetadataReady);
-               if (metadata.loadIfNeeded() != null) {
-                  loadingReplayMetadata = true;
-                  metadata.loadIfNeeded().run();
-               }
+            if (in.sequence != null) loadReplayMetadata(context, generation, in.sequence.missing());
+            var top = offer.inline();
+            var result = top == null || in.sequence == null ? null : in.sequence.result(top.insertion());
+            var engine = result == null ? null
+               : PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
+            previousPrediction = engine == null ? null : new PredictionEngine.Previous(engine, result);
+            List<CompletionChoices.Choice> rows = null;
+            if (list) {
+               rows = new java.util.ArrayList<>();
+               var signature = in.arguments.signature();
+               // The signature heads the list; it inserts nothing, so it is no candidate.
+               if (signature != null) rows.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
+               for (var row : offer.rows()) rows.add(RecommendationOrchestrator.choice(row));
             }
-            if (result.insertionText().isEmpty()) {
-               previousPrediction = null;
-               if (offerColumnPicker && !loadingReplayMetadata) {
-                  openAutomaticColumnPicker(editorContext, modelOffset, statement);
-               } else {
-                  if (offerColumnPicker) automaticPickerRevision = editorContext.revision();
-                  // History did not continue here: a single verified foreign key may (#18).
-                  present(editorContext, modelOffset, offerColumnPicker ? List.of() : foreignKeyGhost, false, false);
-               }
-            } else {
-               continuationContext = null;
-               automaticPickerRevision = -1L;
-               previousPrediction = new PredictionEngine.Previous(context, result);
-               present(editorContext, modelOffset, List.of(new CompletionChoices.Choice(
-                  result.insertionText(), result.insertionText(), null, false)), false, false);
-            }
+            boolean loading = in.namesPending || in.fragmentsPending || in.schemasPending || in.joinsPending || in.sourcesPending;
+            render(context, modelOffset, top == null ? null : RecommendationOrchestrator.choice(top), rows, loading);
          });
       });
    }
 
-   /** Learned literal values: one candidate as Ghost Text, several in the compact list; false when the caret is not at a value. */
-   private boolean offerValues(Context context, boolean explicit, int modelOffset, EditorStatement statement) {
-      if (statement == null || nativeAssistActive || explicit && automaticPicker && !valuePicker) return false;
-      var values = HistoryCapture.FEEDBACK.learnValues ? LiteralValues.suggestions(HistoryCapture.INDEX, context.connection(),
-         context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis())
-         : List.<LiteralValues.Suggestion>of();
-      var choices = new java.util.ArrayList<CompletionChoices.Choice>();
-      for (var value : values) choices.add(new CompletionChoices.Choice(value.insertion(), value.value() + "  ·  Value", null, false));
-      for (var temporal : temporalChoices(context, statement))
-         if (choices.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) choices.add(temporal);
-      if (choices.isEmpty()) {
-         if (!valuePicker) return false;
-         closePicker();
-         present(context, modelOffset, List.of(), false, false);
-         return true;
+   /** The partial token before the caret, as the providers' replacing rows count it. */
+   private static String partial(String sql, int cursor, SqlCompletionContext.Analysis analysis, SqlCompletionContext.Sources sources) {
+      String prefix = analysis != null && analysis.target() != null ? analysis.target().prefix()
+         : sources != null ? sources.prefix() : analysis != null && analysis.syntax() != null ? analysis.syntax().prefix() : "";
+      return sql.substring(0, cursor).endsWith(prefix) ? prefix : "";
+   }
+
+   private void loadReplayMetadata(Context context, long generation, java.util.Set<SqlCompletionContext.Target> missing) {
+      var ui = display;
+      Runnable ready = () -> {
+         if (!ui.isDisposed()) ui.asyncExec(() -> {
+            if (currentPrediction(context, generation)) scheduleRefresh();
+         });
+      };
+      for (var need : missing) {
+         var metadata = HistoryCapture.METADATA.find(context.connection(), editor.getExecutionContext(), need, null, ready);
+         if (metadata.loadIfNeeded() != null) metadata.loadIfNeeded().run();
       }
-      if (choices.size() == 1 && values.size() == 1 && !explicit && context.endsLine()) {
-         present(context, modelOffset, choices, false, false);
-         return true;
-      }
-      automaticPickerRevision = -1L;
-      continuationContext = null;
-      cancelMetadata();
-      pickerContext = context;
-      automaticPicker = !explicit || automaticPicker;
-      valuePicker = true;
-      present(context, modelOffset, choices, true, false);
-      return true;
    }
 
    /**
@@ -967,65 +862,38 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          .toList();
    }
 
-   /** #120: a list that stays open while a name is typed keeps the inline continuation too. */
-   private void predictBesideList(Context context, int modelOffset, EditorStatement statement, long deadline,
-         SemanticAliases.Scope semantic) {
-      var analysis = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), false);
-      if (!context.endsLine() || nativeAssistActive || analysis == null) return;
-      var names = analysis.target() == null ? null : HistoryCapture.METADATA.find(context.connection(),
-         editor.getExecutionContext(), analysis.target(), null, metadataReady);
-      predict(context, modelOffset, statement, analysis, names == null ? List.of() : names.names(),
-         names != null && names.complete(), deadline, semantic, false, List.of());
+   private void cancelPrediction() {
+      predictionGeneration++;
+      if (prediction != null) prediction.cancel(true);
+      if (prediction instanceof Runnable task) predictor.remove(task);
+      prediction = null;
    }
 
-   private void openAutomaticColumnPicker(Context context, int modelOffset, EditorStatement statement) {
-      if (nativeAssistActive) {
-         present(context, modelOffset, List.of(), false, false);
-         return;
-      }
-      pickerContext = context;
-      automaticPicker = true;
-      refreshResolved(context, true, modelOffset, statement,
-         SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
+   private boolean currentPrediction(Context context, long generation) {
+      return enabled && widget != null && !widget.isDisposed() && generation == predictionGeneration
+         && PredictionEngine.current(generation, predictionGeneration, context, currentContext(), dismissed);
    }
 
-   private void present(Context context, int modelOffset, List<CompletionChoices.Choice> candidates, boolean pickerOpen, boolean loading) {
-      if (pickerOpen) {
-         // #120: the list and the inline continuation are shown together; an inline one that is still current is not hidden by the list.
-         CompletionChoices.Choice inline = CompletionChoices.inlineBesideList(candidates, context.offset() > 0
-            && EditorPredictionEligibility.continuesName(widget.getText(context.offset() - 1, context.offset() - 1)));
-         // A predicted continuation already drawn here outranks a name completion, whichever of the two arrives first.
-         boolean current = preview != null && preview.context().equals(context);
-         if (inline != null && !(current && inline.identifier() && !preview.choice().identifier())) show(context, inline, modelOffset);
-         else if (!current) clearPreview();
+   /**
+    * Draws one snapshot on both surfaces: {@code inline} (null for none) and {@code rows} (null without a list). The
+    * picker keeps the row the user selected across updates.
+    */
+   private void render(Context context, int modelOffset, CompletionChoices.Choice inline, List<CompletionChoices.Choice> rows,
+         boolean loading) {
+      if (inline != null) show(context, inline, modelOffset);
+      else clearPreview();
+      if (rows != null) {
          // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
-         if (automaticPicker && !loading && candidates.stream().noneMatch(CompletionChoices.Choice::identifier)) {
+         if (automaticPicker && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier)) {
             closePicker();
             return;
          }
-         showPicker(context, candidates, loading);
+         showPicker(context, rows, loading);
          return;
       }
-      // #146: an inline result that arrives after the list of this caret is drawn beside it; an empty one removes nothing.
-      if (picker != null && context.equals(pickerContext)) {
-         if (!candidates.isEmpty()) show(context, candidates.getFirst(), modelOffset);
-         return;
-      }
-      CompletionChoices.Choice previous =
-         choices != null && choices.context().equals(context) && selected > 0 && selected < choices.choices().size()
-            ? choices.choices().get(selected) : null;
-      choices = candidates.isEmpty() ? null : new ChoicesAt(context, modelOffset, candidates);
-      selected = Math.max(0, CompletionChoices.selectionIndex(candidates, previous));
-      if (choices == null) clearPreview();
-      else showChoice();
-      trace(candidates.isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE
+      trace(inline == null ? PredictionDiagnostics.Outcome.NO_CANDIDATE
          : preview == null ? PredictionDiagnostics.Outcome.UI_SUPPRESSED
-         : PredictionDiagnostics.Outcome.DELIVERED, candidates.size());
-   }
-
-   private void showChoice() {
-      CompletionChoices.Choice var1 = this.choices.choices().get(this.selected);
-      this.show(this.choices.context(), var1, this.choices.modelOffset());
+         : PredictionDiagnostics.Outcome.DELIVERED, inline == null ? 0 : 1);
    }
 
    private EditorStatement editorStatement(int modelOffset) {
@@ -1622,8 +1490,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.closePicker();
       this.continuationContext = null;
       this.automaticPickerRevision = -1L;
-      this.choices = null;
-      this.selected = 0;
       this.cancelMetadata();
       this.clearPreview();
    }
@@ -1700,9 +1566,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       } catch (RuntimeException ignored) {
          // Optional: completion has already been inserted.
       }
-   }
-
-   private record ChoicesAt(GhostTextAddIn.Context context, int modelOffset, List<CompletionChoices.Choice> choices) {
    }
 
    /**

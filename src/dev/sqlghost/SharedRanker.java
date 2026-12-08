@@ -13,7 +13,11 @@ import java.util.regex.Pattern;
  */
 final class SharedRanker {
    /** Initial hand-set weights, NOT tuned. Tune on training workloads only and validate on holdouts. */
-   static final double CONTEXT = .20, LEXICAL = .15, VERIFIED = .35, LEARNED = .30, EDIT_UTILITY = .02;
+   static final double CONTEXT = .20, LEXICAL = .25, VERIFIED = .35, LEARNED = .30, EDIT_UTILITY = .02;
+   /** The caret asks for exactly this kind of edit (join, alias, template, ungrouped expressions): ahead of plain columns. */
+   static final double EXPECTED = .35;
+   /** The identifier typed in full stays first. */
+   static final double EXACT = .5;
    /** Recency/frequency evidence. */
    static final double DOCUMENT = .03, SESSION = .03, EXECUTED = .05, ACCEPTED = .04;
    /** A grammatical edit is much weaker proof than a verified one; UNKNOWN is none. */
@@ -25,8 +29,8 @@ final class SharedRanker {
 
    private static final Pattern PLACEHOLDER = Pattern.compile("NUMBER|STRING|ALIAS_[0-9]+");
 
-   private static final Comparator<Recommendation> ORDER = Comparator.comparingDouble(SharedRanker::score).reversed()
-      .thenComparing(Recommendation::verification, Comparator.reverseOrder())
+   private static final Comparator<Recommendation> TIES = Comparator
+      .comparing(Recommendation::verification, Comparator.reverseOrder())
       .thenComparing(Recommendation::freshness, Comparator.reverseOrder())
       .thenComparingInt(candidate -> candidate.insertion().length())
       .thenComparing(Recommendation::insertion)
@@ -39,8 +43,14 @@ final class SharedRanker {
       byProvider.forEach((name, batch) -> { if (batch.pending()) pending.add(name); });
       // One parse per distinct replaced length.
       var sites = new HashMap<Integer, Optional<PredictionEngine.SQLContext>>();
-      var ranked = CandidatePool.merge(byProvider.values(), context.prefix()).stream()
-         .filter(candidate -> safe(context, candidate, sites)).sorted(ORDER).limit(LIMIT).toList();
+      var safe = CandidatePool.merge(byProvider.values(), context.prefix()).stream()
+         .filter(candidate -> safe(context, candidate, sites)).toList();
+      // #147: a function never ranks above a column of the queried tables.
+      double lowestColumn = safe.stream().filter(candidate -> candidate.choice() != null && candidate.choice().column() != null
+            && !candidate.choice().column().table()).mapToDouble(SharedRanker::score).min().orElse(Double.POSITIVE_INFINITY);
+      var ranked = safe.stream().sorted(Comparator.<Recommendation>comparingDouble(candidate -> candidate.type() == Recommendation.Type.FUNCTION
+            ? Math.min(score(candidate), lowestColumn - 1e-9) : score(candidate)).reversed().thenComparing(TIES))
+         .limit(LIMIT).toList();
       return new Recommendation.Snapshot(context.revision(), context.scopeEpoch(), ranked,
          java.util.Collections.unmodifiableSet(pending));
    }
@@ -54,7 +64,18 @@ final class SharedRanker {
       };
       return CONTEXT * s.syntaxContext() + LEXICAL * s.lexicalMatch() + VERIFIED * verified + LEARNED * s.modelConfidence()
          + DOCUMENT * s.documentUse() + SESSION * s.sessionUse() + EXECUTED * s.executionHistory() + ACCEPTED * s.acceptedHistory()
-         + EDIT_UTILITY * Math.min(s.editUtility(), UTILITY_CAP) / UTILITY_CAP;
+         + EDIT_UTILITY * Math.min(s.editUtility(), UTILITY_CAP) / UTILITY_CAP
+         + (expected(candidate) ? EXPECTED : 0)
+         + (s.lexicalMatch() == 1 && candidate.choice() != null && candidate.choice().identifier() ? EXACT : 0);
+   }
+
+   private static boolean expected(Recommendation candidate) {
+      return switch (candidate.type()) {
+         case JOIN, ALIAS -> true;
+         case SNIPPET -> candidate.choice() != null && !SqlSnippets.is(candidate.choice());
+         case SEQUENCE -> candidate.choice() != null && candidate.sources().equals(java.util.Set.of(Recommendation.Source.DOCUMENT));
+         default -> false;
+      };
    }
 
    /**
@@ -66,9 +87,12 @@ final class SharedRanker {
       String insertion = candidate.insertion();
       int replaced = candidate.replaced(), cursor = context.cursor();
       if (insertion.isBlank() || replaced < 0 || replaced > context.prefix().length() || replaced > cursor) return false;
+      // A learned or temporal value stands inside or right of a literal; LiteralValues already checked its right context.
+      if (candidate.type() == Recommendation.Type.VALUE) return true;
+      boolean name = candidate.choice() != null && candidate.choice().identifier();
       for (var word : HistoryIndex.tokenize(insertion)) {
          if (word.token().equals(";")) return false;
-         if (candidate.type() != Recommendation.Type.SNIPPET
+         if (candidate.type() != Recommendation.Type.SNIPPET && !name
                && PLACEHOLDER.matcher(insertion.substring(word.start(), word.end())).matches()) return false;
       }
       String right = context.sql().substring(cursor);

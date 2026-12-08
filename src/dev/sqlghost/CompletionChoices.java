@@ -259,33 +259,6 @@ final class CompletionChoices {
       }
    }
 
-   static List<CompletionChoices.Choice> withSyntax(List<CompletionChoices.Choice> var0, List<CompletionChoices.Choice> var1, int var2) {
-      if (!var1.isEmpty() && var0.size() < var2) {
-         ArrayList<Choice> var3 = new ArrayList<>(var0);
-
-         for (CompletionChoices.Choice var5 : var1) {
-            if (var3.stream().noneMatch(var1x -> var1x.suffix().equalsIgnoreCase(var5.suffix()))) {
-               var3.add(var5);
-               if (var3.size() == var2) {
-                  break;
-               }
-            }
-         }
-
-         return List.copyOf(var3);
-      } else {
-         return var0;
-      }
-   }
-
-   /** #147: functions go ahead of the list, but never ahead of a column of the queried tables. */
-   static List<Choice> afterColumns(List<Choice> list, List<Choice> functions, int limit) {
-      int after = 0;
-      for (int index = 0; index < list.size(); index++)
-         if (list.get(index).column() != null && list.get(index).column().column() != null) after = index + 1;
-      return withSyntax(withSyntax(list.subList(0, after), functions, limit), list.subList(after, list.size()), limit);
-   }
-
    static List<CompletionChoices.Choice> filter(List<CompletionChoices.Choice> var0, String var1) {
       String var2 = var1.strip().toLowerCase(Locale.ROOT);
       if (var2.isEmpty()) {
@@ -400,17 +373,6 @@ final class CompletionChoices {
          return suffix.equals(choice.suffix()) ? choice
             : new Choice(suffix, typed + suffix + rest, choice.learned(), true, ref, choice.cursorBack(), choice.function(), choice.columnAlias());
       }).toList();
-   }
-
-   /**
-    * #120, #146: what is drawn inline beside a list: its learned continuation, else, once part of a name is typed, the
-    * completion of that name by the first row. Null when there is neither; rows that replace typed text are list only.
-    */
-   static Choice inlineBesideList(List<Choice> list, boolean typedName) {
-      for (Choice choice : list)
-         if (choice.learned() != null && !choice.identifier() && choice.replace() == 0 && !choice.suffix().isEmpty()) return choice;
-      Choice first = typedName && !list.isEmpty() ? list.getFirst() : null;
-      return first != null && first.identifier() && first.replace() == 0 && !first.suffix().isEmpty() ? first : null;
    }
 
    record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,

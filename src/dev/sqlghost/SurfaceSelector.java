@@ -10,7 +10,7 @@ import java.util.Optional;
  */
 final class SurfaceSelector {
    /** Initial, untuned. */
-   static final double INLINE_MIN_SCORE = .40, INLINE_MIN_MARGIN = .05;
+   static final double INLINE_MIN_SCORE = .25, INLINE_MIN_MARGIN = .05;
 
    private SurfaceSelector() {}
 
@@ -19,16 +19,25 @@ final class SurfaceSelector {
     * does not take its place.
     */
    static Optional<Recommendation> inline(Recommendation.Snapshot snapshot, Recommendation.Context context) {
+      return inline(snapshot, context, snapshot.ranked());
+   }
+
+   /** As above among {@code eligible}, a subsequence of the snapshot: only those may be drawn or rival one another. */
+   static Optional<Recommendation> inline(Recommendation.Snapshot snapshot, Recommendation.Context context,
+         List<Recommendation> eligible) {
       if (stale(snapshot, context)) return Optional.empty();
-      return snapshot.ranked().stream().filter(SurfaceSelector::appendable).findFirst()
-         .filter(top -> confident(top, snapshot.ranked()));
+      return eligible.stream().filter(SurfaceSelector::appendable).findFirst().filter(top -> confident(top, eligible));
    }
 
    static List<Recommendation> dropdown(Recommendation.Snapshot snapshot, Recommendation.Context context, int limit) {
       if (stale(snapshot, context)) return List.of();
       String typed = unquoted(context.prefix());
+      // Two spellings of one keyword or alias are one row; names may differ only by case and both stay.
+      var shown = new java.util.HashSet<String>();
       return snapshot.ranked().stream()
          .filter(candidate -> CompletionChoices.searchRank(typed, unquoted(result(candidate, context.prefix())), null) >= 0)
+         .filter(candidate -> shown.add(candidate.replaced() + "\0" + candidate.insertion().toLowerCase(Locale.ROOT))
+            || candidate.choice() != null && candidate.choice().identifier())
          .limit(limit).toList();
    }
 
@@ -42,7 +51,8 @@ final class SurfaceSelector {
          case TABLE, COLUMN, SCHEMA, JOIN -> true;
          default -> false;
       };
-      return candidate.replaced() == 0 && !savedName;
+      return candidate.replaced() == 0 && !savedName
+         && (candidate.choice() == null || !SqlSnippets.is(candidate.choice()));
    }
 
    /**

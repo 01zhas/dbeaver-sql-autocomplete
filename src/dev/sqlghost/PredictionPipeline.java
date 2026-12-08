@@ -8,8 +8,8 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * The background Ghost Text prediction: exact replay, normalized templates, verified functions and the statistical
- * model, in production order. The editor supplies its state; headless runners supply fixtures. No UI or JDBC access.
+ * Statement extraction, caret rules and the sources behind {@link SequenceProvider}: exact replay, normalized
+ * templates and the statistical model. The editor supplies its state; headless runners supply fixtures. No UI or JDBC access.
  */
 final class PredictionPipeline {
    private PredictionPipeline() {}
@@ -80,7 +80,7 @@ final class PredictionPipeline {
    }
 
    /**
-    * The sources of one request, shared by the first-hit {@link #predict} and by {@link SequenceProvider}, which asks
+    * The sources of one request, asked by {@link SequenceProvider}, which asks
     * every one. Each method runs one source; none decides whether another runs.
     */
    static final class Sources {
@@ -171,38 +171,40 @@ final class PredictionPipeline {
       }
    }
 
+   /**
+    * The inline result of the sequence sources alone, through the same pool, ranker and inline gate as the editor
+    * (#152); for headless replays. With {@code offerColumnPicker} only replayed history speaks.
+    */
    static Response predict(Request request) {
-      var sources = new Sources(request);
-      var context = sources.context;
-      long deadline = request.deadline();
-      var exact = sources.exact();
-      var source = exact != PredictionEngine.Result.EMPTY ? PredictionDiagnostics.Source.EXACT : PredictionDiagnostics.Source.NONE;
-      if (exact == PredictionEngine.Result.EMPTY) exact = sources.template();
-      if (exact != PredictionEngine.Result.EMPTY && source == PredictionDiagnostics.Source.NONE) source = PredictionDiagnostics.Source.TEMPLATE;
-      var learned = exact;
-      if (learned == PredictionEngine.Result.EMPTY && !request.offerColumnPicker()) {
-         String function = request.capabilities().best(context, deadline);
-         if (!function.isEmpty() && PredictionEngine.validInsertion(context, function)) {
-            learned = new PredictionEngine.Result(function, 1, List.of());
-            source = PredictionDiagnostics.Source.FUNCTION;
-         }
-      }
-      var result = learned != PredictionEngine.Result.EMPTY ? learned
-         : request.offerColumnPicker() ? PredictionEngine.Result.EMPTY
-         : sources.statistical();
-      if (source == PredictionDiagnostics.Source.NONE && !result.insertionText().isEmpty()) source = PredictionDiagnostics.Source.STATISTICAL;
-      if (result.insertionText().isEmpty() && !request.offerColumnPicker()) {
-         String fact = sources.grammarFact();
-         if (!fact.isEmpty()) {
-            result = new PredictionEngine.Result(fact, 1, List.of());
-            source = PredictionDiagnostics.Source.FUNCTION;
+      var sequence = new SequenceProvider(request);
+      var context = new Sources(request).context;
+      var result = PredictionEngine.Result.EMPTY;
+      var source = PredictionDiagnostics.Source.NONE;
+      if (context != null) {
+         var offer = new RecommendationOrchestrator(List.of(sequence)).offer(new Recommendation.Context(request.revision(), 0,
+               request.connection(), request.dialect(), request.catalog(), request.schema(), request.sql(), request.cursor(),
+               context.partialToken(), request.analysis(), Familiarity.NONE, false, request.deadline()),
+            new RecommendationOrchestrator.Rules(false, 0, true, false, request.capabilities().best(context, request.deadline())));
+         var top = offer.inline();
+         if (top != null) {
+            var sources = top.sources();
+            source = sources.contains(Recommendation.Source.EXACT_HISTORY) ? PredictionDiagnostics.Source.EXACT
+               : sources.contains(Recommendation.Source.TEMPLATE_HISTORY) ? PredictionDiagnostics.Source.TEMPLATE
+               : sources.contains(Recommendation.Source.STATISTICAL) ? PredictionDiagnostics.Source.STATISTICAL
+               : PredictionDiagnostics.Source.FUNCTION;
+            if (request.offerColumnPicker() && source != PredictionDiagnostics.Source.EXACT
+                  && source != PredictionDiagnostics.Source.TEMPLATE) source = PredictionDiagnostics.Source.NONE;
+            else {
+               result = sequence.result(top.insertion());
+               if (result == null) result = new PredictionEngine.Result(top.insertion(), 1, List.of());
+            }
          }
       }
       var outcome = Thread.currentThread().isInterrupted() ? PredictionDiagnostics.Outcome.CANCELLED
-         : System.nanoTime() >= deadline && result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED
+         : System.nanoTime() >= request.deadline() && result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.DEADLINE_EXCEEDED
          : context == null ? PredictionDiagnostics.Outcome.INVALID_CONTEXT
          : result.insertionText().isEmpty() ? PredictionDiagnostics.Outcome.NO_CANDIDATE : PredictionDiagnostics.Outcome.SUCCESS;
       PredictionDiagnostics.record(request.traceId(), request.revision(), outcome, source, -1, result.score(), request.traceStart());
-      return new Response(context, result, source, outcome, sources.missing);
+      return new Response(context, result, source, outcome, sequence.missing());
    }
 }
