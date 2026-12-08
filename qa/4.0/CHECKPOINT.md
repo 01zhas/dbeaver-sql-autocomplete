@@ -28,6 +28,7 @@ Second holdout VA-H2: 33 -> 37 of 51 (1.3x). Holdouts do not support 5x.
 10,000-line script installed: 17 vs 39 of 48; slow first round after opening in both versions (open issue).
 #165 (deleted saved names served from memory) fixed. Learning matrix and saved-name isolation tests added.
 Plan for candidate model and list ordering: ARCHITECTURE.md. Ghost and list will NOT share one score.
+Installed VA-01..05, 120, 139, 140, 143, 142, 142H, 142D pass on product source 1e29b94 (PostgreSQL, before #165).
 Lead next: #157 installed acceptance, database unavailable from startup, document
 growth installed, percentiles, native comparison, common candidate model and shared ranking,
 orchestrator extraction, diagnostics, TO-BE UML and report.
