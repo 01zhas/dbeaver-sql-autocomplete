@@ -92,8 +92,10 @@ sequenceDiagram
 ```
 
 Not yet as the contract describes:
-- The editor still gathers provider inputs, decides when a list opens, and picks the exclusive "owned" rows (accepted
-  remainder, values, statement opening); there is no context object layering L0-L3.
+- Routing (accepted remainder, values, statement opening, list opening) is `RecommendationOrchestrator.route` and
+  `SurfaceSelector`, tested headless by `ListRoutingTest`; `RequestContext` carries one captured request. The editor
+  still gathers provider inputs, starts metadata loads and applies the route to its widgets. Knowledge layers are read
+  through `KnowledgeEngine`, not snapshotted into the context. `EvalHarness` still mirrors the routing.
 - Inline eligibility depends on which provider supplied a candidate (`RecommendationOrchestrator.INLINE`), and beside a
   list the inline text may fall back to the first list row.
 - `PredictionPipeline.predict` remains as a headless driver; `opening` and `rule` are still called by the editor.

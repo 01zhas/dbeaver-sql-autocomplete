@@ -378,7 +378,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (var1 != null && !var1.equals(this.dismissed) && !mode.equals("off")
             && (mode.equals("auto") || var1.equals(pickerContext))) {
          if (this.pickerContext != null && !this.pickerContext.equals(var1)) {
-            if (automaticPicker && automaticPickerRevision == var1.revision() && continuesPicker(continuationContext, var1))
+            if (automaticPicker && automaticPickerRevision == var1.revision()
+                  && SurfaceSelector.continuesList(continuationContext, var1, valuePicker))
                this.pickerContext = var1;
             else this.closePicker();
          }
@@ -392,8 +393,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          EditorSnapshot snapshot = editorSnapshot(var3);
          if (var2 && !automaticPicker) {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
-            refreshResolved(var1, true, var3, statement, statement == null ? null
-               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), Long.MAX_VALUE, null);
+            refreshResolved(new RequestContext(var1, var3, statement, statement == null ? null
+               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true), null, true, Long.MAX_VALUE));
          } else if (snapshot != null && (var2 || EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor()))) {
             long generation = predictionGeneration;
             long traceId = diagnosticId, traceStart = diagnosticStart;
@@ -413,7 +414,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                }
                ui.asyncExec(() -> {
                   if (currentPrediction(var1, generation)) {
-                     refreshResolved(var1, var2, var3, statement, analysis, deadline, semantic);
+                     refreshResolved(new RequestContext(var1, var3, statement, analysis, semantic, var2, deadline));
                   } else PredictionDiagnostics.record(traceId, var1.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                      PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
                });
@@ -454,23 +455,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (parameterInfo != null) parameterInfo.hide();
    }
 
-   private boolean continuesPicker(Context before, Context after) {
-      return before != null && after != null && Objects.equals(before.connection(), after.connection())
-         && Objects.equals(before.dialect(), after.dialect()) && Objects.equals(before.catalog(), after.catalog())
-         && Objects.equals(before.schema(), after.schema())
-         && before.offset() - before.prefix().length() == after.offset() - after.prefix().length()
-         && (valuePicker ? after.prefix().startsWith(before.prefix())
-            : CompletionChoices.continuesQualifiedPrefix(before.prefix(), after.prefix()));
-   }
-
    /**
     * Captures what this caret offers from memory and hands it to the orchestrator; both surfaces render its one
-    * snapshot. The editor decides only whether a list is shown and which metadata loads are started.
-    *
-    * @param requested a list was asked for, or is already open for this context
+    * snapshot. {@link RecommendationOrchestrator#route} decides what is shown; the editor applies it to its widgets.
     */
-   private void refreshResolved(Context context, boolean requested, int modelOffset, EditorStatement statement,
-         SqlCompletionContext.Analysis analysis, long deadline, SemanticAliases.Scope semantic) {
+   private void refreshResolved(RequestContext request) {
+      var context = request.caret();
+      var statement = request.statement();
       updateParameterInfo(context, statement);
       var knowledge = HistoryCapture.KNOWLEDGE;
       var in = new RecommendationOrchestrator.Inputs();
@@ -478,108 +469,73 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       in.knowledgePending = !published.isDone();
       if (in.knowledgePending) published.whenComplete((done, failed) -> metadataReady.run());
 
-      // An accepted remainder was verified for exactly this context and owns it.
-      if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), context, requested)) {
-         in.owned = List.of(acceptedRemainder.choice());
-         // As a value it is not re-checked against the caret site, which may now lie inside a literal.
-         in.ownedType = Recommendation.Type.VALUE;
-         publish(context, modelOffset, statement, analysis, in, false, false, deadline, null);
-         return;
+      String nextChar = context.offset() < widget.getCharCount() ? widget.getText(context.offset(), context.offset()) : "";
+      var route = RecommendationOrchestrator.route(request, new SurfaceSelector.ListState(automaticPicker, valuePicker,
+         continuationContext, automaticPickerRevision == context.revision(), nativeAssistActive, nextChar),
+         new RecommendationOrchestrator.OwnedSources() {
+            public RecommendationOrchestrator.Remainder remainder() {
+               return acceptedRemainder == null ? null
+                  : new RecommendationOrchestrator.Remainder(acceptedRemainder.context(), acceptedRemainder.choice());
+            }
+
+            public List<LiteralValues.Suggestion> learnedValues() {
+               return knowledge.feedback().learnValues ? LiteralValues.suggestions(knowledge.index(), context.connection(),
+                  context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(),
+                  System.currentTimeMillis()) : List.of();
+            }
+
+            public List<CompletionChoices.Choice> temporal() {
+               return temporalChoices(context, statement);
+            }
+
+            public List<CompletionChoices.Choice> opening() {
+               return PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
+                  editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(request.lineScope()));
+            }
+         });
+      in.owned = route.owned();
+      in.ownedType = route.ownedType();
+      if (route.resetContinuation()) {
+         automaticPickerRevision = -1L;
+         continuationContext = null;
       }
-      if (statement != null && !nativeAssistActive && !(requested && automaticPicker && !valuePicker)) {
-         var values = knowledge.feedback().learnValues ? LiteralValues.suggestions(knowledge.index(), context.connection(),
-            context.dialect(), context.catalog(), context.schema(), statement.sql(), statement.cursor(), System.currentTimeMillis())
-            : List.<LiteralValues.Suggestion>of();
-         var offered = new java.util.ArrayList<CompletionChoices.Choice>();
-         for (var value : values) offered.add(new CompletionChoices.Choice(value.insertion(), value.value() + "  ·  Value", null, false));
-         for (var temporal : temporalChoices(context, statement))
-            if (offered.stream().noneMatch(choice -> choice.suffix().equalsIgnoreCase(temporal.suffix()))) offered.add(temporal);
-         if (!offered.isEmpty()) {
-            in.owned = offered;
-            in.ownedType = Recommendation.Type.VALUE;
-            // One learned value is Ghost Text at the end of a line; anything else is the compact list.
-            boolean list = !(offered.size() == 1 && values.size() == 1 && !requested && context.endsLine());
-            if (list) {
-               automaticPickerRevision = -1L;
-               continuationContext = null;
+      switch (route.path()) {
+         case REMAINDER -> publish(request, in, false, false);
+         case VALUES -> {
+            if (route.list()) {
                cancelMetadata();
                pickerContext = context;
-               automaticPicker = !requested || automaticPicker;
+               automaticPicker = !request.requested() || automaticPicker;
                valuePicker = true;
             }
-            publish(context, modelOffset, statement, analysis, in, list, false, deadline, null);
-            return;
+            publish(request, in, route.list(), false);
          }
-         if (valuePicker) {
+         case CLOSE_VALUES -> {
             closePicker();
-            render(context, modelOffset, null, null, false);
-            return;
+            render(context, request.modelOffset(), null, null, false);
+         }
+         case OPENING -> {
+            cancelMetadata();
+            publish(request, in, route.list(), false);
+         }
+         case NO_STATEMENT -> render(context, request.modelOffset(), null, route.list() ? List.of() : null, false);
+         case SUPPRESSED -> {
+            trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
+            render(context, request.modelOffset(), null, null, false);
+         }
+         case NAMES -> {
+            if (route.opens()) {
+               pickerContext = context;
+               automaticPicker = true;
+               // Keys pressed before the list is drawn are treated as pressed against a pending list.
+               continuationContext = context;
+               automaticPickerRevision = context.revision();
+            }
+            var resolved = request.withAnalysis(route.analysis());
+            gather(in, resolved, route.list());
+            publish(resolved, in, route.list(), true);
          }
       }
-      var opening = PredictionPipeline.opening(analysis, context.prefix(), requested,
-         editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(lineScope(context)));
-      if (opening != null) {
-         automaticPickerRevision = -1L;
-         continuationContext = null;
-         cancelMetadata();
-         in.owned = requested ? opening : statement == null ? List.of()
-            : PredictionPipeline.rule(statement.sql(), statement.cursor(), opening);
-         publish(context, modelOffset, statement, analysis, in, requested, false, deadline, null);
-         return;
-      }
-      if (statement == null || analysis == null) {
-         automaticPickerRevision = -1L;
-         continuationContext = null;
-         render(context, modelOffset, null, requested ? List.of() : null, false);
-         return;
-      }
-
-      boolean continuingPicker = (analysis.target() != null && (!analysis.target().tableSearch() || automaticPicker)
-            || analysis.target() == null && automaticPicker
-               && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
-         && continuesPicker(continuationContext, context);
-      // 3.1.1 (#69): captured before the reset below; every automatic rule must see the typed revision, not only the dot rule.
-      boolean typedThisRevision = automaticPickerRevision == context.revision();
-      // 3.1.1: identifier lists also open with SQL to the right, unless the caret is inside a name.
-      String nextChar = context.offset() < widget.getCharCount() ? widget.getText(context.offset(), context.offset()) : "";
-      boolean identifierBoundary = context.endsLine() || !EditorPredictionEligibility.continuesName(nextChar);
-      boolean opens = !requested && identifierBoundary && !nativeAssistActive
-         && automaticList(typedThisRevision, analysis, context, statement, continuingPicker);
-      if (requested || !continuingPicker) {
-         automaticPickerRevision = -1L;
-         continuationContext = null;
-      }
-      if (opens) {
-         var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
-         if (resolved != null) analysis = resolved;
-         pickerContext = context;
-         automaticPicker = true;
-         // Keys pressed before the list is drawn are treated as pressed against a pending list.
-         continuationContext = context;
-         automaticPickerRevision = context.revision();
-      }
-      boolean list = requested || opens;
-      if (!list && !context.endsLine()) {
-         trace(PredictionDiagnostics.Outcome.UI_SUPPRESSED, 0);
-         render(context, modelOffset, null, null, false);
-         return;
-      }
-      gather(in, context, modelOffset, statement, analysis, semantic, list);
-      publish(context, modelOffset, statement, analysis, in, list, true, deadline, semantic);
-   }
-
-   /** Whether typing opens the compact list here: a surface rule, independent of what the list will hold. */
-   private boolean automaticList(boolean typedThisRevision, SqlCompletionContext.Analysis analysis, Context context,
-         EditorStatement statement, boolean continuingPicker) {
-      if (EditorPredictionEligibility.automaticColumnPicker(false, false, typedThisRevision, analysis, context.prefix(),
-            continuingPicker)) return true;
-      String left = statement.sql().substring(0, statement.cursor());
-      var resolved = SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true);
-      var sources = SqlCompletionContext.columnSources(statement.sql(), statement.cursor());
-      return EditorPredictionEligibility.automaticNameList(false, false, typedThisRevision, resolved, left)
-         || EditorPredictionEligibility.automaticSourceList(false, false, typedThisRevision, sources, left)
-         || EditorPredictionEligibility.automaticEmptySlot(false, false, typedThisRevision, resolved, sources, left,
-            SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
    }
 
    private static KnowledgeEngine.Scope lineScope(Context context) {
@@ -587,8 +543,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    /** Reads metadata, history and dialect facts already in memory into {@code in} and schedules the missing loads. */
-   private void gather(RecommendationOrchestrator.Inputs in, Context context, int modelOffset, EditorStatement statement,
-         SqlCompletionContext.Analysis analysis, SemanticAliases.Scope semantic, boolean list) {
+   private void gather(RecommendationOrchestrator.Inputs in, RequestContext request, boolean list) {
+      var context = request.caret();
+      var statement = request.statement();
+      var analysis = request.analysis();
+      var semantic = request.semantic();
+      int modelOffset = request.modelOffset();
       var knowledge = HistoryCapture.KNOWLEDGE;
       var execution = editor.getExecutionContext();
       var dialect = editor.getSQLDialect();
@@ -756,12 +716,17 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    /** Runs the orchestrator off the UI thread and renders its snapshot if this revision is still current. */
-   private void publish(Context context, int modelOffset, EditorStatement statement, SqlCompletionContext.Analysis analysis,
-         RecommendationOrchestrator.Inputs in, boolean list, boolean predict, long deadline, SemanticAliases.Scope semantic) {
+   private void publish(RequestContext captured, RecommendationOrchestrator.Inputs in, boolean list, boolean predict) {
+      var context = captured.caret();
+      var statement = captured.statement();
+      var analysis = captured.analysis();
+      var semantic = captured.semantic();
+      int modelOffset = captured.modelOffset();
+      long deadline = captured.deadline();
       long generation = predictionGeneration;
       long traceId = diagnosticId, traceStart = diagnosticStart;
       var familiar = list && in.owned == null
-         ? HistoryCapture.KNOWLEDGE.familiarity(lineScope(context), viewer.getDocument(), modelOffset) : Familiarity.NONE;
+         ? HistoryCapture.KNOWLEDGE.familiarity(captured.lineScope(), viewer.getDocument(), modelOffset) : Familiarity.NONE;
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
       var graph = HistoryCapture.KNOWLEDGE.relations(context.connection());
       String sql = statement == null ? "" : statement.sql();
@@ -793,9 +758,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var engine = PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
             if (engine != null) function = reported.best(engine, limit);
          }
-         var request = new Recommendation.Context(context.revision(),
-            Objects.hash(context.connection(), context.catalog(), context.schema()), context.connection(), context.dialect(),
-            context.catalog(), context.schema(), sql, cursor, prefix, analysis, familiar, list, list ? Long.MAX_VALUE : limit);
+         var request = captured.ranking(prefix, familiar, list, list ? Long.MAX_VALUE : limit);
          var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(request,
             new RecommendationOrchestrator.Rules(list, list ? LIST_LIMIT : 0, context.endsLine(),
                EditorPredictionEligibility.continuesName(typed), function));
@@ -812,14 +775,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var engine = result == null ? null
                : PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
             previousPrediction = engine == null ? null : new PredictionEngine.Previous(engine, result);
-            List<CompletionChoices.Choice> rows = null;
-            if (list) {
-               rows = new java.util.ArrayList<>();
-               var signature = in.arguments.signature();
-               // The signature heads the list; it inserts nothing, so it is no candidate.
-               if (signature != null) rows.add(new CompletionChoices.Choice("", signature.summary(), null, false, null, 0, signature));
-               for (var row : offer.rows()) rows.add(RecommendationOrchestrator.choice(row, prefix));
-            }
+            var rows = list ? SurfaceSelector.listRows(in.arguments.signature(), offer.rows(), prefix) : null;
             boolean loading = in.namesPending || in.fragmentsPending || in.schemasPending || in.joinsPending || in.sourcesPending;
             render(context, modelOffset, top == null ? null : RecommendationOrchestrator.choice(top), rows, loading);
          });
@@ -891,8 +847,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (inline != null) show(context, inline, modelOffset);
       else clearPreview();
       if (rows != null) {
-         // 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only.
-         if (automaticPicker && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier)) {
+         if (SurfaceSelector.closesAutomaticList(automaticPicker, loading, rows)) {
             closePicker();
             return;
          }
@@ -978,7 +933,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
-   private record EditorStatement(String sql, int cursor, boolean completeStart) {
+   record EditorStatement(String sql, int cursor, boolean completeStart) {
       String historyPrefix() {
          return SqlCompletionContext.historyPrefix(sql.substring(0, cursor), completeStart);
       }
@@ -1574,14 +1529,6 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       } catch (RuntimeException ignored) {
          // Optional: completion has already been inserted.
       }
-   }
-
-   /**
-    * After a partial acceptance the rest of the suggestion was verified for exactly this context, so a refresh
-    * keeps it instead of letting a shorter rule (for example the alias after WHERE) replace it.
-    */
-   static boolean keepsRemainder(Context remainder, Context current, boolean explicit) {
-      return !explicit && remainder != null && remainder.equals(current);
    }
 
    record Context(String connection, int offset, String prefix, boolean endsLine, long revision, String dialect, String catalog, String schema) {

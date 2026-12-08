@@ -34,14 +34,14 @@ public class GhostKeyPolicyTest {
       if (rule.isEmpty() || !rule.getFirst().suffix().equals(" c."))
          throw new AssertionError("The competing alias rule changed: " + rule);
       var accepted = new GhostTextAddIn.Context("connection", 53, "WHERE", true, 11, "sqlite", null, "main");
-      if (!GhostTextAddIn.keepsRemainder(accepted, accepted, false))
+      if (!RecommendationOrchestrator.keepsRemainder(accepted, accepted, false))
          throw new AssertionError("The rest of a partially accepted suggestion must survive the refresh");
-      if (GhostTextAddIn.keepsRemainder(accepted, accepted, true))
+      if (RecommendationOrchestrator.keepsRemainder(accepted, accepted, true))
          throw new AssertionError("An explicit list request must not be answered with the remainder");
       var edited = new GhostTextAddIn.Context("connection", 53, "WHERE", true, 12, "sqlite", null, "main");
       var moved = new GhostTextAddIn.Context("connection", 40, "c", true, 11, "sqlite", null, "main");
-      if (GhostTextAddIn.keepsRemainder(accepted, edited, false) || GhostTextAddIn.keepsRemainder(accepted, moved, false)
-            || GhostTextAddIn.keepsRemainder(null, accepted, false))
+      if (RecommendationOrchestrator.keepsRemainder(accepted, edited, false) || RecommendationOrchestrator.keepsRemainder(accepted, moved, false)
+            || RecommendationOrchestrator.keepsRemainder(null, accepted, false))
          throw new AssertionError("Any edit or caret move must drop the remainder");
       System.out.println("Ghost and native completion Tab policy passed");
    }
