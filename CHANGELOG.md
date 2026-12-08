@@ -3,6 +3,7 @@
 ## Unreleased
 
 - StarRocks (#152): aggregate and window functions are offered after a select-list comma and ranking functions after `QUALIFY`; functions with many overloads no longer hide other names; table functions after a `FROM` comma or `LATERAL`; `QUALIFY` (server 2.5+) and `LEFT/RIGHT ANTI|SEMI` complete without history. Measured headlessly against the function catalog of server 3.3.22; not yet checked in an installed DBeaver.
+- The remaining #172 limits (partial pools, per-key re-sort, metadata delay) were measured and left unchanged; a seeded typing/Backspace test now checks every reused answer against a fresh one. No behaviour change.
 
 ## 4.0.0-beta.3 — 2026-12-08
 
