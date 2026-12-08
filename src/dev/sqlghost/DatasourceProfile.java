@@ -12,7 +12,8 @@ import java.util.function.LongSupplier;
  * CRITICAL at 3 failures in a row, half of at least 4 failing, or a median of 2 s; SLOW at a median of 500 ms, one in
  * four failing, or {@value #PRESSURE} lookups queued; FAST at a median under 100 ms with no failure and 5 samples;
  * NORMAL otherwise. Worse levels apply at once; a better one needs {@value #RECOVERY} lookups in a row and moves one
- * step. In CRITICAL one probe lookup is let through after 5 s, doubling to 60 s while probes fail.
+ * step. In CRITICAL one background probe is let through after 5 s, doubling to 60 s while probes fail.
+ * A lookup with nothing local to show is never held back.
  * shortcut: thresholds come from the 300 ms / 1 s / 3 s acceptance delays, not from field data; tune them there.
  */
 final class DatasourceProfile {
@@ -43,10 +44,11 @@ final class DatasourceProfile {
 
    /** Whether a lookup may be sent now. Speculative: the caller already has something local to show. */
    synchronized boolean permits(boolean speculative) {
+      if (!speculative) return true; // profiles limit background work only
       long now = clock.getAsLong();
       if (running > 0 && now - runningSince >= TIMEOUT) return false; // a hung call: do not pile up behind it
       if (level == Level.CRITICAL) return running == 0 && now - nextProbe >= 0;
-      return !speculative || level != Level.SLOW;
+      return level != Level.SLOW;
    }
 
    synchronized void started() {

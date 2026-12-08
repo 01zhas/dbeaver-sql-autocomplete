@@ -38,7 +38,7 @@ final class MetadataSuggestions implements AutoCloseable {
       JoinLookup lookup = new JoinLookup(connection, context.getContextId(), catalog, schema, sites);
       var snapshot = joins.snapshot(lookup);
       List<String> names = snapshot.names();
-      Runnable refresh = snapshot.refresh() && profile(connection).permits(names != null) ? () -> joins.request(lookup, () -> loadJoin(context, lookup), ready) : null;
+      Runnable refresh = snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> joins.request(lookup, () -> loadJoin(context, lookup), ready) : null;
       return new Result(names == null ? List.of() : names, names == null ? List.of() : names, refresh);
    }
 
@@ -164,7 +164,7 @@ final class MetadataSuggestions implements AutoCloseable {
          var snapshot = cache.snapshot(lookup);
          // A complete answer to this very fragment stands alone.
          List<String> known = snapshot.complete() ? List.of() : known(scope, null, target.schema(), name -> name.contains(typed));
-         Runnable refresh = snapshot.refresh() && profile(connection).permits(!known.isEmpty() || snapshot.names() != null)
+         Runnable refresh = snapshot.refresh() && profile(connection).permits(!known.isEmpty() || snapshot.names() != null && !snapshot.names().isEmpty())
             ? () -> cache.requestResult(lookup, () -> fromListing(new Request(lookup, context, target)), ready, true) : null;
          if (snapshot.names() == null) return new Result(List.of(), known, refresh);
          if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
@@ -210,7 +210,7 @@ final class MetadataSuggestions implements AutoCloseable {
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
       List<String> names = snapshot.names();
-      Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+      Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
       if (names == null) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
       if (!complete && typed.length() >= 3) {
@@ -225,7 +225,7 @@ final class MetadataSuggestions implements AutoCloseable {
                names = List.copyOf(merged);
             }
             complete = page.complete();
-            refresh = discover && page.refresh() && profile(connection).permits(page.names() != null) ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
+            refresh = discover && page.refresh() && profile(connection).permits(page.names() != null && !page.names().isEmpty()) ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
             if (complete || page.names() == null || bucket.equals(fragment)) break;
          }
       }

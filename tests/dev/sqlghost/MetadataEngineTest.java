@@ -188,21 +188,22 @@ public class MetadataEngineTest {
       for (int i = 0; i < 7; i++) done(profile, ms(300), true);
       check(profile.level() == DatasourceProfile.Level.NORMAL, "normal: " + profile.level());
       for (int i = 0; i < 3; i++) done(profile, ms(10), false);
-      check(profile.level() == DatasourceProfile.Level.CRITICAL && !profile.permits(false), "critical backs off");
+      check(profile.level() == DatasourceProfile.Level.CRITICAL && !profile.permits(true), "critical backs off background work");
+      check(profile.permits(false), "a lookup the user waits for is never held back");
       clock.addAndGet(DatasourceProfile.MIN_PROBE);
-      check(profile.permits(false), "recovery probe");
+      check(profile.permits(true), "recovery probe");
       done(profile, ms(10), false);
       clock.addAndGet(DatasourceProfile.MIN_PROBE);
-      check(!profile.permits(false), "a failed probe doubles the wait");
+      check(!profile.permits(true), "a failed probe doubles the wait");
       clock.addAndGet(DatasourceProfile.MIN_PROBE);
       for (int i = 0; i < 3; i++) {
-         check(profile.permits(false), "probe " + i);
+         check(profile.permits(true), "probe " + i);
          done(profile, ms(300), true);
       }
       check(profile.level() == DatasourceProfile.Level.SLOW, "recovered one step: " + profile.level());
       profile.started();
       clock.addAndGet(DatasourceProfile.TIMEOUT);
-      check(!profile.permits(false), "nothing is piled behind a hung call");
+      check(!profile.permits(true) && profile.permits(false), "only background work waits for a hung call");
    }
 
    private static void done(DatasourceProfile profile, long latency, boolean success) {
