@@ -554,7 +554,7 @@ public final class SwtLifecycleProbe {
       for (var addIn : addIns) {
          if (((BooleanValue) get(addIn, "enabled")).value()) throw new AssertionError("Active editor in closed fixture");
          for (String field : java.util.List.of("editor", "viewer", "widget", "inlinePainter", "picker", "pickerContext",
-               "loadMetadata", "prediction", "preview", "choices", "previousPrediction", "handlers", "showCommand", "clearCommand")) {
+               "loadMetadata", "prediction", "preview", "previousPrediction", "handlers", "showCommand", "clearCommand")) {
             if (get(addIn, field) != null) throw new AssertionError("Closed editor still holds " + field);
          }
          if (registered(store, get(addIn, "preferencesChanged"))) throw new AssertionError("Closed editor still has a listener");

@@ -76,7 +76,9 @@ final class SequenceProvider implements Recommendation.Provider {
       if (result.insertionText().isEmpty()) return;
       results.putIfAbsent(result.insertionText(), result);
       var tokens = result.explanation().stream().map(PredictionEngine.Ranked::candidate).toList();
-      boolean verified = !tokens.isEmpty() && tokens.stream().allMatch(PredictionEngine.Candidate::metadataVerified);
+      // Replay offers only identifiers verified now, so a replayed construction is verified as a whole.
+      boolean verified = source != Source.STATISTICAL
+         || !tokens.isEmpty() && tokens.stream().allMatch(PredictionEngine.Candidate::metadataVerified);
       var type = tokens.size() != 1 ? Type.SEQUENCE : switch (tokens.getFirst().tokenType()) {
          case KEYWORD -> Type.KEYWORD;
          case TABLE -> Type.TABLE;

@@ -481,7 +481,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // An accepted remainder was verified for exactly this context and owns it.
       if (keepsRemainder(acceptedRemainder == null ? null : acceptedRemainder.context(), context, requested)) {
          in.owned = List.of(acceptedRemainder.choice());
-         in.ownedType = Recommendation.Type.SEQUENCE;
+         // As a value it is not re-checked against the caret site, which may now lie inside a literal.
+         in.ownedType = Recommendation.Type.VALUE;
          publish(context, modelOffset, statement, analysis, in, false, false, deadline, null);
          return;
       }
