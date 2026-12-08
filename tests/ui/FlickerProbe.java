@@ -117,6 +117,7 @@ public final class FlickerProbe {
       boolean ghostBefore = lastFrameGhost(events.size()) != null;
       String listBefore = String.valueOf(rows());
       int from = events.size();
+      var sessionBefore = sessionCounters();
       long start = System.currentTimeMillis();
       int recall = 0;
       for (String key : keys) {
@@ -162,6 +163,9 @@ public final class FlickerProbe {
          + " lastGhost=" + quote(ghost) + " lastList=" + head(rows()));
       System.out.println("  distinctGhosts=" + painted.stream().distinct().map(FlickerProbe::quote).limit(8).toList());
       System.out.println("  counts: " + counts);
+      var session = sessionCounters();
+      session.replaceAll((k, v) -> v - sessionBefore.getOrDefault(k, 0L));
+      System.out.println("  session counters: " + (session.isEmpty() ? "none in this build" : session));
       System.out.println("  jdbc=" + jdbc.size() + " " + jdbc.stream().limit(3).toList());
       if (gapMs >= 300) System.out.println("  recall=" + recall + "/" + keys.size() + " target=" + target);
       System.out.println("  document=" + document.replace("\n", "\\n"));
@@ -179,6 +183,18 @@ public final class FlickerProbe {
       }
    }
 
+   /** The fix's own static counters, where the build has them (reported, never part of a verdict). */
+   private static Map<String, Long> sessionCounters() {
+      var result = new LinkedHashMap<String, Long>();
+      for (var type : vm.classesByName("dev.sqlghost.CompletionSession"))
+         for (String name : List.of("ANALYSES", "GENERATIONS", "INCREMENTAL", "REUSED")) {
+            var field = type.fieldByName(name);
+            if (field != null && type.getValue(field) instanceof ObjectReference counter
+                  && get(counter, "value") instanceof com.sun.jdi.LongValue value) result.put(name, value.value());
+         }
+      return result;
+   }
+
    private static List<String> chars(String text) {
       return text.chars().mapToObj(c -> String.valueOf((char) c)).toList();
    }
@@ -194,6 +210,10 @@ public final class FlickerProbe {
       run("backspace", times("BackSpace", 6), TABLE, 350, true);
       run("mismatch", chars("zz"), TABLE, 350, false);
       run("mismatch-backspace", times("BackSpace", 2), TABLE, 350, false);
+      // The same without anything between typing and Backspace (each run() above ends by saving the script).
+      var undo = new ArrayList<>(chars("VU_ZY"));
+      undo.addAll(times("BackSpace", 5));
+      scenario("type-then-backspace", FROM + "QX_W", undo, TABLE, 350, true);
       scenario("rapid", FROM + "QX_W", chars("VU_ZY_TSR_CRED_R"), TABLE, 40, true);
       scenario("alias-column", WHERE + "pay", chars("load_b"), "payload_body", 350, true);
       scenario("quoted-column", WHERE + "`pay", chars("load_b"), "payload_body", 350, false);   // beta.1 offers nothing inside a backtick name
@@ -264,7 +284,9 @@ public final class FlickerProbe {
                int index = key.startsWith("Down") ? 1 : 0;
                if (rows == null || rows.size() <= index) { check(key + " precondition: list", false, rows); continue; }
                String name = rows.get(index).split("  ·  ")[0];
-               check(key + " inserts the selected row", after.toLowerCase(Locale.ROOT).endsWith(name.toLowerCase(Locale.ROOT)), after + " row=" + name);
+               // A list label shows a multiline insertion on one line.
+               check(key + " inserts the selected row",
+                  after.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT).endsWith(name.toLowerCase(Locale.ROOT)), after + " row=" + name);
             }
          }
       }
