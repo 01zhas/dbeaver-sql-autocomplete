@@ -30,10 +30,48 @@ public class KnowledgeEngineTest {
          var scope = new KnowledgeEngine.Scope("a", SQL_ID, "c", "s");
          check(knowledge.published().isDone(), "not published on return");
          check(count(knowledge, scope) == 1, "not immediately learned");
-         check(!knowledge.recentContinuations("a", "SELECT").isEmpty(), "line history missing");
-         check(knowledge.familiarity("a", null, 0).executed().contains("secret_col"), "familiarity missing");
+         check(!knowledge.recentContinuations(scope, "SELECT").isEmpty(), "line history missing");
+         check(knowledge.familiarity(scope, null, 0).executed().contains("secret_col"), "familiarity missing");
          check(count(knowledge, new KnowledgeEngine.Scope("b", SQL_ID, "c", "s")) == 0, "other connection");
          check(count(knowledge, new KnowledgeEngine.Scope("a", SQL_ID, "c", "other")) == 0, "other schema");
+
+         // #166: line history never crosses dialect, catalog or schema.
+         for (var elsewhere : List.of(new KnowledgeEngine.Scope("a", SQL_ID, "c", "other"),
+               new KnowledgeEngine.Scope("a", SQL_ID, "other", "s"), new KnowledgeEngine.Scope("a", "other", "c", "s"))) {
+            check(knowledge.recentContinuations(elsewhere, "SELECT").isEmpty(), "continuation leaked to " + elsewhere);
+            check(knowledge.lineMatches(elsewhere, "SELECT", true).isEmpty(), "line leaked to " + elsewhere);
+            check(knowledge.statementStarts(elsewhere).isEmpty(), "statement start leaked to " + elsewhere);
+            check(knowledge.familiarity(elsewhere, null, 0).executed().isEmpty(), "word leaked to " + elsewhere);
+         }
+
+         // #166: an unscoped row of an old file is kept in the file but offered in no scope; clearing removes all.
+         var old = new HistoryFile(directory.resolve("learned-sql.tsv"));
+         var writer = new SqlHistory();
+         writer.remember("a", "SELECT legacy_col FROM t");
+         old.write(writer.snapshot());
+         var loaded = new SqlHistory();
+         loaded.restore(old.read());
+         var upgraded = new KnowledgeEngine(loaded, knowledge.index(), knowledge.graph(), knowledge.feedback());
+         check(upgraded.recentContinuations(scope, "SELECT").isEmpty(), "unscoped row offered");
+         check(loaded.snapshot().stream().anyMatch(row -> row.line().contains("legacy_col")), "unscoped row destroyed");
+         loaded.remember("a", "SELECT scoped_col FROM t", SQL_ID, "c", "s");
+         old.write(loaded.snapshot());
+         var reloaded = new SqlHistory();
+         reloaded.restore(old.read());
+         check(!reloaded.recentContinuations(scope.lines(), "SELECT").isEmpty(), "scoped row lost on restart");
+         reloaded.clear("a");
+         check(reloaded.snapshot().isEmpty(), "clear kept rows");
+
+         // #166: joins observed by execution survive a restart, a reconnect and apply once the tables are verified.
+         var verified = List.of("orders", "items");
+         knowledge.graph().verifyTables("j", "s", verified);
+         knowledge.executed("j", "SELECT o.id FROM orders o JOIN items i ON o.id = i.order_id", null, "c", "s");
+         var live = knowledge.graph().snapshot("j");
+         check(!live.isEmpty(), "join not observed");
+         knowledge.graph().invalidate("j");
+         check(knowledge.graph().snapshot("j").isEmpty(), "edges kept for unverified tables");
+         knowledge.graph().verifyTables("j", "s", verified);
+         check(knowledge.graph().snapshot("j").equals(live), "join lost on reconnect");
 
          // A full journal must not delay the next execution behind the batched rebuild.
          for (int i = 0; i < RankingConfig.MAX_HISTORY_PER_CONNECTION; i++) {
@@ -51,6 +89,12 @@ public class KnowledgeEngineTest {
          var restarted = open(journal);
          restarted.published().get(10, TimeUnit.SECONDS);
          check(count(restarted, scope) == 1, "lost on restart");
+         restarted.graph().verifyTables("j", "s", verified);
+         check(restarted.graph().snapshot("j").equals(live), "join lost on restart: " + restarted.graph().snapshot("j"));
+         check(restarted.feedback().clear("j"), "clear rejected");
+         restarted.published().get(10, TimeUnit.SECONDS);
+         restarted.graph().verifyTables("j", "s", verified);
+         check(restarted.graph().snapshot("j").isEmpty(), "cleared join kept");
 
          // Clearing is covered by the same barrier and survives a restart.
          check(restarted.feedback().clear("a"), "clear rejected");
@@ -60,6 +104,8 @@ public class KnowledgeEngineTest {
          var cleared = open(journal);
          cleared.published().get(10, TimeUnit.SECONDS);
          check(count(cleared, scope) == 0, "cleared knowledge returned");
+         cleared.graph().verifyTables("j", "s", verified);
+         check(cleared.graph().snapshot("j").isEmpty(), "cleared join returned");
          close(cleared);
 
          // The production execution handler: failed statements and recording off teach nothing.

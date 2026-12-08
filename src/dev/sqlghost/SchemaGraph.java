@@ -62,11 +62,12 @@ final class SchemaGraph {
       if (connection == null) return;
       var catalog = catalog(connection, true);
       synchronized (catalog) {
+         boolean added = false;
          for (String name : names) {
             String id = canonical(schema, name.toLowerCase(java.util.Locale.ROOT));
-            catalog.nodes.put(id, new Node(id, PredictionEngine.TokenType.TABLE));
+            added |= catalog.nodes.put(id, new Node(id, PredictionEngine.TokenType.TABLE)) == null;
          }
-         if (pruneNodes(catalog)) publish(catalog);
+         if (pruneNodes(catalog) || added && !catalog.cooccurrences.isEmpty()) publish(catalog);
       }
    }
 
@@ -92,24 +93,22 @@ final class SchemaGraph {
    private static boolean pruneNodes(Catalog catalog) {
       if (catalog.nodes.size() <= MAX_NODES) return false;
       while (catalog.nodes.size() > MAX_NODES) catalog.nodes.pollFirstEntry();
-      catalog.sourceCounts.keySet().retainAll(catalog.nodes.keySet());
       catalog.verified.keySet().retainAll(catalog.nodes.keySet());
       catalog.verified.replaceAll((source, edges) -> edges.stream().filter(edge -> catalog.nodes.containsKey(edge.target())).toList());
-      catalog.cooccurrences.keySet().removeIf(pair -> !catalog.nodes.containsKey(pair.source()) || !catalog.nodes.containsKey(pair.target()));
-      catalog.joins.keySet().retainAll(catalog.cooccurrences.keySet());
       return true;
    }
 
    void completed(String connection, String schema, String sql) {
-      var catalog = catalog(connection, false);
-      if (catalog == null) return;
       var parsed = SqlCompletionContext.sourceSignature(sql, sql.length());
+      var catalog = catalog(connection, !parsed.isEmpty());
+      if (catalog == null) return;
       synchronized (catalog) {
-         var sources = parsed.stream().map(name -> canonical(schema, name)).filter(catalog.nodes::containsKey).distinct().toList();
+         var sources = parsed.stream().map(name -> canonical(schema, name)).distinct().limit(MAX_CANDIDATES).toList();
          catalog.completed++;
          boolean twoSourceJoin = sources.size() == 2 && SqlCompletionContext.twoSourceEqualityJoin(sql);
          for (String source : sources) {
             catalog.sourceCounts.merge(source, 1.0, Double::sum);
+            if (catalog.sourceCounts.size() > MAX_PAIRS) catalog.sourceCounts.remove(catalog.sourceCounts.keySet().iterator().next());
             for (String target : sources) {
                if (source.equals(target)) continue;
                var pair = new Pair(source, target);
@@ -118,7 +117,8 @@ final class SchemaGraph {
                if (twoSourceJoin) catalog.joins.merge(pair, 1.0, Double::sum);
             }
          }
-         publish(catalog);
+         // Without verified tables there is no edge to show; verification publishes.
+         if (!catalog.nodes.isEmpty()) publish(catalog);
       }
    }
 
@@ -136,6 +136,7 @@ final class SchemaGraph {
    private static void addObserved(Catalog catalog, Map<String,List<Edge>> edges, Map<Pair,Double> observations, RelationType relation) {
       for (var observation : observations.entrySet()) {
          var pair = observation.getKey();
+         if (!catalog.nodes.containsKey(pair.source()) || !catalog.nodes.containsKey(pair.target())) continue;
          double probability = (catalog.sourceCounts.getOrDefault(pair.target(), 0.0) + 1) / (catalog.completed + 2);
          Edge edge = Edge.observed(pair.target(), relation, observation.getValue(),
             catalog.sourceCounts.getOrDefault(pair.source(), 0.0), probability);
@@ -146,6 +147,17 @@ final class SchemaGraph {
    Map<String,List<Edge>> snapshot(String connection) {
       var catalog = catalog(connection, false);
       return catalog == null ? Map.of() : catalog.published;
+   }
+
+   /** Forgets what the closed session verified; observations stay and apply again once their tables are verified. */
+   void invalidate(String connection) {
+      var catalog = catalog(connection, false);
+      if (catalog == null) return;
+      synchronized (catalog) {
+         catalog.nodes.clear();
+         catalog.verified.clear();
+         publish(catalog);
+      }
    }
 
    synchronized void clear(String connection) { catalogs.remove(connection); }

@@ -45,7 +45,7 @@ public class LearningMatrixTest {
             GhostPreferences.STORE.setValue(GhostPreferences.RECORD, false);
             execute(db, dialect);
             nothing(HistoryCapture.ENGINE, db, dialect, "recording off");
-            check(HistoryCapture.HISTORY.usedWords(db).isEmpty(), dialect + ": line history written with recording off");
+            check(HistoryCapture.HISTORY.usedWords(SqlHistory.scope(db, dialect, "", "")).isEmpty(), dialect + ": line history written with recording off");
 
             GhostPreferences.STORE.setValue(GhostPreferences.RECORD, true);
             execute(db, dialect);
@@ -56,7 +56,7 @@ public class LearningMatrixTest {
             check(HistoryCapture.clearHistory("cleared-" + dialect), "clear rejected");
             HistoryCapture.FEEDBACK.barrier().get();
             nothing(HistoryCapture.ENGINE, "cleared-" + dialect, dialect, "cleared");
-            check(HistoryCapture.HISTORY.usedWords("cleared-" + dialect).isEmpty(), dialect + ": line history kept");
+            check(HistoryCapture.HISTORY.usedWords(SqlHistory.scope("cleared-" + dialect, dialect, "", "")).isEmpty(), dialect + ": line history kept");
             learned(HistoryCapture.ENGINE, db, dialect, "after clearing another connection");
          }
          HistoryCapture.FEEDBACK.close();
@@ -67,7 +67,7 @@ public class LearningMatrixTest {
             for (String dialect : DIALECTS) {
                String db = "db-" + dialect;
                learned(restarted.engine, db, dialect, "restart");
-               check(!restarted.lines.usedWords(db).isEmpty(), dialect + ": line history lost");
+               check(!restarted.lines.usedWords(SqlHistory.scope(db, dialect, "", "")).isEmpty(), dialect + ": line history lost");
                nothing(restarted.engine, "other-" + dialect, dialect, "other connection after restart");
                nothing(restarted.engine, "cleared-" + dialect, dialect, "cleared after restart");
                check(restarted.feedback.clear(db), "clear rejected");

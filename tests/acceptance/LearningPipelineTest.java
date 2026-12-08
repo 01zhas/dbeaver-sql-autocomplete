@@ -449,7 +449,7 @@ final class LearningPipelineTest {
       String connection = "preview-" + UUID.randomUUID();
       notifyExecution(connection, SQL, null, DBCExecutionPurpose.META);
       assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
-      assertTrue(HistoryCapture.HISTORY.statementStarts(connection).isEmpty(), "sample preview must not train statement starts");
+      assertTrue(HistoryCapture.HISTORY.statementStarts(SqlHistory.scope(connection, "sqlite", "", "")).isEmpty(), "sample preview must not train statement starts");
    }
 
    private static void notifyExecution(String connection, String sql, Throwable error) throws Exception {
