@@ -70,3 +70,11 @@ shared the host: not performance evidence). JDBC requests: NOT MEASURED.
 Reading limits: statements are typed left to right, so a select list is typed before its FROM and its recall is low by
 construction (0.44 on development Spider at 0 executions). "Executions" repeats the exact statement: it measures replay,
 not transfer to new queries. Executed-state numbers include every earlier statement run 10 times.
+
+## Where cold-start candidates are missing (2026-12-08, development BIRD, 0 executions)
+
+2,778 missed decision points, aggregate counts only. Largest groups: a column after `alias.` in a select list typed
+before its `FROM` (472, no relation is known yet); punctuation and operators after an operand (about 760); `AS` between
+a table and its alias (281, a style of these corpora); literal values after `=` (175). The sample showed no large,
+dialect-independent group of missing names or clause keywords, so no provider was changed for it. The metric is
+unchanged: these positions stay in the denominator.
