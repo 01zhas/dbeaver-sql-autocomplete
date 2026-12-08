@@ -62,3 +62,10 @@ VA-WL in a disposable DBeaver, local StarRocks, one run per version. This replay
 
 Latencies cover only opportunities that got a suggestion, so the two versions' samples differ. First-round samples are
 too few for percentiles. Nothing here measures a slow or remote database.
+
+## Slow database (300 ms added to every server reply, `e505ef0` against v3.3.0)
+
+VA-WL, StarRocks through a latency proxy, one run per version, 3 rounds: 41 -> 65 of 72 useful. First round alone
+10 -> 19 of 24, but 4.0 is later on the cold schema name and misses the first table list after `schema.` and the first
+columns after `alias.`, which v3.3.0 shows after 1.0 and 1.3 s. This is a regression. Critical and unavailable database
+profiles are not measured.
