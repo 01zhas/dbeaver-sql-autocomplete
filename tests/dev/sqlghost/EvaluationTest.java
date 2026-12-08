@@ -60,7 +60,39 @@ public final class EvaluationTest {
       var lost = EvalMetrics.compare(EvalMetrics.RECALL, production, unnamed, 152);
       System.out.println("without names " + lost);
       check(lost.high() < 0, "removed source not detected");
+      auditPrintsNoFixtureText();
       System.out.println("EvaluationTest passed");
+   }
+
+   /** The auditor run must not echo any fixture text, file name or path, on success or failure. */
+   private static void auditPrintsNoFixtureText() throws Exception {
+      String canary = "zzcanary";
+      var root = java.nio.file.Files.createTempDirectory(canary);
+      var good = java.nio.file.Files.createDirectory(root.resolve("good"));
+      java.nio.file.Files.writeString(good.resolve(canary + ".sql"), "== " + canary + "_group\ntable " + canary + "_s." + canary
+         + "_t " + canary + "_a " + canary + "_b\nSELECT " + canary + "_a FROM " + canary + "_s." + canary + "_t WHERE " + canary
+         + "_b = '" + canary + "'\n;\n?ONE_OF " + canary + "_a SELECT " + canary + "\n");
+      var bad = java.nio.file.Files.createDirectory(root.resolve("bad"));
+      java.nio.file.Files.writeString(bad.resolve(canary + ".sql"), "table " + canary + ".t " + canary + "\n");
+      var ok = audit(good.toString());
+      check(ok.startsWith("0\n") && ok.contains("fixture manifest sha256") && ok.contains("candRecall"), "audit run " + ok);
+      var broken = audit(bad.toString());
+      var missing = audit(root.resolve(canary + "-missing").toString());
+      var inside = audit("tests/eval");
+      check(broken.startsWith("1\n") && missing.startsWith("1\n"), "audit failures " + broken + missing);
+      check(inside.startsWith("1\n") && inside.contains("inside the repository"), "in-repo fixture accepted " + inside);
+      for (var out : List.of(ok, broken, missing)) check(!out.toLowerCase().contains(canary), "fixture text printed: " + out);
+      try (var files = java.nio.file.Files.walk(root)) {
+         files.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+      }
+   }
+
+   /** Exit code, a newline, then standard output and error together. */
+   private static String audit(String directory) throws Exception {
+      var process = new ProcessBuilder(System.getProperty("java.home") + "/bin/java", "-cp", System.getProperty("java.class.path"),
+         CorpusEval.class.getName(), "audit", directory).redirectErrorStream(true).start();
+      var out = new String(process.getInputStream().readAllBytes());
+      return process.waitFor() + "\n" + out;
    }
 
    private static void near(double actual, double expected) {
