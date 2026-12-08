@@ -53,12 +53,14 @@ public final class HistoryCapture implements BundleActivator {
                DatabaseCapabilities.invalidate(connection);
                GRAPH.invalidate(connection);
             }
+            CompletionSession.knowledgeChanged();
             INSPECTOR.release(context);
             TEMP.reset(context);
             Principals.reset(context);
             yield null;
          }
          case "handleContextOpen" -> {
+            CompletionSession.knowledgeChanged();
             TEMP.reset(args[0]);
             Principals.reset(args[0]);
             yield null;
@@ -76,6 +78,7 @@ public final class HistoryCapture implements BundleActivator {
             yield null;
          }
          case "handleTransactionRollback" -> {
+            CompletionSession.knowledgeChanged();
             TEMP.rolledBack(args[0]);
             catalogSettled(args[0]);
             yield null;
@@ -185,6 +188,7 @@ public final class HistoryCapture implements BundleActivator {
       if (!FEEDBACK.clear(connection)) return false;
       HISTORY.clear(connection);
       METADATA.clear(connection);
+      CompletionSession.knowledgeChanged();
       HistoryCapture current = active;
       if (current != null && current.writer != null) current.writer.execute(current::saveHistory);
       return true;
@@ -268,10 +272,12 @@ public final class HistoryCapture implements BundleActivator {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
          Principals.executed(var1.getExecutionContext(), sql);
+         CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
          if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
             activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
+         CompletionSession.knowledgeChanged(); // and again once it is readable
       }
    }
 

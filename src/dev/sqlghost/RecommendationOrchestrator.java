@@ -118,7 +118,7 @@ final class RecommendationOrchestrator {
    }
 
    /** What both surfaces show: {@code inline} (may be null) and {@code rows} are elements of {@code snapshot.ranked()}. */
-   record Offer(Recommendation.Snapshot snapshot, Recommendation inline, List<Recommendation> rows) {}
+   record Offer(Recommendation.Snapshot snapshot, Recommendation inline, List<Recommendation> rows, Set<String> inlineEdits) {}
 
    /** Local only: providers do not block, so asynchronous results arrive through a later call for the same revision. */
    Recommendation.Snapshot recommend(Recommendation.Context context) {
@@ -129,21 +129,24 @@ final class RecommendationOrchestrator {
       var batches = collect(context);
       var snapshot = SharedRanker.rank(context, batches);
       var rows = rules.list() ? SurfaceSelector.dropdown(snapshot, context, rules.limit()) : List.<Recommendation>of();
-      Recommendation inline = null;
-      if (rules.endsLine()) {
-         var allowed = new HashSet<String>();
-         batches.forEach((name, batch) -> {
-            if (INLINE.contains(name)) for (var candidate : batch.candidates()) allowed.add(CandidatePool.edit(candidate, context.prefix()));
-         });
-         var eligible = snapshot.ranked().stream().filter(candidate -> allowed.contains(CandidatePool.edit(candidate, context.prefix()))
-            && (!onlyFunction(candidate) || candidate.insertion().equals(rules.function()))).toList();
-         // #18: a single foreign key speaks inline only where history has nothing to continue with.
-         if (eligible.stream().anyMatch(RecommendationOrchestrator::replayed))
-            eligible = eligible.stream().filter(candidate -> candidate.type() != Type.JOIN || replayed(candidate)).toList();
-         inline = SurfaceSelector.inline(snapshot, context, eligible).orElse(null);
-         if (inline == null && rules.typedName()) inline = SurfaceSelector.besideList(rows);
-      }
-      return new Offer(snapshot, inline, rows);
+      var allowed = new HashSet<String>();
+      batches.forEach((name, batch) -> {
+         if (INLINE.contains(name)) for (var candidate : batch.candidates()) allowed.add(CandidatePool.edit(candidate, context.prefix()));
+      });
+      var inline = rules.endsLine() ? inline(snapshot, context, rules, rows, allowed) : null;
+      return new Offer(snapshot, inline, rows, allowed);
+   }
+
+   /** The inline gate over one snapshot; {@code allowed} are the edits that may be drawn inline. */
+   static Recommendation inline(Recommendation.Snapshot snapshot, Recommendation.Context context, Rules rules,
+         List<Recommendation> rows, Set<String> allowed) {
+      var eligible = snapshot.ranked().stream().filter(candidate -> allowed.contains(CandidatePool.edit(candidate, context.prefix()))
+         && (!onlyFunction(candidate) || candidate.insertion().equals(rules.function()))).toList();
+      // #18: a single foreign key speaks inline only where history has nothing to continue with.
+      if (eligible.stream().anyMatch(RecommendationOrchestrator::replayed))
+         eligible = eligible.stream().filter(candidate -> candidate.type() != Type.JOIN || replayed(candidate)).toList();
+      var inline = SurfaceSelector.inline(snapshot, context, eligible).orElse(null);
+      return inline == null && rules.typedName() ? SurfaceSelector.besideList(rows) : inline;
    }
 
    private static boolean replayed(Recommendation candidate) {
@@ -215,6 +218,8 @@ final class RecommendationOrchestrator {
       List<Choice> aliasRule = List.of(), joinRule = List.of(), templateRule = List.of();
       SequenceProvider sequence;
       boolean snippets;
+      /** #172: a name lookup is capped, unfinished or depends on the exact text, so a longer word must ask again. */
+      boolean partial;
    }
 
    static List<Recommendation.Provider> providers(Inputs in) {
