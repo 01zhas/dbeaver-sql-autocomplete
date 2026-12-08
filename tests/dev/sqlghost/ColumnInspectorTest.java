@@ -43,6 +43,14 @@ public class ColumnInspectorTest {
          check(table.text().lines().anyMatch(line -> line.startsWith("Table: ") && line.endsWith("sg_child_demo"))
             && table.text().contains("Columns: 3") && table.text().contains("Primary key columns: id")
             && table.text().contains("References: sg_parent_demo") && table.typeName().equalsIgnoreCase("TABLE"), "Table details: " + table.text());
+         // #178: a list row reads the table itself only; getColumns would repeat the driver's table statement.
+         var calls = new java.util.ArrayList<String>();
+         DatabaseMetaData counted = (DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(DatabaseMetaData.class.getClassLoader(), new Class<?>[]{DatabaseMetaData.class}, (proxy, method, args) -> {
+            if (java.util.Set.of("getTables", "getColumns", "getPrimaryKeys", "getImportedKeys").contains(method.getName())) calls.add(method.getName());
+            try { return method.invoke(actualMetadata, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+         });
+         var label = ColumnInspector.readTable(counted, new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_child_demo", false)), false);
+         check(calls.equals(java.util.List.of("getTables")) && label.typeName().equalsIgnoreCase("TABLE"), "Row label lookup: " + calls + " " + label.typeName());
          // #103: one table's keys and indexes are read once and rendered per column, exactly as a direct read does.
          s.execute("CREATE INDEX sg_child_note_demo ON sg_child_demo (note, parent_id)");
          var loads = new java.util.HashMap<String, Integer>();

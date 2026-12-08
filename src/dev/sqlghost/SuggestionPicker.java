@@ -551,7 +551,7 @@ final class SuggestionPicker extends PopupDialog {
    private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {
       if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision || side.getVisible()) return;
       var display = rows.getDisplay();
-      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> asyncExec(display, () -> {
+      HistoryCapture.INSPECTOR.inspectLabel(context, refs.get(index), result -> asyncExec(display, () -> {
          if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
          refresh();
          preloadNext(refs, index + 1, revision, requestedScope);

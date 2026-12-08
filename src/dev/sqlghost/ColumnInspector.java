@@ -19,7 +19,8 @@ final class ColumnInspector implements AutoCloseable {
    record Info(String text, int type, String typeName) {
       Info(String text, int type) { this(text, type, ""); }
    }
-   private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
+   /** {@code label}: a list row's table lookup, which reads the table's type and description only (#178). */
+   private record Key(DBCExecutionContext context, Object defaults, Ref ref, boolean label) {}
    private record Examples(long at, int rows, int timeout, String text) {}
    /** {@code complete}: every table fact behind {@code info} was read; otherwise the entry expires early (#103). */
    record CachedInfo(long at, Info info, boolean complete) {}
@@ -71,7 +72,8 @@ final class ColumnInspector implements AutoCloseable {
 
    Info cachedInfo(DBCExecutionContext context, Ref ref) {
       if (context == null || !context.isConnected()) return null;
-      return fresh(infos.get(key(context, ref)), System.nanoTime());
+      Info full = fresh(infos.get(key(context, ref)), System.nanoTime());
+      return full != null || !ref.table() ? full : fresh(infos.get(key(context, ref, true)), System.nanoTime());
    }
 
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
@@ -83,8 +85,17 @@ final class ColumnInspector implements AutoCloseable {
     * {@code stillWanted} any more (another row was selected, the list closed), it opens no session and calls nobody.
     */
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
+      request(context, ref, false, done, stillWanted);
+   }
+
+   /** What a list row shows: for a column everything, for a table one {@code getTables} call (#178). */
+   void inspectLabel(DBCExecutionContext context, Ref ref, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
+      request(context, ref, ref.table(), done, stillWanted);
+   }
+
+   private void request(DBCExecutionContext context, Ref ref, boolean label, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
       if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
-      Key key = key(context, ref);
+      Key key = key(context, ref, label);
       List<Consumer<Info>> batch;
       synchronized (pendingInfo) {
          Info cached = fresh(infos.get(key), System.nanoTime());
@@ -112,7 +123,7 @@ final class ColumnInspector implements AutoCloseable {
             boolean[] complete = {true};
             try (DBCSession session = open(context)) {
                FactsSource shared = cachedFacts(context);
-               result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref, (md, c, sc, t, ft) -> {
+               result = session instanceof JDBCSession jdbc ? label ? readTable(jdbc.getMetaData(), ref.relation(), false) : read(jdbc.getMetaData(), ref, (md, c, sc, t, ft) -> {
                   TableFacts f = shared.get(md, c, sc, t, ft);
                   if (f == null || !f.complete()) complete[0] = false;
                   return f;
@@ -181,6 +192,7 @@ final class ColumnInspector implements AutoCloseable {
       synchronized (pendingInfo) {
          Key key = key(context, ref);
          infos.remove(key);
+         infos.remove(key(context, ref, true));
          pendingInfo.remove(key);
          facts.keySet().removeIf(cached -> cached.context() == context); // "Refresh details" re-reads the table's keys too
          columns.keySet().removeIf(cached -> cached.context() == context);
@@ -193,9 +205,10 @@ final class ColumnInspector implements AutoCloseable {
          || result.startsWith("Could not load examples: ");
    }
    void clearExamples(DBCExecutionContext context, Ref ref) { if (context != null) examples.remove(key(context, ref)); }
-   private static Key key(DBCExecutionContext context, Ref ref) {
+   private static Key key(DBCExecutionContext context, Ref ref) { return key(context, ref, false); }
+   private static Key key(DBCExecutionContext context, Ref ref, boolean label) {
       var defaults = context.getContextDefaults();
-      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref);
+      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref, label);
    }
    private static DBCSession open(DBCExecutionContext context) throws Exception {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
@@ -260,7 +273,7 @@ final class ColumnInspector implements AutoCloseable {
       return read(md, ref, source, ColumnInspector::columnRows);
    }
    static Info read(DatabaseMetaData md, Ref ref, FactsSource source, ColumnSource columnSource) throws SQLException {
-      if (ref.table()) return readTable(md, ref.relation());
+      if (ref.table()) return readTable(md, ref.relation(), true);
       var rel = ref.relation();
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
@@ -310,8 +323,11 @@ final class ColumnInspector implements AutoCloseable {
       }
       return new Info("No metadata available for " + column, Types.OTHER);
    }
-   /** Verified relation metadata: qualified name, type, description, column count, primary key and referenced tables. */
-   static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel) throws SQLException {
+   /**
+    * Verified relation metadata: qualified name, type and description; with {@code details} also column count, primary
+    * key and referenced tables. A list row skips those: the driver's getColumns repeats the getTables statement (#178).
+    */
+   static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel, boolean details) throws SQLException {
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
       if (!md.supportsSchemasInTableDefinitions() && md.supportsCatalogsInTableDefinitions() && rel.schema() != null && rel.catalog() == null) {
@@ -340,6 +356,7 @@ final class ColumnInspector implements AutoCloseable {
             StringBuilder text = new StringBuilder("Table: ").append(qualified);
             if (type != null && !type.isBlank()) text.append("\nType: ").append(type);
             if (remarks != null && !remarks.isBlank()) text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
+            if (!details) return new Info(text.toString(), Types.OTHER, type == null ? "" : type);
             String lookupCatalog = foundCatalog == null ? catalog : foundCatalog, lookupSchema = foundSchema == null ? schema : foundSchema;
             try (ResultSet columns = md.getColumns(lookupCatalog, lookupSchema == null ? null : JdbcNames.literalPattern(lookupSchema, escape),
                   JdbcNames.literalPattern(found, escape), null)) {
