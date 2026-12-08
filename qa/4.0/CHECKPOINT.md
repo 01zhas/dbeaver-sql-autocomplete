@@ -4,7 +4,7 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
-**Current (2026-12-09).** 4.0.0-beta.3 published as a pre-release at 4ee3fbf (evidence/release-4.0.0-beta.3.md); 3.3.0
+**Current (2026-12-09).** 4.0.0-beta.4 published as a pre-release at 6ff6783 (evidence/release-4.0.0-beta.4.md). Earlier: 4.0.0-beta.3 published as a pre-release at 4ee3fbf (evidence/release-4.0.0-beta.3.md); 3.3.0
 stays latest; nothing merged to main. Next phase: PHASE2.md (workstreams A-H).
 Since beta.3 on this branch: StarRocks dialect step (#181, #182 remain), #170 role gaps (installed role check 10/10;
 uncertain role stores and shows nothing; SQL Server REVERT open), #172 limits measured and kept (differential test),

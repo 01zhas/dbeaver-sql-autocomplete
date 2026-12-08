@@ -21,6 +21,7 @@ Experimental pre-release for testing. Plug-in version `4.0.0.v202612082249-beta4
 
 - Window functions are offered only once `OVER` is written (PostgreSQL). `filter` is still listed after a non-aggregate call (#183). Some PostgreSQL support functions rank above `string_agg` and `array_agg` (#184).
 - Remaining StarRocks and PostgreSQL gaps: #181, #182. No Oracle dialect knowledge; no Oracle server was tested.
+- `with re` does not suggest `RECURSIVE` (PostgreSQL) and `CROSS JOIN lat` does not suggest `LATERAL` (StarRocks); these are the one failing case in each installed dialect check.
 - SQL Server `REVERT` and role changes inside stored procedures are not seen (#170).
 - The dialect prior comes from regression tests and examples, not from real users' queries.
 - Table rows are filtered by name, type and description until details are opened. Some metadata statements are still sent twice (#178).
