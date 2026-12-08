@@ -226,8 +226,16 @@ final class MetadataIndex implements AutoCloseable {
       forget(datasource);
    }
 
+   /** #165: counts deletions, so a page of names read before one is never served after it. */
+   private volatile long deletions;
+
+   long deletions() {
+      return deletions;
+   }
+
    /** Per-connection clear: closes its shards on the worker, then deletes them. */
    CompletableFuture<Void> reset(String datasource) {
+      deletions++;
       forget(datasource);
       return CompletableFuture.runAsync(() -> {
          closeAll();
@@ -237,6 +245,7 @@ final class MetadataIndex implements AutoCloseable {
 
    /** Global reset. */
    CompletableFuture<Void> resetAll() {
+      deletions++;
       identities.clear();
       proofs.clear();
       admission.clear();

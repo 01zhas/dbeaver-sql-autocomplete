@@ -395,7 +395,7 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    /** {@code scope}: the identity the editor's session was verified to, so another role never reads these results. */
-   private record SavedKey(String datasource, MetadataScope scope, String catalog, String schema, String query) {}
+   private record SavedKey(String datasource, MetadataScope scope, long deletions, String catalog, String schema, String query) {}
 
    /** Saved-name results per scope and typed text, filled off the UI thread; small and in memory only. */
    private final Map<SavedKey, List<String>> savedNames = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75F, true) {
@@ -425,7 +425,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (!index.checked(datasource, session)) identifyFor(index, datasource, context, ready);
          return List.of();
       }
-      var key = new SavedKey(datasource, scope, catalog, schema, query.toLowerCase(Locale.ROOT));
+      var key = new SavedKey(datasource, scope, index.deletions(), catalog, schema, query.toLowerCase(Locale.ROOT));
       List<String> names = savedNames.get(key);
       if (names != null) return names;
       savedNames.put(key, List.of());
