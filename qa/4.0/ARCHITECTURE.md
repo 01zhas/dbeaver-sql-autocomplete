@@ -28,15 +28,19 @@ provider hides the others. Ranking is the order of concatenation (`withSyntax`, 
 | Ranking and validation | CompletionChoices | one ordering function for both surfaces |
 | Presentation | SuggestionPicker, ghost painter | already coexist (#146) |
 
-## Candidate model and ranking: migration plan (2026-12-08)
+## Implementation under the owner's contract (#152, 2026-12-08)
 
-From a read-only design pass. Ghost text is a gated, multi-token decision and the list is for recall, so one scoring
-function for both is not planned: it would risk the zero-incorrect-offers property. Instead:
+The narrowed plan that kept separate ghost and list scoring is withdrawn. Contract: the epic body, sections 1-7.
+Shared types: `Recommendation` (candidate, context, provider, batch, snapshot) and `CandidatePool` (evidence merge).
 
-1. Tag `CompletionChoices.Choice` with its origin (and verified or not); no behaviour change.
-2. Replace the chain of list merges with one `CompletionChoices.order(rows, limit)`, proven identical by a
-   characterization test written first.
-3. Only if replays show the surfaces disagreeing often: lift the list row that matches a validated ghost.
+| Owner | Files | Delivers |
+|---|---|---|
+| Lead | `Recommendation`, `CandidatePool`, `RecommendationOrchestrator`, `GhostTextAddIn`, `test.sh` merges | Contracts, orchestrator, wiring, removal of legacy winner paths |
+| Ranking | `SharedRanker`, `SurfaceSelector` | One relevance function; inline gate and dropdown filter over one ranked list |
+| Sequence providers | `SequenceProvider`, `PredictionPipeline`, `PredictionEngine` | History, template, statistical, grammar and function candidates, none preselected |
+| Identifier providers | `IdentifierProvider`, `CompletionChoices` | Metadata, alias, join, syntax and snippet candidates |
+| Metadata engine | `MetadataEngine`, `DatasourceProfile`, `MetadataSuggestions`, `CompletionCache` | Canonical object lookup, completeness, profiles, request accounting |
+| Knowledge engine | `KnowledgeEngine`, `HistoryCapture`, `HistoryIndex`, `SqlHistory`, `FeedbackCollector` | One read contract, publish-before-next-request barrier |
 
-None of these is expected to reduce holdout misses. This narrows the owner's "shared ranking" requirement and should be
-reported as such.
+Order: A pool and adapters, B ranker, C orchestrator and removal of old paths, D knowledge, metadata and scheduling,
+E installed acceptance. Legacy paths still produce every suggestion until step C lands.
