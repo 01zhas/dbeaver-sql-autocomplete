@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Learned statements transfer to other tables, columns and aliases of the same shape once `FROM` is typed, after one execution (#158). Same connection, principal, dialect and schema only; every replayed column is checked against current metadata. Measured headlessly (`GeneralizationEval`); not yet checked in an installed DBeaver.
+- A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed and the columns exist there (#158).
 
 ## 4.0.0-beta.4 — 2026-12-09
 

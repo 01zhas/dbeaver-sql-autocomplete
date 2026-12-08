@@ -3,7 +3,7 @@ package dev.sqlghost;
 import java.util.List;
 import java.util.Map;
 
-/** #158: one executed statement transfers to another table, only inside its scope and only with verified columns. */
+/** #158: a statement executed twice (the template rule) transfers to another table, only inside its scope and only with verified columns. */
 public class ShapeTransferTest {
    private static final String EXECUTED = "SELECT o.kind, count(*) FROM s1.alpha o WHERE o.kind = 0 GROUP BY o.kind ORDER BY o.born";
    private static final Map<String, List<String>> TABLES = Map.of("alpha", List.of("kind", "born"), "beta", List.of("sort", "born"));
@@ -14,6 +14,9 @@ public class ShapeTransferTest {
          HistoryIndex.ObservationType.EXECUTION, "c", "s1"), true);
       var engine = new PredictionEngine(index);
       String typed = "SELECT b.sort, count(*) FROM s1.beta b ";
+      check(ghost(engine, "db", "d", "s1", typed).isEmpty(), "transferred after one execution");
+      index.observe(new PredictionHistoryFile.Entry("db", "d", "2", EXECUTED, System.currentTimeMillis(),
+         HistoryIndex.ObservationType.EXECUTION, "c", "s1"), true);
       check(ghost(engine, "db", "d", "s1", typed).equals("WHERE b.sort ="), "other table: " + ghost(engine, "db", "d", "s1", typed));
       String grouped = typed + "WHERE b.sort = 1 GROUP BY ";
       // The typed column binds its role; the unbound one is offered because this table really has it.
