@@ -57,10 +57,18 @@ up() {
   # shellcheck disable=SC2086
   docker run -d --name "$container" --label "$LABEL" --network "$NET" --shm-size=512m ${DOCKER_CPUS:+--cpus "$DOCKER_CPUS"} \
     ${ISOLATED_DOCKER_ARGS:-} -e DBEAVER_XMX -e SQLGHOST_PROVIDER -e ISOLATED_UPDATE_CHECK -e ISOLATED_PG_PORT -e ISOLATED_PG_DB -e ISOLATED_DB_KIND "${mounts[@]}" "$IMAGE" bash /iso/inside.sh "$target" "${ISOLATED_PG_HOST:-$PG}" >/dev/null
+  if [[ "$zip" == portable:* ]]; then identify "$name" "${zip#portable:}"; elif [[ "$zip" != none ]]; then identify "$name" "$zip"; fi
   ready "$name"
 }
 
 # Ready when the JDWP listener accepts and the workbench window exists.
+# QA contract D: every installed log names what it tested. The harness commit is not necessarily the artifact's source.
+identify() { # <name> <zip|archive>
+  printf 'artifact sha256 %s %s; harness %s%s\n' "$(shasum -a 256 "$2" | cut -d' ' -f1)" "$(basename "$2")" \
+    "$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" "$(git -C "$REPO" diff --quiet HEAD 2>/dev/null || echo ' (modified)')" \
+    >"$OUT_ROOT/$1/build.txt"
+}
+
 ready() {
   local container=sqlghost-iso-$1 out=$OUT_ROOT/$1
   for _ in $(seq 180); do
@@ -83,6 +91,7 @@ restart() {
 reinstall() {
   local container=sqlghost-iso-$1
   docker cp "$2" "$container:/tmp/reinstall.zip"
+  identify "$1" "$2"
   docker exec "$container" bash /iso/inside.sh --reinstall /tmp/reinstall.zip
   sleep 5
   ready "$1"
@@ -90,6 +99,7 @@ reinstall() {
 
 probe() {
   local name=$1; shift
+  cat "$OUT_ROOT/$name/build.txt" 2>/dev/null || echo "artifact unknown"
   docker exec -e DISPLAY=:99 -e SQL_GHOST_SCREENSHOT_DIR=/out -w /tmp "sqlghost-iso-$name" \
     /jdk/bin/java --add-modules jdk.jdi "$@"
 }
