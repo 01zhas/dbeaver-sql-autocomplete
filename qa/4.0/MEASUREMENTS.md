@@ -151,7 +151,8 @@ second is in the document, so it includes the editor's work for the first (40 pa
 - UI-thread samples are dominated by `FastPartitioner.documentChanged2` -> DBeaver's `SQLPartitionScanner` on every
   keystroke, with and without the plug-in (stock: 1117 of 1358 samples). In the plug-in VA-WL run 33 of 1729 UI-thread
   samples have a plug-in frame (about 20 of them `Familiarity.words`).
-- It is not tied to the first minute: it lasts until a literal or comment exists on a line before the edit. VA-WL types
+- It is not tied to the first minute: it lasts until a literal or comment exists on a line shortly before the edit.
+  Only literals directly before the edit were measured; one far above it would, by the same inference, not help. VA-WL types
   its first literals in round 1, which is why round 2 looked normal. That the scanner restarts from the top of the file
   without such a partition is inferred from the timings, not read in DBeaver's source.
 - Control, same script plus a last line `SELECT 'x';`, VA-WL with the plug-in, same restart: after the first three steps
