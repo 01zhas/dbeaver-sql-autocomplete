@@ -43,3 +43,29 @@ Order: StarRocks first, then PostgreSQL and Oracle. SQLite, MySQL and generic JD
    position; syntax, function/overload recall, arguments, snippet applicability, placeholders, cross-dialect false
    positives, versions, generalization, latency, keystrokes. State for each result: installed, real database, or unit
    only. No Oracle instance exists yet in the test environment.
+
+## Workstream G: offline dialect pretraining (owner addition, 2026-12-08; #152, #158)
+
+Goal: useful dialect knowledge before the first execution. Build on the Knowledge Engine, statistical engine, packs and
+evaluation harness; StarRocks, PostgreSQL, Oracle first.
+
+Sources named by the owner:
+- StarRocks: github.com/StarRocks/starrocks `test/sql` and `docs`; StarRocks/BenchmarkTool; docs.starrocks.io TPC-DS 99
+- PostgreSQL: postgres/postgres `src/test/regress/sql`; gregrahn/join-order-benchmark
+- Oracle: oracle/oracle-bird, oracle/oracle-sparc, oracle-samples/oracle-db-examples, oracle-samples/db-sample-schemas,
+  peterbaile/beaver
+- Cross-dialect: tobymao/sqlglot `tests`; huggingface zhangxiang666/DS-NL2SQL; existing Spider, BIRD, SParC
+
+Pipeline: check licences, pin revisions, keep provenance; separate valid statements from intentional errors; parse and
+normalize per dialect (evaluate SQLGlot, offline only); deduplicate structures; extract patterns, clause transitions,
+n-grams, function and argument use, snippets; smoothed probabilities (regression-test frequency is not user frequency);
+compile compact, deterministic, version-aware packs; feed the existing pool and ranker; combine with personal evidence.
+
+Constraints: no LLM or Python in the installed plug-in; no corpus identifiers or literals in recommendations; never run
+downloaded SQL outside disposable databases; no cross-dialect or version-incompatible syntax; bundle raw or derived
+data only if its licence permits redistribution.
+
+Evaluation: freeze training, development and evaluation partitions by schema and normalized query structure **before**
+training (Spider, SParC and BIRD splits already used for tuning must not leak into training). Compare existing engine,
++ n-gram priors, + structural patterns, + personal knowledge: candidate recall, top-1/5, MRR, syntax correctness,
+snippet usefulness, keystrokes, generalization, memory, latency. Keep only what measurably helps unseen SQL.
