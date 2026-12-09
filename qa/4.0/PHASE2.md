@@ -131,5 +131,6 @@ ready for independent audit and the owner's approval of stable 4.0.0.
 
 ## Release blocker (owner, 2026-12-10)
 
-#148 (automatic dropdown must close when the typed identifier leaves no actionable alternative) blocks the next beta. It is fixed
+#148 (automatic dropdown must close when the typed identifier leaves no actionable alternative) and #189 (phantom line after Delete Line
+with multiline Ghost Text visible) block the next beta. It is fixed
 and verified installed before publication; the issue closes only after publication.
