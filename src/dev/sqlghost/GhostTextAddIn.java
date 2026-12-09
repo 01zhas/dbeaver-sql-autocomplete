@@ -148,6 +148,16 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       return CompletionSession.Stamp.of(connection, execution == null || !execution.isConnected() ? -1 : execution.getContextId());
    }
 
+   /** #186: an open list computed before a statement was recorded is recomputed, not left to drop the user's Return as stale. */
+   void knowledgeChanged() {
+      display.asyncExec(() -> {
+         if (enabled && picker != null && pickerContext != null && !unchangedScope(pickerContext)) {
+            answered = null;
+            scheduleRefresh();
+         }
+      });
+   }
+
    private boolean unchangedScope(Context context) {
       return session == null || session.stamp.equals(stamp(context.connection()));
    }

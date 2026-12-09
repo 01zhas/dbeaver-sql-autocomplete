@@ -307,6 +307,7 @@ public final class HistoryCapture implements BundleActivator {
          Principals.as(execution, () -> KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
             catalogOf(execution), activeSchema(execution)));
          CompletionSession.knowledgeChanged(); // and again once it is readable
+         synchronized (HistoryCapture.class) { if (active != null) java.util.List.copyOf(active.editors).forEach(GhostTextAddIn::knowledgeChanged); }
       }
    }
 
