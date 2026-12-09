@@ -40,7 +40,7 @@ final class SuggestionPicker extends PopupDialog {
    private int stickyWidth;
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading, suspended, navigated, chosen, stale = true;
+   private boolean loading, suspended, navigated, chosen, arrived, stale = true;
    private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
@@ -435,6 +435,7 @@ final class SuggestionPicker extends PopupDialog {
       if (navigated && !suspended) choices = CompletionChoices.keepOrder(this.choices, choices);
       if (!this.choices.equals(choices) || this.loading != loading || suspended) {
          suspended = false;
+         arrived = !CompletionChoices.keepSelection(this.choices, choices, chosen);
          this.choices = choices; this.loading = loading;
          if (rows != null && !rows.isDisposed()) { refresh(); if (!narrowing) preload(); }
       }
@@ -490,8 +491,9 @@ final class SuggestionPicker extends PopupDialog {
             TableItem item = rows.getItem(i);
             if (!label.equals(item.getText())) item.setText(label);
          }
-         int index = CompletionChoices.selectionIndex(visible, previous, chosen);
-         if (chosen && previous != null && !visible.contains(previous)) {
+         int index = CompletionChoices.selectionIndex(visible, arrived ? null : previous);
+         boolean late = arrived; arrived = false;
+         if (!late && previous != null && !visible.contains(previous)) {
             for (int i = 0; i < visible.size(); i++) {
                var candidate = visible.get(i);
                if (candidate.label().equals(previous.label()) && java.util.Objects.equals(candidate.column(), previous.column())
