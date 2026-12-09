@@ -160,3 +160,30 @@ second is in the document, so it includes the editor's work for the first (40 pa
   line, steps 4-10 (FROM keyword to alias columns) showed nothing.
 
 Owner of the delay: DBeaver's editor. No plug-in change and no fix claimed.
+
+## #164: the plug-in's own share per key, 1k / 10k / 30k lines (2026-12-09, `55d3746`)
+
+Installed disposable DBeaver 26.2.4, one run per arm, shared host (indicative only). Script restarted with the caret at
+the end, one warm-up statement, then typing under JFR (`jdk.ExecutionSample#period=1ms`, stack depth 512). Counts are
+Java CPU samples with a `dev.sqlghost` frame (one sample is about 1-2 ms; native painting is not sampled). "literal" has
+a string literal every 20th line and just above the caret; "plain" has none.
+
+| StarRocks, 153 keys | UI thread, all | UI, plug-in | Worker, plug-in |
+|---|---|---|---|
+| 1k literal / plain | 118 / 540 | 36 / 31 | 17 / 19 |
+| 10k literal / plain | 140 / 3961 | 32 / 28 | 19 / 18 |
+| 30k literal / plain | 195 / 10440 | 30 / 23 | 24 / 26 |
+
+- Plug-in cost does not grow with the document: about 0.2 samples per key on the UI thread, 0.1-0.2 on the worker.
+  The rest of the growth is DBeaver's partition scanner and line tracking.
+- PostgreSQL (132 keys), literal scripts: UI plug-in 29-31 of 125-151, partition mirror 3-8 samples. Plain 1k: mirror
+  752 samples beside 948 on the UI thread. Plain 10k and 30k: the UI thread was still behind the keys, so no completion
+  ran and the plug-in's share of a completion was not measured there; the mirror used 1864 samples at 10k.
+- PostgreSQL, plain, 30 keys sent in 3.3 s, until the UI thread is idle (its CPU time), stock / plug-in:
+  10k 10.0 / 10.1 s (CPU 8.7 / 9.1 s), 30k 29.8 / 30.0 s (CPU 27.8 / 28.0 s). The stall is DBeaver's.
+- Unchanged content: the plug-in reads `caret ± 4096` characters (statement and analysis, off the UI thread) and, per
+  list refresh, `Familiarity` rescans up to 80 KiB on the UI thread. Headless: 0.8-1.2 ms and 0.7-0.9 MB per call, the
+  same at 1k, 10k and 30k lines. It is the largest single plug-in item on the UI thread (4-15 of its samples).
+  Both are bounded, so no cache was added.
+- PostgreSQL only: `PostgresPartitions` copies the whole document once and then partitions its own mirror off the UI
+  thread, repeating DBeaver's scan cost on a second core in plain scripts.
