@@ -167,6 +167,7 @@ public class PrincipalIsolationTest {
       // Two roles that cannot be told share no join evidence.
       var graph = knowledge.graph();
       String joins = SchemaGraph.scope(DS, scope.catalog(), scope.dialect());
+      Principals.executed(session, "SELECT set_config('role', 'auditor', false)");
       Principals.use(DS, session, "alice", null);
       graph.verifyTables(joins, "public", List.of("orders", "clients"));
       graph.foreignKey(joins, "public.orders", "public.clients");
