@@ -61,7 +61,7 @@ final class FeedbackCollector implements AutoCloseable {
             for (var entry : file.read()) {
                history.observe(entry, false);
                // A row without a recorded schema cannot place its unqualified tables.
-               if (entry.schema() != null) joins(entry.connection(), entry.dialect(), entry.schema(), entry.sql(), entry.type());
+               if (entry.schema() != null) joins(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.sql(), entry.type());
             }
          } catch (java.io.IOException error) {
             report.accept(error);
@@ -204,13 +204,16 @@ final class FeedbackCollector implements AutoCloseable {
          if (unpublished >= MAX_QUEUED) publishEvictions();
          else scheduleEvictions();
       }
-      joins(event.connection(), event.dialect(), event.schema(), event.sql(), event.type());
+      joins(event.connection(), event.dialect(), event.catalog(), event.schema(), event.sql(), event.type());
       dirty = true;
    }
 
-   private void joins(String connection, String dialect, String schema, String sql, HistoryIndex.ObservationType type) {
-      if (type == HistoryIndex.ObservationType.EXECUTION || type == HistoryIndex.ObservationType.MANUAL_INPUT)
-         graph.completed(connection, Principals.suffixOf(dialect), schema, sql);
+   private void joins(String connection, String dialect, String catalog, String schema, String sql, HistoryIndex.ObservationType type) {
+      if (type == HistoryIndex.ObservationType.EXECUTION || type == HistoryIndex.ObservationType.MANUAL_INPUT) {
+         String principal = Principals.suffixOf(dialect); // the stored key is the dialect and then the principal
+         String rules = dialect == null ? null : dialect.substring(0, dialect.length() - principal.length());
+         graph.completed(SchemaGraph.scope(connection, catalog, rules), principal, schema, sql);
+      }
    }
 
    private synchronized void scheduleEvictions() {

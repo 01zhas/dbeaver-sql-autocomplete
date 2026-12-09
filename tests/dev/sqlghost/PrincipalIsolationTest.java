@@ -26,17 +26,17 @@ public class PrincipalIsolationTest {
       check(seen(knowledge, scope, "legacy"), "knowledge learned before the upgrade is lost for the datasource's login");
 
       learn(knowledge, SQL);
-      graph.verifyTables(DS, "public", List.of("orders", "clients"));
+      graph.verifyTables(SchemaGraph.scope(DS, scope.catalog(), scope.dialect()), "public", List.of("orders", "clients"));
       check(seen(knowledge, scope, "orders"), "own knowledge");
-      check(knowledge.relations(DS).edgeSet().size() > 0, "own join evidence");
+      check(knowledge.relations(scope).edgeSet().size() > 0, "own join evidence");
 
       for (String[] change : new String[][] {{"SET ROLE auditor", "RESET ROLE"}, {"/* x */ SET SESSION ROLE 'auditor';", "SET ROLE NONE"},
             {"SET SESSION AUTHORIZATION bob", "RESET SESSION AUTHORIZATION"}, {"EXECUTE AS bob WITH NO REVERT", "DISCARD ALL"}}) {
          Principals.executed(session, change[0]);
          Principals.use(DS, session, "alice", null);
          check(!seen(knowledge, scope, "orders") && !seen(knowledge, scope, "legacy"), "read after " + change[0]);
-         graph.verifyTables(DS, "public", List.of("orders", "clients"));
-         check(knowledge.relations(DS).edgeSet().isEmpty(), "join evidence read after " + change[0]);
+         graph.verifyTables(SchemaGraph.scope(DS, scope.catalog(), scope.dialect()), "public", List.of("orders", "clients"));
+         check(knowledge.relations(scope).edgeSet().isEmpty(), "join evidence read after " + change[0]);
          Principals.executed(session, change[1]);
          Principals.use(DS, session, "alice", null);
          check(seen(knowledge, scope, "orders"), "not restored by " + change[1]);
@@ -61,7 +61,7 @@ public class PrincipalIsolationTest {
 
       knowledge.graph().clear(DS);
       Principals.use(DS, new Object(), "bob", null);
-      check(knowledge.relations(DS).edgeSet().isEmpty(), "clear left another principal's graph");
+      check(knowledge.relations(scope).edgeSet().isEmpty(), "clear left another principal's graph");
       roleGaps(knowledge, scope);
       feedback.close();
       check(feedback.awaitClosed(5, TimeUnit.SECONDS), "worker did not stop");

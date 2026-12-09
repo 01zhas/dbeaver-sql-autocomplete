@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Observed joins rank only in the catalog and SQL dialect where they were seen, no longer in every database of the connection with the same schema and table names. Saved history that records no catalog is kept but not used for join ranking (#169).
 - PostgreSQL functions that SQL cannot call (an `internal` argument or result, trigger functions) are no longer offered, so `string_agg` and `array_agg` are not listed behind their support functions (#184).
 - A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed and the columns exist there (#158).
 

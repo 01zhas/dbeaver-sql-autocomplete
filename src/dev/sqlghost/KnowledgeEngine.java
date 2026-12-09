@@ -86,5 +86,7 @@ record KnowledgeEngine(SqlHistory lines, HistoryIndex index, SchemaGraph graph, 
       return feedback.learnValues ? index.values(scope.connection(), scope.dialect(), scope.catalog(), scope.schema(), site, now) : List.of();
    }
 
-   Graph<String, DefaultWeightedEdge> relations(String connection) { return graph.snapshotGraph(connection); }
+   Graph<String, DefaultWeightedEdge> relations(Scope scope) {
+      return graph.snapshotGraph(SchemaGraph.scope(scope.connection(), scope.catalog(), scope.dialect()));
+   }
 }

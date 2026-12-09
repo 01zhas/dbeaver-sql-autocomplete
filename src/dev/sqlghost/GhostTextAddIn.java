@@ -830,7 +830,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var familiar = list && in.owned == null
          ? HistoryCapture.KNOWLEDGE.familiarity(captured.lineScope(), viewer.getDocument(), modelOffset) : Familiarity.NONE;
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
-      var graph = HistoryCapture.KNOWLEDGE.relations(context.connection());
+      var graph = HistoryCapture.KNOWLEDGE.relations(captured.lineScope());
       String sql = statement == null ? "" : statement.sql();
       int cursor = statement == null ? 0 : statement.cursor();
       // Learned and statistical continuations: only at the end of a line.

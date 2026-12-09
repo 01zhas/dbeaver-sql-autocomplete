@@ -171,7 +171,7 @@ public final class EvalHarness {
          in.sequence = new SequenceProvider(new PredictionPipeline.Request(connection, ID, "", schema, sql, cursor,
             statement.completeStart(), "0", inline, List.copyOf(in.names), in.namesComplete, null, keywords, reported,
             target -> new MetadataSuggestions.Result(List.of(), session.names(target), null, true),
-            knowledge.relations(connection), session.engine, null, deadline, false, now, 0, 0, 0));
+            knowledge.relations(new KnowledgeEngine.Scope(connection, ID, "", schema)), session.engine, null, deadline, false, now, 0, 0, 0));
          var engine = PredictionEngine.context(connection, ID, schema, sql, cursor, "");
          if (engine != null) function = reported.best(engine, deadline);
       }

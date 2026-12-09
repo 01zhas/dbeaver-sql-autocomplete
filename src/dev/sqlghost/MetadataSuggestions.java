@@ -76,7 +76,7 @@ final class MetadataSuggestions implements AutoCloseable {
                String right = SchemaGraph.canonical(site.rightSchema() == null ? schema : site.rightSchema(), site.rightTable().toLowerCase(Locale.ROOT));
                boolean leftIsForeign = key.condition().startsWith(site.leftAlias() + ".");
                // #170: for the principal of the editor's session, not of whichever editor asked last.
-               Principals.as(context, () -> HistoryCapture.GRAPH.foreignKey(lookup.connection(), leftIsForeign ? left : right, leftIsForeign ? right : left));
+               Principals.as(context, () -> HistoryCapture.GRAPH.foreignKey(graphScope(lookup.connection(), context), leftIsForeign ? left : right, leftIsForeign ? right : left));
             }
             for (String candidate : JoinSuggestions.similar(metadata, catalog, schema, site))
                if (!keys.contains(candidate) && !keys.contains(reverseCondition(candidate))) result.add("M:" + candidate);
@@ -84,6 +84,13 @@ final class MetadataSuggestions implements AutoCloseable {
          result.sort(java.util.Comparator.comparing(value -> value.startsWith("F:") ? 0 : 1));
          return result.stream().distinct().toList();
       }
+   }
+
+   /** The join graph of the editor's session, keyed as its executed statements are (#169). */
+   private static String graphScope(String connection, DBCExecutionContext context) {
+      var dialect = context.getDataSource() == null ? null : context.getDataSource().getSQLDialect();
+      return SchemaGraph.scope(connection, HistoryCapture.catalogOf(context),
+         (dialect == null ? org.jkiss.dbeaver.model.impl.sql.BasicSQLDialect.INSTANCE : dialect).getDialectId());
    }
 
    private static String reverseCondition(String value) {
@@ -434,7 +441,7 @@ final class MetadataSuggestions implements AutoCloseable {
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      var names = var11.names();
-                     Principals.as(var1, () -> HistoryCapture.GRAPH.verifyTables(var14.connection(), schema, names));
+                     Principals.as(var1, () -> HistoryCapture.GRAPH.verifyTables(graphScope(var14.connection(), var1), schema, names));
                      indexLoaded(var14.connection(), var1, var4, var6, var8, var9, schema, var11.names(), epoch);
                   }
                   break label74;

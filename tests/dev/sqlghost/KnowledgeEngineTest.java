@@ -64,14 +64,18 @@ public class KnowledgeEngineTest {
 
          // #166: joins observed by execution survive a restart, a reconnect and apply once the tables are verified.
          var verified = List.of("orders", "items");
-         knowledge.graph().verifyTables("j", "s", verified);
+         String j = SchemaGraph.scope("j", "c", SQL_ID);
+         knowledge.graph().verifyTables(j, "s", verified);
          knowledge.executed("j", "SELECT o.id FROM orders o JOIN items i ON o.id = i.order_id", null, "c", "s");
-         var live = knowledge.graph().snapshot("j");
+         var live = knowledge.graph().snapshot(j);
          check(!live.isEmpty(), "join not observed");
          knowledge.graph().invalidate("j");
-         check(knowledge.graph().snapshot("j").isEmpty(), "edges kept for unverified tables");
-         knowledge.graph().verifyTables("j", "s", verified);
-         check(knowledge.graph().snapshot("j").equals(live), "join lost on reconnect");
+         check(knowledge.graph().snapshot(j).isEmpty(), "edges kept for unverified tables");
+         knowledge.graph().verifyTables(j, "s", verified);
+         check(knowledge.graph().snapshot(j).equals(live), "join lost on reconnect");
+
+         // #169: join evidence of one catalog or dialect is not read in another, live or reloaded.
+         joinScopes(directory);
 
          // A full journal must not delay the next execution behind the batched rebuild.
          for (int i = 0; i < RankingConfig.MAX_HISTORY_PER_CONNECTION; i++) {
@@ -89,12 +93,12 @@ public class KnowledgeEngineTest {
          var restarted = open(journal);
          restarted.published().get(10, TimeUnit.SECONDS);
          check(count(restarted, scope) == 1, "lost on restart");
-         restarted.graph().verifyTables("j", "s", verified);
-         check(restarted.graph().snapshot("j").equals(live), "join lost on restart: " + restarted.graph().snapshot("j"));
+         restarted.graph().verifyTables(j, "s", verified);
+         check(restarted.graph().snapshot(j).equals(live), "join lost on restart: " + restarted.graph().snapshot(j));
          check(restarted.feedback().clear("j"), "clear rejected");
          restarted.published().get(10, TimeUnit.SECONDS);
-         restarted.graph().verifyTables("j", "s", verified);
-         check(restarted.graph().snapshot("j").isEmpty(), "cleared join kept");
+         restarted.graph().verifyTables(j, "s", verified);
+         check(restarted.graph().snapshot(j).isEmpty(), "cleared join kept");
 
          // Clearing is covered by the same barrier and survives a restart.
          check(restarted.feedback().clear("a"), "clear rejected");
@@ -104,8 +108,8 @@ public class KnowledgeEngineTest {
          var cleared = open(journal);
          cleared.published().get(10, TimeUnit.SECONDS);
          check(count(cleared, scope) == 0, "cleared knowledge returned");
-         cleared.graph().verifyTables("j", "s", verified);
-         check(cleared.graph().snapshot("j").isEmpty(), "cleared join returned");
+         cleared.graph().verifyTables(j, "s", verified);
+         check(cleared.graph().snapshot(j).isEmpty(), "cleared join returned");
          close(cleared);
 
          // The production execution handler: failed statements and recording off teach nothing.
@@ -131,6 +135,32 @@ public class KnowledgeEngineTest {
          }
          Files.delete(directory);
       }
+   }
+
+   private static void joinScopes(Path directory) throws Exception {
+      Path journal = directory.resolve("joins.tsv");
+      var tables = List.of("orders", "items");
+      String join = "SELECT o.id FROM orders o JOIN items i ON o.id = i.order_id";
+      var own = new KnowledgeEngine.Scope("g", SQL_ID, "c1", "s");
+      var others = List.of(new KnowledgeEngine.Scope("g", SQL_ID, "c2", "s"), new KnowledgeEngine.Scope("g", "other", "c1", "s"));
+      // Journal rows without a catalog: kept, and read in no catalog.
+      var legacy = new PredictionHistoryFile(journal);
+      legacy.remember(new PredictionHistoryFile.Entry("g", SQL_ID, "old", join, 1, HistoryIndex.ObservationType.EXECUTION, null, "s"));
+      legacy.write();
+      for (boolean restarted : new boolean[] {false, true}) {
+         var knowledge = open(journal);
+         if (!restarted) knowledge.executed("g", join, null, "c1", "s");
+         knowledge.published().get(10, TimeUnit.SECONDS);
+         for (var scope : List.of(own, others.get(0), others.get(1), new KnowledgeEngine.Scope("g", SQL_ID, "", "s")))
+            knowledge.graph().verifyTables(SchemaGraph.scope(scope.connection(), scope.catalog(), scope.dialect()), "s", tables);
+         check(!knowledge.relations(own).edgeSet().isEmpty(), "own join not read, restarted " + restarted);
+         for (var other : others) check(knowledge.relations(other).edgeSet().isEmpty(), "join read in " + other);
+         check(knowledge.relations(new KnowledgeEngine.Scope("g", SQL_ID, "", "s")).edgeSet().isEmpty(), "join without a catalog read");
+         knowledge.graph().invalidate("g");
+         check(knowledge.relations(own).edgeSet().isEmpty(), "verification kept after disconnect");
+         close(knowledge);
+      }
+      check(new PredictionHistoryFile(journal).read().stream().anyMatch(row -> row.id().equals("old")), "old evidence destroyed");
    }
 
    private static KnowledgeEngine open(Path journal) {

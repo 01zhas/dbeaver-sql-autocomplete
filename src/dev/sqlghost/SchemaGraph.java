@@ -29,13 +29,14 @@ final class SchemaGraph {
 
    record Node(String objectId, PredictionEngine.TokenType objectType) {}
    private record Pair(String source, String target) {}
+   private static final String SCOPE = "\u0002";
    private static final int MAX_CATALOGS = 64;
    private static final int MAX_NODES = 512;
    private static final int MAX_PAIRS = 2048;
    private final LinkedHashMap<String, Catalog> catalogs = new LinkedHashMap<>(16, .75f, true);
 
    private Catalog catalog(String connection, boolean create) {
-      return connection == null ? null : entry(connection + Principals.suffix(connection), create);
+      return connection == null ? null : entry(connection + Principals.suffix(datasource(connection)), create);
    }
 
    private synchronized Catalog entry(String connection, boolean create) {
@@ -54,6 +55,19 @@ final class SchemaGraph {
       final java.util.concurrent.atomic.AtomicReference<Graph<String,DefaultWeightedEdge>> graph =
          new java.util.concurrent.atomic.AtomicReference<>(asGraph(Map.of()));
       double completed;
+   }
+
+   /**
+    * #169: the graph of one catalog and dialect of a datasource, accepted wherever a connection is: the same schema.table
+    * elsewhere is another table. A null catalog (an old journal row) is its own graph, which no editor reads.
+    */
+   static String scope(String connection, String catalog, String dialect) {
+      return connection == null ? null : connection + SCOPE + dialect + (catalog == null ? "" : SCOPE + catalog);
+   }
+
+   private static String datasource(String scope) {
+      int at = scope.indexOf(SCOPE);
+      return at < 0 ? scope : scope.substring(0, at);
    }
 
    static String canonical(String schema, String name) {
@@ -102,7 +116,7 @@ final class SchemaGraph {
    }
 
    void completed(String connection, String schema, String sql) {
-      completed(connection, Principals.suffix(connection), schema, sql);
+      completed(connection, Principals.suffix(datasource(connection)), schema, sql);
    }
 
    /** As above, for the principal that ran the statement (see {@link Principals}). */
@@ -172,9 +186,9 @@ final class SchemaGraph {
 
    synchronized void clear(String connection) { catalogs.keySet().removeIf(key -> owns(connection, key)); }
 
-   /** Whether a graph key is this connection's, under any principal. */
+   /** Whether a graph key is this connection's, in any catalog, dialect or principal. */
    private static boolean owns(String connection, String key) {
-      return key.equals(connection) || key.startsWith(connection + "\u0001");
+      return key.equals(connection) || key.startsWith(connection + "\u0001") || key.startsWith(connection + SCOPE);
    }
 
    Graph<String,DefaultWeightedEdge> snapshotGraph(String connection) {
