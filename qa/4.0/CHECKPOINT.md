@@ -23,6 +23,9 @@ After beta.4: #158 shape transfer integrated (two-execution rule kept; headless 
 plug-in per-key cost is flat to 30k lines, the stall is DBeaver's (MEASUREMENTS.md). Possible later: Familiarity off the
 UI thread (about 1 ms per refresh).
 
+Execution index since 2026-12-09: Epic #152 "Final 4.0.0 closure roadmap"; phase table at the end of PHASE2.md.
+beta.5 artifact built from ec2048795cfef9f757fa1e7dc62c5684d7eb5c57; next action: installed gates, then publish.
+
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;

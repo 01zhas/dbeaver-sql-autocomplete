@@ -102,3 +102,19 @@ metadata access and typing.
 
 The pretrained prior only reorders the list; the next work generates new candidates, in the list and as Ghost Text.
 For #164 prepare a minimal reproducible upstream DBeaver bug report; no invasive editor patches.
+
+## Definitive roadmap (owner, 2026-12-09)
+
+The "Final 4.0.0 closure roadmap" section of Epic #152 is the single execution and acceptance index; the workstreams
+above are read through it. No scope beyond it without an owner decision. Stop condition: a verified release candidate
+ready for independent audit and the owner's approval of stable 4.0.0.
+
+| Phase | Content | State |
+|---|---|---|
+| 0 | beta.5, baseline, 293-row reconciliation, holdout, Gate 10 | beta.5 gates running; reconciliation started (docs/4.0-reconciliation); holdout belongs to the auditor |
+| 1 | session scope safety, editing reliability, metadata labels | safety started (fix/4.0-session-scope); the rest open |
+| 2 | incremental context and durable learning (A-E) | open |
+| 3 | dialects, snippets, corpora (F, G) | started (feat/4.0-oracle, feat/4.0-structural-candidates) |
+| 4 | adaptive relevance, latency (H), #164 report | #164 report started (docs/4.0-164-upstream); the rest open |
+| 5 | release candidate QA and parity | open; independent review blocked on Codex (#128) |
+| 6 | stable release and stop | open; needs owner authorization |
