@@ -84,19 +84,125 @@ final class SqlSyntax {
       "CURRENT_DATE",
       "CURRENT_TIMESTAMP"
    );
+   // Oracle (docs.oracle.com SQL Language Reference; no server verification). TRUE/FALSE and LIMIT are not offered.
+   private static final List<String> ORACLE_START = List.of("SELECT", "WITH", "INSERT INTO", "UPDATE", "DELETE FROM",
+      "MERGE INTO", "CREATE TABLE", "CREATE VIEW", "ALTER TABLE", "DROP TABLE", "EXPLAIN PLAN FOR", "TRUNCATE TABLE",
+      "BEGIN", "COMMIT", "ROLLBACK");
+   private static final List<String> ORACLE_CLAUSES = List.of("FROM", "WHERE", "JOIN", "LEFT JOIN", "RIGHT JOIN",
+      "CROSS JOIN", "INNER JOIN", "ON", "GROUP BY", "ORDER BY", "HAVING", "CONNECT BY", "START WITH", "UNION", "UNION ALL",
+      "INTERSECT", "MINUS", "RETURNING", "SET", "VALUES");
+   private static final List<String> ORACLE_EXPRESSIONS = java.util.stream.Stream.concat(
+      EXPRESSIONS.stream().filter(word -> !List.of("TRUE", "FALSE", "SUBSTRING(").contains(word)),
+      java.util.stream.Stream.of("NVL(", "NVL2(", "DECODE(", "SUBSTR(", "TO_CHAR(", "TO_DATE(", "SYSDATE", "SYSTIMESTAMP",
+         "ROWNUM", "LEVEL", "PRIOR")).toList();
+
+   static boolean oracle(String dialect) {
+      return dialect != null && dialect.toLowerCase(Locale.ROOT).contains("oracle");
+   }
+
+   /** Whether the server's product version is at least {@code wanted} ("12.1.0.2"); an unknown version is not. */
+   static boolean oracleAtLeast(String version, String wanted) {
+      if (wanted.isEmpty()) return true;
+      // "Oracle Database 19c ... Release 19.0.0.0.0 - Production" or a bare number.
+      var number = java.util.regex.Pattern.compile("(?:Release |^)(\\d+(?:\\.\\d+)*)").matcher(version == null ? "" : version);
+      if (!number.find()) return false;
+      String[] actual = number.group(1).split("\\."), needed = wanted.split("\\.");
+      for (int i = 0; i < needed.length; i++) {
+         int compared = Integer.compare(i < actual.length ? Integer.parseInt(actual[i]) : 0, Integer.parseInt(needed[i]));
+         if (compared != 0) return compared > 0;
+      }
+      return true;
+   }
+
+   /** The Oracle words that the written statement allows next; {@code words}: the tokens before the typed word. */
+   static List<String> oracleNext(List<String> words, String version) {
+      if (words.isEmpty()) return List.of();
+      int end = words.size() - 1;
+      String last = words.get(end), previous = end > 0 ? words.get(end - 1) : "";
+      boolean rowLimit = oracleAtLeast(version, "12.1");
+      if (words.getFirst().equals("MERGE")) {
+         if (last.equals("MERGE")) return List.of("INTO");
+         if (last.equals("WHEN")) return List.of("MATCHED", "NOT MATCHED");
+         if (last.equals("NOT") && previous.equals("WHEN")) return List.of("MATCHED");
+         if (last.equals("MATCHED")) return List.of("THEN");
+         if (last.equals("THEN") && previous.equals("MATCHED"))
+            return end > 1 && words.get(end - 2).equals("NOT") ? List.of("INSERT") : List.of("UPDATE SET");
+         if (last.equals("UPDATE") && previous.equals("THEN")) return List.of("SET");
+         if (last.equals("INTO") || last.equals("USING") || !endsOperand(words, end)) return List.of();
+         if (!words.contains("USING")) return List.of("USING");
+         if (!words.contains("ON")) return List.of("ON");
+         return words.contains("INSERT") && last.equals(")") && !words.contains("VALUES") ? List.of("VALUES") : List.of("WHEN");
+      }
+      if (last.equals("START")) return List.of("WITH");
+      if (last.equals("CONNECT") || last.equals("SIBLINGS")) return List.of("BY");
+      if (last.equals("BY") && previous.equals("CONNECT")) return List.of("PRIOR", "NOCYCLE", "LEVEL");
+      if (last.equals("NOCYCLE")) return List.of("PRIOR");
+      if (last.equals("ORDER") && words.contains("CONNECT")) return List.of("SIBLINGS BY", "BY");
+      if (words.contains("FETCH")) {
+         if (last.equals("FETCH")) return rowLimit ? List.of("FIRST", "NEXT") : List.of();
+         if (last.equals("NUMBER") || last.equals("PERCENT")) return List.of("ROWS ONLY", "ROWS WITH TIES");
+         if (last.equals("ROWS") || last.equals("ROW")) return List.of("ONLY", "WITH TIES");
+         if (last.equals("WITH") && (previous.equals("ROWS") || previous.equals("ROW"))) return List.of("TIES");
+      }
+      if (last.equals("WITHIN")) return List.of("GROUP");
+      if (last.equals(")")) {
+         int open = end, depth = 0;
+         for (; open > 0; open--) {
+            if (words.get(open).equals(")")) depth++;
+            else if (words.get(open).equals("(") && --depth == 0) break;
+         }
+         String call = open > 0 ? words.get(open - 1) : "";
+         if (call.equals("LISTAGG")) return oracleAtLeast(version, "11.2") ? List.of("WITHIN GROUP") : List.of();
+         if (call.equals("MAX") || call.equals("MIN")) {
+            if (activeClause(words).equals("SELECT")) return List.of("KEEP", "OVER");
+         }
+         if (call.equals("RATIO_TO_REPORT") || POSTGRES_WINDOW_ONLY.contains(call)) return List.of("OVER");
+      }
+      if (last.equals("=") || last.equals("<") || last.equals(">")) return List.of("SYSDATE", "SYSTIMESTAMP");
+      if (last.equals("AS") || !endsOperand(words, end)) return List.of();
+      String clause = activeClause(words);
+      if (!java.util.Set.of("FROM", "WHERE", "GROUP", "HAVING", "ORDER").contains(clause)) return List.of();
+      var next = new ArrayList<String>();
+      if ((clause.equals("FROM") || clause.equals("WHERE")) && !words.contains("FETCH")) {
+         if (!words.contains("CONNECT")) next.add("CONNECT BY");
+         if (!words.contains("START")) next.add("START WITH");
+      }
+      if (!words.contains("FETCH")) {
+         next.add("MINUS");
+         next.add("INTERSECT");
+         if (rowLimit) next.add("FETCH FIRST");
+         if (rowLimit && !words.contains("OFFSET")) next.add("OFFSET");
+         if (clause.equals("FROM") && oracleAtLeast(version, "11.1")) next.add("PIVOT");
+      }
+      return next;
+   }
+
    private static final Pattern FUNCTION_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{1,63}");
 
    // A non-null result owns this stage, even when there is nothing to show.
    static List<CompletionChoices.Choice> openingChoices(Site site, String linePrefix, boolean explicit,
          Collection<String> statementKeywords, Map<String, Integer> observations) {
+      return openingChoices(site, linePrefix, explicit, statementKeywords, observations, "", "");
+   }
+
+   static List<CompletionChoices.Choice> openingChoices(Site site, String linePrefix, boolean explicit,
+         Collection<String> statementKeywords, Map<String, Integer> observations, String dialect, String version) {
       // Indented expressions and relations still need alias/metadata providers.
       if (!explicit && linePrefix.isBlank() && (site == null
             || site.slot() != Slot.EXPRESSION && site.slot() != Slot.RELATION)) return List.of();
       if (site == null) return null;
       if (site.withMain()) return null;
       return switch (site.slot()) {
-         case START, SELECT_LIST, SELECT_FROM ->
-            choices(site, List.of(), explicit, linePrefix, "", statementKeywords, List.of(), observations);
+         case START, SELECT_LIST, SELECT_FROM -> {
+            var rows = choices(site, List.of(), explicit, linePrefix, dialect, statementKeywords, List.of(), observations, version);
+            // #28: snippets only in a requested list; the Oracle statement ones start here.
+            if (explicit && site.slot() == Slot.START && oracle(dialect)) {
+               var all = new ArrayList<>(rows);
+               all.addAll(SqlSnippets.statements(site, dialect, linePrefix));
+               yield all;
+            }
+            yield rows;
+         }
          default -> null;
       };
    }
@@ -118,11 +224,17 @@ final class SqlSyntax {
    }
 
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site var0, Collection<String> var1, boolean var2, String context, String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches) {
-      return choices(var0, var1, var2, context, dialect, statementKeywords, dialectMatches, Map.of());
+      return choices(var0, var1, var2, context, dialect, statementKeywords, dialectMatches, Map.of(), "");
+   }
+
+   static List<CompletionChoices.Choice> choices(Site site, Collection<String> functions, boolean explicit, String context,
+         String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches, String version) {
+      return choices(site, functions, explicit, context, dialect, statementKeywords, dialectMatches, Map.of(), version);
    }
 
    private static List<CompletionChoices.Choice> choices(Site var0, Collection<String> var1, boolean var2, String context,
-         String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches, Map<String, Integer> observations) {
+         String dialect, Collection<String> statementKeywords, Collection<String> dialectMatches, Map<String, Integer> observations, String version) {
+      boolean oracle = oracle(dialect);
       if (var0 != null && var0.slot() != SqlSyntax.Slot.RELATION) {
          boolean var3 = var0.slot() == SqlSyntax.Slot.BY || var0.slot() == SqlSyntax.Slot.INTO || var0.slot() == SqlSyntax.Slot.JOIN;
          String var4 = var0.prefix();
@@ -146,12 +258,12 @@ final class SqlSyntax {
             return List.of();
          } else {
             ArrayList<String> var5 = new ArrayList<>(switch (var0.slot()) {
-               case START -> START;
+               case START -> oracle ? ORACLE_START : START;
                case SELECT_LIST -> List.of();
                case SELECT_FROM -> List.of();
                case RELATION -> List.of();
-               case EXPRESSION -> EXPRESSIONS;
-               case CLAUSE -> CLAUSES;
+               case EXPRESSION -> oracle ? ORACLE_EXPRESSIONS : EXPRESSIONS;
+               case CLAUSE -> oracle ? ORACLE_CLAUSES : CLAUSES;
                case BY -> List.of("BY");
                case INTO -> List.of("INTO");
                case JOIN -> List.of("JOIN");
@@ -163,13 +275,17 @@ final class SqlSyntax {
                   }
                }
             }
-            if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty()) var5.addAll(following(context));
+            if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty())
+               var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
+            if (oracle && var0.slot() != Slot.START && context.endsWith(var4))
+               var5.addAll(oracleNext(HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
+                  .map(HistoryIndex.Lexeme::token).toList(), version));
             // #182: two letters may still start a CTE name, so below three RECURSIVE is a list row, never a grammarFact ghost.
             if (var0.slot() == SqlSyntax.Slot.CLAUSE && dialect != null && dialect.toLowerCase(Locale.ROOT).contains("postgres")
                   && HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
                      .map(HistoryIndex.Lexeme::token).toList().equals(List.of("WITH"))) var5.add("RECURSIVE");
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && !var4.isEmpty()) {
-               var5.addAll(CLAUSES);
+               var5.addAll(oracle ? ORACLE_CLAUSES : CLAUSES);
                if (dialectMatches != null) {
                   for (String match : dialectMatches) {
                      if (match != null && match.length() <= 64 && match.matches("[A-Za-z][A-Za-z_]*(?: [A-Za-z_]+)*")) var5.add(match.toUpperCase(Locale.ROOT));
@@ -265,6 +381,12 @@ final class SqlSyntax {
       if (word.equals("ROW_NUMBER"))
          return tokens.contains("QUALIFY") || !java.util.Set.of("WHERE", "GROUP", "HAVING").contains(activeClause(tokens));
       if (function) return true;
+      if (oracle(id)) switch (word) {
+         case "LIMIT", "ILIKE", "FILTER", "RECURSIVE", "CONFLICT", "NOTHING", "QUALIFY" -> { return false; }
+         case "CONNECT" -> { return !tokens.isEmpty() && !last.equals("SELECT") && endsOperand(tokens, tokens.size() - 1); }
+         case "MATCHED" -> { return last.equals("WHEN") || last.equals("NOT"); }
+         default -> { }
+      }
       return switch (word) {
          case "FILTER" -> !starrocks && !mysql && last.equals(")");
          case "RECURSIVE" -> !starrocks && last.equals("WITH");
@@ -323,7 +445,8 @@ final class SqlSyntax {
       String dialect = context.dialect().toLowerCase(Locale.ROOT);
       boolean postgres = dialect.contains("postgres");
       boolean starrocks = dialect.contains("starrocks");
-      if (!postgres && !starrocks && !dialect.contains("mysql") && !dialect.contains("sqlite")) return null;
+      boolean oracle = oracle(dialect);
+      if (!postgres && !starrocks && !oracle && !dialect.contains("mysql") && !dialect.contains("sqlite")) return null;
       String prefix = context.partialToken();
       if (prefix.isEmpty() || !prefix.matches("[A-Za-z]+")) return null;
       if (!context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return null;
@@ -344,8 +467,8 @@ final class SqlSyntax {
             if (prefix.length() < 2) return null;
             keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT" : "NULL";
          } else if (previous.equals("IS") && last.equals("NOT")) keyword = "NULL";
-         else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks)) keyword = "GROUPING SETS (";
-         else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks)
+         else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks || oracle)) keyword = "GROUPING SETS (";
+         else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks || oracle)
                && words.size() >= 3 && words.get(words.size() - 3).equals("GROUP")) keyword = "SETS (";
          else if (last.equals("CASE")) keyword = "WHEN";
          else if (last.equals(")") && windowCall(words) && java.util.Set.of("SELECT", "ORDER").contains(activeClause(words))) keyword = "OVER (";
@@ -377,6 +500,11 @@ final class SqlSyntax {
     * otherwise. Consulted only after history and the model have nothing.
     */
    static String grammarFact(PredictionEngine.SQLContext context, Collection<String> columns, boolean completeColumns) {
+      return grammarFact(context, columns, completeColumns, "");
+   }
+
+   /** As above; {@code version}: the server's product version, which gates newer Oracle words. */
+   static String grammarFact(PredictionEngine.SQLContext context, Collection<String> columns, boolean completeColumns, String version) {
       if (context == null) return "";
       String cteColumn = unboundCteColumn(context.leftText());
       if (!cteColumn.isEmpty()) return PredictionEngine.validInsertion(context, cteColumn) ? cteColumn : "";
@@ -396,8 +524,9 @@ final class SqlSyntax {
          || (target.localColumns() == null ? columns : target.localColumns()).stream()
             .anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())));
       String word = dialect.contains("postgres") && !columnPossible ? postgresWord(words, typed) : null;
+      if (word == null && oracle(dialect) && !columnPossible) word = oracleWord(words, typed, version);
       if (word != null) {
-         // PostgreSQL-only grammar, decided above.
+         // PostgreSQL or Oracle grammar, decided above.
       } else if (mysql && end > 0 && last.equals("NUMBER") && words.get(end - 1).equals("INTERVAL")) {
          var units = INTERVAL_UNITS.stream().filter(unit -> unit.startsWith(typed)).toList();
          if (units.size() == 1) word = units.getFirst();
@@ -441,6 +570,19 @@ final class SqlSyntax {
       String suffix = word.substring(typed.length());
       if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) suffix = suffix.toLowerCase(Locale.ROOT);
       return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
+   }
+
+   /** The only Oracle word the statement allows for {@code typed}; three letters after an operand, where an alias fits. */
+   private static String oracleWord(List<String> words, String typed, String version) {
+      int end = words.size() - 1;
+      boolean alias = endsOperand(words, end) && !words.getFirst().equals("MERGE")
+         && !java.util.Set.of("START", "CONNECT", "NOCYCLE", "SIBLINGS", "FETCH", "FIRST", "NEXT", "ROWS", "ROW", "PERCENT", "WITHIN",
+            "NUMBER", ")").contains(words.get(end));
+      if (typed.length() < (alias ? 3 : 2)) return null;
+      var matches = oracleNext(words, version).stream().filter(word -> word.startsWith(typed)).toList();
+      // One word at a time, like GROUP and ORDER; the list rows carry the whole phrase.
+      var first = matches.stream().map(word -> word.split(" ")[0]).distinct().toList();
+      return first.size() == 1 ? first.getFirst() : null;
    }
 
    private static final java.util.Set<String> POSTGRES_AGGREGATES = java.util.Set.of("COUNT", "SUM", "AVG", "MIN", "MAX",
@@ -528,7 +670,7 @@ final class SqlSyntax {
       return names.size() == 1 ? names.getFirst().substring(prefix.length()) : "";
    }
 
-   private static boolean endsOperand(List<String> words, int i) {
+   static boolean endsOperand(List<String> words, int i) {
       String word = words.get(i);
       if (word.equals(")") || word.startsWith("`")) return true;
       if (word.equals("*")) return i > 0 && java.util.Set.of(".", ",", "SELECT", "DISTINCT").contains(words.get(i - 1));
@@ -570,7 +712,7 @@ final class SqlSyntax {
       return i >= 1 && CONDITION_START.contains(words.get(i - 1));
    }
 
-   private static String activeClause(List<String> words) {
+   static String activeClause(List<String> words) {
       int depth = 0;
       for (int i = words.size() - 1; i >= 0; i--) {
          String word = words.get(i);

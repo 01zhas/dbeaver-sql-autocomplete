@@ -52,10 +52,15 @@ final class PredictionPipeline {
    /** Keyword choices at a statement start or partial keyword, before any model; null when this rule does not apply. */
    static List<CompletionChoices.Choice> opening(SqlCompletionContext.Analysis analysis, String linePrefix, boolean explicit,
          java.util.Collection<String> statementKeywords, java.util.Map<String, Integer> statementStarts) {
+      return opening(analysis, linePrefix, explicit, statementKeywords, statementStarts, "");
+   }
+
+   static List<CompletionChoices.Choice> opening(SqlCompletionContext.Analysis analysis, String linePrefix, boolean explicit,
+         java.util.Collection<String> statementKeywords, java.util.Map<String, Integer> statementStarts, String dialect) {
       SqlSyntax.Site site = analysis == null ? null : analysis.syntax();
       boolean commandStart = site != null && site.slot() == SqlSyntax.Slot.START && !site.prefix().isEmpty();
       return SqlSyntax.openingChoices(site, linePrefix, explicit, commandStart ? statementKeywords : List.of(),
-         commandStart ? statementStarts : java.util.Map.of());
+         commandStart ? statementStarts : java.util.Map.of(), dialect, "");
    }
 
    /** The first rule choice when the production insertion validator accepts it (possibly shortened), else nothing. */
@@ -167,7 +172,8 @@ final class PredictionPipeline {
       }
 
       String grammarFact() {
-         return SqlSyntax.grammarFact(context, request.verifiedNames(), request.completeMetadata());
+         return SqlSyntax.grammarFact(context, request.verifiedNames(), request.completeMetadata(),
+            request.capabilities() == null ? "" : request.capabilities().version());
       }
    }
 

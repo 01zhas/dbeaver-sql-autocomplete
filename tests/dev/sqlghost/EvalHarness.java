@@ -72,7 +72,7 @@ public final class EvalHarness {
             group.steps().add(new Probe(true, List.of(), line.substring(9)));
          } else if (line.startsWith("?ONE_OF ")) {
             int space = line.indexOf(' ', 8);
-            group.steps().add(new Probe(false, List.of(line.substring(8, space).split("\\|")), line.substring(space + 1)));
+            group.steps().add(new Probe(false, List.of(line.substring(8, space).replace('~', ' ').split("\\|")), line.substring(space + 1)));
          } else if (line.equals(";")) {
             group.steps().add(sql.toString().stripTrailing());
             sql.setLength(0);
@@ -137,7 +137,7 @@ public final class EvalHarness {
 
       var values = LiteralValues.suggestions(session.index, connection, ID, "", schema, sql, cursor, now);
       var opening = values.isEmpty() ? PredictionPipeline.opening(analysis, linePrefix, requested,
-         DIALECT.getCompletionStatementKeywords(), knowledge.statementStarts(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()))) : null;
+         DIALECT.getCompletionStatementKeywords(), knowledge.statementStarts(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema())), ID) : null;
       boolean list = requested;
       if (!values.isEmpty()) {
          in.owned = values.stream().map(v -> new CompletionChoices.Choice(v.insertion(), v.value() + "  ·  Value", null, false)).toList();
