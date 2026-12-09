@@ -190,6 +190,15 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
             result.add(candidate(context, row, template ? Type.SNIPPET : Type.KEYWORD, "", Source.GRAMMAR, Verification.SYNTACTIC,
                0.5, 0, used));
          }
+         // #152: constructs already under way; relation and statement-start slots keep their own rows.
+         if (site != null && site.slot() != SqlSyntax.Slot.RELATION)
+            for (var offer : SqlStructures.offers(before, site.prefix(), context.dialect())) {
+               String suffix = offer.text().substring(site.prefix().length());
+               var row = new Choice(suffix, offer.text() + (offer.skeleton() ? "  ·  Upsert" : "  ·  SQL"), null, false);
+               result.add(candidate(context, row, offer.skeleton() ? Type.SNIPPET : Type.KEYWORD, "", Source.GRAMMAR,
+                  Verification.SYNTACTIC,
+                  offer.certain() ? 1 : offer.skeleton() || offer.text().split(" ").length < 3 ? 0.5 : 0.25, 0, 0));
+            }
          var like = SqlSyntax.likeTemplate(site, before);
          if (like != null) result.add(candidate(context, like, Type.SNIPPET, "", Source.GRAMMAR, Verification.SYNTACTIC, 0.5, 0, 0));
          var dialect = SqlSyntax.dialectTemplate(engineContext(context));
