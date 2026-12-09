@@ -44,10 +44,10 @@ The 83 new wrong development ghosts of the table above (PostgreSQL +11, StarRock
 
 | class | new wrong | verdict | change |
 |---|---|---|---|
-| CAST/`::` type, typed letters | 63 (59 `va`->varchar, 4 `ti`->tinyint, 4 PG `timestamp`->`timestamptz`) | a guess: VARIANT, VARBINARY, TIMESTAMP, TIME are valid; `timestamp` is already a complete type | list row kept; no ghost when another type name (known ordinary scalar types added) starts with the letters or they already spell one. Lost right ghosts: 31 StarRocks (`va` 25, `bi` 5, `ti` 0...), 0 PostgreSQL |
+| CAST/`::` type, typed letters | 63 (59 `va`->varchar, 4 `ti`->tinyint, 4 PG `timestamp`->`timestamptz`) | a guess: VARIANT, VARBINARY, TIMESTAMP, TIME are valid; `timestamp` is already a complete type | list row kept; no ghost when another type name (known ordinary scalar types added) starts with the letters or they already spell one. Lost right ghosts: 30 StarRocks (`va` 25, `bi` 5), 0 PostgreSQL |
 | `)` of a CTE, then `SELECT` (PostgreSQL) | 5 (0 right) | invalid for the statement: a data-modifying or VALUES CTE feeds INSERT, UPDATE, MERGE, or a comma follows | no ghost in PostgreSQL (list row stays); StarRocks unchanged (46 right, 0 wrong) |
 | `WITH name`, `AS (` | 2 | `(column list)` or `MATERIALIZED` may come first | PostgreSQL: not certain after a bare name; ghosts only the word `AS`. StarRocks keeps it (24 right, 0 wrong) |
-| `ELSE f(x)` then `END` | 4 (2 right) | an operator may follow a call or cast | list row only after `)`; after a plain operand unchanged (31 right, 0 wrong) |
+| `ELSE f(x)` then `END` | 4 (2 right) | an operator may follow a call or cast | list row only after `)`; after a plain operand unchanged (StarRocks 14 right, 0 wrong; BIRD 17 and 0) |
 | `WHEN ... THEN` | 3 | `<` `>` of `ARRAY<...>` counted as comparison; earlier `=` counted for a later `AND f(x)` | comparison must stand outside brackets in the last condition |
 | `UNION ALL` + `(` | 2 | the left operand is bracketed, so is the right | list row only |
 | phrase ghosts (`CURRENT ROW`) | 1 (PG workload) | another valid continuation (`AS MATERIALIZED (`, `FULL OUTER JOIN`) exists beyond the first word | ghost is the next word only |
@@ -62,5 +62,5 @@ Development side, recall / Ghost Text right-wrong / keys saved, base -> structur
 
 Ghost precision (right / (right+wrong)): PostgreSQL development 76.2% -> 76.8%, StarRocks 74.8% -> 76.3%, BIRD 81.3% -> 81.9%.
 No ghost turned from right to wrong or from none to wrong on any set. Every remaining new ghost class is 100% right on
-these sets (type names 42/0, FULL JOIN 21/0, CASE words 107/0, CTE `AS`/`SELECT` 76/0, set operation `SELECT` 55/0). The
+these sets (type names 42/0, FULL JOIN 19/0, CASE words 72/0, CTE `AS`/`SELECT` 72/0, set operation `SELECT` 55/0). The
 evaluation side was not run again: it was read once by the first measurement and is not used to choose rules.
