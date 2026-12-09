@@ -1161,10 +1161,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void releaseMultilineSpace() {
       int line = reservedLine;
       reservedLine = -1;
-      if (line >= 0 && !widget.isDisposed() && line < widget.getLineCount()
-            && widget.getLineVerticalIndent(line) == originalIndent + reservedPixels) {
-         widget.setLineVerticalIndent(line, originalIndent);
-      }
+      if (line < 0 || widget.isDisposed()) return;
+      // #189: a document edit (Delete Line, Cut, Undo, a paste) reaches StyledText before this add-in, which has
+      // already moved or dropped the line attributes: the reserved room can sit on another line index now.
+      line = locateReservation(line, widget.getLineCount(), widget::getLineVerticalIndent, originalIndent + reservedPixels);
+      if (line >= 0) widget.setLineVerticalIndent(line, originalIndent);
+   }
+
+   /** The line still carrying the reserved indent: the remembered one, else the one the edit moved it to, else -1. */
+   static int locateReservation(int remembered, int lineCount, java.util.function.IntUnaryOperator indentOf, int reserved) {
+      if (remembered < lineCount && indentOf.applyAsInt(remembered) == reserved) return remembered;
+      for (int line = 0; line < lineCount; line++) if (indentOf.applyAsInt(line) == reserved) return line;
+      return -1;
    }
 
    private boolean fitsMultilinePreview(Context context, String suffix) {
