@@ -289,6 +289,9 @@ public final class EvalHarness {
       return last;
    }
 
+   /** The text of the last ghost measured; printed with {@code -Dsqlghost.ghosts=true}. */
+   private static String lastGhost = "";
+
    /** The rank in the requested list, whether the pool held the edit, and the ghost shown while typing. */
    private static Row measure(Session session, Variant variant, String id, int state, String typed, boolean abstain,
          BiPredicate<Recommendation, String> right) {
@@ -309,8 +312,11 @@ public final class EvalHarness {
          for (int i = 0; i < rows.size() && rank == 0; i++) if (right.test(rows.get(i), asked.prefix())) rank = i + 1;
       }
       var ghost = typing == null ? null : typing.offer().inline();
+      lastGhost = ghost == null ? "" : ghost.insertion();
       var inline = ghost == null ? Inline.NONE : !abstain && right.test(ghost, typing.prefix()) ? Inline.CORRECT : Inline.WRONG;
       int saved = inline == Inline.CORRECT ? Math.max(0, ghost.insertion().length() - ghost.replaced() - 1) : 0;
+      if (inline == Inline.WRONG && Boolean.getBoolean("sqlghost.ghosts") && !id.contains(":"))
+         System.out.println("WRONGGHOST\t" + id + "\t" + typed.replace('\n', ' ') + "\t" + ghost.insertion().replace('\n', ' '));
       return new Row(session.group.name(), id, state, clause(typed), abstain, generated, rank, inline, saved);
    }
 
@@ -328,6 +334,10 @@ public final class EvalHarness {
                return from >= 0 && sql.substring(0, cursor).endsWith(prefix)
                   && matches(candidate, prefix, sql.substring(from), sql.substring(Math.min(from, token.start()), token.end()));
             });
+            if (state == 0 && Boolean.getBoolean("sqlghost.ghosts"))
+               System.out.println("GHOST\t" + (row.inline() == Inline.NONE ? "NONE" : row.inline()) + "\t" + row.id() + "\t"
+                  + sql.substring(0, cursor).replace('\n', ' ') + "\t" + lastGhost.replace('\n', ' ') + "\t|"
+                  + sql.substring(cursor).replace('\n', ' ') + "\t" + row.rank() + "\t" + row.generated());
             if (state == 0 && !row.generated() && Boolean.getBoolean("sqlghost.misses"))
                System.out.println("MISS\t" + row.clause() + "\t" + sql.substring(0, cursor).replace('\n', ' ') + "\t|" + sql.substring(cursor).replace('\n', ' '));
             // Characters already accepted by an earlier ghost cannot be saved twice.

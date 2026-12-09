@@ -592,7 +592,7 @@ final class SqlSyntax {
       String prefix = context.partialToken();
       if (!context.rightText().isBlank() && !context.rightText().startsWith(")")) return "";
       var offers = SqlStructures.offers(context.leftText(), prefix, context.dialect()).stream().filter(offer -> !offer.skeleton()).toList();
-      if (offers.isEmpty()) return "";
+      if (offers.isEmpty() || offers.stream().anyMatch(SqlStructures.Offer::open)) return "";
       String word = offers.getFirst().text();
       if (prefix.isEmpty()) {
          if (!offers.getFirst().certain()) return "";
@@ -606,8 +606,8 @@ final class SqlSyntax {
          if (!offers.stream().allMatch(offer -> offer.text().split(" ")[0].equalsIgnoreCase(first))) return "";
          if (offers.size() > 1) word = first;
       }
-      // Of a long phrase only the next word is certain.
-      if (word.split(" ").length > 2) word = word.split(" ")[0];
+      // Of a phrase only the next word is certain: FULL JOIN or FULL OUTER JOIN, AS ( or PostgreSQL's AS MATERIALIZED (.
+      word = word.split(" ")[0];
       if (word.length() <= prefix.length()) return "";
       // #182: UNION ALL stays a PostgreSQL-only ghost; StarRocks keeps it as a list row.
       if (word.equalsIgnoreCase("ALL") && !context.dialect().toLowerCase(Locale.ROOT).contains("postgres")) return "";

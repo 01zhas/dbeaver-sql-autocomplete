@@ -76,6 +76,23 @@ public final class SqlStructuresTest {
       check(ghost(PG, "SELECT CASE WHEN a = 1 THEN 2 ").isEmpty(), "three words remain possible");
       check(ghost(PG, insert).isEmpty(), "an upsert is never a ghost");
 
+      // Precision: a letter group that other valid words share, or a complete word, is no evidence for the guess (#152).
+      check(ghost(SR, "SELECT CAST(a AS va").isEmpty() && offers(SR, "SELECT CAST(a AS ", "va").contains("varchar"),
+         "VARCHAR, VARBINARY and VARIANT start with va: a list row, no ghost");
+      check(ghost(SR, "SELECT CAST(a AS ti").isEmpty() && ghost(SR, "SELECT CAST(a AS bi").isEmpty(), "tinyint/timestamp, bigint/binary");
+      check(ghost(SR, "SELECT CAST(a AS do").equals("uble"), "one name left");
+      check(ghost(PG, "SELECT a::timestamp").isEmpty(), "a complete type is not extended to timestamptz");
+      check(ghost(PG, "WITH x AS (SELECT 1) ").isEmpty(), "PostgreSQL also continues with INSERT, UPDATE, DELETE, MERGE or a comma");
+      check(ghost(PG, "WITH x ").isEmpty() && ghost(SR, "WITH x ").equalsIgnoreCase("AS"), "a column list may follow the name in PostgreSQL");
+      check(ghost(PG, "WITH x (a) ").equalsIgnoreCase("AS"), "only AS: PostgreSQL 12 allows MATERIALIZED before the bracket");
+      check(ghost(SR, "SELECT CASE WHEN a = 1 THEN 2 ELSE f(x) ").isEmpty(), "an operator may follow a call");
+      check(ghost(SR, "SELECT CASE WHEN CAST(a AS ARRAY<INT>) ").isEmpty(), "type brackets are no comparison");
+      check(ghost(SR, "SELECT CASE WHEN a = 1 AND f(x) ").isEmpty(), "the last condition holds no comparison");
+      check(ghost(SR, "SELECT CASE WHEN a = 1 AND b = 2 ").equalsIgnoreCase("THEN"), "the last condition is complete");
+      check(ghost(SR, "(SELECT a FROM t) UNION ALL ").isEmpty() && ghost(PG, "(SELECT a FROM t) UNION ALL ").isEmpty()
+         && offers(SR, "(SELECT a FROM t) UNION ALL ", "").contains("SELECT"), "a bracketed query is followed by a bracket");
+      check(ghost(PG, "SELECT sum(a) OVER (ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND CUR").equals("RENT"), "one word of a phrase");
+
       check(list(PG, insert).contains("DO UPDATE SET \"Name\" = EXCLUDED.\"Name\", price = EXCLUDED.price"), "upsert row " + list(PG, insert));
       check(list(SR, "SELECT CASE WHEN a = 1 THEN 'x' ").stream().anyMatch("END"::equalsIgnoreCase), "END row");
       check(list(PG, "SELECT 1 -- case when a = 1 ").stream().noneMatch("THEN"::equalsIgnoreCase), "nothing inside a comment");
