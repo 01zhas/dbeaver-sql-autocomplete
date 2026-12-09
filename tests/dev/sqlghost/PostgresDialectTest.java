@@ -55,7 +55,8 @@ public final class PostgresDialectTest {
       for (String[] probe : expected) {
          check(fact("postgresql", probe[0], List.of()).equals(probe[1]), "PostgreSQL word: " + probe[0]);
          for (String other : List.of("mysql", "starrocks", "sqlite"))
-            check(!fact(other, probe[0], List.of()).equals(probe[1]), "unchanged for " + other + ": " + probe[0]);
+            // StarRocks has CROSS JOIN LATERAL too (#182).
+            if (!(other.equals("starrocks") && probe[1].equals("eral"))) check(!fact(other, probe[0], List.of()).equals(probe[1]), "unchanged for " + other + ": " + probe[0]);
       }
       for (String sql : List.of("SELECT a FROM t JOIN u ON co", "INSERT INTO t SELECT * FROM a JOIN b ON co",
             "SELECT lower(a) fil", "SELECT a fil", "SELECT a FROM t wind", "UPDATE t SET a = excl"))

@@ -164,6 +164,10 @@ final class SqlSyntax {
                }
             }
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty()) var5.addAll(following(context));
+            // #182: two letters may still start a CTE name, so below three RECURSIVE is a list row, never a grammarFact ghost.
+            if (var0.slot() == SqlSyntax.Slot.CLAUSE && dialect != null && dialect.toLowerCase(Locale.ROOT).contains("postgres")
+                  && HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
+                     .map(HistoryIndex.Lexeme::token).toList().equals(List.of("WITH"))) var5.add("RECURSIVE");
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && !var4.isEmpty()) {
                var5.addAll(CLAUSES);
                if (dialectMatches != null) {
@@ -411,6 +415,10 @@ final class SqlSyntax {
             && java.util.Set.of("FROM", "ON").contains(activeClause(words))
             && ("ANTI".startsWith(typed) || "SEMI".startsWith(typed))) {
          word = "ANTI".startsWith(typed) ? "ANTI" : "SEMI";
+      } else if (typed.length() >= 3 && dialect.contains("starrocks") && !columnPossible && "LATERAL".startsWith(typed)
+            && (last.equals("JOIN") && end > 0 && words.get(end - 1).equals("CROSS")
+               || last.equals(",") && activeClause(words).equals("FROM"))) {
+         word = "LATERAL";
       } else {
          String clause = activeClause(words);
          boolean operand = !last.equals("AS") && endsOperand(words, end);
