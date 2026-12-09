@@ -19,6 +19,10 @@ Next: measure whether DBeaver's real keyword lists cause the #183 false positive
 (G); then H. These dialect and prior gains are headless, not installed. Blocked: Codex review of #171, auditor's
 sealed holdout.
 
+After beta.4: #158 shape transfer integrated (two-execution rule kept; headless only; STANDARD 493/0); #164 measured:
+plug-in per-key cost is flat to 30k lines, the stall is DBeaver's (MEASUREMENTS.md). Possible later: Familiarity off the
+UI thread (about 1 ms per refresh).
+
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
