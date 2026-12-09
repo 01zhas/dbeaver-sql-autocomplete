@@ -855,9 +855,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       String prefix = partial(sql, cursor, analysis, in.sources);
       String typed = context.offset() > 0 ? widget.getText(context.offset() - 1, context.offset() - 1) : "";
       var ui = display;
+      // #170: the worker reads the principal of this editor's session as it is now, not whatever another editor selected last.
+      var inPrincipal = Principals.use(editor.getExecutionContext());
       var stamp = stamp(context.connection());
       CompletionSession.GENERATIONS.incrementAndGet();
-      prediction = predictor.submit(() -> {
+      prediction = predictor.submit(inPrincipal.apply(() -> {
          // A list is complete; replay and the model always work within the time budget.
          long limit = deadline == Long.MAX_VALUE
             ? System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS) : deadline;
@@ -915,7 +917,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                new CompletionSession.Computed(request, offer.snapshot().ranked(), offer.inlineEdits(), rules,
                   in.arguments.signature(), complete, !predict && in.owned != null), session);
          });
-      });
+      }));
    }
 
    /** The partial token before the caret, as the providers' replacing rows count it. */
