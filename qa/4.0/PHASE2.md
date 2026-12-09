@@ -94,3 +94,11 @@ metadata access and typing.
    claimed.
 8. Study established algorithms and open-source/IDE techniques first; group findings into issues under #152; highest
    impact first; consult ChatGPT on hard trade-offs.
+
+## Order after beta.5 (owner, 2026-12-09)
+
+1. Structural SQL corpus learning, semantic snippets and Oracle dialect intelligence.
+2. Workstream H: adaptive ranking, frequently used objects, automatic aliases, cascading low-latency execution.
+
+The pretrained prior only reorders the list; the next work generates new candidates, in the list and as Ghost Text.
+For #164 prepare a minimal reproducible upstream DBeaver bug report; no invasive editor patches.
