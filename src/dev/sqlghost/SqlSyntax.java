@@ -509,6 +509,8 @@ final class SqlSyntax {
       String cteColumn = unboundCteColumn(context.leftText());
       if (!cteColumn.isEmpty()) return PredictionEngine.validInsertion(context, cteColumn) ? cteColumn : "";
       if (context.parser().syntax() == null || context.tokens().isEmpty()) return "";
+      String structure = structureFact(context, columns, completeColumns);
+      if (!structure.isEmpty()) return structure;
       String prefix = context.partialToken();
       if (!prefix.matches("[A-Za-z]+") || !context.leftText().endsWith(prefix)
             || !context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return "";
@@ -583,6 +585,34 @@ final class SqlSyntax {
       // One word at a time, like GROUP and ORDER; the list rows carry the whole phrase.
       var first = matches.stream().map(word -> word.split(" ")[0]).distinct().toList();
       return first.size() == 1 ? first.getFirst() : null;
+   }
+
+   /** #152: the one word a half-written construct ({@link SqlStructures}) leaves, as the text still to insert. */
+   private static String structureFact(PredictionEngine.SQLContext context, Collection<String> columns, boolean completeColumns) {
+      String prefix = context.partialToken();
+      if (!context.rightText().isBlank() && !context.rightText().startsWith(")")) return "";
+      var offers = SqlStructures.offers(context.leftText(), prefix, context.dialect()).stream().filter(offer -> !offer.skeleton()).toList();
+      if (offers.isEmpty()) return "";
+      String word = offers.getFirst().text();
+      if (prefix.isEmpty()) {
+         if (!offers.getFirst().certain()) return "";
+      } else {
+         var target = context.parser().target();
+         if (prefix.length() < 2 || target != null && (!completeColumns && target.localColumns() == null
+               || (target.localColumns() == null ? columns : target.localColumns()).stream()
+                  .anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())))) return "";
+         // The typed letters must leave one first word.
+         String first = word.split(" ")[0];
+         if (!offers.stream().allMatch(offer -> offer.text().split(" ")[0].equalsIgnoreCase(first))) return "";
+         if (offers.size() > 1) word = first;
+      }
+      // Of a long phrase only the next word is certain.
+      if (word.split(" ").length > 2) word = word.split(" ")[0];
+      if (word.length() <= prefix.length()) return "";
+      // #182: UNION ALL stays a PostgreSQL-only ghost; StarRocks keeps it as a list row.
+      if (word.equalsIgnoreCase("ALL") && !context.dialect().toLowerCase(Locale.ROOT).contains("postgres")) return "";
+      String suffix = word.substring(prefix.length());
+      return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
    }
 
    private static final java.util.Set<String> POSTGRES_AGGREGATES = java.util.Set.of("COUNT", "SUM", "AVG", "MIN", "MAX",
