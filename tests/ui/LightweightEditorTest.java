@@ -309,8 +309,10 @@ public final class LightweightEditorTest {
          var focusBefore = display.getFocusControl();
          boolean editorFocused = focusBefore == text;
          if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
+         if (popup.ready()) throw new AssertionError("#186: a picker that is not open yet must not be ready for keys");
          popup.open();
          while (display.readAndDispatch()) { }
+         if (!popup.ready()) throw new AssertionError("#186: an open automatic picker must be ready");
          var focusAfter = display.getFocusControl();
          var popupControls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), popupControls);
