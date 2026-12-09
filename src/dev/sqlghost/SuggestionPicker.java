@@ -40,7 +40,7 @@ final class SuggestionPicker extends PopupDialog {
    private int stickyWidth;
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading, suspended, navigated, stale = true;
+   private boolean loading, suspended, navigated, chosen, stale = true;
    private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
@@ -215,7 +215,7 @@ final class SuggestionPicker extends PopupDialog {
       filter.addModifyListener(e -> { refresh(); preload(); });
       filter.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.DefaultSelection, e -> acceptSelection());
-      rows.addListener(SWT.Selection, e -> showDetails());
+      rows.addListener(SWT.Selection, e -> { navigated = chosen = true; showDetails(); });
       for (Control control : new Control[]{filter, rows}) {
          control.addListener(SWT.Traverse, e -> {
             if (e.detail == SWT.TRAVERSE_TAB_PREVIOUS) e.doit = !loadSamples();
@@ -490,8 +490,8 @@ final class SuggestionPicker extends PopupDialog {
             TableItem item = rows.getItem(i);
             if (!label.equals(item.getText())) item.setText(label);
          }
-         int index = CompletionChoices.selectionIndex(visible, previous);
-         if (previous != null && !visible.contains(previous)) {
+         int index = CompletionChoices.selectionIndex(visible, previous, chosen);
+         if (chosen && previous != null && !visible.contains(previous)) {
             for (int i = 0; i < visible.size(); i++) {
                var candidate = visible.get(i);
                if (candidate.label().equals(previous.label()) && java.util.Objects.equals(candidate.column(), previous.column())
@@ -690,7 +690,7 @@ final class SuggestionPicker extends PopupDialog {
    boolean moveSelection(int direction) {
       if (suspended) return true;
       if (visible == null || visible.isEmpty()) return false;
-      navigated = true;
+      navigated = chosen = true;
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); rows.redraw(); showDetails(); return true;
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }
