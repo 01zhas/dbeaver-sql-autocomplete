@@ -284,6 +284,11 @@ final class CompletionChoices {
       return kept;
    }
 
+   /** #186: the best row is selected until the user chooses one; only then does a late result keep the chosen row. */
+   static int selectionIndex(List<CompletionChoices.Choice> rows, CompletionChoices.Choice previous, boolean chosen) {
+      return selectionIndex(rows, chosen ? previous : null);
+   }
+
    static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
       if (var0.isEmpty()) {
          return -1;

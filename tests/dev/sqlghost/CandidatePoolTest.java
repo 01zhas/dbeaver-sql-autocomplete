@@ -15,6 +15,10 @@ public final class CandidatePoolTest {
       if (!order.equals(java.util.List.of(a, b, late))) throw new AssertionError(order);
       if (!CompletionChoices.keepOrder(java.util.List.of(a, b), java.util.List.of(late, b)).equals(java.util.List.of(b, late)))
          throw new AssertionError("a removed row leaves");
+      // #186: a row that arrives late and ranks first is selected, unless the user has already moved the selection.
+      if (CompletionChoices.selectionIndex(List.of(late, a, b), a, false) != 0) throw new AssertionError("a late best row must be selected");
+      if (CompletionChoices.selectionIndex(List.of(late, a, b), a, true) != 1) throw new AssertionError("a chosen row stays selected");
+      if (CompletionChoices.selectionIndex(List.of(), a, false) != -1) throw new AssertionError("no rows, no selection");
       String id = Recommendation.identity(Type.COLUMN, "t", 0, "mount");
       var metadata = new Recommendation(id, "mount", 0, Type.COLUMN, "t", Set.of(Source.METADATA), Verification.VERIFIED,
          Freshness.CURRENT, new Signals(1, 1, 0, 0, 0, 0, 0, 5), null);
