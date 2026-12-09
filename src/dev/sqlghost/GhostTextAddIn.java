@@ -107,6 +107,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.Context pickerContext;
    private GhostTextAddIn.Context continuationContext;
    private boolean automaticPicker;
+   /** #148: where the automatic list closed because only the name already typed was left; typing on may reopen it. */
+   private GhostTextAddIn.Context spentList;
    /** The open automatic list holds learned literal values rather than columns. */
    private boolean valuePicker;
    private ParameterInfoPopup parameterInfo;
@@ -195,11 +197,23 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (remainder) acceptedRemainder = preview;
       boolean covered = view.covered();
       var rows = view.rows();
+      if (spentList != null && (rows == null || !SurfaceSelector.continuesList(spentList, context, valuePicker))) spentList = null;
+      // #148: rows that would change nothing are not offered; the session keeps them for Backspace.
+      var live = rows != null && (picker != null && automaticPicker || spentList != null) ? actionable(context, rows) : rows;
+      boolean spent = live != rows && !live.isEmpty() == live.stream().anyMatch(CompletionChoices.Choice::identifier)
+         && live.stream().noneMatch(CompletionChoices.Choice::identifier);
       if (picker != null && automaticPicker) {
-         if (rows != null && SurfaceSelector.continuesList(previousPicker, context, valuePicker)
-               && !SurfaceSelector.closesAutomaticList(true, false, rows)) {
-            pickerContext = context;
-            picker.narrow(rows);
+         if (rows != null && SurfaceSelector.continuesList(previousPicker, context, valuePicker)) {
+            if (spent) {
+               closePicker();
+               spentList = context;
+            } else if (!SurfaceSelector.closesAutomaticList(true, false, live)) {
+               pickerContext = context;
+               picker.narrow(live);
+            } else {
+               covered = false;
+               picker.suspend();
+            }
          } else {
             covered = false;
             picker.suspend();
@@ -207,6 +221,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       } else if (picker != null) {
          closePicker();
          covered = false;
+      } else if (spentList != null) {
+         // The list closed because the typed name was all it had left: more typing or Backspace may give it rows again.
+         if (spent) spentList = context;
+         else if (covered && !SurfaceSelector.closesAutomaticList(true, false, live)) {
+            pickerContext = context;
+            automaticPicker = true;
+            showPicker(context, live, false);
+         } else covered = false;
       } else if (rows != null && !rows.isEmpty()) covered = false;
       rebased = true;
       if (covered) answered = context;
@@ -901,7 +923,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var kept = loading && rebased && picker != null && rows != null && context.equals(pickerContext) ? picker.shown() : null;
             if (kept != null && kept.stream().map(CompletionChoices.Choice::label).toList()
                   .containsAll(rows.stream().map(CompletionChoices.Choice::label).toList())) rows = kept;
-            render(context, modelOffset, ghost, rows, loading);
+            var live = rows != null && automaticPicker ? actionable(context, rows) : rows;
+            boolean spent = live != rows && live.stream().noneMatch(CompletionChoices.Choice::identifier);
+            // #148: a list left with the name already typed closes now, also while lookups are pending.
+            render(context, modelOffset, ghost, live, loading && !spent);
+            if (spent) spentList = context;
             rebased = false;
             // Only opening keywords and verified names can be known to be complete.
             boolean complete = !loading && !in.knowledgePending
@@ -1248,7 +1274,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   return;
                }
             } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList)
-                  && picker.selectedChoice() != null && alreadyTyped(picker.selectedChoice())) {
+                  && picker.selectedChoice() != null && noOp(picker.selectedChoice())) {
                closePicker(); // #148: accepting would change nothing, so the key stays the editor's
             } else if ((key == SWT.CR || key == SWT.KEYPAD_CR || key == SWT.TAB && !inlineBesideList) && picker.acceptSelection()) {
                event.doit = false;
@@ -1300,10 +1326,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
-   private boolean alreadyTyped(CompletionChoices.Choice choice) {
-      int caret = widget.getCaretOffset(), replace = choice.replace();
-      return choice.identifier() && replace <= caret
-         && choice.suffix().equals(replace == 0 ? "" : widget.getText(caret - replace, caret - 1));
+   /** #148: accepting the row would change neither text nor caret. */
+   private boolean noOp(CompletionChoices.Choice choice) {
+      var context = currentContext();
+      return context != null && CompletionChoices.noOp(choice, context.prefix(), nextChar(context), context.dialect());
+   }
+
+   private List<CompletionChoices.Choice> actionable(Context context, List<CompletionChoices.Choice> rows) {
+      return SurfaceSelector.actionable(rows, context.prefix(), nextChar(context), context.dialect());
+   }
+
+   private String nextChar(Context context) {
+      return context.offset() < widget.getCharCount() ? widget.getTextRange(context.offset(), 1) : "";
    }
 
    private void trackManualCompletion() {
@@ -1337,6 +1371,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
             this.widget.setFocus();
             this.dismissed = null;
+            this.answered = null; // #148: an explicit request is not answered by what the closed list knew
             this.pickerContext = this.currentContext();
             if (this.pickerContext != null) {
                this.refresh();
@@ -1392,6 +1427,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       this.pickerContext = null;
       this.automaticPicker = false;
       this.valuePicker = false;
+      this.spentList = null;
    }
 
    /** The verified columns of the relations visible at the caret, from cached metadata only (empty while it is cold). */
