@@ -64,6 +64,7 @@ public class PrincipalIsolationTest {
       check(knowledge.relations(scope).edgeSet().isEmpty(), "clear left another principal's graph");
       roleGaps(knowledge, scope);
       sessionScope(knowledge, scope);
+      twoEditors(knowledge, scope);
       feedback.close();
       check(feedback.awaitClosed(5, TimeUnit.SECONDS), "worker did not stop");
       System.out.println("Principal knowledge isolation passed");
@@ -175,6 +176,39 @@ public class PrincipalIsolationTest {
       Principals.executed(other, "SELECT set_config('role', 'manager', false)");
       Principals.use(DS, other, "alice", null);
       check(graph.snapshot(joins).isEmpty(), "join evidence shared between unknown roles");
+   }
+
+   /** #170: an editor's prediction worker reads the role its editor had when it asked, whatever another editor selects meanwhile. */
+   private static void twoEditors(KnowledgeEngine knowledge, KnowledgeEngine.Scope scope) throws Exception {
+      Object first = new Object(), second = new Object();
+      Principals.use(DS, first, "alice", "reader");
+      learn(knowledge, "SELECT * FROM readers_only");
+      var firstEditor = Principals.use(DS, first, "alice", "reader"); // the editor asks: its principal is fixed here
+      var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+      boolean[] saw = new boolean[2]; // {work bound by its editor, unbound work}
+      for (int i = 0; i < 2; i++) {
+         int which = i;
+         var asked = new java.util.concurrent.CountDownLatch(1);
+         var selected = new java.util.concurrent.CountDownLatch(1);
+         Runnable work = () -> {
+            asked.countDown();
+            try {
+               selected.await();
+            } catch (InterruptedException e) {
+               throw new IllegalStateException(e);
+            }
+            saw[which] = seen(knowledge, scope, "readers_only");
+         };
+         var done = worker.submit(which == 0 ? firstEditor.apply(work) : work);
+         asked.await();
+         Principals.use(DS, second, "alice", "writer"); // another editor of the datasource, another role, in between
+         selected.countDown();
+         done.get(5, TimeUnit.SECONDS);
+         Principals.use(DS, first, "alice", "reader");
+      }
+      worker.shutdownNow();
+      check(saw[0], "the worker did not read its editor's role after another editor selected its own");
+      check(!saw[1], "control: unbound work no longer shows the race it is meant to prevent");
    }
 
    private static boolean mine(KnowledgeEngine knowledge, KnowledgeEngine.Scope scope, Object session) {

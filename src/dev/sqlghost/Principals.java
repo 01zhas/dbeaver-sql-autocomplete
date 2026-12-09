@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 
 /**
@@ -74,10 +75,15 @@ final class Principals {
       }
    }
 
-   /** The principal of {@code context} becomes the one its datasource's knowledge is read and written under. */
-   static void use(DBCExecutionContext context) {
+   /**
+    * The principal of {@code context}, resolved from its own session now, becomes the one its datasource's knowledge is
+    * read and written under. The result wraps work that another thread does for this editor in that same principal.
+    */
+   static UnaryOperator<Runnable> use(DBCExecutionContext context) {
       String[] principal = of(context);
-      if (principal != null) CURRENT.put(principal[0], principal[1]);
+      if (principal == null) return work -> work;
+      CURRENT.put(principal[0], principal[1]);
+      return bound(principal[0], principal[1]);
    }
 
    /** Runs {@code work} under the principal of {@code context}, without changing what the editors read. */
@@ -110,13 +116,20 @@ final class Principals {
          bootstrap == null ? List.of() : bootstrap.getInitQueries(), bootstrap != null && bootstrap.isIgnoreErrors())};
    }
 
-   static void use(String connection, Object context, String login, String configuredRole) {
-      use(connection, context, login, configuredRole, List.of(), false);
+   static UnaryOperator<Runnable> use(String connection, Object context, String login, String configuredRole) {
+      return use(connection, context, login, configuredRole, List.of(), false);
    }
 
-   static void use(String connection, Object context, String login, String configuredRole, List<String> initQueries,
-         boolean ignoreErrors) {
-      CURRENT.put(connection, resolve(connection, context, login, configuredRole, initQueries, ignoreErrors));
+   static UnaryOperator<Runnable> use(String connection, Object context, String login, String configuredRole,
+         List<String> initQueries, boolean ignoreErrors) {
+      String suffix = resolve(connection, context, login, configuredRole, initQueries, ignoreErrors);
+      CURRENT.put(connection, suffix);
+      return bound(connection, suffix);
+   }
+
+   /** Work for another thread under the principal selected now, whatever other editors select by the time it runs (#170). */
+   private static UnaryOperator<Runnable> bound(String connection, String suffix) {
+      return work -> () -> pinned(connection, suffix, work);
    }
 
    private static String resolve(String connection, Object context, String login, String configuredRole,
