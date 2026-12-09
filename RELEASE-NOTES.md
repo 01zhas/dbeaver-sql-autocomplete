@@ -1,5 +1,33 @@
 # Release Notes
 
+## 4.0.0-beta.5
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612090745-beta5`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.4 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.4
+
+- A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed (#158). After one execution nothing changes.
+- PostgreSQL functions that SQL cannot call are no longer offered, so `string_agg` and `array_agg` are no longer listed behind their support functions (#184).
+- Learned joins rank only in the catalog and SQL dialect where they were seen (#169).
+- PostgreSQL lists `RECURSIVE` after `WITH re`; StarRocks completes `LATERAL` after `CROSS JOIN lat` (#182).
+
+### Behaviour change
+
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+- When the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect (since beta.3).
+
+### Known limitations
+
+- A column typed in a transferred statement is taken to play the same part as in the learned one; this is an inference.
+- Window functions are offered only once `OVER` is written (PostgreSQL). `filter` is still listed after a non-aggregate call (#183).
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. No Oracle dialect knowledge; no Oracle server was tested.
+- Very large scripts without string literals are slow to type in with or without the plug-in (#164).
+- SQL Server `REVERT` and role changes inside stored procedures are not seen (#170).
+- The dialect prior comes from regression tests and examples, not from real users' queries.
+- Table rows are filtered by name, type and description until details are opened. Some metadata statements are still sent twice (#178).
+- Join scoping (#169), column type refresh after DDL (#176) and SQL Server brackets (#174) are covered by unit tests only.
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
 ## 4.0.0-beta.4
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612082249-beta4`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.3 and 3.3.0. Back up the DBeaver workspace first.

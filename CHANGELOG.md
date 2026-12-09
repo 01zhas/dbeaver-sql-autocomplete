@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 4.0.0-beta.5 — 2026-12-09
+
+Plug-in version `4.0.0.v202612090745-beta5`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta5).
+
 - PostgreSQL lists `RECURSIVE` from two letters after `WITH`; StarRocks completes `LATERAL` after `CROSS JOIN` or a `FROM` comma (#182).
 - Observed joins rank only in the catalog and SQL dialect where they were seen, no longer in every database of the connection with the same schema and table names. Saved history that records no catalog is kept but not used for join ranking (#169).
 - PostgreSQL functions that SQL cannot call (an `internal` argument or result, trigger functions) are no longer offered, so `string_agg` and `array_agg` are not listed behind their support functions (#184).
