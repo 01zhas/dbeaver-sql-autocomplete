@@ -77,6 +77,15 @@ final class SurfaceSelector {
       return rows;
    }
 
+   /**
+    * #148: the rows of an automatic list that would change something. A name typed in full is not offered again; the
+    * candidates it was filtered from stay with the caller, so Backspace brings them back.
+    */
+   static List<CompletionChoices.Choice> actionable(List<CompletionChoices.Choice> rows, String linePrefix, String next,
+         String dialect) {
+      return rows.stream().filter(row -> !CompletionChoices.noOp(row, linePrefix, next, dialect)).toList();
+   }
+
    /** 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only. */
    static boolean closesAutomaticList(boolean automatic, boolean loading, List<CompletionChoices.Choice> rows) {
       return automatic && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier);

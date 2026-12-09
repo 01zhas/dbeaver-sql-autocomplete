@@ -134,3 +134,11 @@ ready for independent audit and the owner's approval of stable 4.0.0.
 #148 (automatic dropdown must close when the typed identifier leaves no actionable alternative) and #189 (phantom line after Delete Line
 with multiline Ghost Text visible) block the next beta. It is fixed
 and verified installed before publication; the issue closes only after publication.
+
+## Next beta requirements (owner, 2026-12-10)
+
+Blockers #148 (immediate local dismissal, measured), #186 (remaining intermittent VA-152C, mechanism and 20/20), #189 (ownership-safe,
+bounded cleanup, no full-document scan; installed matrix incl. 10k/30k/100k lines). Strict flicker 84/0 repeated on a quiet host;
+role and scope isolation; FAST and STANDARD on the exact integrated candidate; install, upgrade, rollback. Installed verification is
+serialized across agents (lock directory in the scratchpad). Ownership: #148 picker close path, #186 acceptance/selection path,
+#189 multiline reservation code. Shared lifecycle causality is established before any architectural change.

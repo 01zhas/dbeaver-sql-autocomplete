@@ -105,6 +105,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-142H" -> snippetHistory();
                   case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
+                  case "VA-148" -> noOpList();
                   case "VA-WL" -> workload();
                   case "VA-158" -> learnOnce();
                   case "VA-HO" -> holdout();
@@ -365,6 +366,164 @@ public final class IsolatedAcceptanceProbe {
       type("x");
       Thread.sleep(500);
       if (!saved().replace("\r", "").matches("-- note[\t ]+\n\\s*x")) throw new AssertionError("plain keys: " + saved().replace("\n", "\\n"));
+   }
+
+   // ----- #148: an automatic list never offers the name already typed in full -----
+
+   /** JDBC metadata calls since {@link #countJdbc()}: breakpoints that do not suspend anything. */
+   private static final java.util.concurrent.atomic.AtomicInteger JDBC = new java.util.concurrent.atomic.AtomicInteger();
+   private static int jdbcBreakpoints;
+
+   private static void countJdbc() {
+      if (jdbcBreakpoints > 0) return;
+      for (var type : vm.classesByName("org.postgresql.jdbc.PgDatabaseMetaData"))
+         for (var method : type.methods())
+            if (List.of("getColumns", "getPrimaryKeys", "getImportedKeys", "getIndexInfo", "getTables", "getSchemas").contains(method.name())
+                  && method.location() != null) {
+               var request = vm.eventRequestManager().createBreakpointRequest(method.location());
+               request.setSuspendPolicy(com.sun.jdi.request.EventRequest.SUSPEND_NONE);
+               request.enable();
+               jdbcBreakpoints++;
+            }
+      if (jdbcBreakpoints == 0) throw new AssertionError("no JDBC metadata method to count");
+      var events = new Thread(() -> {
+         try {
+            while (true) {
+               var set = vm.eventQueue().remove();
+               for (var event : set) if (event instanceof com.sun.jdi.event.BreakpointEvent) JDBC.incrementAndGet();
+               set.resume();
+            }
+         } catch (Exception stopped) {
+            // the VM was disposed
+         }
+      }, "jdbc-count");
+      events.setDaemon(true);
+      events.start();
+   }
+
+   private static long counter(String name) {
+      for (var type : vm.classesByName("dev.sqlghost.CompletionSession")) {
+         var field = type.fieldByName(name);
+         if (field != null && type.getValue(field) instanceof ObjectReference value && get(value, "value") instanceof com.sun.jdi.LongValue number)
+            return number.value();
+      }
+      return -1;
+   }
+
+   private static boolean noPicker() {
+      return addIns().stream().allMatch(addIn -> get(addIn, "picker") == null);
+   }
+
+   private static boolean rowNamed(List<String> rows, String name) {
+      return rows.stream().anyMatch(row -> row.split("  ·  ", 2)[0].equalsIgnoreCase(name));
+   }
+
+   /** Types one character at a time; returns the rows shown after each (empty when no list is open). */
+   private static List<List<String>> typeEach(String text, long gapMs) throws Exception {
+      var steps = new ArrayList<List<String>>();
+      for (char c : text.toCharArray()) {
+         xdo("type", "--delay", "35", "--", String.valueOf(c));
+         Thread.sleep(gapMs);
+         steps.add(visibleLabels().orElse(List.of()));
+      }
+      return steps;
+   }
+
+   /** The list closed within a few seconds of the last character and never came back for two seconds more. */
+   private static void closesAndStays(String what) throws Exception {
+      long start = System.nanoTime();
+      if (await(() -> noPicker() ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(3)) == null)
+         throw new AssertionError(what + ": the list is still open with " + visibleLabels());
+      System.out.println("  " + what + ": closed after " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + " ms");
+      long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+      while (System.nanoTime() < end) {
+         if (!noPicker()) throw new AssertionError(what + ": the list reopened with " + visibleLabels());
+         Thread.sleep(50);
+      }
+   }
+
+   /** #148: automatic close at the last character, a longer name and a case-changing one kept, Backspace, manual list, keys. */
+   private static void noOpList() throws Exception {
+      countJdbc();
+      for (String name : List.of("sg148_solo", "sg148_arch_old", "sg148_arch", "\"Sg148Mixed\"")) execute("DROP TABLE IF EXISTS " + name);
+      execute("CREATE TABLE sg148_solo (id int, amount numeric, note text)");
+      execute("CREATE TABLE sg148_arch (id int)");
+      execute("CREATE TABLE sg148_arch_old (id int)");
+      execute("CREATE TABLE \"Sg148Mixed\" (id int)");
+      // 1. Table: open on the last-but-one character, closed at the last one, closed for good, Return is the editor's.
+      clear();
+      type("SELECT * FROM ");
+      var steps = typeEach("sg148_solo", 300);
+      var before = steps.get(steps.size() - 2);
+      if (!rowNamed(before, "sg148_solo")) throw new AssertionError("table before the last character: " + before);
+      closesAndStays("table");
+      // Backspace restores the candidates from the session: no new generation, no JDBC call.
+      long generations = counter("GENERATIONS"), jdbc = JDBC.get();
+      xdo("key", "BackSpace");
+      var restored = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_solo")).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (restored == null) throw new AssertionError("Backspace did not restore the table: " + visibleLabels());
+      Thread.sleep(800);
+      System.out.println("  Backspace: generations +" + (counter("GENERATIONS") - generations) + ", JDBC +" + (JDBC.get() - jdbc) + ", rows " + restored);
+      if (counter("GENERATIONS") != generations) throw new AssertionError("Backspace ranked again: +" + (counter("GENERATIONS") - generations));
+      if (JDBC.get() != jdbc) throw new AssertionError("Backspace asked the database: +" + (JDBC.get() - jdbc));
+      type("o");
+      closesAndStays("table retyped");
+      // The explicit list still offers everything, the name typed in full included.
+      xdo("key", "ctrl+alt+g");
+      var manual = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_solo")).orElse(null), WAIT);
+      if (manual == null) {
+         for (var addIn : addIns()) System.out.println("  no explicit list: picker=" + get(addIn, "picker") + " pickerContext=" + get(addIn, "pickerContext")
+            + " automatic=" + get(addIn, "automaticPicker") + " answered=" + get(addIn, "answered") + " spentList=" + get(addIn, "spentList")
+            + " dismissed=" + get(addIn, "dismissed") + " providerActive=" + get(addIn, "providerActive") + " text=" + saved());
+         throw new AssertionError("the explicit list lost the typed name: " + visibleLabels());
+      }
+      xdo("key", "Escape");
+      Thread.sleep(500);
+      // Return belongs to the editor once the list is gone.
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("(?is).*from sg148_solo\\s*\n\\s*x")) throw new AssertionError("Return after the name: " + saved().replace("\n", "\\n"));
+      // 2. A longer name stays; Return takes it and one Undo gives the typed text back.
+      clear();
+      type("SELECT * FROM ");
+      steps = typeEach("sg148_arch", 300);
+      var longer = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_arch_old")).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (longer == null) throw new AssertionError("the longer name vanished: " + visibleLabels());
+      if (rowNamed(longer, "sg148_arch")) throw new AssertionError("the typed name is still a row: " + longer);
+      Thread.sleep(800);
+      if (visibleLabels().isEmpty()) throw new AssertionError("the list with the longer name closed");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().toLowerCase().endsWith("from sg148_arch_old")) throw new AssertionError("longer name taken: " + saved());
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().toLowerCase().endsWith("from sg148_arch")) throw new AssertionError("one Undo: " + saved());
+      // 3. A column of an alias.
+      clear();
+      type("SELECT * FROM sg148_solo s WHERE s.");
+      steps = typeEach("amount", 300);
+      if (!rowNamed(steps.get(steps.size() - 2), "amount")) throw new AssertionError("column before the last character: " + steps.get(steps.size() - 2));
+      closesAndStays("column");
+      xdo("key", "Return");
+      type("y");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("(?is).*s\\.amount\\s*\n\\s*y")) throw new AssertionError("Return after the column: " + saved().replace("\n", "\\n"));
+      // 4. An open quote with its auto-closed partner: accepting the name moves the caret past the closing quote, so the
+      // row is an edit, not a no-op. It stays, and Return takes it.
+      clear();
+      type("SELECT * FROM ");
+      typeEach("\"sg148_solo", 300);
+      var quoted = await(() -> visibleLabels().filter(rows -> rows.stream().anyMatch(row -> row.startsWith("\"sg148_solo\""))).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (quoted == null) throw new AssertionError("the quoted name vanished: " + visibleLabels() + " " + saved());
+      Thread.sleep(1500);
+      if (visibleLabels().isEmpty()) throw new AssertionError("the list closed though accepting the name passes the closing quote");
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").endsWith("\"sg148_solo\"x")) throw new AssertionError("the caret did not pass the closing quote: " + saved());
+      xdo("key", "Escape");
+      for (String name : List.of("sg148_solo", "sg148_arch_old", "sg148_arch", "\"Sg148Mixed\"")) execute("DROP TABLE IF EXISTS " + name);
    }
 
    /** Opens the automatic list, requires the ghost beside it, presses the keys, then one Undo. */

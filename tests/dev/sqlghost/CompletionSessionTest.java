@@ -109,6 +109,24 @@ public final class CompletionSessionTest {
       check(view.covered() && List.of("salary", "sales_orders", "sales_vat").equals(rows()), "original pool " + rows());
       check(session.edit(1, "", revision + 1, stamp()) == null, "below the only anchor");
 
+      // #148: the name typed in full stays in the pool, so Backspace restores it, but the automatic list does not offer it.
+      String orders = "SELECT * FROM or";
+      session = computed(orders, true, true, tables("orders", "orders_archive", "customers"), null, caret(orders));
+      for (String c : List.of("d", "e", "r", "s")) session = type(session, c);
+      check(view.covered() && List.of("orders", "orders_archive").equals(rows()), "pool keeps the typed name " + rows());
+      var offered = SurfaceSelector.actionable(view.rows(), view.caret().prefix(), "", "postgres");
+      check(offered.size() == 1 && offered.getFirst().label().startsWith("orders_archive"), "a longer name stays " + offered);
+      session = backspace(session, 1);
+      check(view.covered() && List.of("orders", "orders_archive").equals(rows()), "Backspace restores " + rows());
+      check(SurfaceSelector.actionable(view.rows(), view.caret().prefix(), "", "postgres").size() == 2, "nothing typed in full");
+      session = computed(orders, true, true, tables("orders", "customers"), null, caret(orders));
+      for (String c : List.of("d", "e", "r", "s")) session = type(session, c);
+      check(view.covered() && List.of("orders").equals(rows()), "only the typed name is left " + rows());
+      check(SurfaceSelector.actionable(view.rows(), view.caret().prefix(), "", "postgres").isEmpty(), "nothing actionable");
+      check(CompletionChoices.noOp(view.rows().getFirst(), view.caret().prefix(), "", "postgres"), "effective edit");
+      session = type(session, "x");
+      check(view.covered() && rows().isEmpty(), "no row for a different name " + rows());
+
       // Tables are searched by a contiguous part, so a name merely holding the letters does not make the pool incomplete.
       session = computed(from, true, true, tables("sales_orders", "sales_rhub"), null, caret(from));
       for (String c : List.of("l", "e", "s", "_", "r")) session = type(session, c);

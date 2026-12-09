@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The automatic list closes at once when the name you typed is all it has left, and no longer offers a table, column, schema, alias or function name whose acceptance would change nothing (#148). Longer matches, names that add quotes or move the caret, parameter information and Ghost Text stay; Backspace brings the list back without a new search, and Ctrl+Space still lists everything.
+
 ## 4.0.0-beta.5 — 2026-12-09
 
 Plug-in version `4.0.0.v202612090745-beta5`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta5).
