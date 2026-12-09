@@ -294,6 +294,28 @@ final class CompletionChoices {
          && java.util.Objects.equals(old.column(), row.column())));
    }
 
+   /**
+    * #148: accepting {@code choice} at the caret would leave the text and the caret as they are. This follows what
+    * {@code GhostTextAddIn.insert} does with a replacing row: the typed word (with its opening quote) and a closing quote
+    * the editor added are replaced by the suffix, and the caret ends {@code cursorBack} before its end. Equal labels or
+    * equal names ignoring case do not decide it: a changed case, added quotes or a longer name are edits.
+    *
+    * @param linePrefix the text left of the caret on its line
+    * @param next the character right of the caret, or empty
+    */
+   static boolean noOp(Choice choice, String linePrefix, String next, String dialect) {
+      int replace = choice.replace();
+      String suffix = choice.suffix();
+      if (replace <= 0 || suffix.isEmpty() || replace > linePrefix.length() || SqlSnippets.is(choice) || saved(choice)) return false;
+      String replaced = linePrefix.substring(linePrefix.length() - replace);
+      char quote = SqlCompletionContext.openQuote(replaced);
+      boolean quoted = quote != 0 && suffix.endsWith(String.valueOf(SqlCompletionContext.closing(quote)));
+      if (!(quoted ? replaced.substring(1) : replaced).chars().allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))
+         return false;
+      int right = suffix.endsWith(next) && closesOpenQuote(linePrefix, next, dialect) ? 1 : 0;
+      return suffix.equals(replaced + (right == 1 ? next : "")) && Math.min(choice.cursorBack(), suffix.length()) == right;
+   }
+
    static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
       if (var0.isEmpty()) {
          return -1;
