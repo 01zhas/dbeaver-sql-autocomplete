@@ -30,6 +30,7 @@ final class DatabaseCapabilities {
    private static final Set<String> RANKING = Set.of("row_number", "rank", "dense_rank");
    private static final Set<String> WINDOW_ONLY = Set.of("row_number", "rank", "dense_rank", "ntile", "lag", "lead",
       "first_value", "last_value", "cume_dist", "percent_rank");
+   private static final Set<String> UNCALLABLE_RESULTS = Set.of("internal", "trigger", "event_trigger");
    private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
@@ -524,13 +525,20 @@ final class DatabaseCapabilities {
    private static void readNative(ResultSet row, Lookup key, Collection<String> rows,
          Map<String, List<Argument>> jdbcArguments) throws SQLException {
       switch (key.identity().databaseProduct()) {
-         case "postgresql" -> add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
-            case "f" -> row.getBoolean(10) ? Kind.TABLE_FUNCTION : Kind.SCALAR_FUNCTION;
-            case "a" -> Kind.AGGREGATE_FUNCTION;
-            case "w" -> Kind.WINDOW_FUNCTION;
-            case "p" -> Kind.PROCEDURE;
-            default -> Kind.UNKNOWN;
-         }, row.getString(3), row.getString(4), Source.NATIVE, postgresArguments(row), SignatureCompleteness.COMPLETE);
+         case "postgresql" -> {
+            String result = row.getString(4);
+            var args = postgresArguments(row);
+            // #184: SQL cannot call a function with an internal argument or result, nor a trigger function.
+            if (result != null && UNCALLABLE_RESULTS.contains(result)
+               || args.stream().anyMatch(arg -> arg.type().equals("internal"))) return;
+            add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
+               case "f" -> row.getBoolean(10) ? Kind.TABLE_FUNCTION : Kind.SCALAR_FUNCTION;
+               case "a" -> Kind.AGGREGATE_FUNCTION;
+               case "w" -> Kind.WINDOW_FUNCTION;
+               case "p" -> Kind.PROCEDURE;
+               default -> Kind.UNKNOWN;
+            }, row.getString(3), result, Source.NATIVE, args, SignatureCompleteness.COMPLETE);
+         }
          case "mysql" -> {
             String name = row.getString(2), schema = row.getString(1);
             var args = jdbcArguments.get(schema + "." + name);

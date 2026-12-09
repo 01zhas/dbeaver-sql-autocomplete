@@ -8,7 +8,14 @@ public final class PostgresDialectTest {
    /** The shape of the pg_proc query: schema, name, args, result, prokind, types, names, defaults, variadic, retset. */
    private static final List<String[]> CATALOG = List.of(
       new String[] {"pg_catalog", "row_number", "", "bigint", "w", "", "", "0", "0", "f"},
-      new String[] {"pg_catalog", "lag", "value anyelement", "anyelement", "w", "anyelement", "value", "0", "0", "f"});
+      new String[] {"pg_catalog", "lag", "value anyelement", "anyelement", "w", "anyelement", "value", "0", "0", "f"},
+      // #184: SQL cannot call an internal argument or result, nor a trigger function.
+      new String[] {"pg_catalog", "string_agg", "value text, delimiter text", "text", "a", "text|text", "value|delimiter", "0", "0", "f"},
+      new String[] {"pg_catalog", "string_agg_finalfn", "internal", "text", "f", "internal", "", "0", "0", "f"},
+      new String[] {"pg_catalog", "string_agg_transfn", "internal, text, text", "internal", "f", "internal|text|text", "", "0", "0", "f"},
+      new String[] {"pg_catalog", "string_internal", "text", "internal", "f", "text", "", "0", "0", "f"},
+      new String[] {"public", "string_trigger", "", "trigger", "f", "", "", "0", "0", "f"},
+      new String[] {"public", "string_event", "", "event_trigger", "f", "", "", "0", "0", "f"});
 
    private static List<String> offered(String dialect, String sql, String right) {
       var context = PredictionEngine.context("c", dialect, "s", sql + right, sql.length(), "");
@@ -27,6 +34,9 @@ public final class PostgresDialectTest {
    public static void main(String[] args) {
       // QA-DBK-007..009: a window function is not a complete call until OVER is written.
       check(offered("postgresql", "SELECT row_n", "").isEmpty(), "window function offered without OVER");
+
+      var strings = offered("postgresql", "SELECT string_", "");
+      check(strings.equals(List.of("string_agg(")), "uncallable functions offered: " + strings);
 
       String insert = "INSERT INTO t (a, b) VALUES (1, 2) ";
       var expected = new ArrayList<String[]>();

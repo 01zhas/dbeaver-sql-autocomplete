@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- PostgreSQL functions that SQL cannot call (an `internal` argument or result, trigger functions) are no longer offered, so `string_agg` and `array_agg` are not listed behind their support functions (#184).
 - A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed and the columns exist there (#158).
 
 ## 4.0.0-beta.4 — 2026-12-09
