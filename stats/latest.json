@@ -1,23 +1,53 @@
 {
- "ts": "2026-12-08T14:16:54Z",
+ "ts": "2026-12-09T16:30:27Z",
  "repo": "01zhas/dbeaver-sql-autocomplete",
- "packages_total": 216,
- "packages_stable": 149,
- "packages_prerelease": 67,
- "packages_standard": 190,
- "packages_portable": 22,
+ "packages_total": 314,
+ "packages_stable": 230,
+ "packages_prerelease": 84,
+ "packages_standard": 280,
+ "packages_portable": 30,
  "packages_discontinued_archives": 4,
- "other_assets_total": 58,
+ "other_assets_total": 66,
  "releases": [
+  {
+   "tag": "v4.0.0-beta.5",
+   "prerelease": true,
+   "published_at": "2026-12-09T04:04:25Z",
+   "packages": 4,
+   "standard": 2,
+   "portable": 2,
+   "archives": 0,
+   "other_assets": 2
+  },
+  {
+   "tag": "v4.0.0-beta.4",
+   "prerelease": true,
+   "published_at": "2026-12-08T23:22:42Z",
+   "packages": 4,
+   "standard": 2,
+   "portable": 2,
+   "archives": 0,
+   "other_assets": 2
+  },
+  {
+   "tag": "v4.0.0-beta.3",
+   "prerelease": true,
+   "published_at": "2026-12-08T19:19:02Z",
+   "packages": 5,
+   "standard": 3,
+   "portable": 2,
+   "archives": 0,
+   "other_assets": 2
+  },
   {
    "tag": "v4.0.0-beta.2",
    "prerelease": true,
    "published_at": "2026-12-08T10:18:10Z",
-   "packages": 9,
-   "standard": 3,
-   "portable": 6,
+   "packages": 13,
+   "standard": 5,
+   "portable": 8,
    "archives": 0,
-   "other_assets": 3
+   "other_assets": 5
   },
   {
    "tag": "v4.0.0-beta.1",
@@ -43,8 +73,8 @@
    "tag": "v3.2.5",
    "prerelease": false,
    "published_at": "2026-12-05T06:24:16Z",
-   "packages": 121,
-   "standard": 117,
+   "packages": 202,
+   "standard": 198,
    "portable": 4,
    "archives": 0,
    "other_assets": 4
