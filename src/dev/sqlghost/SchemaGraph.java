@@ -40,6 +40,8 @@ final class SchemaGraph {
    }
 
    private synchronized Catalog entry(String connection, boolean create) {
+      // An unknown principal has no namespace: two unknown roles must not share evidence.
+      if (Principals.unknown(connection)) return null;
       var catalog = create ? catalogs.computeIfAbsent(connection, ignored -> new Catalog()) : catalogs.get(connection);
       if (catalogs.size() > MAX_CATALOGS) catalogs.pollFirstEntry();
       return catalog;
@@ -78,6 +80,7 @@ final class SchemaGraph {
    void verifyTables(String connection, String schema, List<String> names) {
       if (connection == null) return;
       var catalog = catalog(connection, true);
+      if (catalog == null) return;
       synchronized (catalog) {
          boolean added = false;
          for (String name : names) {
@@ -91,6 +94,7 @@ final class SchemaGraph {
    void foreignKey(String connection, String foreign, String primary) {
       if (connection == null || foreign.equals(primary)) return;
       var catalog = catalog(connection, true);
+      if (catalog == null) return;
       synchronized (catalog) {
          catalog.nodes.put(foreign, new Node(foreign, PredictionEngine.TokenType.TABLE));
          catalog.nodes.put(primary, new Node(primary, PredictionEngine.TokenType.TABLE));
