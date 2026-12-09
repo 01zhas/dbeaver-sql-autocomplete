@@ -34,6 +34,9 @@ final class DatabaseCapabilities {
    private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
+   private static final String ORACLE_DOCS = "https://docs.oracle.com/en/database/oracle/oracle-database/";
+   private static final List<OracleFunction> ORACLE = oraclePack();
+   private record OracleFunction(String since, Descriptor descriptor) {}
    private static final IdentifierIndex STARROCKS_NAMES = new IdentifierIndex(STARROCKS.stream().map(Descriptor::name).toList());
    private static final Map<String, List<Descriptor>> STARROCKS_BY_NAME = starRocksByName();
    private static final Snapshot EMPTY = new Snapshot("", "", "", List.of(), List.of(), false);
@@ -133,6 +136,7 @@ final class DatabaseCapabilities {
          }
          if ("starrocks".equals(product) && starRocksPackMatches(version))
             overloads.addAll(STARROCKS_BY_NAME.getOrDefault(call.name(), List.of()));
+         if ("oracle".equals(product)) oracleFunctions(version).filter(f -> f.name().equalsIgnoreCase(call.name())).forEach(overloads::add);
          var applicable = overloads.stream().filter(descriptor -> {
             var signature = descriptor.structured();
             var args = signature.arguments();
@@ -174,6 +178,9 @@ final class DatabaseCapabilities {
             for (String name : names) for (var descriptor : STARROCKS_BY_NAME.getOrDefault(name, List.of()))
                if (allowedKind(context, descriptor.kind(), automatic)) matches.add(descriptor);
          }
+         // Documented, never verified on a server: list rows only, no automatic offer.
+         if ("oracle".equals(product) && !automatic) oracleFunctions(version)
+            .filter(f -> matches(prefix, f.name()) && allowedKind(context, f.kind(), false)).forEach(matches::add);
          if (prefix.toLowerCase(Locale.ROOT).startsWith(bucket) && (!automatic || complete)) {
             for (String row : encoded) {
                var descriptor = decode(row);
@@ -268,6 +275,7 @@ final class DatabaseCapabilities {
       if (name.contains("postgresql")) return "postgresql";
       if (name.contains("sqlite")) return "sqlite";
       if (name.contains("mysql")) return "mysql";
+      if (name.contains("oracle")) return "oracle";
       return null;
    }
 
@@ -350,6 +358,34 @@ final class DatabaseCapabilities {
                String[] row = line.split("\t", -1);
                result.add(new Descriptor(row[1], row[0], "", Kind.SCALAR_FUNCTION, row[2], row[3],
                   Source.KNOWLEDGE_PACK, Verification.VERIFIED, STARROCKS_DOCS));
+            }
+            return List.copyOf(result);
+         }
+      } catch (IOException | IllegalArgumentException malformedPack) {
+         return List.of();
+      }
+   }
+
+   private static java.util.stream.Stream<Descriptor> oracleFunctions(String version) {
+      return ORACLE.stream().filter(f -> SqlSyntax.oracleAtLeast(version, f.since())).map(OracleFunction::descriptor);
+   }
+
+   private static List<OracleFunction> oraclePack() {
+      try (var stream = DatabaseCapabilities.class.getResourceAsStream("/dev/sqlghost/knowledge/oracle-functions.tsv")) {
+         if (stream == null) return List.of();
+         try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            var result = new ArrayList<OracleFunction>();
+            for (String line; (line = reader.readLine()) != null;) {
+               if (line.startsWith("#") || line.isBlank()) continue;
+               String[] row = line.split("\t", -1);
+               Kind kind = Kind.valueOf(row[1] + "_FUNCTION");
+               var arguments = new ArrayList<Argument>();
+               // Names only: with no type, a column is never judged incompatible.
+               for (String argument : row[3].isEmpty() ? new String[0] : row[3].split(", "))
+                  arguments.add(new Argument(argument, "", arguments.size() + 1, false, false));
+               result.add(new OracleFunction(row[2], new Descriptor("oracle:" + row[0], row[0], "", kind, row[3], row[4],
+                  Source.KNOWLEDGE_PACK, Verification.SUPPORTED_BY_DIALECT, ORACLE_DOCS,
+                  new FunctionSignature(arguments, row[4], kind, SignatureCompleteness.PARTIAL))));
             }
             return List.copyOf(result);
          }

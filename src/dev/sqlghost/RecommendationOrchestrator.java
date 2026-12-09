@@ -235,9 +235,10 @@ final class RecommendationOrchestrator {
       result.add(IdentifierProvider.schemas(in.schemas, in.schemasPending));
       result.add(IdentifierProvider.aliases(in.visibleAliases, in.declaration, in.learnedAliases));
       result.add(IdentifierProvider.joins(in.joins, in.leftExpression, in.joinsPending));
-      result.add(IdentifierProvider.syntax(in.statementKeywords, in.dialectMatches, in.statementStarts));
+      String version = in.capabilities == null ? "" : in.capabilities.version();
+      result.add(IdentifierProvider.syntax(in.statementKeywords, in.dialectMatches, in.statementStarts, version));
       if (in.capabilities != null) result.add(IdentifierProvider.functions(in.capabilities));
-      if (in.snippets) result.add(IdentifierProvider.snippets());
+      if (in.snippets) result.add(IdentifierProvider.snippets(version));
       if (!in.continuations.isEmpty()) result.add(continuations(in.continuations));
       if (!in.aliasRule.isEmpty() || !in.joinRule.isEmpty() || !in.templateRule.isEmpty()) result.add(rules(in));
       if (in.sequence != null) result.add(in.sequence);

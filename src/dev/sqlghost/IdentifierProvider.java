@@ -174,15 +174,24 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       });
    }
 
-   /** Keywords, grammar templates and ungrouped SELECT expressions. {@code statementStarts}: executed first words. */
    static IdentifierProvider syntax(List<String> statementKeywords, List<String> dialectMatches, Map<String, Integer> statementStarts) {
+      return syntax(statementKeywords, dialectMatches, statementStarts, "");
+   }
+
+   static IdentifierProvider snippets() {
+      return snippets("");
+   }
+
+   /** Keywords, grammar templates and ungrouped SELECT expressions. {@code statementStarts}: executed first words. */
+   static IdentifierProvider syntax(List<String> statementKeywords, List<String> dialectMatches, Map<String, Integer> statementStarts,
+         String version) {
       return new IdentifierProvider("syntax", false, context -> {
          var site = context.analysis() == null ? null : context.analysis().syntax();
          String before = context.sql().substring(0, context.cursor());
          var result = new ArrayList<Recommendation>();
          int most = statementStarts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
          for (var row : SqlSyntax.choices(site, List.of(), context.explicit(), before, context.dialect(), statementKeywords,
-               dialectMatches)) {
+               dialectMatches, version)) {
             boolean template = row.label().endsWith("SQL template");
             double used = most == 0 || site.slot() != SqlSyntax.Slot.START ? 0
                : statementStarts.getOrDefault(SqlHistory.firstToken(site.prefix() + row.suffix()).toUpperCase(Locale.ROOT), 0)
@@ -215,14 +224,14 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
    }
 
    /** #28: snippets exist only in an explicitly requested list. */
-   static IdentifierProvider snippets() {
+   static IdentifierProvider snippets(String version) {
       return new IdentifierProvider("snippets", false, context -> {
          var site = context.analysis() == null ? null : context.analysis().syntax();
          if (!context.explicit() || site == null) return List.of();
          String before = context.sql().substring(0, context.cursor()), right = context.sql().substring(context.cursor());
          int end = right.indexOf('\n');
          return SqlSnippets.choices(site, context.dialect(), end < 0 ? right : right.substring(0, end),
-               "lower".equals(SqlHistory.keywordStyle(before)), before).stream()
+               "lower".equals(SqlHistory.keywordStyle(before)), before, version).stream()
             .map(row -> candidate(context, row, Type.SNIPPET, "", Source.GRAMMAR, Verification.SYNTACTIC, 0.5, 0, 0)).toList();
       });
    }

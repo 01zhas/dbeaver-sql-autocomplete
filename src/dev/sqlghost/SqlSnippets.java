@@ -16,7 +16,17 @@ import java.util.Locale;
 final class SqlSnippets {
    static final String MARK = "  ·  Snippet";
    static final String GROUP = "group_expression", SORT = "sort_expression", CONDITION = "condition", RESULT = "result", FALLBACK = "fallback";
-   private static final List<String> FIELD_NAMES = List.of(GROUP, SORT, CONDITION, RESULT, FALLBACK);
+   private static final List<String> FIELD_NAMES = List.of(GROUP, SORT, CONDITION, RESULT, FALLBACK, "expression",
+      "search_value", "value_column", "root_condition", "child_key", "parent_key", "row_count", "target_table",
+      "source_table", "join_condition", "update_assignments", "insert_columns", "insert_values");
+
+   // Oracle forms (docs.oracle.com SQL Language Reference). LISTAGG needs 11.2, FETCH FIRST 12.1.
+   private static final String DECODE = "DECODE(expression, search_value, result, fallback)";
+   private static final String LISTAGG = "LISTAGG(value_column, ',') WITHIN GROUP (ORDER BY sort_expression)";
+   private static final String HIERARCHY = "START WITH root_condition CONNECT BY PRIOR child_key = parent_key";
+   private static final String FETCH = "FETCH FIRST row_count ROWS ONLY";
+   private static final String MERGE = "MERGE INTO target_table t USING source_table s ON (join_condition)"
+      + " WHEN MATCHED THEN UPDATE SET update_assignments WHEN NOT MATCHED THEN INSERT (insert_columns) VALUES (insert_values)";
 
    /** One field of an expanded snippet: its placeholder word and where it sits in the expansion text. */
    record Field(String name, int start, int length) {}
@@ -78,6 +88,56 @@ final class SqlSnippets {
 
    /** As above; {@code before} (the statement text up to the caret) decides where window snippets are valid, else only a select-list slot does. */
    static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, String right, boolean lower, String before) {
+      return choices(site, dialect, right, lower, before, "");
+   }
+
+   /** Statement-start snippets: Oracle MERGE. */
+   static List<CompletionChoices.Choice> statements(SqlSyntax.Site site, String dialect, String linePrefix) {
+      String prefix = site.prefix();
+      if (!SqlSyntax.oracle(dialect) || !"MERGE".regionMatches(true, 0, prefix, 0, prefix.length())) return List.of();
+      return List.of(row(MERGE, prefix, !prefix.isEmpty() && prefix.equals(prefix.toLowerCase(Locale.ROOT))));
+   }
+
+   private static CompletionChoices.Choice row(String template, String prefix, boolean lower) {
+      String body = lower ? lowerKeywords(template) : template;
+      return new CompletionChoices.Choice(body, body + MARK, null, false, null, 0, null, null, prefix.length());
+   }
+
+   private static List<CompletionChoices.Choice> oracleChoices(SqlSyntax.Site site, String rest, boolean lower, String before,
+         String version) {
+      String prefix = site.prefix();
+      var words = HistoryIndex.tokenize(before.substring(0, before.length() - prefix.length())).stream()
+         .map(HistoryIndex.Lexeme::token).toList();
+      if (words.isEmpty()) return List.of();
+      var templates = new ArrayList<String>();
+      if (site.slot() == SqlSyntax.Slot.EXPRESSION || site.slot() == SqlSyntax.Slot.SELECT_LIST) {
+         String last = words.getLast();
+         if (List.of("SELECT", ",", "(", "=", "THEN", "ELSE").contains(last)) {
+            templates.add(DECODE);
+            if (inSelectList(before) && SqlSyntax.oracleAtLeast(version, "11.2")) templates.add(LISTAGG);
+         }
+      }
+      var next = words.getFirst().equals("SELECT") ? SqlSyntax.oracleNext(words, version) : List.<String>of();
+      if (next.contains("START WITH") && next.contains("CONNECT BY")) templates.add(HIERARCHY);
+      if (next.contains("FETCH FIRST") && rest.isEmpty()) templates.add(FETCH);
+      return templates.stream().filter(body -> body.regionMatches(true, 0, prefix, 0, prefix.length()))
+         .map(body -> row(body, prefix, lower)).toList();
+   }
+
+   static List<CompletionChoices.Choice> choices(SqlSyntax.Site site, String dialect, String right, boolean lower, String before,
+         String version) {
+      if (SqlSyntax.oracle(dialect) && site != null && before != null) {
+         String tail = right == null ? "" : right.stripLeading();
+         if (tail.isEmpty() || tail.startsWith(",") || tail.startsWith(")")) {
+            var rows = new ArrayList<>(common(site, dialect, right, lower, before));
+            rows.addAll(oracleChoices(site, tail, lower, before, version));
+            return rows;
+         }
+      }
+      return common(site, dialect, right, lower, before);
+   }
+
+   private static List<CompletionChoices.Choice> common(SqlSyntax.Site site, String dialect, String right, boolean lower, String before) {
       if (site == null || site.slot() != SqlSyntax.Slot.SELECT_LIST && site.slot() != SqlSyntax.Slot.EXPRESSION) return List.of();
       String rest = right == null ? "" : right.stripLeading();
       if (!rest.isEmpty() && !rest.startsWith(",") && !rest.regionMatches(true, 0, "FROM", 0, 4) && !rest.startsWith(")")) return List.of();
@@ -89,8 +149,7 @@ final class SqlSnippets {
          // Window functions are only valid in the select list (and ORDER BY): not in WHERE, ON, GROUP BY or HAVING (Codex on #122).
          if (window && !(before == null ? site.slot() == SqlSyntax.Slot.SELECT_LIST : inSelectList(before))) continue;
          if (!prefix.isEmpty() && !template.keyword().regionMatches(true, 0, prefix, 0, prefix.length())) continue;
-         String body = lower ? lowerKeywords(template.body()) : template.body();
-         rows.add(new CompletionChoices.Choice(body, body + MARK, null, false, null, 0, null, null, prefix.length()));
+         rows.add(row(template.body(), prefix, lower));
       }
       return rows;
    }
@@ -103,8 +162,9 @@ final class SqlSnippets {
    static Expansion expand(String body) {
       List<Field> fields = new ArrayList<>();
       for (String name : FIELD_NAMES) {
-         int at = body.indexOf(name);
-         if (at >= 0) fields.add(new Field(name, at, name.length()));
+         // A whole word: "condition" must not match inside "join_condition".
+         var at = Pattern.compile("(?<![A-Za-z_])" + name + "(?![A-Za-z_])").matcher(body);
+         if (at.find()) fields.add(new Field(name, at.start(), name.length()));
       }
       fields.sort(java.util.Comparator.comparingInt(Field::start));
       return new Expansion(body, List.copyOf(fields));
@@ -112,15 +172,15 @@ final class SqlSnippets {
 
    /** The column choices a field offers: the verified columns in scope, in the order given, without duplicates. */
    static List<String> fieldColumns(String field, List<String> inScope) {
-      if (field.equals(RESULT) || field.equals(FALLBACK) || field.equals(CONDITION) || field.equals(GROUP) || field.equals(SORT))
+      if (List.of(RESULT, FALLBACK, CONDITION, GROUP, SORT, "expression", "value_column", "child_key", "parent_key").contains(field))
          return inScope.stream().distinct().limit(40).toList();
       return List.of();
    }
 
    private static String lowerKeywords(String body) {
       String result = body;
-      for (String word : List.of("ROW_NUMBER", "RANK", "OVER", "PARTITION BY", "ORDER BY", "DESC", "CASE WHEN", "THEN", "ELSE", "END"))
-         result = result.replace(word, word.toLowerCase(Locale.ROOT));
+      // Every upper-case word is a keyword; placeholders are already lower case.
+      result = result.toLowerCase(Locale.ROOT);
       return result;
    }
 }
