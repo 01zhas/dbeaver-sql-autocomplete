@@ -118,3 +118,13 @@ ready for independent audit and the owner's approval of stable 4.0.0.
 | 4 | adaptive relevance, latency (H), #164 report | #164 report started (docs/4.0-164-upstream); the rest open |
 | 5 | release candidate QA and parity | open; independent review blocked on Codex (#128) |
 | 6 | stable release and stop | open; needs owner authorization |
+
+## Owner rulings and priorities (2026-12-10)
+
+- Gate 10: the mandatory G >= 0.25 threshold stays retired (2026-12-07); it is not a stable-release blocker. G = 0.135 is kept as a
+  historical comparison point and G >= 0.25 as a desirable engineering objective. Re-run analytical-v1 and report keystroke savings,
+  useful coverage and semantic precision. The 5x missed-suggestion reduction objective remains active.
+- Priorities: #186 including its 20/20 fresh-instance criterion; #170 without keyboard or dropdown regressions; incorrect Ghost Text
+  from structural learning (correctness over recall); 293-row reconciliation; a legally permitted Oracle test environment;
+  structural learning, snippets and Workstream H; independent review, sealed holdout and platform gates stay.
+- No force-push, no weakened assertions, no unreproduced defect closed as fixed.
