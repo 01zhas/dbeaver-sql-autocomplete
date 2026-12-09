@@ -538,6 +538,17 @@ public final class LightweightEditorTest {
       }
       if (!sql.equals(control.getText()) || before != control.getLocationAtOffset(next).y)
          throw new AssertionError("Cancellation did not restore layout and SQL");
+      // #189: Delete Line removes the caret line; StyledText moves the reserved room up with the text before the add-in
+      // hears of the edit, so releasing it by the remembered line number left a phantom line.
+      control.setText("SELECT id\nSELECT 42\nSELECT 43");
+      int second = control.getOffsetAtLine(1);
+      var again = new GhostTextAddIn.Context(null, second - 1, "SELECT id", true, 0, "sqlite", null, null);
+      if (!(boolean) reserve.invoke(addIn, again, "\n  FROM orders")) throw new AssertionError("No reserved space after setText");
+      control.replaceTextRange(0, second, "");
+      releaseSpace.invoke(addIn);
+      for (int line = 0; line < control.getLineCount(); line++)
+         if (control.getLineVerticalIndent(line) != 0) throw new AssertionError("Reserved room left on line " + line + " after Delete Line");
+      control.setText(sql);
       control.addLineStyleListener(event -> {});
       if ((boolean) reserve.invoke(addIn, context, "\n  FROM orders")) throw new AssertionError("Host-managed layout must fall back");
       control.dispose();
