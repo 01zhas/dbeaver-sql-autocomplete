@@ -284,9 +284,14 @@ final class CompletionChoices {
       return kept;
    }
 
-   /** #186: the best row is selected until the user chooses one; only then does a late result keep the chosen row. */
-   static int selectionIndex(List<CompletionChoices.Choice> rows, CompletionChoices.Choice previous, boolean chosen) {
-      return selectionIndex(rows, chosen ? previous : null);
+   /**
+    * #186: the selection stays on its row when the user chose it or the list only narrowed or reordered (typing); a row
+    * that arrives late, such as columns loaded after the list opened, lets the best row be selected instead.
+    */
+   static boolean keepSelection(List<CompletionChoices.Choice> shown, List<CompletionChoices.Choice> next, boolean chosen) {
+      // Typing changes what a row inserts (its suffix), not which row it is.
+      return chosen || next.stream().allMatch(row -> shown.stream().anyMatch(old -> old.label().equals(row.label())
+         && java.util.Objects.equals(old.column(), row.column())));
    }
 
    static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
