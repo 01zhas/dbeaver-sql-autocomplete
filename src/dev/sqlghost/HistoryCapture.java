@@ -71,7 +71,10 @@ public final class HistoryCapture implements BundleActivator {
                temporary((DBCStatement) args[0]);
             } else {
                var session = ((DBCStatement) args[0]).getSession();
-               if (session != null) Principals.failed(session.getExecutionContext());
+               if (session != null) {
+                  Principals.failed(session.getExecutionContext());
+                  TEMP.failed(session.getExecutionContext());
+               }
             }
             yield null;
          }
@@ -287,15 +290,30 @@ public final class HistoryCapture implements BundleActivator {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
          var execution = var1.getExecutionContext();
-         Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
+         boolean changed = Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
          CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
-         if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
+         // #157: also set_config, a procedure or a block, and every statement of a batch, so cached names are re-read
+         // and the session is identified again.
+         boolean ended = false;
+         for (String statement : sql == null ? java.util.List.<String>of() : Principals.statements(sql)) {
+            String verb = firstWord(statement);
+            changed |= verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement);
+            ended |= verb.equals("COMMIT") || verb.equals("ROLLBACK") || verb.equals("END") || verb.equals("ABORT");
+         }
+         if (changed) catalogChanged(var3.getId());
+         if (ended) catalogSettled(execution); // typed, so no transaction event follows
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          // Under the principal of the session that ran it, whatever another editor of the datasource asks for meanwhile.
          Principals.as(execution, () -> KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
             catalogOf(execution), activeSchema(execution)));
          CompletionSession.knowledgeChanged(); // and again once it is readable
       }
+   }
+
+   private static String firstWord(String statement) {
+      var tokens = SqlCompletionContext.TOKEN.matcher(statement);
+      while (tokens.find()) if (tokens.group("ignored") == null) return tokens.group().toUpperCase(java.util.Locale.ROOT);
+      return "";
    }
 
    private static boolean autoCommit(org.jkiss.dbeaver.model.exec.DBCExecutionContext context, boolean unknown) {

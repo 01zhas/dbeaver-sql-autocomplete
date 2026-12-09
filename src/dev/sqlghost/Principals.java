@@ -8,6 +8,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
@@ -17,8 +18,8 @@ import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
  * initialisation SQL of the datasource's configuration, and the role switches and transaction ends seen in one execution
  * context. The datasource's first seen login without a switched role keeps the untagged namespace, so knowledge learned
  * before this separation stays with it; every other user or role gets a digest suffix. When the role cannot be told
- * (a rolled back SET ROLE, set_config, a DO block) the suffix is {@link #UNKNOWN_SUFFIX}: nothing is stored under it.
- * A role change inside a stored function or procedure is not followed.
+ * (a rolled back SET ROLE, set_config, a DO block, a procedure CALL) the suffix is {@link #UNKNOWN_SUFFIX}: nothing is
+ * stored under it. A role change inside a function called by a query cannot be seen.
  */
 final class Principals {
    /** Where the first seen login of a datasource is remembered; the plug-in's preference store inside DBeaver. */
@@ -39,6 +40,7 @@ final class Principals {
       final String[] now = new String[2];
       String[] start, keep; // in a transaction that switched: the values before it, and what a commit keeps
       boolean begun, failed;
+      int impersonations; // EXECUTE AS not yet undone by REVERT
 
       void change(String[] to, boolean local, boolean transaction) {
          if (!transaction) {
@@ -120,7 +122,7 @@ final class Principals {
    private static String resolve(String connection, Object context, String login, String configuredRole,
          List<String> initQueries, boolean ignoreErrors) {
       State initial = new State();
-      if (initQueries != null) for (String query : initQueries) follow(initial, query, () -> true);
+      if (initQueries != null) for (String query : initQueries) for (String one : statements(query)) follow(initial, one, () -> true);
       // A failed initialisation query that DBeaver ignores leaves the login's role: either may be true.
       if (ignoreErrors) for (int i = 0; i < 2; i++) if (initial.now[i] != null) initial.now[i] = UNKNOWN;
       String[] switched;
@@ -174,16 +176,55 @@ final class Principals {
    }
 
    /**
-    * Follows a successful statement of {@code context}: SET/RESET ROLE, SESSION AUTHORIZATION, EXECUTE AS, DISCARD ALL,
-    * set_config, DO blocks and typed transaction control. {@code autoCommit} is asked only for a role change.
+    * Follows a successful execution of {@code context}: SET/RESET ROLE, SESSION AUTHORIZATION, EXECUTE AS and REVERT,
+    * DISCARD ALL, set_config, DO blocks, procedure calls and typed transaction control. {@code autoCommit} is asked only
+    * for a role change. True when the session's identity may have changed.
     */
-   static void executed(Object context, String sql, java.util.function.BooleanSupplier autoCommit) {
-      if (context == null || sql == null) return;
+   static boolean executed(Object context, String sql, java.util.function.BooleanSupplier autoCommit) {
+      if (context == null || sql == null) return false;
+      boolean changed = false;
       synchronized (SWITCHED) {
-         State state = SWITCHED.get(context);
-         State next = state == null ? new State() : state;
-         if (follow(next, sql, autoCommit) && state == null) SWITCHED.put(context, next);
+         for (String statement : statements(sql)) {
+            State state = SWITCHED.get(context);
+            State next = state == null ? new State() : state;
+            boolean switched = next.start != null;
+            Follow result = follow(next, statement, autoCommit);
+            if (result != Follow.NOTHING && state == null) SWITCHED.put(context, next);
+            changed |= result == Follow.IDENTITY || switched && next.start == null;
+         }
       }
+      return changed;
+   }
+
+   /**
+    * The statements of one execution, split at top-level semicolons. A definition or a block (CREATE, ALTER, DO, DECLARE,
+    * BEGIN with a body) stays whole: what its body says was not run.
+    */
+   static List<String> statements(String sql) {
+      List<String> statements = new ArrayList<>();
+      var tokens = SqlCompletionContext.TOKEN.matcher(sql);
+      int start = 0, words = 0;
+      String first = null;
+      while (tokens.find()) {
+         if (tokens.group("ignored") != null) continue;
+         if (tokens.group().equals(";")) {
+            if (words > 0) statements.add(sql.substring(start, tokens.start()));
+            start = tokens.end();
+            words = 0;
+            continue;
+         }
+         String word = tokens.group().toUpperCase(Locale.ROOT);
+         if (first == null) {
+            first = word;
+            if (Set.of("CREATE", "ALTER", "DO", "DECLARE").contains(first)) return List.of(sql);
+         } else if (words == 1 && statements.isEmpty() && first.equals("BEGIN")
+               && !Set.of("TRANSACTION", "WORK", "ISOLATION", "READ", "DEFERRED", "IMMEDIATE", "EXCLUSIVE").contains(word)) {
+            return List.of(sql);
+         }
+         words++;
+      }
+      if (words > 0) statements.add(sql.substring(start));
+      return statements;
    }
 
    /** A failed statement: PostgreSQL then turns the transaction's commit into a rollback. */
@@ -210,8 +251,10 @@ final class Principals {
       }
    }
 
-   /** Applies one statement to {@code state}; true when the state has to be kept. */
-   private static boolean follow(State state, String sql, java.util.function.BooleanSupplier autoCommit) {
+   private enum Follow { NOTHING, TRANSACTION, IDENTITY }
+
+   /** Applies one statement to {@code state}; the state has to be kept unless {@link Follow#NOTHING}. */
+   private static Follow follow(State state, String sql, java.util.function.BooleanSupplier autoCommit) {
       List<String> words = new ArrayList<>();
       var tokens = SqlCompletionContext.TOKEN.matcher(sql);
       while (words.size() < 24 && tokens.find()) {
@@ -220,21 +263,23 @@ final class Principals {
          if (tokens.group().equals(";")) break;
          words.add(tokens.group());
       }
-      if (words.isEmpty()) return false;
+      if (words.isEmpty()) return Follow.NOTHING;
       String verb = words.remove(0).toUpperCase(Locale.ROOT);
       String head = words.isEmpty() ? "" : words.get(0).toUpperCase(Locale.ROOT);
       if (verb.equals("BEGIN") || verb.equals("START") && head.equals("TRANSACTION")) {
          state.begun = true;
-         return true;
+         return Follow.TRANSACTION;
       }
-      if (verb.equals("COMMIT") || verb.equals("END")) {
-         state.end(true);
-         return false;
-      }
-      if (verb.equals("ROLLBACK") || verb.equals("ABORT")) {
-         if (words.stream().anyMatch("TO"::equalsIgnoreCase)) state.rolledBackToSavepoint();
-         else state.end(false);
-         return false;
+      boolean commit = verb.equals("COMMIT") || verb.equals("END");
+      if (commit || verb.equals("ROLLBACK") || verb.equals("ABORT")) {
+         if (!commit && words.stream().anyMatch("TO"::equalsIgnoreCase)) {
+            state.rolledBackToSavepoint();
+            return Follow.NOTHING;
+         }
+         state.end(commit);
+         // AND CHAIN starts the next transaction at once.
+         state.begun = words.stream().anyMatch("CHAIN"::equalsIgnoreCase) && words.stream().noneMatch("NO"::equalsIgnoreCase);
+         return state.begun ? Follow.TRANSACTION : Follow.NOTHING;
       }
       String[] to = null;
       boolean local = false;
@@ -242,6 +287,13 @@ final class Principals {
       var block = IN_BLOCK.matcher(sql);
       if (config.find()) to = unknownSlot(config.group(1));
       else if (verb.equals("DO") && block.find()) to = unknownSlot(block.group(1));
+      // A procedure may switch the role and leave it so; only a server request could tell.
+      else if (verb.equals("CALL")) to = new String[] {null, UNKNOWN};
+      else if (verb.equals("REVERT")) {
+         if (state.impersonations == 0) return Follow.NOTHING;
+         // Nested impersonation: which user is left cannot be told.
+         to = --state.impersonations == 0 ? new String[] {"", ""} : new String[] {UNKNOWN, ""};
+      }
       else if (!words.isEmpty()) {
          // SET SESSION ROLE, SET LOCAL ROLE, SET SESSION SESSION AUTHORIZATION: drop the scope word.
          if (verb.equals("SET") && words.size() > 1 && (head.equals("LOCAL")
@@ -257,12 +309,14 @@ final class Principals {
          else if (verb.equals("SET") && head.equals("ROLE")) to = new String[] {null, value(words.subList(1, words.size()))};
          else if (verb.equals("SET") && authorization)
             to = new String[] {value(words.subList(head.equals("SESSION") ? 2 : 1, words.size())), ""};
-         else if (verb.equals("EXECUTE") && head.equals("AS") && words.size() > 1)
+         else if (verb.equals("EXECUTE") && head.equals("AS") && words.size() > 1) {
             to = new String[] {value(words.subList(1, words.size())), ""};
+            state.impersonations++;
+         }
       }
-      if (to == null) return false;
+      if (to == null) return Follow.NOTHING;
       state.change(to, local, state.begun || !autoCommit.getAsBoolean());
-      return true;
+      return Follow.IDENTITY;
    }
 
    private static String[] unknownSlot(String setting) {

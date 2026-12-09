@@ -63,6 +63,7 @@ public class PrincipalIsolationTest {
       Principals.use(DS, new Object(), "bob", null);
       check(knowledge.relations(scope).edgeSet().isEmpty(), "clear left another principal's graph");
       roleGaps(knowledge, scope);
+      sessionScope(knowledge, scope);
       feedback.close();
       check(feedback.awaitClosed(5, TimeUnit.SECONDS), "worker did not stop");
       System.out.println("Principal knowledge isolation passed");
@@ -143,6 +144,36 @@ public class PrincipalIsolationTest {
       Principals.use(DS, new Object(), "bob", null);
       Principals.pinned(DS, login, () -> check(seen(knowledge, scope, "mine"), "pinned principal"));
       check(!seen(knowledge, scope, "mine"), "the pin outlived its work");
+   }
+
+   /** #157, #170: REVERT, procedures, batches, and join evidence of a role that cannot be told. */
+   private static void sessionScope(KnowledgeEngine knowledge, KnowledgeEngine.Scope scope) throws Exception {
+      Object session = new Object();
+      Principals.executed(session, "EXECUTE AS USER = 'bob'");
+      Principals.executed(session, "REVERT");
+      check(mine(knowledge, scope, session), "REVERT not followed");
+      Principals.executed(session, "EXECUTE AS USER = 'bob'; EXECUTE AS USER = 'carol'");
+      Principals.executed(session, "REVERT");
+      unknown(knowledge, scope, session, "nested");
+      Principals.reset(session);
+      Principals.executed(session, "CALL change_role()");
+      unknown(knowledge, scope, session, "procedure");
+      Principals.reset(session);
+      // The body of a definition was not run.
+      Principals.executed(session, "CREATE PROCEDURE p() BEGIN SELECT 1; SET ROLE auditor; END");
+      check(mine(knowledge, scope, session), "a definition switched the role");
+      check(Principals.executed(session, "SELECT set_config('role', 'auditor', false)", () -> true), "set_config not reported");
+      check(!Principals.executed(new Object(), "SELECT 1", () -> true), "a query reported as an identity change");
+      // Two roles that cannot be told share no join evidence.
+      var graph = knowledge.graph();
+      String joins = SchemaGraph.scope(DS, scope.catalog(), scope.dialect());
+      Principals.use(DS, session, "alice", null);
+      graph.verifyTables(joins, "public", List.of("orders", "clients"));
+      graph.foreignKey(joins, "public.orders", "public.clients");
+      Object other = new Object();
+      Principals.executed(other, "SELECT set_config('role', 'manager', false)");
+      Principals.use(DS, other, "alice", null);
+      check(graph.snapshot(joins).isEmpty(), "join evidence shared between unknown roles");
    }
 
    private static boolean mine(KnowledgeEngine knowledge, KnowledgeEngine.Scope scope, Object session) {
