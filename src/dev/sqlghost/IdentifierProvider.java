@@ -237,8 +237,12 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       return new IdentifierProvider("snippets", false, context -> {
          var site = context.analysis() == null ? null : context.analysis().syntax();
          if (!context.explicit() || site == null) return List.of();
-         return SqlSnippets.at(site, context.dialect(), version, context.sql(), context.cursor()).stream()
-            .map(row -> candidate(context, row, Type.SNIPPET, "", Source.GRAMMAR, Verification.SYNTACTIC, 0.5, 0, 0)).toList();
+         var rows = SqlSnippets.at(site, context.dialect(), version, context.sql(), context.cursor());
+         var result = new ArrayList<Recommendation>();
+         // The template order is the preference; without it the ranker puts the shorter CAST above CASE.
+         for (int i = 0; i < rows.size(); i++) result.add(candidate(context, rows.get(i), Type.SNIPPET, "", Source.GRAMMAR,
+            Verification.SYNTACTIC, 0.5 - i * 0.0001, 0, 0));
+         return result;
       });
    }
 
