@@ -21,7 +21,10 @@ import dev.sqlghost.Recommendation.Source;
 final class CompletionSession {
    /** Cheap counters for measurements and tests. */
    static final AtomicLong ANALYSES = new AtomicLong(), GENERATIONS = new AtomicLong(), INCREMENTAL = new AtomicLong(),
-      REUSED = new AtomicLong();
+      REUSED = new AtomicLong(), RANKED = new AtomicLong();
+   /** Nanosecond stamps of the latest edit, the latest list close and the edit handler's own duration (#148 latency). */
+   static final AtomicLong EDIT_NS = new AtomicLong(), CLOSE_NS = new AtomicLong(), EDIT_COST_NS = new AtomicLong(),
+      CLOSE_WALL_MS = new AtomicLong();
    private static final AtomicLong KNOWLEDGE = new AtomicLong();
    /** Anchors kept for Backspace below the newest one. */
    private static final int DEPTH = 8;
@@ -156,19 +159,29 @@ final class CompletionSession {
          request.catalog(), request.schema(), sql, request.cursor() + typed.length(), word, request.analysis(),
          request.familiarity(), request.explicit(), Long.MAX_VALUE);
       INCREMENTAL.incrementAndGet();
-      var snapshot = SharedRanker.rank(context, Map.of("session", new Recommendation.Batch(rebased, false)));
       var rules = computed.rules();
-      var rows = rules.list() ? SurfaceSelector.dropdown(snapshot, context, rules.limit()) : null;
+      // #148: when the only thing left is the name typed in full, nothing is ranked: it changes no text, so the order of
+      // one row and any ghost beside it (append-only) are known without the ranker.
+      boolean spent = rebased.size() == 1 && spent(rebased.getFirst(), word);
+      if (!spent) RANKED.incrementAndGet();
+      var snapshot = spent ? null : SharedRanker.rank(context, Map.of("session", new Recommendation.Batch(rebased, false)));
+      var rows = !rules.list() ? null : spent ? List.of(rebased.getFirst()) : SurfaceSelector.dropdown(snapshot, context, rules.limit());
       // Without a list, typing answers only while the ghost is being typed, and only where routing cannot call for a
       // list: opening keywords, or a caret that names no relation or column.
       boolean covered = complete && (rules.list() || rest != null && (computed.opening()
          || request.analysis() == null || request.analysis().target() == null));
       Choice inline = rest;
-      if (inline == null && covered && rules.endsLine()) {
+      if (inline == null && covered && rules.endsLine() && snapshot != null) {
          var top = RecommendationOrchestrator.inline(snapshot, context, rules, rows, inlineEdits);
          if (top != null) inline = RecommendationOrchestrator.choice(top);
       }
       return new View(this, caret, inline, rows == null ? null : SurfaceSelector.listRows(computed.signature(), rows, word), covered);
+   }
+
+   /** The row {@link #move} leaves for a name typed in full: it replaces itself. */
+   private static boolean spent(Recommendation candidate, String word) {
+      return candidate.choice() != null && candidate.choice().identifier() && candidate.replaced() == word.length()
+         && candidate.insertion().equals(word);
    }
 
    /** The ghost without what was typed of it, or null. */

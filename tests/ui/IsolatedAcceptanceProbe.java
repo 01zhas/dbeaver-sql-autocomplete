@@ -106,6 +106,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-142D" -> snippetDisposal();
                   case "VA-120" -> bothSurfaces();
                   case "VA-148" -> noOpList();
+                  case "VA-148L" -> closeLatency(30);
                   case "VA-WL" -> workload();
                   case "VA-158" -> learnOnce();
                   case "VA-HO" -> holdout();
@@ -372,6 +373,26 @@ public final class IsolatedAcceptanceProbe {
    /** JDBC metadata calls since {@link #countJdbc()}: breakpoints that do not suspend anything. */
    private static final java.util.concurrent.atomic.AtomicInteger JDBC = new java.util.concurrent.atomic.AtomicInteger();
    private static int jdbcBreakpoints;
+   /** Full ranker invocations and provider executions since {@link #countEngine()}. */
+   private static final java.util.concurrent.atomic.AtomicInteger RANKINGS = new java.util.concurrent.atomic.AtomicInteger(),
+      PROVIDERS = new java.util.concurrent.atomic.AtomicInteger();
+   private static boolean engineCounted;
+
+   /** Non-suspending breakpoints on the full ranker and on the provider run; the classes are loaded once something was typed. */
+   private static void countEngine() {
+      if (engineCounted) return;
+      for (var entry : java.util.Map.of("dev.sqlghost.SharedRanker", "rank", "dev.sqlghost.RecommendationOrchestrator", "collect").entrySet())
+         for (var type : vm.classesByName(entry.getKey()))
+            for (var method : type.methodsByName(entry.getValue()))
+               if (method.location() != null) {
+                  var request = vm.eventRequestManager().createBreakpointRequest(method.location());
+                  request.putProperty("engine", entry.getValue());
+                  request.setSuspendPolicy(com.sun.jdi.request.EventRequest.SUSPEND_NONE);
+                  request.enable();
+                  engineCounted = true;
+               }
+      if (!engineCounted) throw new AssertionError("no ranker or provider method to count");
+   }
 
    private static void countJdbc() {
       if (jdbcBreakpoints > 0) return;
@@ -389,7 +410,12 @@ public final class IsolatedAcceptanceProbe {
          try {
             while (true) {
                var set = vm.eventQueue().remove();
-               for (var event : set) if (event instanceof com.sun.jdi.event.BreakpointEvent) JDBC.incrementAndGet();
+               for (var event : set) if (event instanceof com.sun.jdi.event.BreakpointEvent hit) {
+                  Object kind = hit.request().getProperty("engine");
+                  if ("rank".equals(kind)) RANKINGS.incrementAndGet();
+                  else if ("collect".equals(kind)) PROVIDERS.incrementAndGet();
+                  else JDBC.incrementAndGet();
+               }
                set.resume();
             }
          } catch (Exception stopped) {
@@ -439,6 +465,86 @@ public final class IsolatedAcceptanceProbe {
          if (!noPicker()) throw new AssertionError(what + ": the list reopened with " + visibleLabels());
          Thread.sleep(50);
       }
+   }
+
+   private static long median(List<Long> values) {
+      var sorted = new ArrayList<>(values);
+      java.util.Collections.sort(sorted);
+      return sorted.get(sorted.size() / 2);
+   }
+
+   /**
+    * #148: the dismissal is the key's own edit handling. Per cycle: Backspace restores the name from the session, the last
+    * character closes the list again; read the in-process stamps of that edit and of the close (no probe round trip in them).
+    */
+   private static void closeLatency(int cycles) throws Exception {
+      countJdbc();
+      execute("DROP TABLE IF EXISTS sg148_lat");
+      execute("CREATE TABLE sg148_lat (id int)");
+      clear();
+      type("SELECT * FROM ");
+      typeEach("sg148_lat", 300);
+      closesAndStays("latency warm-up");
+      countEngine();
+      var edit = new ArrayList<Long>();
+      var cost = new ArrayList<Long>();
+      var seen = new ArrayList<Long>();
+      var wall = new ArrayList<Long>();
+      var viewNs = new ArrayList<Long>();
+      var rankNs = new ArrayList<Long>();
+      long generations = 0, analyses = 0, jdbc = 0, rankings = 0, providers = 0;
+      for (int i = 0; i < cycles; i++) {
+         final int cycle = i;
+         long g = counter("GENERATIONS"), a = counter("ANALYSES"), j = JDBC.get(), r = RANKINGS.get(), pr = PROVIDERS.get();
+         xdo("key", "BackSpace");
+         if (await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_lat")).orElse(null), TimeUnit.SECONDS.toNanos(4)) == null)
+            throw new AssertionError("cycle " + cycle + ": Backspace did not restore the name: " + visibleLabels());
+         Thread.sleep(400);
+         long stamp = counter("EDIT_NS");
+         long wallStart = System.currentTimeMillis();
+         xdo("type", "--delay", "35", "--", "t");
+         long sent = System.nanoTime();
+         if (await(() -> noPicker() ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(3)) == null)
+            throw new AssertionError("cycle " + cycle + ": the list is still open with " + visibleLabels());
+         long observed = System.nanoTime() - sent;
+         long editedAt = counter("EDIT_NS"), closedAt = counter("CLOSE_NS");
+         if (editedAt == stamp) throw new AssertionError("cycle " + cycle + ": the edit handler did not run");
+         edit.add(closedAt - editedAt);
+         cost.add(counter("EDIT_COST_NS"));
+         viewNs.add(counter("VIEW_NS"));
+         rankNs.add(counter("RANK_NS"));
+         seen.add(observed);
+         wall.add(counter("CLOSE_WALL_MS") - wallStart);
+         generations += counter("GENERATIONS") - g; analyses += counter("ANALYSES") - a; jdbc += JDBC.get() - j;
+         rankings += RANKINGS.get() - r; providers += PROVIDERS.get() - pr;
+      }
+      Thread.sleep(300);
+      System.out.printf("  of which session view median %.2f ms max %.2f ms, shared ranker median %.2f ms max %.2f ms%n", median(viewNs) / 1e6,
+         java.util.Collections.max(viewNs) / 1e6, median(rankNs) / 1e6, java.util.Collections.max(rankNs) / 1e6);
+      long worst = java.util.Collections.max(edit), worstCost = java.util.Collections.max(cost);
+      System.out.printf("  close latency over %d cycles: edit->close median %.2f ms max %.2f ms; edit handler UI time median %.2f ms max %.2f ms;"
+         + " key send->close wall clock (incl. xdotool spawn and its 35 ms typing delay) median %d ms max %d ms; probe-observed (incl. JDI polling) median %d ms max %d ms; generations +%d analyses +%d JDBC +%d rankings +%d providers +%d%n", cycles,
+         median(edit) / 1e6, worst / 1e6, median(cost) / 1e6, worstCost / 1e6, median(wall), java.util.Collections.max(wall),
+         TimeUnit.NANOSECONDS.toMillis(median(seen)), TimeUnit.NANOSECONDS.toMillis(java.util.Collections.max(seen)), generations, analyses, jdbc, rankings, providers);
+      // Fast cold typing: the whole name in one go, a list may or may not have had time to open; report the last close after the last edit.
+      var late = new ArrayList<String>();
+      for (int i = 0; i < 8; i++) {
+         clear();
+         Thread.sleep(500);
+         long wallStart = System.currentTimeMillis();
+         type("SELECT * FROM sg148_lat");
+         Thread.sleep(1500);
+         if (!noPicker()) throw new AssertionError("fast typing left the list open with " + visibleLabels());
+         long editedAt = counter("EDIT_NS"), closedAt = counter("CLOSE_NS");
+         late.add(closedAt >= editedAt ? String.format("%.1f ms after the last edit", (closedAt - editedAt) / 1e6) : "not open at the last edit");
+      }
+      System.out.println("  fast cold typing, last edit to close: " + late);
+      execute("DROP TABLE IF EXISTS sg148_lat");
+      if (generations != 0 || analyses != 0 || jdbc != 0 || rankings != 0 || providers != 0)
+         throw new AssertionError("closing recomputed: generations +" + generations + " analyses +" + analyses + " JDBC +" + jdbc
+            + " rankings +" + rankings + " providers +" + providers);
+      if (worst < 0 || worst > TimeUnit.MILLISECONDS.toNanos(50))
+         throw new AssertionError("the list closed " + worst / 1e6 + " ms after the edit, more than 50 ms");
    }
 
    /** #148: automatic close at the last character, a longer name and a case-changing one kept, Backspace, manual list, keys. */

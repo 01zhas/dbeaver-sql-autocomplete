@@ -120,6 +120,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private final org.eclipse.jface.text.ITextListener onModify = change -> {
       var event = change.getDocumentEvent();
       if (event == null) return; // a redraw or presentation update, not an edit
+      long entered = System.nanoTime();
+      CompletionSession.EDIT_NS.set(entered);
       Context previousPicker = automaticPicker ? pickerContext : continuationContext;
       this.revision++;
       this.dismissed = null;
@@ -130,7 +132,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             && GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD))
          HistoryCapture.FEEDBACK.interaction(preview.context().connection(), FeedbackCollector.UxEvent.IGNORED);
       answered = null;
-      if (view != null) apply(view, previousPicker);
+      if (view != null) { apply(view, previousPicker); CompletionSession.EDIT_COST_NS.set(System.nanoTime() - entered); }
       else {
          session = null;
          rebased = false;
@@ -1422,6 +1424,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void closePicker() {
       if (this.picker != null) {
          this.picker.close();
+         CompletionSession.CLOSE_NS.set(System.nanoTime());
+         CompletionSession.CLOSE_WALL_MS.set(System.currentTimeMillis());
       }
 
       this.pickerContext = null;
