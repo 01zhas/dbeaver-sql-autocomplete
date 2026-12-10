@@ -73,9 +73,14 @@ final class CompletionSession {
    private final Computed computed;
    private final String typed;
    private final CompletionSession parent;
+   /** What was ranked per typed text of this anchor: the same pool and text rank the same, so Backspace ranks nothing (#148). */
+   private final Map<String, Ranked> ranked;
+
+   private record Ranked(List<Recommendation> rows, Choice top) {}
 
    private CompletionSession(GhostTextAddIn.Context anchor, GhostTextAddIn.Context caret, Stamp stamp, Choice ghost,
-         Computed computed, String typed, CompletionSession parent) {
+         Computed computed, String typed, CompletionSession parent, Map<String, Ranked> ranked) {
+      this.ranked = ranked;
       this.anchor = anchor;
       this.caret = caret;
       this.stamp = stamp;
@@ -90,14 +95,14 @@ final class CompletionSession {
          CompletionSession previous) {
       CompletionSession parent = previous == null || !previous.caret.equals(caret) || !previous.stamp.equals(stamp) ? null
          : previous.typed.isEmpty() ? previous.parent : previous;
-      return new CompletionSession(caret, caret, stamp, ghost, computed, "", bounded(parent, DEPTH));
+      return new CompletionSession(caret, caret, stamp, ghost, computed, "", bounded(parent, DEPTH), new java.util.HashMap<>());
    }
 
    private static CompletionSession bounded(CompletionSession session, int depth) {
       if (session == null || depth == 0) return null;
       var parent = bounded(session.parent, depth - 1);
       return parent == session.parent ? session
-         : new CompletionSession(session.anchor, session.caret, session.stamp, session.ghost, session.computed, session.typed, parent);
+         : new CompletionSession(session.anchor, session.caret, session.stamp, session.ghost, session.computed, session.typed, parent, session.ranked);
    }
 
    /** Whether an edit leaves the shown ghost unused: typing its own characters, or Backspace, does not (#172). */
@@ -125,7 +130,7 @@ final class CompletionSession {
       if (line.length() > SqlHistory.MAX_LINE_LENGTH) return null;
       var next = new GhostTextAddIn.Context(at.connection(), at.offset() + text.length(), line, at.endsLine(), revision,
          at.dialect(), at.catalog(), at.schema());
-      return new CompletionSession(at, next, from.stamp, from.ghost, from.computed, text, from.parent).view();
+      return new CompletionSession(at, next, from.stamp, from.ghost, from.computed, text, from.parent, from.ranked).view();
    }
 
    private View view() {
@@ -160,21 +165,28 @@ final class CompletionSession {
          request.familiarity(), request.explicit(), Long.MAX_VALUE);
       INCREMENTAL.incrementAndGet();
       var rules = computed.rules();
-      // #148: when the only thing left is the name typed in full, nothing is ranked: it changes no text, so the order of
-      // one row and any ghost beside it (append-only) are known without the ranker.
-      boolean spent = rebased.size() == 1 && spent(rebased.getFirst(), word);
-      if (!spent) RANKED.incrementAndGet();
-      var snapshot = spent ? null : SharedRanker.rank(context, Map.of("session", new Recommendation.Batch(rebased, false)));
-      var rows = !rules.list() ? null : spent ? List.of(rebased.getFirst()) : SurfaceSelector.dropdown(snapshot, context, rules.limit());
       // Without a list, typing answers only while the ghost is being typed, and only where routing cannot call for a
       // list: opening keywords, or a caret that names no relation or column.
       boolean covered = complete && (rules.list() || rest != null && (computed.opening()
          || request.analysis() == null || request.analysis().target() == null));
-      Choice inline = rest;
-      if (inline == null && covered && rules.endsLine() && snapshot != null) {
-         var top = RecommendationOrchestrator.inline(snapshot, context, rules, rows, inlineEdits);
-         if (top != null) inline = RecommendationOrchestrator.choice(top);
+      var known = ranked.get(typed);
+      if (known == null) {
+         // #148: when the only thing left is the name typed in full, nothing is ranked: it changes no text, so the order
+         // of one row and any ghost beside it (append-only) are known without the ranker.
+         if (rebased.size() == 1 && spent(rebased.getFirst(), word)) known = new Ranked(rules.list() ? List.of(rebased.getFirst()) : null, null);
+         else {
+            RANKED.incrementAndGet();
+            var snapshot = SharedRanker.rank(context, Map.of("session", new Recommendation.Batch(rebased, false)));
+            var rows = rules.list() ? SurfaceSelector.dropdown(snapshot, context, rules.limit()) : null;
+            var top = rest == null && covered && rules.endsLine()
+               ? RecommendationOrchestrator.inline(snapshot, context, rules, rows, inlineEdits) : null;
+            known = new Ranked(rows, top == null ? null : RecommendationOrchestrator.choice(top));
+         }
+         if (ranked.size() >= 64) ranked.clear(); // a very long word retyped many ways
+         ranked.put(typed, known);
       }
+      var rows = known.rows();
+      Choice inline = rest != null ? rest : known.top();
       return new View(this, caret, inline, rows == null ? null : SurfaceSelector.listRows(computed.signature(), rows, word), covered);
    }
 

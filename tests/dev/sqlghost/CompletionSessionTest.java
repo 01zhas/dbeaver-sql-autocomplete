@@ -117,6 +117,12 @@ public final class CompletionSessionTest {
       long ranked = CompletionSession.RANKED.get();
       session = type(session, "_");
       check(CompletionSession.RANKED.get() == ranked + 1, "a longer name still ranks");
+      var longer = rows();
+      session = backspace(session, 1);
+      check(CompletionSession.RANKED.get() == ranked + 1 && List.of("orders", "orders_archive").equals(rows()),
+         "Backspace reuses what was ranked for that text " + rows());
+      session = type(session, "_");
+      check(CompletionSession.RANKED.get() == ranked + 1 && longer.equals(rows()), "retyping it does too " + rows());
       session = backspace(session, 1);
       var offered = SurfaceSelector.actionable(view.rows(), view.caret().prefix(), "", "postgres");
       check(offered.size() == 1 && offered.getFirst().label().startsWith("orders_archive"), "a longer name stays " + offered);

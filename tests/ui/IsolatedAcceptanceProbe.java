@@ -467,6 +467,21 @@ public final class IsolatedAcceptanceProbe {
       }
    }
 
+   /** Total garbage collection time of the other Java processes in the container (DBeaver), for attributing a slow step. */
+   private static long gcMillis() throws Exception {
+      String bin = System.getProperty("java.home") + "/bin/";
+      double seconds = 0;
+      for (String pid : new String(new ProcessBuilder(bin + "jps", "-q").start().getInputStream().readAllBytes()).split("\\s+")) {
+         if (pid.isBlank() || Long.parseLong(pid) == ProcessHandle.current().pid()) continue;
+         var lines = new String(new ProcessBuilder(bin + "jstat", "-gc", pid).start().getInputStream().readAllBytes()).strip().split("\\n");
+         if (lines.length < 2) continue;
+         var names = lines[0].strip().split("\\s+");
+         var values = lines[1].strip().split("\\s+");
+         for (int i = 0; i < names.length; i++) if (names[i].equals("GCT")) seconds += Double.parseDouble(values[i]);
+      }
+      return Math.round(seconds * 1000);
+   }
+
    private static long median(List<Long> values) {
       var sorted = new ArrayList<>(values);
       java.util.Collections.sort(sorted);
@@ -488,11 +503,11 @@ public final class IsolatedAcceptanceProbe {
       countEngine();
       var edit = new ArrayList<Long>();
       var cost = new ArrayList<Long>();
+      var back = new ArrayList<Long>();
       var seen = new ArrayList<Long>();
       var wall = new ArrayList<Long>();
-      var viewNs = new ArrayList<Long>();
-      var rankNs = new ArrayList<Long>();
-      long generations = 0, analyses = 0, jdbc = 0, rankings = 0, providers = 0;
+      var slow = new ArrayList<String>();
+      long generations = 0, analyses = 0, jdbc = 0, providers = 0, backRankings = 0, closeRankings = 0;
       for (int i = 0; i < cycles; i++) {
          final int cycle = i;
          long g = counter("GENERATIONS"), a = counter("ANALYSES"), j = JDBC.get(), r = RANKINGS.get(), pr = PROVIDERS.get();
@@ -500,7 +515,10 @@ public final class IsolatedAcceptanceProbe {
          if (await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_lat")).orElse(null), TimeUnit.SECONDS.toNanos(4)) == null)
             throw new AssertionError("cycle " + cycle + ": Backspace did not restore the name: " + visibleLabels());
          Thread.sleep(400);
-         long stamp = counter("EDIT_NS");
+         back.add(counter("EDIT_COST_NS"));
+         long afterBack = RANKINGS.get();
+         backRankings += afterBack - r;
+         long stamp = counter("EDIT_NS"), collected = gcMillis();
          long wallStart = System.currentTimeMillis();
          xdo("type", "--delay", "35", "--", "t");
          long sent = System.nanoTime();
@@ -511,21 +529,22 @@ public final class IsolatedAcceptanceProbe {
          if (editedAt == stamp) throw new AssertionError("cycle " + cycle + ": the edit handler did not run");
          edit.add(closedAt - editedAt);
          cost.add(counter("EDIT_COST_NS"));
-         viewNs.add(counter("VIEW_NS"));
-         rankNs.add(counter("RANK_NS"));
+         if (closedAt - editedAt > TimeUnit.MILLISECONDS.toNanos(25))
+            slow.add(String.format("cycle %d: %.1f ms, garbage collection in that step %d ms", cycle, (closedAt - editedAt) / 1e6, gcMillis() - collected));
          seen.add(observed);
          wall.add(counter("CLOSE_WALL_MS") - wallStart);
          generations += counter("GENERATIONS") - g; analyses += counter("ANALYSES") - a; jdbc += JDBC.get() - j;
-         rankings += RANKINGS.get() - r; providers += PROVIDERS.get() - pr;
+         closeRankings += RANKINGS.get() - afterBack; providers += PROVIDERS.get() - pr;
       }
       Thread.sleep(300);
-      System.out.printf("  of which session view median %.2f ms max %.2f ms, shared ranker median %.2f ms max %.2f ms%n", median(viewNs) / 1e6,
-         java.util.Collections.max(viewNs) / 1e6, median(rankNs) / 1e6, java.util.Collections.max(rankNs) / 1e6);
       long worst = java.util.Collections.max(edit), worstCost = java.util.Collections.max(cost);
       System.out.printf("  close latency over %d cycles: edit->close median %.2f ms max %.2f ms; edit handler UI time median %.2f ms max %.2f ms;"
-         + " key send->close wall clock (incl. xdotool spawn and its 35 ms typing delay) median %d ms max %d ms; probe-observed (incl. JDI polling) median %d ms max %d ms; generations +%d analyses +%d JDBC +%d rankings +%d providers +%d%n", cycles,
-         median(edit) / 1e6, worst / 1e6, median(cost) / 1e6, worstCost / 1e6, median(wall), java.util.Collections.max(wall),
-         TimeUnit.NANOSECONDS.toMillis(median(seen)), TimeUnit.NANOSECONDS.toMillis(java.util.Collections.max(seen)), generations, analyses, jdbc, rankings, providers);
+         + " key send->close wall clock (incl. xdotool spawn and its 35 ms typing delay) median %d ms max %d ms; probe-observed (incl. JDI polling) median %d ms max %d ms%n",
+         cycles, median(edit) / 1e6, worst / 1e6, median(cost) / 1e6, worstCost / 1e6, median(wall), java.util.Collections.max(wall),
+         TimeUnit.NANOSECONDS.toMillis(median(seen)), TimeUnit.NANOSECONDS.toMillis(java.util.Collections.max(seen)));
+      System.out.printf("  Backspace restore, edit handler UI time median %.2f ms max %.2f ms%n", median(back) / 1e6, java.util.Collections.max(back) / 1e6);
+      System.out.printf("  rankings: Backspace step %d, closing key %d; generations +%d analyses +%d JDBC +%d providers +%d; steps over 25 ms %s%n",
+         backRankings, closeRankings, generations, analyses, jdbc, providers, slow);
       // Fast cold typing: the whole name in one go, a list may or may not have had time to open; report the last close after the last edit.
       var late = new ArrayList<String>();
       for (int i = 0; i < 8; i++) {
@@ -540,9 +559,9 @@ public final class IsolatedAcceptanceProbe {
       }
       System.out.println("  fast cold typing, last edit to close: " + late);
       execute("DROP TABLE IF EXISTS sg148_lat");
-      if (generations != 0 || analyses != 0 || jdbc != 0 || rankings != 0 || providers != 0)
+      if (generations != 0 || analyses != 0 || jdbc != 0 || backRankings != 0 || closeRankings != 0 || providers != 0)
          throw new AssertionError("closing recomputed: generations +" + generations + " analyses +" + analyses + " JDBC +" + jdbc
-            + " rankings +" + rankings + " providers +" + providers);
+            + " rankings on Backspace +" + backRankings + ", on the closing key +" + closeRankings + " providers +" + providers);
       if (worst < 0 || worst > TimeUnit.MILLISECONDS.toNanos(50))
          throw new AssertionError("the list closed " + worst / 1e6 + " ms after the edit, more than 50 ms");
    }
@@ -629,6 +648,8 @@ public final class IsolatedAcceptanceProbe {
       if (!saved().replace("\r", "").endsWith("\"sg148_solo\"x")) throw new AssertionError("the caret did not pass the closing quote: " + saved());
       xdo("key", "Escape");
       for (String name : List.of("sg148_solo", "sg148_arch_old", "sg148_arch", "\"Sg148Mixed\"")) execute("DROP TABLE IF EXISTS " + name);
+      // The dismissal is immediate and computes nothing.
+      closeLatency(30);
    }
 
    /** Opens the automatic list, requires the ghost beside it, presses the keys, then one Undo. */
