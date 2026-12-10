@@ -2120,7 +2120,7 @@ public final class IsolatedAcceptanceProbe {
    }
 
    /** Typed statement start, one multiline ghost visible at the end of its second line, in a long document or alone. */
-   private static final String[] PROJECTION = {"SELECT o.order_id,", "o.customer_id,", "o.status,", "o.total_amount", "FROM sales.orders o"};
+   private static final String[] PROJECTION = {"SELECT p.order_id,", "p.customer_id,", "p.status,", "p.total_amount", "FROM sales.orders p"};
 
    /** Typed statement start, one multiline ghost visible: "end" and "middle" of a long document, or inside a SELECT list. */
    private static Layout arrange(String mode, boolean dropdown) throws Exception {
@@ -2132,7 +2132,7 @@ public final class IsolatedAcceptanceProbe {
       if (mode.equals("projection")) {
          // The user's scenario: an existing query, the caret between two projection expressions, the rest of the query below.
          xdo("key", "Return");
-         lines("o.created_at,", "o.updated_at", PROJECTION[4], "WHERE o.total_amount > 0;");
+         lines("p.created_at,", "p.updated_at", PROJECTION[4], "WHERE p.total_amount > 0;");
          xdo("key", "Escape", "ctrl+Home");
          lines(PROJECTION[0], PROJECTION[1].substring(0, 4));
       } else if (dropdown) lines(STATEMENT[0], STATEMENT[1], STATEMENT[2], "AND o.st");
