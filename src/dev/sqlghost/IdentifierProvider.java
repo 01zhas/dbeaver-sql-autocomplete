@@ -237,11 +237,12 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
       return new IdentifierProvider("snippets", false, context -> {
          var site = context.analysis() == null ? null : context.analysis().syntax();
          if (!context.explicit() || site == null) return List.of();
-         String before = context.sql().substring(0, context.cursor()), right = context.sql().substring(context.cursor());
-         int end = right.indexOf('\n');
-         return SqlSnippets.choices(site, context.dialect(), end < 0 ? right : right.substring(0, end),
-               "lower".equals(SqlHistory.keywordStyle(before)), before, version).stream()
-            .map(row -> candidate(context, row, Type.SNIPPET, "", Source.GRAMMAR, Verification.SYNTACTIC, 0.5, 0, 0)).toList();
+         var rows = SqlSnippets.at(site, context.dialect(), version, context.sql(), context.cursor());
+         var result = new ArrayList<Recommendation>();
+         // The template order is the preference; without it the ranker puts the shorter CAST above CASE.
+         for (int i = 0; i < rows.size(); i++) result.add(candidate(context, rows.get(i), Type.SNIPPET, "", Source.GRAMMAR,
+            Verification.SYNTACTIC, 0.5 - i * 0.0001, 0, 0));
+         return result;
       });
    }
 

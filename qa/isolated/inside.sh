@@ -130,11 +130,13 @@ esac
 # and to a synthetic catalog database instead of the fixture database.
 # ISOLATED_DB_KIND=starrocks: one StarRocks connection "Isolated-StarRocks" (DBeaver's StarRocks driver from the
 # pre-seeded Maven cache) at ISOLATED_PG_HOST:ISOLATED_PG_PORT, database ISOLATED_PG_DB, instead of PostgreSQL.
+# ISOLATED_DB_KIND=oracle (#182, unverified until the owner accepts the Oracle terms): "Isolated-Oracle", user sqlghost, service
+# ISOLATED_PG_DB (FREEPDB1), password read from /in/dbpass (ISOLATED_DB_PASSWORD_FILE on the host), jar at /in/driver.jar.
 # ISOLATED_DB_KIND=mysql: the same for MySQL ("Isolated-MySQL", user root). ISOLATED_DB_KIND=sqlite: "Isolated-SQLite"
 # on the file ISOLATED_PG_DB inside the instance. Both load the JDBC jar mounted at /in/driver.jar (through
 # ISOLATED_DOCKER_ARGS; StarRocks too, if mounted): DBeaver may not load a driver from the pre-seeded Maven cache offline.
 python3 -I - "$WS/General" "$PG_HOST" "${ISOLATED_PG_PORT:-5432}" "${ISOLATED_PG_DB:-sqlghost_acceptance}" "${ISOLATED_DB_KIND:-postgresql}" <<'PY'
-import json, sys
+import json, os, sys
 project, host, port, database, kind = sys.argv[1:6]
 connections = {"sqlghost-isolated-postgres": {
     "provider": "postgresql", "driver": "postgres-jdbc", "name": "Isolated PostgreSQL", "save-password": True,
@@ -154,6 +156,14 @@ if kind == "starrocks":
                           "url": f"jdbc:starrocks://{host}:{port}/{database}?useSSL=false", "configurationType": "MANUAL",
                           "type": "dev", "auth-model": "native", "user": "root"}}}
     models = {}
+elif kind == "oracle":
+    password = open("/in/dbpass").read().strip() if os.path.exists("/in/dbpass") else ""
+    connections = {"sqlghost-isolated-postgres": {
+        "provider": "oracle", "driver": "oracle_thin", "name": "Isolated-Oracle", "save-password": True,
+        "configuration": {"host": host, "port": port, "database": database, "configurationType": "MANUAL",
+                          "url": f"jdbc:oracle:thin:@//{host}:{port}/{database}", "type": "dev", "auth-model": "native",
+                          "user": "sqlghost", "password": password}}}
+    models = {}
 elif kind in ("mysql", "sqlite"):
     server = kind == "mysql"
     url = f"jdbc:mysql://{host}:{port}/{database}?useSSL=false&allowPublicKeyRetrieval=true" if server else f"jdbc:sqlite:{database}"
@@ -166,6 +176,7 @@ elif kind in ("mysql", "sqlite"):
 import os
 if kind != "postgresql" and os.path.exists("/in/driver.jar"):
     driver, path = {"mysql": ("mysql8", "com.mysql:mysql-connector-j:RELEASE[8.2.0]"), "sqlite": ("sqlite_jdbc", "org.xerial:sqlite-jdbc:RELEASE"),
+                    "oracle": ("oracle_thin", "com.oracle.database.jdbc:ojdbc11:RELEASE[23.26.4.0.0]"),
                     "starrocks": ("starrocks", "com.starrocks:starrocks-connector-j:RELEASE[1.1.2]")}[kind]
     config = os.path.join(os.path.dirname(project), ".metadata", ".config")
     os.makedirs(config, exist_ok=True)
