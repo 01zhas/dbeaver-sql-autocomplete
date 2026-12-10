@@ -48,6 +48,11 @@ public final class IdentifierProviderTest {
       var snippets = IdentifierProvider.snippets().provide(at("select ca| from t", familiar, true)).candidates();
       check(!snippets.isEmpty() && snippets.stream().allMatch(row -> row.type() == Type.SNIPPET && row.replaced() == 2),
          "snippet explicit " + snippets);
+      // #123: "cas" fits CASE and CAST; CASE stays the first of them after ranking.
+      var caret = at("select cas| from t", familiar, true);
+      var ranked = SharedRanker.rank(caret, Map.of("snippets", IdentifierProvider.snippets().provide(caret))).ranked();
+      check(ranked.getFirst().insertion().startsWith("CASE ") || ranked.getFirst().insertion().startsWith("case "),
+         "CASE before CAST " + ranked.stream().map(Recommendation::insertion).toList());
       cold(familiar);
       System.out.println("IdentifierProviderTest passed");
    }

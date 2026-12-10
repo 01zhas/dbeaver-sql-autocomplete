@@ -617,8 +617,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
 
             public List<CompletionChoices.Choice> opening() {
-               return PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
-                  editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(request.lineScope()), context.dialect());
+               return withSnippets(PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
+                  editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(request.lineScope()),
+                  context.dialect()), request);
             }
          });
       in.owned = route.owned();
@@ -668,6 +669,20 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private static KnowledgeEngine.Scope lineScope(Context context) {
       return new KnowledgeEngine.Scope(context.connection(), context.dialect(), context.catalog(), context.schema());
+   }
+
+   /** #123: a requested list at a statement or select-list opening also holds the templates that fit there. */
+   private List<CompletionChoices.Choice> withSnippets(List<CompletionChoices.Choice> opening, RequestContext request) {
+      var statement = request.statement();
+      var analysis = request.analysis();
+      if (opening == null || !request.requested() || automaticPicker || statement == null || analysis == null) return opening;
+      var context = request.caret();
+      String version = DatabaseCapabilities.snapshot(context.connection(), editor.getExecutionContext(), context.dialect(),
+         List.of(), "", metadataReady).version();
+      var rows = new java.util.ArrayList<>(opening);
+      for (var row : SqlSnippets.at(analysis.syntax(), context.dialect(), version, statement.sql(), statement.cursor()))
+         if (rows.stream().noneMatch(existing -> existing.suffix().equals(row.suffix()))) rows.add(row);
+      return rows;
    }
 
    /** Reads metadata, history and dialect facts already in memory into {@code in} and schedules the missing loads. */
@@ -1502,15 +1517,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          int base = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(start) : start;
          var document = viewer.getDocument();
          var model = new org.eclipse.jface.text.link.LinkedModeModel();
+         // A repeated placeholder is one linked group: typed once, mirrored, and Tab stops at it once.
+         var groups = new java.util.LinkedHashMap<String, org.eclipse.jface.text.link.LinkedPositionGroup>();
          for (var field : expansion.fields()) {
             var proposals = SqlSnippets.fieldColumns(field.name(), columns).stream()
                .map(column -> (org.eclipse.jface.text.contentassist.ICompletionProposal) new org.eclipse.jface.text.contentassist.CompletionProposal(
                   column, base + field.start(), field.length(), column.length()))
                .toArray(org.eclipse.jface.text.contentassist.ICompletionProposal[]::new);
-            var group = new org.eclipse.jface.text.link.LinkedPositionGroup();
-            group.addPosition(new org.eclipse.jface.text.link.ProposalPosition(document, base + field.start(), field.length(), 0, proposals));
-            model.addGroup(group);
+            var group = groups.computeIfAbsent(field.name(), ignored -> new org.eclipse.jface.text.link.LinkedPositionGroup());
+            int sequence = group.getPositions().length == 0 ? groups.size() - 1 : org.eclipse.jface.text.link.LinkedPositionGroup.NO_STOP;
+            group.addPosition(new org.eclipse.jface.text.link.ProposalPosition(document, base + field.start(), field.length(), sequence,
+               proposals));
          }
+         for (var group : groups.values()) model.addGroup(group);
          if (!expansion.fields().isEmpty()) {
             model.forceInstall();
             model.addLinkingListener(new org.eclipse.jface.text.link.ILinkedModeListener() {

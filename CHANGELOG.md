@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Analytical templates in the requested list (#123, #124): CTE and recursive CTE, grouped and joined query, conditional SUM, CAST, running-total window, and dialect- and version-gated EXTRACT, DATE and JSON forms, for PostgreSQL, MySQL, StarRocks and SQLite. A repeated field is typed once and mirrored.
+- `NOT IN (` after an operand (on PostgreSQL once `IN` is typed, because `NOT ILIKE` shares the first letter).
+
 ## 4.0.0-beta.6 — 2026-12-10
 
 Plug-in version `4.0.0.v202612101045-beta6`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta6).

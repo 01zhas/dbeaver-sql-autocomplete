@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -96,6 +97,8 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-03" -> dateRange();
                   case "VA-04" -> qualifiedColumns();
                   case "VA-05" -> largeCatalog();
+                  case "VA-125" -> linkedTemplate();
+                  case "VA-125A" -> allTemplates();
                   case "VA-139" -> typedCase();
                   case "VA-140" -> typedRows();
                   case "VA-143" -> listBeforeFrom();
@@ -214,6 +217,107 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
       if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** #125: an explicit template, its fields filled with Tab between them, and one Undo back to the typed text. */
+   private static void linkedTemplate() throws Exception {
+      // The templates are asked for with FROM already written; the list is narrowed to its template rows.
+      clear();
+      type("SELECT  FROM pg_class");
+      xdo("key", "Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right");
+      type("cas");
+      saved(); // let the automatic popup of the typed text settle before the explicit request
+      labels(true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      // Tab cycles the fields; Escape leaves linked editing. Undo follows at once, before any save.
+      xdo("key", "Escape");
+      Thread.sleep(500);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas FROM pg_class")) throw new AssertionError("one Undo left: " + undone);
+   }
+
+   /**
+    * #125: every template the connected engine offers, each accepted, all fields filled, and one Undo back to the typed
+    * text. -Dsqlghost.templates is the expected number of distinct templates (PostgreSQL 12).
+    */
+   private static void allTemplates() throws Exception {
+      var fields = java.util.regex.Pattern.compile("(?i)\\b(group_expression|sort_expression|condition|result|fallback|target_type|cte_name|query_expression"
+         + "|source_relation|anchor_query|recursive_query|joined_relation|date_part|date_modifier|json_path)\\b");
+      var done = new java.util.TreeSet<String>();
+      var failed = new ArrayList<String>();
+      for (String prefix : List.of("row", "ran", "cas", "sum", "ext", "jso", "dat", "get", "wi", "sel")) {
+         boolean query = prefix.equals("wi") || prefix.equals("sel");
+         String right = query ? "" : " FROM pg_class";
+         String sql = (query ? "" : "SELECT ") + prefix + right;
+         for (int index = 0; ; index++) {
+            open(sql, right);
+            var rows = labels(true, null);
+            // Metadata rows may still arrive and move the templates: select by position only once the list is unchanged.
+            for (List<String> seen = List.of(); !rows.equals(seen); ) {
+               seen = rows;
+               Thread.sleep(800);
+               rows = visibleLabels().orElse(List.of());
+            }
+            var snippets = rows.stream().filter(row -> row.endsWith("Snippet") || row.endsWith("Query template")).toList();
+            if (index >= snippets.size()) break;
+            String row = snippets.get(index), body = row.substring(0, row.lastIndexOf("  ·  "));
+            for (int i = 0; i < rows.indexOf(row); i++) { xdo("key", "Down"); Thread.sleep(60); }
+            xdo("key", "Return");
+            Thread.sleep(700);
+            var expected = new StringBuilder();
+            var match = fields.matcher(body);
+            // A name that occurs twice is one linked field: typed once, mirrored, and Tab does not stop there again.
+            var filledNames = new java.util.LinkedHashMap<String, String>();
+            while (match.find()) {
+               String name = match.group().toLowerCase(Locale.ROOT);
+               if (!filledNames.containsKey(name)) {
+                  if (!filledNames.isEmpty()) xdo("key", "Tab");
+                  filledNames.put(name, "f" + filledNames.size());
+                  type(filledNames.get(name));
+               }
+               match.appendReplacement(expected, filledNames.get(name));
+            }
+            match.appendTail(expected);
+            xdo("key", "Escape");
+            Thread.sleep(700);
+            // With columns in scope a field shows its own proposal popup, which takes the first Escape.
+            if (addIns().stream().anyMatch(addIn -> ((com.sun.jdi.BooleanValue) get(addIn, "snippetSession")).value())) {
+               System.out.println("  still in linked editing after one Escape: " + body);
+               shot("second-escape");
+               xdo("key", "Escape");
+               Thread.sleep(700);
+            }
+            String want = (query ? "" : "SELECT ") + expected + right, filled = saved();
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            String undone = saved();
+            if (!filled.equalsIgnoreCase(want)) failed.add(body + " -> " + filled);
+            else if (!undone.equalsIgnoreCase(sql)) failed.add(body + " Undo -> " + undone);
+            else if (done.add(body.toUpperCase(Locale.ROOT))) System.out.println("  " + filled);
+         }
+         xdo("key", "Escape");
+      }
+      System.out.println("  templates verified: " + done.size());
+      if (!failed.isEmpty() || done.size() != Integer.getInteger("sqlghost.templates", 12))
+         throw new AssertionError(done.size() + " verified; failed: " + failed);
+   }
+
+   /** Types {@code sql} and leaves the caret before {@code right}. */
+   private static void open(String sql, String right) throws Exception {
+      clear();
+      type(sql);
+      for (int i = 0; i < right.length(); i++) xdo("key", "Left");
+      saved(); // lets the automatic suggestions of the typed text settle
    }
 
    /** #139: an upper-case prefix of a lower-case column gives one upper-case token, in the list and on acceptance. */
