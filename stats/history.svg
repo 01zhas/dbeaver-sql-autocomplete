@@ -4,24 +4,24 @@
 <line x1="56" x2="704" y1="220.0" y2="220.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="50" y="224.0" text-anchor="end" fill="#59636e">0</text>
 <line x1="56" x2="704" y1="173.5" y2="173.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="177.5" text-anchor="end" fill="#59636e">78</text>
+<text x="50" y="177.5" text-anchor="end" fill="#59636e">86</text>
 <line x1="56" x2="704" y1="127.0" y2="127.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="131.0" text-anchor="end" fill="#59636e">157</text>
+<text x="50" y="131.0" text-anchor="end" fill="#59636e">173</text>
 <line x1="56" x2="704" y1="80.5" y2="80.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="84.5" text-anchor="end" fill="#59636e">236</text>
+<text x="50" y="84.5" text-anchor="end" fill="#59636e">260</text>
 <line x1="56" x2="704" y1="34.0" y2="34.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="38.0" text-anchor="end" fill="#59636e">314</text>
-<polyline points="56.0,178.5 390.0,137.1 543.5,92.1 704.0,34.0" fill="none" stroke="#0969da" stroke-width="2"/>
+<text x="50" y="38.0" text-anchor="end" fill="#59636e">346</text>
+<polyline points="56.0,182.4 325.1,144.7 448.9,103.9 578.2,51.2 704.0,34.0" fill="none" stroke="#0969da" stroke-width="2"/>
 <circle cx="704.0" cy="34.0" r="3" fill="#0969da"/>
-<polyline points="56.0,208.2 390.0,166.7 543.5,131.7 704.0,83.8" fill="none" stroke="#1a7f37" stroke-width="2"/>
-<circle cx="704.0" cy="83.8" r="3" fill="#1a7f37"/>
-<polyline points="56.0,190.4 390.0,190.4 543.5,180.3 704.0,170.2" fill="none" stroke="#9a6700" stroke-width="2"/>
-<circle cx="704.0" cy="170.2" r="3" fill="#9a6700"/>
+<polyline points="56.0,209.2 325.1,171.6 448.9,139.9 578.2,96.4 704.0,83.5" fill="none" stroke="#1a7f37" stroke-width="2"/>
+<circle cx="704.0" cy="83.5" r="3" fill="#1a7f37"/>
+<polyline points="56.0,193.1 325.1,193.1 448.9,184.0 578.2,174.8 704.0,170.5" fill="none" stroke="#9a6700" stroke-width="2"/>
+<circle cx="704.0" cy="170.5" r="3" fill="#9a6700"/>
 <rect x="404" y="10" width="10" height="10" fill="#0969da"/>
-<text x="418" y="19" fill="#1f2328">All 314</text>
+<text x="418" y="19" fill="#1f2328">All 346</text>
 <rect x="504" y="10" width="10" height="10" fill="#1a7f37"/>
-<text x="518" y="19" fill="#1f2328">Stable 230</text>
+<text x="518" y="19" fill="#1f2328">Stable 254</text>
 <rect x="604" y="10" width="10" height="10" fill="#9a6700"/>
-<text x="618" y="19" fill="#1f2328">Pre-release 84</text>
-<text x="56" y="248" fill="#59636e">Collected since 2026-12-05 · updated 2026-12-09 16:30 UTC</text>
+<text x="618" y="19" fill="#1f2328">Pre-release 92</text>
+<text x="56" y="248" fill="#59636e">Collected since 2026-12-05 · updated 2026-12-10 18:00 UTC</text>
 </svg>
