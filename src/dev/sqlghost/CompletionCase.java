@@ -8,7 +8,7 @@ import java.util.Set;
 final class CompletionCase {
    private static final Set<String> STRUCTURAL = Set.of("OVER", "PARTITION", "ROWS", "RANGE", "UNBOUNDED", "PRECEDING",
       "FOLLOWING", "CURRENT", "ROW", "WINDOW", "USING", "LATERAL", "INTERSECT", "EXCEPT", "GROUPING", "SETS", "INTERVAL");
-   private static final Set<String> NAME_AFTER = Set.of(".", "FROM", "JOIN", "AS", "INTO", "UPDATE", "TABLE", "VIEW", "WITH");
+   private static final Set<String> NAME_AFTER = Set.of(".", ":", "@", "FROM", "JOIN", "AS", "INTO", "UPDATE", "TABLE", "VIEW", "WITH");
    private static final Set<String> FUNCTION_NAMES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX");
    private static final Set<String> SQL_ROWS = Set.of("SQL", "SQL template", "Template", "Snippet", "Query template", "History", "Suggestion");
 
@@ -17,7 +17,7 @@ final class CompletionCase {
    static CompletionChoices.Choice display(CompletionChoices.Choice choice, String prefix, String mode, boolean inline) {
       if (!enabled(choice, mode)) return choice;
       int split = choice.label().lastIndexOf("  ·  ");
-      boolean syntax = !Set.of("History", "Suggestion").contains(choice.label().substring(split + 5));
+      boolean syntax = !choice.label().endsWith("  ·  History") && !choice.label().endsWith("  ·  Suggestion");
       String label = format("", choice.label().substring(0, split), mode, false, syntax).text() + choice.label().substring(split);
       String left = prefix.substring(0, Math.max(0, prefix.length() - choice.replace()));
       String suffix = format(left, choice.suffix(), mode, true, syntax).text();
@@ -48,8 +48,7 @@ final class CompletionCase {
    static Edit insertion(CompletionChoices.Choice choice, String prefix, String fragment, String mode) {
       if (!enabled(choice, mode) || choice.replace() != 0) return new Edit(choice.replace(), fragment);
       // Determine the complete first token even if a partial acceptance stops before the rest of the preview.
-      int split = choice.label().lastIndexOf("  ·  ");
-      boolean syntax = !Set.of("History", "Suggestion").contains(choice.label().substring(split + 5));
+      boolean syntax = !choice.label().endsWith("  ·  History") && !choice.label().endsWith("  ·  Suggestion");
       var full = format(prefix, choice.suffix(), mode, false, syntax);
       return new Edit(full.replace(), full.text().substring(0, full.replace() + fragment.length()));
    }
@@ -80,7 +79,7 @@ final class CompletionCase {
          String word = tokens.group(), key = word.toUpperCase(Locale.ROOT);
          if (tokens.end() > caret && (!NAME_AFTER.contains(previous) || "WITH".equals(previous) && "RECURSIVE".equals(key))
                && word.chars().allMatch(c -> c < 128)
-               && (SqlHistory.completionKeyword(key) || syntax && STRUCTURAL.contains(key))
+               && (SqlHistory.completionKeyword(key) || syntax && (STRUCTURAL.contains(key) || SqlSyntax.completionKeyword(key)))
                && (!FUNCTION_NAMES.contains(key) || callFollows(text, tokens.end()))) {
             String styled = "upper".equals(mode) ? key : word.toLowerCase(Locale.ROOT);
             // SQL keywords here are ASCII. Keep all offsets stable for linked fields and token-by-token inserts.

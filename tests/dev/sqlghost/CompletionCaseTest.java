@@ -29,6 +29,10 @@ public final class CompletionCaseTest {
          "… o.rows, sum FROM \"MixedCase\" WHERE o.row = $$SELECT$$ /* WHERE */  ·  History");
       equal(" o.rows, sum from \"MixedCase\" where o.row = $$SELECT$$ /* WHERE */",
          CompletionCase.display(protectedNames, "select", "lower", true).suffix());
+      var temporal = choice("RENT_DATE", "CURRENT_DATE  ·  SQL");
+      equal(new CompletionCase.Edit(3, "current_date"), CompletionCase.insertion(temporal, "SELECT CUR", temporal.suffix(), "lower"));
+      var utility = choice("PLAIN SELECT *", "EXPLAIN SELECT *  ·  SQL");
+      equal(new CompletionCase.Edit(2, "explain select *"), CompletionCase.insertion(utility, "EX", utility.suffix(), "lower"));
       var column = new CompletionChoices.Choice("ROW", "ROW  ·  Column", null, true);
       equal(column, CompletionCase.display(column, "", "lower", false));
       var literal = choice("'ADMIN'", "'ADMIN'  ·  Value");
