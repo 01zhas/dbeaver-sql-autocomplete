@@ -4,7 +4,12 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
-**Current (2026-12-09).** 4.0.0-beta.4 published as a pre-release at 6ff6783 (evidence/release-4.0.0-beta.4.md). Earlier: 4.0.0-beta.3 published as a pre-release at 4ee3fbf (evidence/release-4.0.0-beta.3.md); 3.3.0
+**Current (2026-12-10 late).** 4.0.0-beta.6 published as a pre-release at 839c6db (evidence/release-4.0.0-beta.6.md);
+#148, #189, #186 closed. Next, owner priority order: dialect intelligence, smart snippets (port PR #138),
+personalization, recommendation-engine optimization (Epic #152 closure roadmap). Open follow-ups: #185, #188, #190,
+#191, #192. Oracle server testing still needs the owner's licence approval. No stable release without approval.
+
+**Earlier (2026-12-09).** 4.0.0-beta.4 published as a pre-release at 6ff6783 (evidence/release-4.0.0-beta.4.md). Earlier: 4.0.0-beta.3 published as a pre-release at 4ee3fbf (evidence/release-4.0.0-beta.3.md); 3.3.0
 stays latest; nothing merged to main. Next phase: PHASE2.md (workstreams A-H).
 Since beta.3 on this branch: StarRocks dialect step (#181, #182 remain), #170 role gaps (installed role check 10/10;
 uncertain role stores and shows nothing; SQL Server REVERT open), #172 limits measured and kept (differential test),
