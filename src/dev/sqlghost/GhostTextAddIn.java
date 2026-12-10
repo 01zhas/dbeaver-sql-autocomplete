@@ -202,8 +202,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (spentList != null && (rows == null || !SurfaceSelector.continuesList(spentList, context, valuePicker))) spentList = null;
       // #148: rows that would change nothing are not offered; the session keeps them for Backspace.
       var live = rows != null && (picker != null && automaticPicker || spentList != null) ? actionable(context, rows) : rows;
-      boolean spent = live != rows && !live.isEmpty() == live.stream().anyMatch(CompletionChoices.Choice::identifier)
-         && live.stream().noneMatch(CompletionChoices.Choice::identifier);
+      boolean spent = rows != null && live.isEmpty() && SurfaceSelector.spent(rows, live);
       if (picker != null && automaticPicker) {
          if (rows != null && SurfaceSelector.continuesList(previousPicker, context, valuePicker)) {
             if (spent) {
@@ -926,7 +925,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             if (kept != null && kept.stream().map(CompletionChoices.Choice::label).toList()
                   .containsAll(rows.stream().map(CompletionChoices.Choice::label).toList())) rows = kept;
             var live = rows != null && automaticPicker ? actionable(context, rows) : rows;
-            boolean spent = live != rows && live.stream().noneMatch(CompletionChoices.Choice::identifier);
+            boolean spent = rows != null && SurfaceSelector.spent(rows, live);
             // #148: a list left with the name already typed closes now, also while lookups are pending.
             render(context, modelOffset, ghost, live, loading && !spent);
             if (spent) spentList = context;

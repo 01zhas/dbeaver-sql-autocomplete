@@ -44,6 +44,13 @@ public final class NoOpRowsTest {
       var rows = List.of(row("orders", 6), row("orders_archive", 6), new Choice("", "f(a int)", null, false));
       var shown = SurfaceSelector.actionable(rows, from + "orders", "", "postgres");
       check(shown.size() == 2 && shown.get(0).suffix().equals("orders_archive"), "actionable " + shown);
+      // A cold list that never had a name (metadata still loading) is not a finished one.
+      var keyword = new Choice("FROM", "FROM  ·  SQL", null, false);
+      for (var cold : List.of(List.<Choice>of(), List.of(keyword)))
+         check(!SurfaceSelector.spent(cold, SurfaceSelector.actionable(cold, from, "", "postgres")), "nothing was typed in full " + cold);
+      var only = List.of(row("orders", 6));
+      check(SurfaceSelector.spent(only, SurfaceSelector.actionable(only, from + "orders", "", "postgres")), "only the typed name was left");
+      check(!SurfaceSelector.spent(rows, shown), "a longer name stays");
       System.out.println("NoOpRowsTest passed");
    }
 

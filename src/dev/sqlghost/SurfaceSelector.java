@@ -86,6 +86,14 @@ final class SurfaceSelector {
       return rows.stream().filter(row -> !CompletionChoices.noOp(row, linePrefix, next, dialect)).toList();
    }
 
+   /**
+    * #148: the list is finished only when a row was removed as already typed and no name is left. A list that never had a
+    * name, such as one still waiting for metadata, is not finished.
+    */
+   static boolean spent(List<CompletionChoices.Choice> rows, List<CompletionChoices.Choice> live) {
+      return live.size() < rows.size() && live.stream().noneMatch(CompletionChoices.Choice::identifier);
+   }
+
    /** 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only. */
    static boolean closesAutomaticList(boolean automatic, boolean loading, List<CompletionChoices.Choice> rows) {
       return automatic && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier);
