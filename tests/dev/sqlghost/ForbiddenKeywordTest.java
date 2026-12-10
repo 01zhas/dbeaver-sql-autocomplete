@@ -11,6 +11,9 @@ public final class ForbiddenKeywordTest {
       var wrong = new ArrayList<String>();
       for (String[] probe : new String[][] {
             {"postgresql", "filter", "SELECT total_amount fil"},
+            {"postgresql", "filter", "SELECT lower(status) fil"},
+            {"sqlite", "filter", "SELECT lower(status) fil"},
+            {"postgresql", "filter", "SELECT count(*) OVER () fil"},
             {"mysql", "filter", "SELECT count(*) fil"},
             {"starrocks", "filter", "SELECT count(*) fil"},
             {"postgresql", "recursive", "SELECT recur"},
@@ -32,6 +35,8 @@ public final class ForbiddenKeywordTest {
          }) if (offered(tables, probe)) wrong.add("offered " + String.join(" | ", probe));
       for (String[] probe : new String[][] {
             {"postgresql", "filter", "SELECT count(*) fil"},
+            {"postgresql", "filter", "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY total_amount) fil"},
+            {"sqlite", "filter", "SELECT group_concat(status) fil"},
             {"postgresql", "recursive", "WITH recur"},
             {"postgresql", "lateral", "SELECT c.customer_id FROM sales.customer c CROSS JOIN lat"},
             {"postgresql", "recursive", "with re"},

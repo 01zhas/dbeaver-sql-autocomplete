@@ -298,7 +298,9 @@ final class DatabaseCapabilities {
 
    private static boolean allowed(PredictionEngine.SQLContext context, Descriptor function, boolean automatic) {
       String name = function.name().toLowerCase(Locale.ROOT);
-      if (context.dialect().toLowerCase(Locale.ROOT).contains("starrocks") && WINDOW_ONLY.contains(name)) {
+      // Only StarRocks lists these as aggregates, so a MySQL driver (dialect id mysql) is covered by the kind.
+      if (WINDOW_ONLY.contains(name) && (function.kind() == Kind.AGGREGATE_FUNCTION
+            || context.dialect().toLowerCase(Locale.ROOT).contains("starrocks"))) {
          // QUALIFY (StarRocks 2.5+) filters on a ranking function.
          if (context.tokens().getLast().equals("QUALIFY")) return RANKING.contains(name);
          if (context.tokens().getLast().equals("HAVING")) return false;
@@ -475,25 +477,30 @@ final class DatabaseCapabilities {
          statement.setQueryTimeout(2);
          statement.setMaxRows(4096);
          if (sql.contains("?")) statement.setString(1, key.bucket());
-         // StarRocks lists one row per overload (max_by has hundreds): read all, then keep every name under the cap.
-         Collection<String> found = key.identity().databaseProduct().equals("starrocks") ? new LinkedHashSet<>() : rows;
+         // StarRocks and pg_proc list one row per overload (max_by has hundreds): read all, then keep every name under the cap.
+         Collection<String> found = overloadRows(key.identity().databaseProduct()) ? new LinkedHashSet<>() : rows;
          try (var result = statement.executeQuery()) {
             int scanned = 0;
             while (scanned < 4096 && (found != rows || rows.size() < CompletionCache.MAX_NAMES) && result.next()) {
                scanned++;
                readNative(result, key, found, jdbcArguments);
             }
-            if (found != rows) spreadOverloads(found, rows);
-            return scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
+            boolean everyName = found == rows || spreadOverloads(found, rows);
+            return everyName && scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
          }
       }
    }
 
-   /** One overload of every name first, then second overloads and so on, below the cache's cap. */
-   private static void spreadOverloads(Collection<String> found, Collection<String> rows) {
+   private static boolean overloadRows(String product) {
+      return product.equals("starrocks") || product.equals("postgresql");
+   }
+
+   /** One overload of every name first, then second overloads and so on, below the cache's cap; false if a name was cut. */
+   private static boolean spreadOverloads(Collection<String> found, Collection<String> rows) {
       var byName = new java.util.LinkedHashMap<String, java.util.ArrayDeque<String>>();
       for (String row : found)
          byName.computeIfAbsent(row.substring(0, row.indexOf('\t')), name -> new java.util.ArrayDeque<>()).add(row);
+      boolean everyName = byName.size() < CompletionCache.MAX_NAMES;
       while (!byName.isEmpty() && rows.size() < CompletionCache.MAX_NAMES - 1) {
          for (var overloads = byName.values().iterator(); overloads.hasNext() && rows.size() < CompletionCache.MAX_NAMES - 1;) {
             var next = overloads.next();
@@ -501,6 +508,7 @@ final class DatabaseCapabilities {
             if (next.isEmpty()) overloads.remove();
          }
       }
+      return everyName;
    }
 
    static boolean nativeFunctions(Connection jdbc, String product, String catalog, String schema, String prefix,
@@ -608,7 +616,7 @@ final class DatabaseCapabilities {
 
    private static void add(Collection<String> rows, Lookup key, String name, String schema, Kind kind, String args,
          String returns, Source source, List<Argument> structured, SignatureCompleteness completeness) {
-      int limit = key.identity().databaseProduct().equals("starrocks") ? 4096 : CompletionCache.MAX_NAMES;
+      int limit = source == Source.NATIVE && overloadRows(key.identity().databaseProduct()) ? 4096 : CompletionCache.MAX_NAMES;
       if (rows.size() >= limit || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
       if (key.identity().databaseProduct().equals("postgresql") && !name.equals(name.toLowerCase(Locale.ROOT))) return;
       var encoded = new StringBuilder(String.join("\t", name, safe(schema), kind.name(), safe(args), safe(returns), source.name()));

@@ -388,7 +388,8 @@ final class SqlSyntax {
          default -> { }
       }
       return switch (word) {
-         case "FILTER" -> !starrocks && !mysql && last.equals(")");
+         case "FILTER" -> !starrocks && !mysql && AGGREGATES.contains(closedCall(tokens));
+         case "BY" -> !(last.equals("PARTITION") && activeClause(tokens).equals("FROM"));
          case "RECURSIVE" -> !starrocks && last.equals("WITH");
          case "LATERAL" -> last.equals("FROM") || last.equals("JOIN") || last.equals(",") && activeClause(tokens).equals("FROM");
          case "CONFLICT" -> last.equals("ON") && tokens.contains("INSERT");
@@ -525,7 +526,7 @@ final class SqlSyntax {
       boolean columnPossible = target != null && (!completeColumns && target.localColumns() == null
          || (target.localColumns() == null ? columns : target.localColumns()).stream()
             .anyMatch(name -> name.regionMatches(true, 0, prefix, 0, prefix.length())));
-      String word = dialect.contains("postgres") && !columnPossible ? postgresWord(words, typed) : null;
+      String word = dialect.contains("postgres") && !columnPossible ? postgresWord(words, typed, version) : null;
       if (word == null && oracle(dialect) && !columnPossible) word = oracleWord(words, typed, version);
       if (word != null) {
          // PostgreSQL or Oracle grammar, decided above.
@@ -542,6 +543,8 @@ final class SqlSyntax {
          word = "FROM";
       } else if (typed.length() >= 3 && "LIKE".startsWith(typed) && conditionOperand(words)) {
          word = "LIKE";
+      } else if (typed.length() >= 3 && dialect.contains("postgres") && "ILIKE".startsWith(typed) && conditionOperand(words)) {
+         word = "ILIKE";
       } else if (typed.length() >= 2 && dialect.contains("starrocks") && (last.equals("LEFT") || last.equals("RIGHT"))
             && java.util.Set.of("FROM", "ON").contains(activeClause(words))
             && ("ANTI".startsWith(typed) || "SEMI".startsWith(typed))) {
@@ -555,6 +558,14 @@ final class SqlSyntax {
          boolean operand = !last.equals("AS") && endsOperand(words, end);
          if (operand && "JOIN".startsWith(typed) && typed.length() >= 2 && (clause.equals("FROM") || clause.equals("ON"))) word = "JOIN";
          else if (typed.equals("O") && joinedAlias(words)) word = "ON";
+         // #181: with an alias already written two letters suffice; without one they may still be that alias.
+         else if (operand && typed.length() >= 2 && (clause.equals("FROM") || clause.equals("ON"))
+               && ("LEFT".startsWith(typed) || "RIGHT".startsWith(typed))
+               && (typed.length() >= 3 || end > 0 && !words.get(end - 1).equals("JOIN")
+                  && (words.get(end - 1).equals("AS") || endsOperand(words, end - 1)))) word = "LEFT".startsWith(typed) ? "LEFT" : "RIGHT";
+         // PostgreSQL and StarRocks: NULLS FIRST|LAST after a sort key.
+         else if (operand && typed.length() >= 2 && clause.equals("ORDER") && "NULLS".startsWith(typed)
+               && (dialect.contains("postgres") || dialect.contains("starrocks"))) word = "NULLS";
          else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON").contains(clause) && "GROUP".startsWith(typed)) word = "GROUP";
          else if (operand && typed.length() >= 3 && java.util.Set.of("FROM", "WHERE", "ON", "GROUP", "HAVING").contains(clause)
                && "ORDER".startsWith(typed)) word = "ORDER";
@@ -615,8 +626,16 @@ final class SqlSyntax {
       return PredictionEngine.validInsertion(context, suffix) ? suffix : "";
    }
 
-   private static final java.util.Set<String> POSTGRES_AGGREGATES = java.util.Set.of("COUNT", "SUM", "AVG", "MIN", "MAX",
-      "ARRAY_AGG", "STRING_AGG", "JSON_AGG", "JSONB_AGG", "JSON_OBJECT_AGG", "JSONB_OBJECT_AGG", "BOOL_AND", "BOOL_OR");
+   // postgresql.org/docs/current/functions-aggregate.html and sqlite.org/lang_aggfunc.html; WITHIN stands for WITHIN GROUP (...).
+   // ponytail: user-defined aggregates get no FILTER; read the catalog kind if that is ever missed.
+   private static final java.util.Set<String> AGGREGATES = java.util.Set.of("COUNT", "SUM", "AVG", "MIN", "MAX",
+      "ARRAY_AGG", "STRING_AGG", "JSON_AGG", "JSONB_AGG", "JSON_OBJECT_AGG", "JSONB_OBJECT_AGG", "BOOL_AND", "BOOL_OR",
+      "ANY_VALUE", "EVERY", "BIT_AND", "BIT_OR", "BIT_XOR", "XMLAGG", "RANGE_AGG", "RANGE_INTERSECT_AGG", "JSON_ARRAYAGG",
+      "JSON_OBJECTAGG", "JSON_AGG_STRICT", "JSONB_AGG_STRICT", "JSON_OBJECT_AGG_STRICT", "JSONB_OBJECT_AGG_STRICT",
+      "JSON_OBJECT_AGG_UNIQUE", "JSONB_OBJECT_AGG_UNIQUE", "JSON_OBJECT_AGG_UNIQUE_STRICT", "JSONB_OBJECT_AGG_UNIQUE_STRICT",
+      "CORR", "COVAR_POP", "COVAR_SAMP", "REGR_AVGX", "REGR_AVGY", "REGR_COUNT", "REGR_INTERCEPT", "REGR_R2", "REGR_SLOPE",
+      "REGR_SXX", "REGR_SXY", "REGR_SYY", "STDDEV", "STDDEV_POP", "STDDEV_SAMP", "VARIANCE", "VAR_POP", "VAR_SAMP",
+      "GROUP_CONCAT", "TOTAL", "JSON_GROUP_ARRAY", "JSON_GROUP_OBJECT", "WITHIN");
    private static final java.util.Set<String> POSTGRES_WINDOW_ONLY = java.util.Set.of("ROW_NUMBER", "RANK", "DENSE_RANK",
       "PERCENT_RANK", "CUME_DIST", "NTILE", "LAG", "LEAD", "FIRST_VALUE", "LAST_VALUE", "NTH_VALUE");
 
@@ -624,12 +643,17 @@ final class SqlSyntax {
     * #182: PostgreSQL words that the written statement settles (ON CONFLICT 9.5+, FILTER 9.4+, the rest older); null when
     * none does.
     */
-   private static String postgresWord(List<String> words, String typed) {
+   private static String postgresWord(List<String> words, String typed, String version) {
       if (typed.length() < 2) return null;
       int end = words.size() - 1;
       String last = words.get(end), previous = end > 0 ? words.get(end - 1) : "";
       boolean insert = words.getFirst().equals("INSERT"), three = typed.length() >= 3;
       boolean conflict = insert && words.contains("CONFLICT");
+      if (words.getFirst().equals("MERGE")) {
+         var matches = oracleAtLeast(version, "15") ? postgresMerge(words).stream().filter(next -> next.startsWith(typed)).toList()
+            : List.<String>of();
+         if (matches.size() == 1) return matches.getFirst();
+      }
       String word = null;
       if (insert && !conflict && last.equals("ON") && !words.contains("JOIN")) word = "CONFLICT";
       else if (conflict && last.equals("DO")) word = "NOTHING".startsWith(typed) ? "NOTHING" : "UPDATE";
@@ -639,14 +663,13 @@ final class SqlSyntax {
       else if (last.equals("UNION")) word = "ALL";
       else if (three && (last.equals("JOIN") || last.equals(",") && activeClause(words).equals("FROM"))) word = "LATERAL";
       else if (last.equals("(") && previous.equals("FILTER")) word = "WHERE";
+      else if (last.equals("WITHIN")) word = "GROUP";
+      else if (three && "RETURNING".startsWith(typed) && returningFits(words)) word = "RETURNING";
       else if (last.equals(")")) {
-         int open = end, depth = 0;
-         for (; open > 0; open--) {
-            if (words.get(open).equals(")")) depth++;
-            else if (words.get(open).equals("(") && --depth == 0) break;
-         }
-         String call = open > 0 ? words.get(open - 1) : "";
-         if (POSTGRES_AGGREGATES.contains(call) && "FILTER".startsWith(typed)) word = "FILTER";
+         String call = closedCall(words);
+         if (three && "WITHIN".startsWith(typed) && java.util.Set.of("PERCENTILE_CONT", "PERCENTILE_DISC", "MODE").contains(call))
+            word = "WITHIN";
+         else if (AGGREGATES.contains(call) && "FILTER".startsWith(typed)) word = "FILTER";
          else if (POSTGRES_WINDOW_ONLY.contains(call)) word = "OVER";
       }
       if (word == null && three && "WINDOW".startsWith(typed) && endsOperand(words, end) && !last.equals("AS")
@@ -655,6 +678,46 @@ final class SqlSyntax {
          for (int i = 0; i < end; i++) if (words.get(i).equals("OVER") && !words.get(i + 1).equals("(")) return "WINDOW";
       }
       return word != null && word.startsWith(typed) ? word : null;
+   }
+
+   /** The name of the call that the last word, {@code )}, closes; "WITHIN" for {@code WITHIN GROUP (...)}; else empty. */
+   private static String closedCall(List<String> words) {
+      int open = words.size() - 1, depth = 0;
+      if (open < 0 || !words.get(open).equals(")")) return "";
+      for (; open > 0; open--) {
+         if (words.get(open).equals(")")) depth++;
+         else if (words.get(open).equals("(") && --depth == 0) break;
+      }
+      String call = open > 0 ? words.get(open - 1) : "";
+      return call.equals("GROUP") && open > 1 && words.get(open - 2).equals("WITHIN") ? "WITHIN" : call;
+   }
+
+   /** The end of an INSERT's VALUES or of an UPDATE's or DELETE's condition, outside any bracket. */
+   private static boolean returningFits(List<String> words) {
+      int end = words.size() - 1;
+      if (words.stream().filter("("::equals).count() != words.stream().filter(")"::equals).count()
+            || words.get(end).equals("AS") || !endsOperand(words, end)) return false;
+      return switch (words.getFirst()) {
+         case "INSERT" -> words.get(end).equals(")") && words.contains("VALUES") && !words.contains("CONFLICT");
+         case "UPDATE", "DELETE" -> words.contains("WHERE");
+         default -> false;
+      };
+   }
+
+   /** postgresql.org/docs/15/sql-merge.html: the words a MERGE (PostgreSQL 15+) allows next. */
+   private static List<String> postgresMerge(List<String> words) {
+      int end = words.size() - 1;
+      String last = words.get(end), previous = end > 0 ? words.get(end - 1) : "";
+      if (last.equals("MERGE")) return List.of("INTO");
+      if (last.equals("WHEN") && words.contains("USING")) return List.of("MATCHED", "NOT");
+      if (last.equals("NOT") && previous.equals("WHEN")) return List.of("MATCHED");
+      if (last.equals("MATCHED")) return List.of("THEN", "AND");
+      if (last.equals("THEN") && previous.equals("MATCHED"))
+         return end > 1 && words.get(end - 2).equals("NOT") ? List.of("INSERT", "DO") : List.of("UPDATE", "DELETE", "DO");
+      if (last.equals("DO") && previous.equals("THEN")) return List.of("NOTHING");
+      if (last.equals("UPDATE") && previous.equals("THEN")) return List.of("SET");
+      return !words.contains("USING") && words.contains("INTO") && !last.equals("INTO") && !last.equals("AS") && endsOperand(words, end)
+         ? List.of("USING") : List.of();
    }
 
    private static final java.util.regex.Pattern SINGLE_CTE =

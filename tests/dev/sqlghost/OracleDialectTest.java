@@ -59,7 +59,9 @@ public final class OracleDialectTest {
             {"SELECT employee_id FROM hr.employees WHERE hired < sysd", "ate"}}) {
          check(fact("oracle", probe[0], V19).equals(probe[1]), "Oracle word: " + probe[0] + " -> " + fact("oracle", probe[0], V19));
          for (String other : OTHERS)
-            check(!fact(other, probe[0], V19).equals(probe[1]), "Oracle word in '" + other + "': " + probe[0]);
+            // PostgreSQL 15+ has MERGE too (#182).
+            if (!(other.equals("postgresql") && probe[0].startsWith("MERGE")))
+               check(!fact(other, probe[0], V19).equals(probe[1]), "Oracle word in '" + other + "': " + probe[0]);
       }
 
       // Row limiting is 12.1; an unknown version is treated as older.

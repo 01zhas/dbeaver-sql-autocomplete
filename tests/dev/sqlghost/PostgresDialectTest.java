@@ -27,6 +27,10 @@ public final class PostgresDialectTest {
       return SqlSyntax.grammarFact(PredictionEngine.context("c", dialect, "s", sql, sql.length(), ""), names, true);
    }
 
+   private static String fact(String dialect, String sql, List<String> names, String version) {
+      return SqlSyntax.grammarFact(PredictionEngine.context("c", dialect, "s", sql, sql.length(), ""), names, true, version);
+   }
+
    private static void check(boolean condition, String message) {
       if (!condition) throw new AssertionError(message);
    }
@@ -61,6 +65,45 @@ public final class PostgresDialectTest {
       for (String sql : List.of("SELECT a FROM t JOIN u ON co", "INSERT INTO t SELECT * FROM a JOIN b ON co",
             "SELECT lower(a) fil", "SELECT a fil", "SELECT a FROM t wind", "UPDATE t SET a = excl"))
          check(fact("postgresql", sql, List.of()).isEmpty(), "no PostgreSQL word: " + sql);
+      for (String[] probe : new String[][] {
+            {"SELECT percentile_cont(0.5) with", "in"},
+            {"SELECT percentile_cont(0.5) WITHIN gr", "oup"},
+            {"SELECT a FROM t WHERE b ili", "ke"},
+            {"SELECT a FROM t ORDER BY b nu", "lls"},
+            {"SELECT a FROM t ORDER BY b DESC nu", "lls"},
+            {"UPDATE t SET a = 1 WHERE b = 2 ret", "urning"},
+            {"DELETE FROM t WHERE b IN (SELECT c FROM u) ret", "urning"},
+            {"INSERT INTO t (a) VALUES (1) ret", "urning"},
+            {"SELECT stddev(a) fil", "ter"}})
+         check(fact("postgresql", probe[0], List.of()).equals(probe[1]), "PostgreSQL word: " + probe[0]);
+      check(fact("starrocks", "SELECT a FROM t ORDER BY b nu", List.of()).equals("lls"), "StarRocks NULLS");
+      for (String[] probe : new String[][] {{"mysql", "SELECT a FROM t ORDER BY b nu"}, {"mysql", "SELECT a FROM t WHERE b ili"},
+            {"starrocks", "SELECT a FROM t WHERE b ili"}, {"mysql", "DELETE FROM t WHERE b = 2 ret"},
+            {"starrocks", "DELETE FROM t WHERE b = 2 ret"}, {"postgresql", "SELECT a FROM t ORDER BY nu"},
+            {"postgresql", "SELECT a FROM t WHERE b IS nu"}, {"postgresql", "DELETE FROM t ret"},
+            {"postgresql", "UPDATE t SET a = 1 WHERE b IN (SELECT c FROM u WHERE d = 1 ret"},
+            {"postgresql", "SELECT a FROM t WHERE b = 1 ret"}, {"postgresql", "SELECT count(*) with"}})
+         check(fact(probe[0], probe[1], List.of()).isEmpty(), "no word: " + probe[0] + " " + probe[1]);
+
+      // MERGE exists from PostgreSQL 15; without a known server version nothing is offered.
+      String merge = "MERGE INTO t USING s ON t.id = s.id ";
+      for (String[] probe : new String[][] {{"merge in", "to"}, {"MERGE INTO t usi", "ng"}, {merge + "WHEN mat", "ched"},
+            {merge + "WHEN NOT ma", "tched"}, {merge + "WHEN MATCHED th", "en"}, {merge + "WHEN MATCHED THEN del", "ete"},
+            {merge + "WHEN MATCHED THEN up", "date"}, {merge + "WHEN NOT MATCHED THEN ins", "ert"},
+            {merge + "WHEN MATCHED THEN DO no", "thing"}}) {
+         check(fact("postgresql", probe[0], List.of(), "16.4 (Debian 16.4-1.pgdg120+1)").equals(probe[1]), "MERGE: " + probe[0]);
+         check(fact("postgresql", probe[0], List.of(), "14.9").isEmpty(), "no MERGE before 15: " + probe[0]);
+         check(fact("postgresql", probe[0], List.of()).isEmpty(), "no MERGE for an unknown version: " + probe[0]);
+      }
+
+      // pg_proc buckets above the cap keep every name, not the first overloads in scan order.
+      var overloads = new ArrayList<String[]>();
+      for (int i = 0; i < 120; i++)
+         overloads.add(new String[] {"public", "re_first", "v" + i + " text", "text", "f", "text", "v" + i, "0", "0", "f"});
+      overloads.add(new String[] {"pg_catalog", "regexp_replace", "text", "text", "f", "text", "", "0", "0", "f"});
+      var context = PredictionEngine.context("c", "postgresql", "s", "SELECT regexp_r", 15, "");
+      check(PostgresDialectEval.snapshot(overloads, context.leftText()).popup(context, Long.MAX_VALUE).size() == 1,
+         "overloads must not crowd out another name");
       System.out.println("PostgreSQL dialect knowledge passed");
    }
 }

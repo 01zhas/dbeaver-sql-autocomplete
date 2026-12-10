@@ -1,6 +1,7 @@
 package dev.sqlghost;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /** Workstream F: StarRocks function catalog shape (overload rows, window functions listed as aggregates) and keywords. */
@@ -27,6 +28,15 @@ public final class StarRocksDialectTest {
       return SqlSyntax.grammarFact(PredictionEngine.context("c", dialect, "s", sql, sql.length(), ""), List.of(), true);
    }
 
+   private static List<String> structures(String dialect, String sql) {
+      return SqlStructures.offers(sql, PredictionEngine.context("c", dialect, "s", sql, sql.length(), "").partialToken(), dialect)
+         .stream().map(SqlStructures.Offer::text).toList();
+   }
+
+   private static List<String> words(String sql) {
+      return HistoryIndex.tokenize(sql).stream().map(HistoryIndex.Lexeme::token).toList();
+   }
+
    private static void check(boolean condition, String message) {
       if (!condition) throw new AssertionError(message);
    }
@@ -45,6 +55,36 @@ public final class StarRocksDialectTest {
       check(fact("starrocks", "SELECT id FROM t WHERE id > 0 qu").equals("alify"), "QUALIFY after WHERE");
       check(fact("starrocks", "SELECT id FROM t o LEFT an").equals("ti"), "LEFT ANTI");
       check(fact("starrocks", "SELECT id FROM t o RIGHT se").equals("mi"), "RIGHT SEMI");
+      check(fact("starrocks", "SELECT o.id FROM s.t o le").equals("ft"), "LEFT after a table alias");
+      check(fact("starrocks", "SELECT o.id FROM s.t AS o ri").equals("ght"), "RIGHT after a table alias");
+      check(fact("starrocks", "SELECT id FROM t lef").equals("t"), "LEFT after a table");
+      check(fact("starrocks", "SELECT id FROM t le").isEmpty(), "two letters may still be an alias");
+      check(fact("starrocks", "SELECT id FROM s.t le").isEmpty(), "a qualified table is not an alias");
+      check(fact("starrocks", "SELECT id FROM t WHERE a lef").isEmpty(), "no join after WHERE");
+
+      check(structures("starrocks", "SELECT id FROM s.t par").equals(List.of("partition (")), "PARTITION ( after a table");
+      check(fact("starrocks", "SELECT id FROM s.t part").equals("ition"), "PARTITION ghost");
+      check(fact("starrocks", "SELECT id FROM s.t pa").isEmpty(), "two letters may still be an alias");
+      check(structures("starrocks", "SELECT id FROM t o par").isEmpty(), "no PARTITION after an alias");
+      check(structures("starrocks", "SELECT id FROM t WHERE a par").isEmpty(), "no PARTITION outside FROM");
+      check(structures("mysql", "SELECT id FROM s.t par").isEmpty(), "no PARTITION ( for mysql");
+      check(!SqlSyntax.offersHere("starrocks", words("SELECT id FROM t PARTITION"), "BY", false), "no PARTITION BY in FROM");
+      check(SqlSyntax.offersHere("starrocks", words("SELECT sum(a) OVER (PARTITION"), "BY", false), "PARTITION BY in a window");
+
+      // A StarRocks server behind a MySQL driver keeps the dialect id mysql; its catalog still says what a window function is.
+      var mysql = PredictionEngine.context("c", "mysql", "s", "SELECT id FROM t GROUP BY id HAVING row_n", 41, "");
+      check(StarRocksDialectEval.snapshot(CATALOG, mysql.leftText()).popup(mysql, Long.MAX_VALUE).isEmpty(),
+         "window function in HAVING over a MySQL driver");
+
+      var rows = new LinkedHashSet<String>();
+      var many = new ArrayList<String[]>();
+      for (int i = 0; i < 100; i++) many.add(new String[] {"min_f" + i + "(INT)", "INT", "Scalar"});
+      try {
+         check(!DatabaseCapabilities.nativeFunctions(StarRocksDialectEval.catalogConnection(many), "starrocks", "", "", "mi", rows),
+            "dropped names must not count as a complete catalog");
+      } catch (java.sql.SQLException e) {
+         throw new IllegalStateException(e);
+      }
       for (String other : List.of("mysql", "postgresql", "sqlite")) {
          check(fact(other, "SELECT id FROM t qu").isEmpty(), "no QUALIFY in " + other);
          check(fact(other, "SELECT id FROM t o LEFT an").isEmpty(), "no ANTI join in " + other);

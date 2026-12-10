@@ -25,7 +25,6 @@ public final class OracleDialectEval {
       {"postgresql", "nvl(", "SELECT nv"},
       {"mysql", "decode(", "SELECT deco"},
       {"postgresql", "minus", "SELECT employee_id FROM hr.employees minu"},
-      {"postgresql", "matched", "MERGE INTO hr.employees t USING hr.staging s ON (1 = 1) WHEN MAT"},
       {"oracle", "limit", "SELECT employee_id FROM hr.employees lim"},
       {"oracle", "ilike", "SELECT employee_id FROM hr.employees WHERE last_name ili"},
       {"oracle", "recursive", "WITH recur"},

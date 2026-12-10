@@ -80,7 +80,6 @@ public final class PostgresDialectEval {
       {"starrocks", "recursive", "WITH recur"},
       {"mysql", "nulls", "SELECT order_id FROM sales.orders ORDER BY shipped_date nu"},
       {"mysql", "returning", "DELETE FROM sales.product WHERE product_id = 1 retu"},
-      {"starrocks", "unbounded", "SELECT sum(total_amount) OVER (ORDER BY order_date ROWS BETWEEN unbo"},
       {"postgresql", "row_number(", "SELECT order_id FROM sales.orders WHERE row_n"},
       {"postgresql", "row_number(", "SELECT count(*) FROM sales.orders GROUP BY row_n"},
       {"postgresql", "row_number(", "SELECT count(*) FROM sales.orders GROUP BY customer_id HAVING row_n"},

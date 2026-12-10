@@ -91,10 +91,22 @@ final class SqlStructures {
       if (open > 0 && words.get(open - 1).equals("OVER")) return frame(words.subList(open + 1, words.size()));
       var branch = branch(words);
       if (!branch.isEmpty()) return branch;
+      // StarRocks: FROM [db.]table PARTITION (p1, ...). Below four letters the word may as well be an alias.
+      if (!postgres && typed && "PARTITION".regionMatches(true, 0, prefix, 0, prefix.length())
+            && words.getFirst().matches("SELECT|WITH") && tableName(words, open))
+         return List.of(new Offer("PARTITION (", false, false, prefix.length() < 4));
       // Only once F is typed: unasked, a full join is the rare one and would only push the usual clauses down.
       if (typed && SqlSyntax.endsOperand(words, end) && !last.equals("AS") && Set.of("FROM", "ON").contains(SqlSyntax.activeClause(words)))
          return plain(false, "FULL JOIN", "FULL OUTER JOIN");
       return List.of();
+   }
+
+   /** The statement ends with the table name of a FROM or JOIN, with no alias yet. */
+   private static boolean tableName(List<String> words, int open) {
+      int i = words.size() - 1;
+      if (i < 1 || !words.get(i).matches("[A-Z_][A-Z0-9_$]*|`.*") || open >= 0 && !words.get(open + 1).equals("SELECT")) return false;
+      while (i >= 2 && words.get(i - 1).equals(".")) i -= 2;
+      return i >= 1 && Set.of("FROM", "JOIN").contains(words.get(i - 1)) && (i < 2 || !words.get(i - 2).equals("DISTINCT"));
    }
 
    /** The typed letters start only {@code type} (or longer spellings of its first word) among the known names, and spell none. */
