@@ -10,20 +10,20 @@ final class CompletionCase {
       "FOLLOWING", "CURRENT", "ROW", "WINDOW", "USING", "LATERAL", "INTERSECT", "EXCEPT", "GROUPING", "SETS", "INTERVAL");
    private static final Set<String> NAME_AFTER = Set.of(".", ":", "@", "FROM", "JOIN", "AS", "INTO", "UPDATE", "TABLE", "VIEW", "WITH");
    private static final Set<String> FUNCTION_NAMES = Set.of("COUNT", "SUM", "AVG", "MIN", "MAX");
-   private static final Set<String> SQL_ROWS = Set.of("SQL", "SQL template", "Template", "Snippet", "Query template", "History", "Suggestion");
+   // History and model sequences may contain case-sensitive identifiers that also spell SQL keywords.
+   private static final Set<String> SQL_ROWS = Set.of("SQL", "SQL template", "Template", "Snippet", "Query template");
 
    record Edit(int replace, String text) {}
 
    static CompletionChoices.Choice display(CompletionChoices.Choice choice, String prefix, String mode, boolean inline) {
       if (!enabled(choice, mode)) return choice;
       int split = choice.label().lastIndexOf("  ·  ");
-      boolean syntax = !choice.label().endsWith("  ·  History") && !choice.label().endsWith("  ·  Suggestion");
-      String label = format("", choice.label().substring(0, split), mode, false, syntax).text() + choice.label().substring(split);
+      String label = format("", choice.label().substring(0, split), mode, false).text() + choice.label().substring(split);
       String left = prefix.substring(0, Math.max(0, prefix.length() - choice.replace()));
-      String suffix = format(left, choice.suffix(), mode, true, syntax).text();
+      String suffix = format(left, choice.suffix(), mode, true).text();
       if (inline && !suffix.isEmpty()) {
          // The caret suffix should read naturally with the letters on screen. Acceptance recases the whole keyword.
-         var edit = format(left, choice.suffix(), mode, false, syntax);
+         var edit = format(left, choice.suffix(), mode, false);
          if (edit.replace() > 0) {
             String typed = left.substring(left.length() - edit.replace());
             String token = edit.text();
@@ -48,8 +48,7 @@ final class CompletionCase {
    static Edit insertion(CompletionChoices.Choice choice, String prefix, String fragment, String mode) {
       if (!enabled(choice, mode) || choice.replace() != 0) return new Edit(choice.replace(), fragment);
       // Determine the complete first token even if a partial acceptance stops before the rest of the preview.
-      boolean syntax = !choice.label().endsWith("  ·  History") && !choice.label().endsWith("  ·  Suggestion");
-      var full = format(prefix, choice.suffix(), mode, false, syntax);
+      var full = format(prefix, choice.suffix(), mode, false);
       return new Edit(full.replace(), full.text().substring(0, full.replace() + fragment.length()));
    }
 
@@ -60,12 +59,12 @@ final class CompletionCase {
       return split >= 0 && SQL_ROWS.contains(choice.label().substring(split + 5));
    }
 
-   private static boolean callFollows(String sql, int offset) {
+   private static char nextNonSpace(String sql, int offset) {
       while (offset < sql.length() && Character.isWhitespace(sql.charAt(offset))) offset++;
-      return offset < sql.length() && sql.charAt(offset) == '(';
+      return offset < sql.length() ? sql.charAt(offset) : 0;
    }
 
-   private static Edit format(String prefix, String suffix, String mode, boolean keepTyped, boolean syntax) {
+   private static Edit format(String prefix, String suffix, String mode, boolean keepTyped) {
       int caret = prefix.length(), replace = 0;
       String text = prefix + suffix;
       var tokens = SqlCompletionContext.TOKEN.matcher(text);
@@ -79,8 +78,9 @@ final class CompletionCase {
          String word = tokens.group(), key = word.toUpperCase(Locale.ROOT);
          if (tokens.end() > caret && (!NAME_AFTER.contains(previous) || "WITH".equals(previous) && "RECURSIVE".equals(key))
                && word.chars().allMatch(c -> c < 128)
-               && (SqlHistory.completionKeyword(key) || syntax && (STRUCTURAL.contains(key) || SqlSyntax.completionKeyword(key)))
-               && (!FUNCTION_NAMES.contains(key) || callFollows(text, tokens.end()))) {
+               && (SqlHistory.completionKeyword(key) || STRUCTURAL.contains(key) || SqlSyntax.completionKeyword(key))
+               && (!FUNCTION_NAMES.contains(key) || nextNonSpace(text, tokens.end()) == '(')
+               && nextNonSpace(text, tokens.end()) != '.') {
             String styled = "upper".equals(mode) ? key : word.toLowerCase(Locale.ROOT);
             // SQL keywords here are ASCII. Keep all offsets stable for linked fields and token-by-token inserts.
             int start = tokens.start() - caret;
