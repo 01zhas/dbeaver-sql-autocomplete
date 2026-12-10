@@ -114,6 +114,7 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-182" -> dialect("positive", POSTGRES_OFFERS, true);
                   case "VA-152D" -> dialect("positive", STARROCKS_OFFERS, true);
                   case "VA-183" -> dialect("forbidden", forbidden(), false);
+                  case "VA-187" -> recordingOff();
                   case "VA-189" -> phantomLine();
                   case "VA-189H" -> hostLayoutAndCycles();
                   case "VA-189L" -> largeDocuments();
@@ -2001,6 +2002,107 @@ public final class IsolatedAcceptanceProbe {
          throw new AssertionError("editor not bound to " + CONNECTION + ": " + title());
       execute("SELECT 1");
       System.out.println("bound: " + title());
+   }
+
+   // ----- #187: history recording off captures nothing -----
+
+   /**
+    * Recording off through the plug-in's real preference store: an executed statement, a typed ";", an accepted ghost and
+    * a dismissed ghost leave every learned store and both history files as they were. The same actions with recording
+    * on change them, so the check cannot pass on a dead path.
+    */
+   private static void recordingOff() throws Exception {
+      var wrong = new ArrayList<String>();
+      try {
+         for (boolean record : new boolean[] {false, true}) {
+            record(record);
+            for (String action : List.of("execute", "typed;", "accept", "dismiss")) {
+               clear();
+               var before = learned();
+               switch (action) {
+                  case "execute" -> execute("SELECT o.order_id FROM sales.orders o JOIN sales.customer c ON o.customer_id = c.customer_id"
+                     + " WHERE o.status = 'zq187" + record + "'");
+                  case "typed;" -> type("SELECT c.customer_id FROM sales.customer c;");
+                  default -> {
+                     // Escape records a dismissal only for a ghost without a list: a list takes the key first.
+                     boolean accept = action.equals("accept");
+                     type(accept ? "SELECT * FROM sales.ord" : "SEL");
+                     if (await(() -> ghost().equals("none") || !accept && visibleLabels().isPresent() ? null : Boolean.TRUE, WAIT) == null)
+                        throw new AssertionError("no ghost to " + action + ": ghost " + ghost() + ", list " + visibleLabels());
+                     xdo("key", accept ? "Tab" : "Escape");
+                  }
+               }
+               Thread.sleep(7000); // both history files are saved every 5 s
+               var after = learned();
+               var changed = after.keySet().stream().filter(store -> !after.get(store).equals(before.get(store))).toList();
+               System.out.println("  recording " + (record ? "on" : "off") + ", " + action + ": changed " + changed);
+               if (!record) changed.forEach(store -> System.out.println("    " + store + ": " + before.get(store) + " -> " + after.get(store)));
+               if (record == changed.isEmpty()) wrong.add((record ? "on, nothing captured by " : "off, captured by ") + action + " " + changed);
+               if (record && action.equals("dismiss") && !after.get("ux feedback").contains("DISMISSED"))
+                  wrong.add("on, Escape recorded no dismissal: " + after.get("ux feedback"));
+            }
+         }
+      } finally {
+         record(true);
+      }
+      if (!wrong.isEmpty()) throw new AssertionError("recording " + wrong);
+   }
+
+   private static void record(boolean on) throws Exception {
+      var ui = uiThread();
+      try {
+         var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.GhostPreferences").get(0);
+         var store = (ObjectReference) type.getValue(type.fieldByName("STORE"));
+         var set = store.referenceType().methodsByName("setValue", "(Ljava/lang/String;Z)V").get(0);
+         store.invokeMethod(ui, set, List.of(vm.mirrorOf("recordHistory"), vm.mirrorOf(on)), 0);
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /** A fingerprint of everything learned from the user: both history files and the in-memory stores behind them. */
+   private static java.util.Map<String, String> learned() throws Exception {
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var history = (ObjectReference) capture.getValue(capture.fieldByName("HISTORY"));
+      var feedback = (ObjectReference) capture.getValue(capture.fieldByName("FEEDBACK"));
+      var graph = (ObjectReference) capture.getValue(capture.fieldByName("GRAPH"));
+      var result = new java.util.LinkedHashMap<String, String>();
+      Path state = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.plugins/dev.sqlghost.dbeaver");
+      for (String name : List.of("learned-sql.tsv", "prediction-history.tsv")) {
+         Path file = state.resolve(name);
+         result.put(name, Files.exists(file) ? Files.readString(file) : "");
+      }
+      result.put("line history", String.valueOf(get(history, "revision")));
+      result.put("journal ids", table((ObjectReference) get((ObjectReference) get(feedback, "sessionIds"), "map")).stream()
+         .map(entry -> String.valueOf(get(entry, "key"))).sorted().toList().toString());
+      result.put("pending acceptance", linked((ObjectReference) get(feedback, "pending")).stream()
+         .map(entry -> String.valueOf(get((ObjectReference) get(entry, "value"), "sql"))).toList().toString());
+      result.put("ux feedback", linked((ObjectReference) get(feedback, "interactionCounts")).stream()
+         .flatMap(connection -> table((ObjectReference) get(connection, "value")).stream())
+         .map(count -> get((ObjectReference) get(count, "key"), "name") + "=" + get((ObjectReference) get(count, "value"), "value"))
+         .sorted().toList().toString());
+      // Metadata lookups add catalogs of verified tables and reorder the map: count only the statements learned from.
+      result.put("observed joins", linked((ObjectReference) get(graph, "catalogs")).stream()
+         .map(entry -> ((com.sun.jdi.DoubleValue) get((ObjectReference) get(entry, "value"), "completed")).value())
+         .filter(completed -> completed > 0).sorted().toList().toString());
+      return result;
+   }
+
+   /** The entries of a LinkedHashMap, read from its fields. */
+   private static List<ObjectReference> linked(ObjectReference map) {
+      var result = new ArrayList<ObjectReference>();
+      for (var node = (ObjectReference) get(map, "head"); node != null; node = (ObjectReference) get(node, "after")) result.add(node);
+      return result;
+   }
+
+   /** The entries of a HashMap (also of a HashSet's map). */
+   private static List<ObjectReference> table(ObjectReference map) {
+      var result = new ArrayList<ObjectReference>();
+      if (!(get(map, "table") instanceof ArrayReference buckets)) return result;
+      for (var bucket : buckets.getValues())
+         for (var node = (ObjectReference) bucket; node != null; node = (ObjectReference) get(node, "next")) result.add(node);
+      return result;
    }
 
    private static String title() {
