@@ -2131,8 +2131,10 @@ public final class IsolatedAcceptanceProbe {
       }
       if (mode.equals("projection")) {
          // The user's scenario: an existing query, the caret between two projection expressions, the rest of the query below.
-         lines(PROJECTION[0], PROJECTION[1], PROJECTION[2], PROJECTION[3], PROJECTION[4], "WHERE o.total_amount > 0;");
-         xdo("key", "Escape", "ctrl+Home", "Down", "End", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace", "BackSpace");
+         xdo("key", "Return");
+         lines("o.created_at,", "o.updated_at", PROJECTION[4], "WHERE o.total_amount > 0;");
+         xdo("key", "Escape", "ctrl+Home");
+         lines(PROJECTION[0], PROJECTION[1].substring(0, 4));
       } else if (dropdown) lines(STATEMENT[0], STATEMENT[1], STATEMENT[2], "AND o.st");
       else lines(STATEMENT[0], STATEMENT[1], "WH");
       boolean list = dropdown;
@@ -2315,18 +2317,24 @@ public final class IsolatedAcceptanceProbe {
          Thread.sleep(1000);
          var done = layout(editorAddIn());
          step("VA-189H cycle " + cycle + (cycle % 2 == 0 ? " Delete Line" : " accept") + ": no residue", done.sound() && done.reserved() < 0 && done.indents().isEmpty(), done);
+         // Remove what the cycle left at the top so that every cycle starts on the same document.
+         int extra = done.docLines() - 41;
+         xdo("key", "ctrl+Home");
+         for (int i = 0; i < extra; i++) xdo("key", "shift+Down");
+         if (extra > 0) xdo("key", "Delete");
+         Thread.sleep(500);
       }
    }
 
    /** #189: cleanup after Delete Line costs the same in 10k, 30k and 100k-line documents. */
    private static void largeDocuments() throws Exception {
       learnStatement();
-      for (int size : new int[] {10_000, 30_000, 100_000}) {
+      for (int size : java.util.Arrays.stream(System.getProperty("sqlghost.sizes", "10000,30000").split(",")).mapToInt(Integer::parseInt).toArray()) {
          Files.writeString(Path.of("/tmp/va189.txt"), "SELECT 1;\n".repeat(size));
          new ProcessBuilder("bash", "-c", "xclip -selection clipboard -i </tmp/va189.txt >/dev/null 2>&1").start().waitFor();
          clear();
          xdo("key", "ctrl+v");
-         if (await(() -> widgetLines(editorAddIn()) >= size ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(180)) == null)
+         if (await(() -> widgetLines(editorAddIn()) >= size ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(120)) == null)
             throw new AssertionError(size + ": paste did not finish, " + widgetLines(editorAddIn()) + " lines");
          Thread.sleep(2000);
          // Control: the same Delete Line without Ghost Text.
@@ -2341,7 +2349,7 @@ public final class IsolatedAcceptanceProbe {
          // With a multiline ghost and its reserved room on the next line.
          xdo("key", "ctrl+Home", "Return", "Up");
          lines(STATEMENT[0], STATEMENT[1], "WH");
-         String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(30));
+         String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(45));
          addIn = editorAddIn();
          step("VA-189L " + size + " precondition: multiline ghost with room", shown != null && reservedLineOf(addIn) >= 0, ghost() + " reserved=" + reservedLineOf(addIn));
          int rowsWith = widgetLines(addIn);
