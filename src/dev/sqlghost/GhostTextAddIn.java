@@ -1181,18 +1181,50 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       reservedLine = nextLine;
       originalIndent = indent;
       reservedPixels = pixels;
+      trackReservation(offset);
       if (widget.getLocationAtOffset(offset).y - before >= pixels && fitsMultilinePreview(context, suffix)) return true;
       releaseMultilineSpace();
       return false;
    }
 
+   /** Start of the reserved line, kept by the document through every edit; the add-in's only ownership record. */
+   private org.eclipse.jface.text.Position reservedAt;
+   private IDocument reservedIn;
+
+   private void trackReservation(int widgetOffset) {
+      try {
+         int model = viewer instanceof ITextViewerExtension5 view ? view.widgetOffset2ModelOffset(widgetOffset) : widgetOffset;
+         var document = viewer.getDocument();
+         if (document == null || model < 0) return;
+         reservedAt = new org.eclipse.jface.text.Position(model, 0);
+         document.addPosition(reservedAt);
+         reservedIn = document;
+      } catch (BadLocationException e) {
+         reservedAt = null;
+      }
+   }
+
    private void releaseMultilineSpace() {
       int line = reservedLine;
+      var at = reservedAt;
+      var document = reservedIn;
       reservedLine = -1;
-      if (line >= 0 && !widget.isDisposed() && line < widget.getLineCount()
-            && widget.getLineVerticalIndent(line) == originalIndent + reservedPixels) {
-         widget.setLineVerticalIndent(line, originalIndent);
+      reservedAt = null;
+      reservedIn = null;
+      if (at != null && document != null) document.removePosition(at);
+      if (line < 0 || widget.isDisposed()) return;
+      // #189: a document edit (Delete Line, Cut, Undo, a paste) reaches StyledText before this add-in, which has
+      // already moved or dropped the line attributes. The document moved the tracked position with the text: only
+      // the line it now starts carries our room, and only if it still holds exactly what this add-in set.
+      // A deleted position means the edit removed the reserved line together with its attribute.
+      if (at != null) {
+         if (at.isDeleted()) return;
+         int offset = viewer instanceof ITextViewerExtension5 view ? view.modelOffset2WidgetOffset(at.getOffset()) : at.getOffset();
+         if (offset < 0 || offset > widget.getCharCount()) return;
+         line = widget.getLineAtOffset(offset);
       }
+      if (line < widget.getLineCount() && widget.getLineVerticalIndent(line) == originalIndent + reservedPixels)
+         widget.setLineVerticalIndent(line, originalIndent);
    }
 
    private boolean fitsMultilinePreview(Context context, String suffix) {

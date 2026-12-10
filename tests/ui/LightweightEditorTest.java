@@ -517,16 +517,21 @@ public final class LightweightEditorTest {
    }
 
    private void multilineReservation() throws Exception {
-      var control = new StyledText(shell, SWT.MULTI);
-      control.setBounds(0, 0, 600, 300);
       String sql = "SELECT id\nSELECT 42";
-      control.setText(sql);
+      var document = new Document(sql);
+      var viewer = new org.eclipse.jface.text.TextViewer(shell, SWT.MULTI);
+      viewer.setDocument(document);
+      var control = viewer.getTextWidget();
+      control.setBounds(0, 0, 600, 300);
       int next = control.getOffsetAtLine(1);
       int before = control.getLocationAtOffset(next).y;
       var addIn = new GhostTextAddIn();
       var widgetField = GhostTextAddIn.class.getDeclaredField("widget");
       widgetField.setAccessible(true);
       widgetField.set(addIn, control);
+      var viewerField = GhostTextAddIn.class.getDeclaredField("viewer");
+      viewerField.setAccessible(true);
+      viewerField.set(addIn, viewer);
       var reserve = GhostTextAddIn.class.getDeclaredMethod("reserveMultilinePreview", GhostTextAddIn.Context.class, String.class);
       reserve.setAccessible(true);
       var releaseSpace = GhostTextAddIn.class.getDeclaredMethod("releaseMultilineSpace");
@@ -540,11 +545,61 @@ public final class LightweightEditorTest {
       }
       if (!sql.equals(control.getText()) || before != control.getLocationAtOffset(next).y)
          throw new AssertionError("Cancellation did not restore layout and SQL");
+      // #189: the document edit reaches StyledText before the add-in, which moves or drops the reserved room with the
+      // text. Every native command, a host-owned indent of the same size on other lines and a long document.
+      int host = control.getLineHeight(0);
+      for (String command : new String[] {"delete-line", "delete-selection", "paste", "join-lines", "delete-reserved-line", "undo"}) {
+         document.set("SELECT id\nSELECT 42\nSELECT 43\nSELECT 44\nSELECT 45");
+         // Host-owned layout on other lines, one with exactly the size of the reservation.
+         control.setLineVerticalIndent(3, host);
+         control.setLineVerticalIndent(4, 5);
+         int second = control.getOffsetAtLine(1);
+         var again = new GhostTextAddIn.Context(null, second - 1, "SELECT id", true, 0, "sqlite", null, null);
+         if (!(boolean) reserve.invoke(addIn, again, "\n  FROM orders")) throw new AssertionError(command + ": no reserved space");
+         switch (command) {
+            case "delete-line" -> document.replace(0, second, "");
+            case "delete-selection" -> document.replace(4, 12, "");
+            case "paste" -> document.replace(second - 1, 0, "\nx\ny\nz");
+            case "join-lines" -> document.replace(second - 1, 1, "");
+            case "delete-reserved-line" -> document.replace(second, document.getLineLength(1), "");
+            default -> { document.replace(0, second, ""); document.replace(0, 0, "SELECT id\n"); }
+         }
+         releaseSpace.invoke(addIn);
+         int rows = control.getLineCount();
+         // The host's two indents move with their lines (one has exactly the reservation's size): a third means a
+         // phantom line, fewer a host attribute removed.
+         int hostLines = 0;
+         for (int line = 0; line < rows; line++) {
+            int indent = control.getLineVerticalIndent(line);
+            if (indent == host || indent == 5) hostLines++;
+            else if (indent != 0) throw new AssertionError(command + ": unknown indent on line " + line + " (" + indent + ")");
+         }
+         if (hostLines != 2) throw new AssertionError(command + ": " + hostLines + " indented lines, expected the host's 2");
+      }
+      for (int size : new int[] {10_000, 30_000, 100_000}) {
+         document.set("SELECT id\n" + "SELECT 1\n".repeat(size));
+         for (int line = 3; line < size; line += 1_000) control.setLineVerticalIndent(line, host);
+         int second = control.getOffsetAtLine(1);
+         var big = new GhostTextAddIn.Context(null, second - 1, "SELECT id", true, 0, "sqlite", null, null);
+         if (!(boolean) reserve.invoke(addIn, big, "\n  FROM orders")) throw new AssertionError(size + ": no reserved space");
+         document.replace(0, second, "");
+         long analyses = CompletionSession.ANALYSES.get() + CompletionSession.GENERATIONS.get() + CompletionSession.INCREMENTAL.get();
+         long start = System.nanoTime();
+         releaseSpace.invoke(addIn);
+         long micros = (System.nanoTime() - start) / 1_000;
+         if (analyses != CompletionSession.ANALYSES.get() + CompletionSession.GENERATIONS.get() + CompletionSession.INCREMENTAL.get())
+            throw new AssertionError("Releasing the room ran the ranker");
+         System.out.println("LIGHTWEIGHT EDITOR: release after Delete Line in " + size + " lines took " + micros + " us");
+         if (control.getLineVerticalIndent(0) != 0 || control.getLineVerticalIndent(1) != 0) throw new AssertionError(size + ": phantom room left");
+         if (micros > 20_000) throw new AssertionError(size + ": release took " + micros + " us");
+      }
+      document.set(sql);
       control.addLineStyleListener(event -> {});
       if ((boolean) reserve.invoke(addIn, context, "\n  FROM orders")) throw new AssertionError("Host-managed layout must fall back");
       control.dispose();
       System.out.println("LIGHTWEIGHT EDITOR: native multiline spacing and restoration passed");
    }
+
 
    public static void main(String[] args) throws Exception {
       pickerFocusSelfCheck();

@@ -114,6 +114,9 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-182" -> dialect("positive", POSTGRES_OFFERS, true);
                   case "VA-152D" -> dialect("positive", STARROCKS_OFFERS, true);
                   case "VA-183" -> dialect("forbidden", forbidden(), false);
+                  case "VA-189" -> phantomLine();
+                  case "VA-189H" -> hostLayoutAndCycles();
+                  case "VA-189L" -> largeDocuments();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -2150,6 +2153,346 @@ public final class IsolatedAcceptanceProbe {
          Thread.sleep(50);
       } while (System.nanoTime() < end);
       return null;
+   }
+
+   // ----- #189: native editing commands while multiline Ghost Text is visible -----
+
+   private static final String[] STATEMENT = {"SELECT o.order_id, o.customer_id, o.status, o.total_amount", "FROM sales.orders o",
+      "WHERE o.total_amount > 0", "AND o.status = 'shipped'", "ORDER BY o.order_id;"};
+
+   /** What the editor widget shows for one add-in: the document text and StyledText's own line bookkeeping. */
+   private record Layout(String text, int docLines, int widgetLines, String indents, int caret, int reserved, int reservedPixels, boolean preview) {
+      @Override public String toString() {
+         return "lines doc=" + docLines + " widget=" + widgetLines + " indents=[" + indents + "] caret=" + caret + " reserved=" + reserved + "/"
+            + reservedPixels + " preview=" + preview + " head=" + text.substring(0, Math.min(150, text.length())).replace("\n", "\\n");
+      }
+      boolean sound() {
+         String want = reserved >= 0 ? reserved + ":" + reservedPixels : "";
+         return docLines == widgetLines && indents.equals(want) && (preview || reserved < 0);
+      }
+   }
+
+   private static List<ObjectReference> liveAddIns() {
+      return addIns().stream().filter(addIn -> {
+         var widget = (ObjectReference) get(addIn, "widget");
+         return widget != null && (((com.sun.jdi.IntegerValue) get(widget, "state")).value() & 1) == 0 && get(widget, "renderer") != null;
+      }).toList();
+   }
+
+   private static Layout layout(ObjectReference addIn) {
+      var widget = (ObjectReference) get(addIn, "widget");
+      var renderer = (ObjectReference) get(widget, "renderer");
+      var adapter = (ObjectReference) get(widget, "content");
+      var document = (ObjectReference) get(adapter, "fDocument");
+      String text = documentText(document);
+      // A projection viewer shows a projection of the master document: without folding both read the same.
+      if (text == null && get(document, "fMasterDocument") instanceof ObjectReference master) text = documentText(master);
+      int rows = ((com.sun.jdi.IntegerValue) get(renderer, "lineCount")).value();
+      var infos = (ArrayReference) get(renderer, "lines");
+      var indents = new StringBuilder();
+      for (int i = 0; infos != null && i < Math.min(rows, infos.length()); i++) {
+         var info = (ObjectReference) infos.getValue(i);
+         int indent = info == null ? 0 : ((com.sun.jdi.IntegerValue) get(info, "verticalIndent")).value();
+         if (indent != 0) indents.append(indents.length() == 0 ? "" : ",").append(i).append(':').append(indent);
+      }
+      int caret = ((ArrayReference) get(widget, "caretOffsets")).getValues().stream().mapToInt(v -> ((com.sun.jdi.IntegerValue) v).value()).findFirst().orElse(-1);
+      return new Layout(text, text.split("\n", -1).length, rows, indents.toString(), caret,
+         ((com.sun.jdi.IntegerValue) get(addIn, "reservedLine")).value(), ((com.sun.jdi.IntegerValue) get(addIn, "reservedPixels")).value(),
+         get(addIn, "preview") != null);
+   }
+
+   private static void lines(String... lines) throws Exception {
+      for (int i = 0; i < lines.length; i++) {
+         if (i > 0) xdo("key", "Escape", "Return");
+         xdo("type", "--delay", "35", "--", lines[i]);
+         Thread.sleep(250);
+      }
+   }
+
+   /** A native command, how to send it, and what the document must be afterwards. Offsets are of the text before it. */
+   private record Command(String name, String[] keys, java.util.function.Function<Edit, List<String>> expected, List<String> carets) { }
+
+   /** The document before a command: its text, the caret, the start and end of the caret line. */
+   private record Edit(String text, int caret) {
+      int lineStart() { return text.lastIndexOf('\n', caret - 1) + 1; }
+      int lineEnd() { int end = text.indexOf('\n', caret); return end < 0 ? text.length() : end; }
+      String without(int from, int to) { return text.substring(0, from) + text.substring(to); }
+   }
+
+   private static final String PASTE = "pasted_one\npasted_two\npasted_three\n";
+
+   private static List<Command> commands() {
+      return List.of(
+         new Command("delete-line", new String[] {"ctrl+d"}, e -> {
+            var allowed = new ArrayList<>(List.of(e.without(e.lineStart(), Math.min(e.lineEnd() + 1, e.text().length()))));
+            if (e.lineEnd() == e.text().length() && e.lineStart() > 0) allowed.add(e.without(e.lineStart() - 1, e.lineEnd()));
+            return allowed;
+         }, List.of("*")),
+         new Command("backspace", new String[] {"BackSpace"}, e -> List.of(e.without(e.caret() - 1, e.caret())), List.of("-1")),
+         new Command("delete", new String[] {"Delete"}, e -> List.of(e.caret() < e.text().length() ? e.without(e.caret(), e.caret() + 1) : e.text()), List.of("0")),
+         new Command("cut-selection", new String[] {"shift+Home", "ctrl+x"}, e -> List.of(e.without(e.lineStart(), e.caret())), List.of("*")),
+         new Command("delete-selection", new String[] {"shift+Up", "Delete"}, e -> {
+            int previous = e.text().lastIndexOf('\n', e.lineStart() - 2) + 1;
+            return List.of(e.without(previous + Math.min(e.caret() - e.lineStart(), e.lineStart() - 1 - previous), e.caret()));
+         }, List.of("*")),
+         new Command("paste-multiline", new String[] {"ctrl+v"}, e -> List.of(e.text().substring(0, e.caret()) + PASTE + e.text().substring(e.caret())), List.of("*")),
+         new Command("undo-redo", new String[] {"ctrl+z", "ctrl+shift+z"}, e -> List.of(e.text()), List.of("0")),
+         new Command("delete-line-undo", new String[] {"ctrl+d", "ctrl+z"}, e -> List.of(e.text()), List.of("*")),
+         new Command("delete-line-undo-redo", new String[] {"ctrl+d", "ctrl+z", "ctrl+shift+z"}, e -> {
+            var allowed = new ArrayList<>(List.of(e.without(e.lineStart(), Math.min(e.lineEnd() + 1, e.text().length()))));
+            if (e.lineEnd() == e.text().length() && e.lineStart() > 0) allowed.add(e.without(e.lineStart() - 1, e.lineEnd()));
+            return allowed;
+         }, List.of("*")),
+         new Command("caret-up", new String[] {"Up"}, e -> List.of(e.text()), List.of("*")),
+         new Command("caret-home", new String[] {"Home"}, e -> List.of(e.text()), List.of("*")),
+         new Command("caret-end-of-document", new String[] {"ctrl+End"}, e -> List.of(e.text()), List.of("*")),
+         new Command("editor-switch", new String[] {"ctrl+bracketright", "@switch", "ctrl+w", "@switch"}, e -> List.of(e.text()), List.of("0")));
+   }
+
+   /** Typed statement start, one multiline ghost visible at the end of its second line, in a long document or alone. */
+   private static final String[] PROJECTION = {"SELECT p.order_id,", "p.customer_id,", "p.status,", "p.total_amount", "FROM sales.orders p"};
+
+   /** Typed statement start, one multiline ghost visible: "end" and "middle" of a long document, or inside a SELECT list. */
+   private static Layout arrange(String mode, boolean dropdown) throws Exception {
+      clear();
+      if (mode.equals("middle")) {
+         lines("SELECT 1;\n".repeat(41).split("\n"));
+         xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+      }
+      if (mode.equals("projection")) {
+         // The user's scenario: an existing query, the caret between two projection expressions, the rest of the query below.
+         xdo("key", "Return");
+         lines("p.created_at,", "p.updated_at", PROJECTION[4], "WHERE p.total_amount > 0;");
+         xdo("key", "Escape", "ctrl+Home");
+         lines(PROJECTION[0], PROJECTION[1].substring(0, 4));
+      } else if (dropdown) lines(STATEMENT[0], STATEMENT[1], STATEMENT[2], "AND o.st");
+      else lines(STATEMENT[0], STATEMENT[1], "WH");
+      boolean list = dropdown;
+      String shown = await(() -> ghost().contains("\n") && (mode.equals("projection") || visibleLabels().isPresent() == list) ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+      step("VA-189 " + mode + (dropdown ? "+dropdown" : "") + " precondition: multiline ghost" + (dropdown ? " beside the list" : mode.equals("projection") ? "" : " alone")
+         + " is shown", shown != null, shown == null ? ghost() + " " + visibleLabels() : visibleLabels().isPresent() ? "list open" : "");
+      Thread.sleep(500);
+      return active();
+   }
+
+   private static void setClipboard(String text) throws Exception {
+      new ProcessBuilder("bash", "-c", "printf '%s' \"$1\" | xclip -selection clipboard -i >/dev/null 2>&1", "bash", text).start().waitFor();
+   }
+
+   private static Layout active() throws Exception {
+      var layouts = liveAddIns().stream().map(IsolatedAcceptanceProbe::layout).toList();
+      // The focused editor holds the typed statement; other open scripts are empty.
+      return layouts.stream().filter(l -> l.text().length() > 0).findFirst().orElse(layouts.get(0));
+   }
+
+   /** Every open editor: the widget agrees with its document (line count, no leftover room) and with the add-in. */
+   private static void sound(String what) {
+      for (var addIn : liveAddIns()) {
+         var found = layout(addIn);
+         step("VA-189 " + what + ": no phantom line", found.sound(), found);
+      }
+   }
+
+   private static void phantomLine() throws Exception {
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(STATEMENT);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(PROJECTION);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+      for (String mode : List.of("middle", "end", "projection")) {
+         for (boolean dropdown : List.of(false, true)) {
+            if (mode.equals("projection") && dropdown) continue;
+            for (var command : commands()) {
+               String id = mode + (dropdown ? "+dropdown " : " ") + command.name();
+               if (!id.contains(System.getProperty("sqlghost.only", ""))) continue;
+               int executed0 = passed.size() + failures.size(), failed0 = failures.size();
+               if (command.name().equals("paste-multiline")) setClipboard(PASTE);
+               var before = arrange(mode, dropdown);
+               sound(id + " before");
+               shot("va189-" + id.replace(' ', '-') + "-1-before");
+               var edit = new Edit(before.text(), before.caret());
+               for (String key : command.keys()) {
+                  if (key.equals("@switch")) { Thread.sleep(2500); sound(id + " switched"); }
+                  else xdo("key", key);
+                  Thread.sleep(700);
+               }
+               Thread.sleep(800);
+               shot("va189-" + id.replace(' ', '-') + "-2-after");
+               sound(id);
+               var after = active();
+               var allowed = command.expected().apply(edit);
+               String shownText = after.text().replace("\n", "\\n");
+               step("VA-189 " + id + ": the document is exactly what the command does", allowed.contains(after.text()), shownText.substring(0, Math.min(200, shownText.length())));
+               if (command.carets().contains("-1")) step("VA-189 " + id + ": caret", after.caret() == before.caret() - 1, after.caret());
+               if (command.carets().contains("0")) step("VA-189 " + id + ": caret", after.caret() == before.caret(), after.caret() + " expected " + before.caret());
+               if (command.name().equals("caret-home")) step("VA-189 " + id + ": caret", after.caret() == edit.lineStart(), after.caret());
+               if (command.name().equals("caret-end-of-document")) step("VA-189 " + id + ": caret", after.caret() == after.text().length(), after.caret());
+               // A new ghost renders and is accepted normally after the command, at the top of the document where a
+               // multiline ghost has room below its line (at the bottom of a long document it is cut to one line by design).
+               xdo("key", "Escape", "ctrl+Home", "Return", "Return", "Up", "Up");
+               lines(STATEMENT[0], STATEMENT[1], "WH");
+               String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+               step("VA-189 " + id + ": a new multiline ghost renders", shown != null, ghost());
+               sound(id + " new ghost");
+               var typed = active();
+               xdo("key", "Tab");
+               Thread.sleep(1200);
+               var accepted = active();
+               String want = typed.text().substring(0, typed.caret()) + (shown == null ? "" : shown.substring(1, shown.length() - 1)) + typed.text().substring(typed.caret());
+               step("VA-189 " + id + ": Tab accepts the new ghost", shown != null && accepted.text().equalsIgnoreCase(want),
+                  "expected " + want.substring(0, Math.min(want.length(), 160)).replace("\n", "\\n") + " got " + accepted.text().substring(0, Math.min(accepted.text().length(), 160)).replace("\n", "\\n"));
+               sound(id + " accepted");
+               // Caret navigation across the former ghost position: two lines down from the top, then the line start.
+               xdo("key", "ctrl+Home", "Down", "Down", "Home");
+               Thread.sleep(300);
+               var moved = active();
+               int line2 = accepted.text().indexOf('\n', accepted.text().indexOf('\n') + 1) + 1;
+               step("VA-189 " + id + ": caret navigation after the cycle", moved.caret() == line2, moved.caret() + " expected " + line2);
+               int executed = passed.size() + failures.size() - executed0, failed = failures.size() - failed0;
+               System.out.println("COMBO " + id + " executed=" + executed + " passed=" + (executed - failed) + " failed=" + failed);
+            }
+         }
+      }
+   }
+
+   private static ObjectReference editorAddIn() {
+      return liveAddIns().stream().max(java.util.Comparator.comparingInt(a -> ((com.sun.jdi.IntegerValue) get((ObjectReference) get((ObjectReference) get(a, "widget"), "renderer"), "lineCount")).value())).orElseThrow();
+   }
+
+   private static int widgetLines(ObjectReference addIn) {
+      return ((com.sun.jdi.IntegerValue) get((ObjectReference) get((ObjectReference) get(addIn, "widget"), "renderer"), "lineCount")).value();
+   }
+
+   /** Non-zero vertical indents of the first {@code n} lines, "line:pixels,..." (cheap in a huge document). */
+   private static String headIndents(ObjectReference addIn, int n) {
+      var infos = (ArrayReference) get((ObjectReference) get((ObjectReference) get(addIn, "widget"), "renderer"), "lines");
+      var out = new StringBuilder();
+      if (infos == null) return "";
+      var values = infos.getValues(0, Math.min(n, infos.length()));
+      for (int i = 0; i < values.size(); i++) {
+         var info = (ObjectReference) values.get(i);
+         int indent = info == null ? 0 : ((com.sun.jdi.IntegerValue) get(info, "verticalIndent")).value();
+         if (indent != 0) out.append(out.length() == 0 ? "" : ",").append(i).append(':').append(indent);
+      }
+      return out.toString();
+   }
+
+   private static int reservedLineOf(ObjectReference addIn) {
+      return ((com.sun.jdi.IntegerValue) get(addIn, "reservedLine")).value();
+   }
+
+   private static void learnStatement() throws Exception {
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(STATEMENT);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+   }
+
+   /**
+    * #189: host-owned vertical indents on other lines (one exactly the size of the reservation) survive Delete Line and
+    * Undo untouched, and repeated create / invalidate / accept cycles leave no residue.
+    */
+   private static void hostLayoutAndCycles() throws Exception {
+      learnStatement();
+      clear();
+      lines("SELECT 1;\n".repeat(41).split("\n"));
+      xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+      var ui = uiThread();
+      int px;
+      try {
+         var widget = (ObjectReference) get(editorAddIn(), "widget");
+         px = ((com.sun.jdi.IntegerValue) call(ui, widget, "getLineHeight")).value();
+         for (int line : new int[] {12, 22}) call(ui, widget, "setLineVerticalIndent", vm.mirrorOf(line), vm.mirrorOf(px));
+         call(ui, widget, "setLineVerticalIndent", vm.mirrorOf(32), vm.mirrorOf(5));
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+      lines(STATEMENT[0], STATEMENT[1], "WH");
+      String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+      step("VA-189H precondition: multiline ghost shown with host indents around", shown != null, ghost());
+      var before = layout(editorAddIn());
+      step("VA-189H host indents and the reservation are all present", before.indents().equals("3:" + px + ",14:" + px + ",24:" + px + ",34:5"), before.indents());
+      xdo("key", "ctrl+d");
+      Thread.sleep(1200);
+      var deleted = layout(editorAddIn());
+      step("VA-189H Delete Line: only the host's three indents remain, moved up with their lines",
+         deleted.indents().equals("13:" + px + ",23:" + px + ",33:5") && deleted.docLines() == deleted.widgetLines(), deleted);
+      xdo("key", "ctrl+z");
+      Thread.sleep(1200);
+      var undone = layout(editorAddIn());
+      step("VA-189H Undo: the host's indents are back with their lines and the document is as before",
+         (undone.indents().equals("14:" + px + ",24:" + px + ",34:5") || undone.indents().equals("3:" + px + ",14:" + px + ",24:" + px + ",34:5"))
+            && undone.text().equals(before.text()), undone);
+      shot("va189h-host");
+      // Repeated creation, invalidation and acceptance on one document.
+      clear();
+      lines("SELECT 1;\n".repeat(41).split("\n"));
+      for (int cycle = 0; cycle < 8; cycle++) {
+         xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+         lines(STATEMENT[0], STATEMENT[1], "WH");
+         String ghost = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+         var shownNow = layout(editorAddIn());
+         step("VA-189H cycle " + cycle + ": ghost shown with its room", ghost != null && shownNow.sound() && shownNow.reserved() >= 0, shownNow);
+         xdo("key", cycle % 2 == 0 ? "ctrl+d" : "Tab");
+         Thread.sleep(1000);
+         var done = layout(editorAddIn());
+         step("VA-189H cycle " + cycle + (cycle % 2 == 0 ? " Delete Line" : " accept") + ": no residue", done.sound() && done.reserved() < 0 && done.indents().isEmpty(), done);
+         // Remove what the cycle left at the top so that every cycle starts on the same document.
+         int extra = done.docLines() - 41;
+         xdo("key", "ctrl+Home");
+         for (int i = 0; i < extra; i++) xdo("key", "shift+Down");
+         if (extra > 0) xdo("key", "Delete");
+         Thread.sleep(500);
+      }
+   }
+
+   /** #189: cleanup after Delete Line costs the same in 10k, 30k and 100k-line documents. */
+   private static void largeDocuments() throws Exception {
+      learnStatement();
+      for (int size : java.util.Arrays.stream(System.getProperty("sqlghost.sizes", "10000,30000").split(",")).mapToInt(Integer::parseInt).toArray()) {
+         Files.writeString(Path.of("/tmp/va189.txt"), "SELECT 1;\n".repeat(size));
+         new ProcessBuilder("bash", "-c", "xclip -selection clipboard -i </tmp/va189.txt >/dev/null 2>&1").start().waitFor();
+         clear();
+         xdo("key", "ctrl+v");
+         if (await(() -> widgetLines(editorAddIn()) >= size ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(120)) == null)
+            throw new AssertionError(size + ": paste did not finish, " + widgetLines(editorAddIn()) + " lines");
+         Thread.sleep(2000);
+         // Control: the same Delete Line without Ghost Text.
+         xdo("key", "Escape", "ctrl+Home", "Down", "Down");
+         Thread.sleep(500);
+         var addIn = editorAddIn();
+         int rows = widgetLines(addIn);
+         long start = System.nanoTime();
+         xdo("key", "ctrl+d");
+         if (await(() -> widgetLines(editorAddIn()) == rows - 1 ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(60)) == null) throw new AssertionError("control Delete Line");
+         double control = (System.nanoTime() - start) / 1e6;
+         // With a multiline ghost and its reserved room on the next line.
+         xdo("key", "ctrl+Home", "Return", "Up");
+         lines(STATEMENT[0], STATEMENT[1], "WH");
+         String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(45));
+         addIn = editorAddIn();
+         step("VA-189L " + size + " precondition: multiline ghost with room", shown != null && reservedLineOf(addIn) >= 0, ghost() + " reserved=" + reservedLineOf(addIn));
+         int rowsWith = widgetLines(addIn);
+         start = System.nanoTime();
+         xdo("key", "ctrl+d");
+         var finalAddIn = addIn;
+         boolean clean = await(() -> widgetLines(finalAddIn) == rowsWith - 1 && reservedLineOf(finalAddIn) < 0 && headIndents(finalAddIn, 80).isEmpty() ? Boolean.TRUE : null,
+            TimeUnit.SECONDS.toNanos(60)) != null;
+         double withGhost = (System.nanoTime() - start) / 1e6;
+         step("VA-189L " + size + ": Delete Line with the ghost leaves no residue", clean, headIndents(addIn, 80) + " reserved=" + reservedLineOf(addIn));
+         System.out.printf("LARGE %d lines: Delete Line without ghost %.0f ms, with multiline ghost %.0f ms, difference %.0f ms%n", size, control, withGhost, withGhost - control);
+         step("VA-189L " + size + ": the ghost adds no document-size-dependent cost (difference under 300 ms)", withGhost - control < 300, withGhost - control);
+      }
    }
 
    private static void xdo(String... args) throws Exception {
