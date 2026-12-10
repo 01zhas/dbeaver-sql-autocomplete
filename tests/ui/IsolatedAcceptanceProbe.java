@@ -2055,6 +2055,9 @@ public final class IsolatedAcceptanceProbe {
       for (var addIn : addIns()) {
          var picker = (ObjectReference) get(addIn, "picker");
          if (picker == null) continue;
+         // #186: rows exist before the popup is shown and active; a key sent then is lost in the focus change, as it would be for a user.
+         var ready = get(picker, "ready");
+         if (ready != null && !ready.toString().equals("true")) continue;
          var visible = (ObjectReference) get(picker, "visible");
          if (visible == null) continue;
          var labels = values(visible).stream().map(ObjectReference.class::cast)

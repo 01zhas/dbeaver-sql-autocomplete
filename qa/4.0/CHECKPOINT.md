@@ -26,6 +26,15 @@ UI thread (about 1 ms per refresh).
 Execution index since 2026-12-09: Epic #152 "Final 4.0.0 closure roadmap"; phase table at the end of PHASE2.md.
 beta.5 artifact built from ec2048795cfef9f757fa1e7dc62c5684d7eb5c57; next action: installed gates, then publish.
 
+State 2026-12-10 01:00 (+05): beta.5 published (ec20487). Local/pushed head of feat/4.0-recommendation-engine includes Oracle, structural
+precision, session scope, #186 selection fixes, #170 race fix and the #148 fix. Next beta is blocked on #148 (dismissal latency),
+#186 (370f89a local on the agent's worktree: probe waits for the popup to be shown and active; 11 of 20 fresh runs, rest pending) and
+#189 (d6c7bc8, 873b1dc on origin: owner review asks for ownership-aware bounded cleanup, 10k/30k/100k matrix). The #148 and #189
+agents stopped on the account's 5-hour rate limit (reset 05:30 Asia/Almaty); resume them with SendMessage after that. The #189
+agent's two installed VA-189 probes (g189d, r189d) still run and hold the installed-run lock (lock-installed in the scratchpad).
+Next action: after the limit resets, resume #148 and #189 agents, let the #186 agent finish its 20 of 20, then verify the integrated
+candidate (FAST, STANDARD, 12 fresh installed passes, 3 strict flicker runs, role isolation, replay, install/upgrade/rollback).
+
 History below is chronological and partly superseded.
 
 Merged into this branch: replay and baseline; #154 (known names, case-keeping drivers); grammar/function suggestions;
