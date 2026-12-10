@@ -1,5 +1,34 @@
 # Release Notes
 
+## 4.0.0-beta.6
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612101045-beta6`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.5 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.5
+
+- Delete Line, Undo and other editing commands no longer leave an empty phantom line while a multiline suggestion is shown (#189).
+- The automatic list closes at once when the name you typed is all it has left, and no longer offers a name whose acceptance would change nothing (#148). Longer matches stay; Backspace brings the list back; Ctrl+Space still lists everything.
+- The list selects the best row when columns arrive after it opened, keeps your row while typing narrows it, and is recomputed when a statement is recorded after it was built (#186).
+- Two editors of one connection under different database roles no longer read each other's learned SQL; more role and transaction changes are followed, and temporary table names are not kept after a rollback (#170, #130, #157).
+- PostgreSQL and StarRocks: new continuations for half-written constructs (CTE, CAST types, CASE, window frames, upsert assignments); Ghost Text only where one word is certain.
+- Oracle: keywords, hierarchy, MERGE, FETCH FIRST and analytic forms, 53 documented functions and several snippets. Checked against Oracle documentation only, not against an Oracle server.
+
+### Behaviour change
+
+- After a procedure `CALL`, or when the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect.
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+
+### Known limitations
+
+- A key pressed while a list that takes focus is still appearing can be lost (#190).
+- Reopening the list with Backspace can sometimes stall the editor for about 0.3 s (#191).
+- A multiline suggestion is sometimes shown as its first line only (#192).
+- At 30,000 lines and more no multiline suggestion appears; very large scripts without string literals are slow in DBeaver itself (#164).
+- One check right after upgrading from 3.3.0 failed once and has not been reproduced (#185).
+- Oracle knowledge was not tested against an Oracle server; SQL Server behaviour is covered by unit tests only.
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. `filter` is still listed after a non-aggregate call (#183).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
 ## 4.0.0-beta.5
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612090745-beta5`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.4 and 3.3.0. Back up the DBeaver workspace first.

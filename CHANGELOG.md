@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-- The automatic list closes at once when the name you typed is all it has left, and no longer offers a table, column, schema, alias or function name whose acceptance would change nothing (#148). Longer matches, names that add quotes or move the caret, parameter information and Ghost Text stay; Backspace brings the list back without a new search, and Ctrl+Space still lists everything.
+## 4.0.0-beta.6 — 2026-12-10
+
+Plug-in version `4.0.0.v202612101045-beta6`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta6).
+
+- Delete Line, Undo and other editing commands no longer leave an empty phantom line while a multiline suggestion is shown (#189).
+- The automatic list closes at once when the name you typed is all it has left, and no longer offers a name whose acceptance would change nothing (#148). Longer matches stay; Backspace brings the list back; Ctrl+Space still lists everything.
+- The list selects the best row when columns arrive after it opened, keeps your row while typing narrows it, and is recomputed when a statement is recorded after it was built (#186).
+- Two editors of one connection under different database roles no longer read each other's learned SQL; more role and transaction changes are followed, and temporary table names are not kept after a rollback (#170, #130, #157).
+- PostgreSQL and StarRocks: new continuations for half-written constructs (CTE, CAST types, CASE, window frames, upsert assignments); Ghost Text only where one word is certain.
+- Oracle: keywords, hierarchy, MERGE, FETCH FIRST and analytic forms, 53 documented functions and several snippets. Checked against Oracle documentation only, not against an Oracle server.
 
 ## 4.0.0-beta.5 — 2026-12-09
 
