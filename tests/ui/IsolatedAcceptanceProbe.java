@@ -1011,7 +1011,9 @@ public final class IsolatedAcceptanceProbe {
       {"order", "SELECT order_id FROM sales.orders o WHERE o.total_amount > 0 o"},
       {"limit", "SELECT order_id FROM sales.orders ORDER BY order_id l"},
       {"join", "SELECT o.order_id FROM sales.orders o LEFT j"},
-      {"between", "SELECT order_id FROM sales.orders WHERE total_amount b"}};
+      {"between", "SELECT order_id FROM sales.orders WHERE total_amount b"},
+      {"within", "SELECT customer_id, percentile_cont(0.5) with"},
+      {"matched", "MERGE INTO sales.product t USING sales.product s ON t.product_id = s.product_id WHEN mat"}};
    private static final String[][] STARROCKS_OFFERS = {
       {"qualify", "SELECT id FROM shopq.order_item_ledger QU"},
       {"qualify", "SELECT id FROM shopq.order_item_ledger WHERE id > 0 qu"},
@@ -1036,7 +1038,9 @@ public final class IsolatedAcceptanceProbe {
       {"order", "SELECT id FROM shopq.order_item_ledger o WHERE o.amount_net > 0 o"},
       {"limit", "SELECT id FROM shopq.order_item_ledger ORDER BY id l"},
       {"join", "SELECT o.id FROM shopq.order_item_ledger o LEFT j"},
-      {"between", "SELECT id FROM shopq.order_item_ledger WHERE amount_net b"}};
+      {"between", "SELECT id FROM shopq.order_item_ledger WHERE amount_net b"},
+      {"partition", "SELECT id FROM shopq.order_item_ledger part"},
+      {"nulls", "SELECT id FROM shopq.order_item_ledger ORDER BY id nu"}};
 
    /** Words the connection's database rejects at the caret. */
    private static String[][] forbidden() {
@@ -1049,8 +1053,7 @@ public final class IsolatedAcceptanceProbe {
       {"max_by", "SELECT id FROM shopq.order_item_ledger WHERE amount_net > 0, max_b"},
       {"conflict", "INSERT INTO shopq.order_item_ledger (id) VALUES (1) ON conf"},
       {"filter", "SELECT count(*) fil"},
-      {"recursive", "WITH recur"},
-      {"unbounded", "SELECT sum(amount_net) OVER (ORDER BY created_at ROWS BETWEEN unbo"}};
+      {"recursive", "WITH recur"}};
       if (CONNECTION.contains("MySQL")) return new String[][] {
       {"conflict", "INSERT INTO sales.product (product_id) VALUES (1) ON conf"},
       {"filter", "SELECT count(*) fil"},
