@@ -48,6 +48,9 @@ public final class IdentifierProviderTest {
       var snippets = IdentifierProvider.snippets().provide(at("select ca| from t", familiar, true)).candidates();
       check(!snippets.isEmpty() && snippets.stream().allMatch(row -> row.type() == Type.SNIPPET && row.replaced() == 2),
          "snippet explicit " + snippets);
+      // #195: templates that wrap SUM carry no preference of their own, so the plain function ranks first.
+      var sums = IdentifierProvider.snippets().provide(at("select su| from t", familiar, true)).candidates();
+      check(!sums.isEmpty() && sums.stream().allMatch(row -> row.signals().modelConfidence() == 0), "SUM templates " + sums);
       // #123: "cas" fits CASE and CAST; CASE stays the first of them after ranking.
       var caret = at("select cas| from t", familiar, true);
       var ranked = SharedRanker.rank(caret, Map.of("snippets", IdentifierProvider.snippets().provide(caret))).ranked();

@@ -241,7 +241,9 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          var result = new ArrayList<Recommendation>();
          // The template order is the preference; without it the ranker puts the shorter CAST above CASE.
          for (int i = 0; i < rows.size(); i++) result.add(candidate(context, rows.get(i), Type.SNIPPET, "", Source.GRAMMAR,
-            Verification.SYNTACTIC, 0.5 - i * 0.0001, 0, 0));
+            Verification.SYNTACTIC,
+            // #195: a template that wraps an aggregate stays behind the plain function of that name.
+            rows.get(i).suffix().regionMatches(true, 0, "SUM(", 0, 4) ? 0 : 0.5 - i * 0.0001, 0, 0));
          return result;
       });
    }
