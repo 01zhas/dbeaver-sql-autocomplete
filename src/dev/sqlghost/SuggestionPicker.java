@@ -27,6 +27,12 @@ final class SuggestionPicker extends PopupDialog {
    private final Runnable onClose;
    private final DBCExecutionContext context;
    private final boolean automatic;
+   /**
+    * #186: true once the list is on screen and, when it takes the keyboard, active. Rows exist earlier (the add-in fills
+    * the list before it opens the shell), but a key sent in between goes to the editor window just before the focus
+    * moves away and is dropped (traced: a Return sent between the first rows and the popup's activation never reached SWT).
+    */
+   private volatile boolean ready;
    private Composite area, side, columnPart;
    private List<CompletionChoices.Choice> choices, visible;
    private Table rows;
@@ -213,6 +219,7 @@ final class SuggestionPicker extends PopupDialog {
       GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1); statusData.horizontalIndent = PAD; status.setLayoutData(statusData);
       status.setForeground(secondary);
       filter.addModifyListener(e -> { refresh(); preload(); });
+      getShell().addListener(automatic ? SWT.Show : SWT.Activate, e -> ready = true);
       filter.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.Selection, e -> { navigated = chosen = true; showDetails(); });
@@ -462,7 +469,8 @@ final class SuggestionPicker extends PopupDialog {
       if (details != null && !details.isDisposed()) setDetails("Updating suggestions…");
       if (status != null && !status.isDisposed()) status.setText("Updating suggestions…");
    }
-   public boolean close() { cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
+   boolean ready() { return ready; }
+   public boolean close() { ready = false; cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
    private CompletionChoices.Choice selected() {
       int i = rows.getSelectionIndex(); return visible != null && i >= 0 && i < visible.size() ? visible.get(i) : null;
    }
