@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **4.0.0 is the stable release.** It replaces the recommendation engine: one ranked list from metadata, your executed SQL, templates and SQL dialect knowledge, reused while you type. Known limitations are in the [release notes](RELEASE-NOTES.md#400).
+> **4.0.1 is the stable release.** It replaces the recommendation engine: one ranked list from metadata, your executed SQL, templates and SQL dialect knowledge, reused while you type. Known limitations are in the [release notes](RELEASE-NOTES.md#400).
 
 ## Install
 
