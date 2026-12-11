@@ -120,6 +120,33 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 4.0.0 was published without independent code review (#128). Known limitations: [release notes](RELEASE-NOTES.md#known-limitations).
 
+## How it compares
+
+Measured in disposable, installed DBeaver instances with a synthetic workload. Sample sizes are small (one run per version) and the host was shared, so read the numbers as indicative. Raw data and caveats: [`qa/4.0/MEASUREMENTS.md`](qa/4.0/MEASUREMENTS.md).
+
+**4.0 against 3.3.0, same 10-round replay (240 steps)**
+
+| | 3.3.0 | 4.0 |
+|---|---|---|
+| Useful suggestions | 154 | **230** |
+| Missed | 86 | **10** |
+
+**Slow and unresponsive databases**
+
+| | 3.3.0 | 4.0 |
+|---|---|---|
+| 300 ms added to every server reply, useful of 72 | 41 | **65–67** |
+| Server stalled completely, useful of 24 | 10 warm / 16 stalled | **23 / 23**, worst case 55 ms |
+| `SHOW` statements sent to the server | 136 | 96 (−29%) |
+
+**Against DBeaver's native completion.** Native SQL Assist lists names well; it does not continue statements, replay your history, learn values or offer templates. In the one installed latency comparison (explicit list, 140-schema PostgreSQL, 3.2.5 beta) native opened the list about 20 ms sooner (P50 41 ms against 61 ms); both stayed under 100 ms. SQL Ghost Text does not claim to be faster than native, only to predict more of what you type. Catalog-scale and slow-network comparison against native is still open ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)).
+
+**Still open:** 4.0 misses the first table list on a cold, slow connection that 3.3.0 shows sooner, and the 5× fewer missed suggestions goal was not met (two holdouts show 1.3× and 1.4×). Details in the [release notes](RELEASE-NOTES.md#known-limitations).
+
+## Actively developed
+
+28 releases in the two weeks since 2026-11-27, from the 2.0 preview to the 4.0.0 stable, with 240+ commits. Every release ships a changelog entry, release notes with known limitations, and installed-DBeaver checks. Open work is tracked in [issues](https://github.com/01zhas/dbeaver-sql-autocomplete/issues) and [milestones](https://github.com/01zhas/dbeaver-sql-autocomplete/milestones).
+
 ## Quality
 
 Headless suites run on every pull request: fast and smoke tests, an SWT editor tier under Xvfb, acceptance scenarios, JDBC integration, mutation testing and benchmarks. Measured numbers and the gaps that are still open are published in the [release notes](RELEASE-NOTES.md) and under [`qa/`](qa/). No latency or large-catalog advantage over native completion is claimed beyond what is measured there.
