@@ -46,7 +46,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private IHandlerActivation showCommand;
    private IHandlerActivation clearCommand;
    private final IPropertyChangeListener preferencesChanged = event -> {
-      if (GhostPreferences.MODE.equals(event.getProperty()) || CompletionProvider.KEY.equals(event.getProperty())) {
+      if (GhostPreferences.MODE.equals(event.getProperty()) || GhostPreferences.KEYWORD_CASE.equals(event.getProperty())
+            || CompletionProvider.KEY.equals(event.getProperty())) {
          clear();
          syncProvider();
          scheduleRefresh();
@@ -182,7 +183,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       cancelMetadata();
       session = view.session();
       var context = view.caret();
-      var inline = view.inline();
+      var inline = CompletionCase.display(view.inline(), context.prefix(), keywordCase(), true);
       boolean remainder = preview != null && preview == acceptedRemainder;
       if (inline == null) clearPreview();
       else if (inline.suffix().indexOf('\n') < 0) {
@@ -210,7 +211,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                spentList = context;
             } else if (!SurfaceSelector.closesAutomaticList(true, false, live)) {
                pickerContext = context;
-               picker.narrow(live);
+               picker.narrow(CompletionCase.rows(live, context.prefix(), keywordCase()));
             } else {
                covered = false;
                picker.suspend();
@@ -914,7 +915,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             var engine = result == null ? null
                : PredictionEngine.context(context.connection(), context.dialect(), context.schema(), sql, cursor, "");
             previousPrediction = engine == null ? null : new PredictionEngine.Previous(engine, result);
-            var rows = list ? SurfaceSelector.listRows(in.arguments.signature(), offer.rows(), prefix) : null;
+            var rows = list ? CompletionCase.rows(SurfaceSelector.listRows(in.arguments.signature(), offer.rows(), prefix),
+               context.prefix(), keywordCase()) : null;
             boolean loading = in.namesPending || in.fragmentsPending || in.schemasPending || in.joinsPending || in.sourcesPending;
             var ghost = top == null ? null : RecommendationOrchestrator.choice(top);
             // #172: a ghost carried over by typing is replaced by a better one, never by nothing or by less of itself.
@@ -1137,7 +1139,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
+   private static String keywordCase() {
+      return GhostPreferences.STORE.getString(GhostPreferences.KEYWORD_CASE);
+   }
+
    private void show(GhostTextAddIn.Context context, CompletionChoices.Choice choice, int modelOffset) {
+      choice = CompletionCase.display(choice, context.prefix(), keywordCase(), true);
       if (!context.endsLine()) {
          clearPreview();
          return;
@@ -1414,6 +1421,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    }
 
    private void showPicker(GhostTextAddIn.Context var1, List<CompletionChoices.Choice> var2, boolean var3) {
+      var2 = CompletionCase.rows(var2, var1.prefix(), keywordCase());
       if (this.picker == null) {
          int var4 = var1.offset();
          Point var5 = this.widget.getLocationAtOffset(var4);
@@ -1598,9 +1606,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // A name that closes its quote replaces the closing quote the editor added.
       String next = context.offset() < widget.getCharCount() ? widget.getTextRange(context.offset(), 1) : "";
       int right = !partial && suffix.endsWith(next) && CompletionChoices.closesOpenQuote(context.prefix(), next, context.dialect()) ? 1 : 0;
-      String inserted = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
-      if (inserted.isEmpty()) return false;
-      boolean completed = inserted.length() == suffix.length();
+      String fragment = partial ? GhostKeyAcceptance.nextTokenFragment(context.prefix(), suffix) : suffix;
+      if (fragment.isEmpty()) return false;
+      boolean completed = fragment.length() == suffix.length();
+      var edit = CompletionCase.insertion(choice, context.prefix(), fragment, keywordCase());
+      String inserted = edit.text();
+      replace = edit.replace();
       int offset = context.offset() - replace;
       int before = widget.getCharCount();
       clear();
@@ -1619,7 +1630,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             if (after != null && after.revision() == context.revision() + 1 && after.offset() == end
                   && Objects.equals(after.connection(), context.connection()) && after.dialect().equals(context.dialect())
                   && Objects.equals(after.catalog(), context.catalog()) && Objects.equals(after.schema(), context.schema())) {
-               String remaining = suffix.substring(added);
+               String remaining = suffix.substring(fragment.length());
                show(after, new CompletionChoices.Choice(remaining, choice.label(), choice.learned(), choice.identifier(),
                   choice.column(), choice.cursorBack(), choice.function(), choice.columnAlias()), end);
                if (preview != null && preview.context().equals(after)) {

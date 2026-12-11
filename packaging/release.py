@@ -33,8 +33,8 @@ import zipfile
 from xml.etree import ElementTree
 
 root = pathlib.Path(__file__).resolve().parent.parent
-LABEL = re.compile(r"(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+))?")
-VERSION = re.compile(r"(\d+\.\d+\.\d+)\.v\d{12}(?:-(beta|rc)(\d+))?")
+LABEL = re.compile(r"(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+)(?:\.(\d+))?)?")
+VERSION = re.compile(r"(\d+\.\d+\.\d+)\.v\d{12}(?:-(beta|rc)(\d+)(?:-(\d+))?)?")
 
 
 SITE = "https://01zhas.github.io/dbeaver-sql-autocomplete/update/"
@@ -74,9 +74,10 @@ def check_label(label, version):
     expected = LABEL.fullmatch(label)
     actual = VERSION.fullmatch(version)
     if not expected:
-        fail(f"label {label!r} must look like 3.0.0 or 3.0.0-beta.1")
+        fail(f"label {label!r} must look like 4.0.0, 4.0.0-beta.6 or 4.0.0-beta.6.1")
     if not actual:
-        fail(f"Bundle-Version {version!r} must look like 3.0.0.vYYYYMMDDHHMM or 3.0.0.vYYYYMMDDHHMM-beta1")
+        fail(f"Bundle-Version {version!r} must look like 4.0.0.vYYYYMMDDHHMM, "
+             "4.0.0.vYYYYMMDDHHMM-beta6 or 4.0.0.vYYYYMMDDHHMM-beta6-1")
     if expected.groups() != actual.groups():
         fail(f"label {label} does not match Bundle-Version {version}")
 

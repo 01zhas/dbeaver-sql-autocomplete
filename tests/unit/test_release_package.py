@@ -38,6 +38,12 @@ def repository(path, feature_extra="", content_extra=""):
 
 
 class PortableZipTest(unittest.TestCase):
+    def test_prerelease_revision_matches_osgi_qualifier(self):
+        release.check_label("4.0.0-beta.6.1", "4.0.0.v202612110337-beta6-1")
+        self.assertEqual(release.channel("4.0.0-beta.6.1"), "beta")
+        with self.assertRaises(SystemExit):
+            release.check_label("4.0.0-beta.6.1", "4.0.0.v202612110337-beta6")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
