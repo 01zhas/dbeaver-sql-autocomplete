@@ -232,7 +232,7 @@ MUTATIONS = {
     # #152 QA contract section C (2026-12-08): production-path faults of the 4.0 recommendation engine. An empty oracle
     # list is reported BLOCKED: the fault lives in the SWT editor and has only an installed oracle.
     "MUT-55": ("Suppress ghost text beside an open list", "RecommendationOrchestrator",
-               [("if (inline == null && rules.typedName()) inline = SurfaceSelector.besideList(rows);", "")],
+               [("return inline == null && rules.typedName() ? SurfaceSelector.besideList(rows) : inline;", "return inline;")],
                [("OrchestratorSurfacesTest",)]),
     "MUT-56": ("List provider output without the common ranker", "RecommendationOrchestrator",
                [("var rows = rules.list() ? SurfaceSelector.dropdown(snapshot, context, rules.limit()) : List.<Recommendation>of();",
@@ -271,8 +271,8 @@ MUTATIONS = {
                [("if (picker.moveSelection(key == SWT.ARROW_DOWN ? 1 : -1)) {", "if (false) {")],
                []),
     "MUT-68": ("Editor draws no ghost text while a list is shown", "GhostTextAddIn",
-               [("render(context, modelOffset, top == null ? null : RecommendationOrchestrator.choice(top), rows, loading);",
-                 "render(context, modelOffset, top == null || list ? null : RecommendationOrchestrator.choice(top), rows, loading);")],
+               [("render(context, modelOffset, ghost, live, loading && !spent);",
+                 "render(context, modelOffset, live == null ? ghost : null, live, loading && !spent);")],
                []),
     "MUT-69": ("Editor renders a result of an older revision", "GhostTextAddIn",
                [("return enabled && widget != null && !widget.isDisposed() && generation == predictionGeneration\n"
