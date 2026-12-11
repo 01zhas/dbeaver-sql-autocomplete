@@ -53,7 +53,8 @@ case "$RUNNER_OS" in
     dbeaver="$stage/DBeaver.app/Contents/Eclipse"
     ;;
   Windows)
-    unzip -q "$archive_dir/$file" -d "$stage"
+    # The windows-2025 image no longer has unzip on the Git Bash path; 7-Zip is preinstalled.
+    7z x -bso0 -bsp0 -o"$(cygpath -w "$stage")" "$(cygpath -w "$archive_dir/$file")"
     dbeaver="$(cygpath -am "$stage/dbeaver")"
     ;;
 esac
