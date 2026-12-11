@@ -116,3 +116,7 @@ The owner ordered the immediate publication of stable 3.3.0 and accepted the res
 Asked explicitly, the owner granted a **one-time exception for 4.0.0 only**: merge the 4.0 work (PR #171) into `develop` and `main` without Codex's independent review (#128) and publish it to the stable update channel. It does not change the permanent gates and does not carry to later releases. The owner also chose: full release checks before publishing (mutation, soak, memory, performance), and PR #198 left out of 4.0.0.
 
 The 4.0.0 merges (PR #171 into `develop`, then `develop` into `main`) are performed by the owner: `qa/agents/claude-guard.sh` blocks Claude from merging outside `merge-gate.sh`, and it was not changed or worked around.
+
+## 2026-12-11 — 4.0.1 stable with the beta.6.1 changes
+
+The owner asked to add the 4.0.0-beta.6.1 changes and release again. Codex reviewed PR #198 at head 4aa4fb3 with no major issues; the integration with 4.0.0 and the version commit have no independent review. The owner performs both merges. 4.0.1 does not repeat the mutation, soak, memory and performance runs of 4.0.0.
