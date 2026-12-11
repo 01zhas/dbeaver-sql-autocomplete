@@ -157,13 +157,21 @@ final class SqlCompletionContext {
    }
 
    static Analysis analyzeStatement(String sql, int cursor, boolean explicit) {
+      return analyzeStatement(sql, cursor, explicit, null);
+   }
+
+   /** {@code dialect} decides whether an open {@code [} starts a name (#174) or is left alone. */
+   static Analysis analyzeStatement(String sql, int cursor, boolean explicit, String dialect) {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
       Matcher before = TOKEN.matcher(sql).region(0, cursor);
       while (before.find()) {
-         if (before.end() != cursor || before.start("quoted") < 0 || sql.charAt(before.start()) != '"') continue;
+         if (before.end() != cursor || before.start("quoted") < 0) continue;
          String token = before.group();
-         if (closedDoubleQuote(token)) continue;
-         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(cursor);
+         char quote = openQuote(token);
+         if (quote == 0 || quote == '[' && !bracketsNames(dialect) || closed(token)) continue;
+         // The closing quote the editor added by itself is not part of the statement yet.
+         int after = cursor < sql.length() && sql.charAt(cursor) == closing(quote) ? cursor + 1 : cursor;
+         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(after);
          Analysis analysis = analyzeInternal(masked, cursor, explicit);
          if (analysis == null || analysis.target() == null) return analysis;
          Target target = analysis.target();
@@ -179,9 +187,51 @@ final class SqlCompletionContext {
       return token.length() >= 2 && token.charAt(0) == '\'' && CLOSED_STRING.matcher(token).matches();
    }
 
-   private static boolean closedDoubleQuote(String token) {
+   /** The identifier quote a typed name starts with ({@code "}, a backtick or {@code [}), or 0. */
+   static char openQuote(String prefix) {
+      return !prefix.isEmpty() && (prefix.charAt(0) == '"' || prefix.charAt(0) == '`' || prefix.charAt(0) == '[') ? prefix.charAt(0) : 0;
+   }
+
+   static char closing(char quote) {
+      return quote == '[' ? ']' : quote;
+   }
+
+   /** A name in the identifier quote being typed, its closing character doubled. */
+   static String quote(String name, char quote) {
+      char end = closing(quote);
+      return quote + name.replace("" + end, "" + end + end) + end;
+   }
+
+   /** SQL Server alone quotes names in brackets; elsewhere {@code [} is a subscript or nothing. */
+   static boolean bracketsNames(String dialect) {
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      return id.contains("sqlserver") || id.contains("mssql");
+   }
+
+   /** A name without its identifier quotes, for matching. */
+   static String unquoted(String text) {
+      if (text.startsWith("[") || text.contains(".["))
+         text = text.replaceAll("(^|[.])\\[", "$1").replaceAll("\\](?=[.]|$)", "").replace("]]", "]");
+      return text.replace("\"", "").replace("`", "");
+   }
+
+   private static final List<String> BACKTICK_DIALECTS = List.of("mysql", "maria", "starrocks", "doris", "hive", "spark",
+      "databricks", "bigquery");
+
+   /** Whether the quote a typed name starts with quotes names in this dialect: elsewhere it opens a string or nothing. */
+   static boolean quotesNames(String prefix, String dialect) {
+      char quote = openQuote(prefix);
+      if (quote == 0) return true;
+      if (quote == '[') return bracketsNames(dialect);
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean backticks = BACKTICK_DIALECTS.stream().anyMatch(id::contains);
+      return quote == '`' ? backticks || id.contains("sqlite") : !backticks;
+   }
+
+   private static boolean closed(String token) {
+      char quote = closing(token.charAt(0));
       int quotes = 0;
-      for (int i = token.length() - 1; i >= 0 && token.charAt(i) == '"'; i--) quotes++;
+      for (int i = token.length() - 1; i >= 0 && token.charAt(i) == quote; i--) quotes++;
       return token.length() > 1 && quotes % 2 == 1;
    }
 
@@ -194,19 +244,20 @@ final class SqlCompletionContext {
     * any (where {@link #analyzeStatement} abstains as ambiguous), or null. Quoted prefixes are not handled.
     */
    /**
-    * #33: {@link #columnSources} for a partial double-quoted identifier at the caret ({@code SELECT "Art|} or, with an
+    * #33: {@link #columnSources} for a partial quoted identifier at the caret ({@code SELECT "Art|} or, with an
     * auto-closed quote, {@code SELECT "Art|"}). The prefix keeps its opening quote; null when the quote is not at the
     * start of a column position or the statement is not otherwise analyzable.
     */
-   static Sources quotedColumnSources(String sql, int cursor) {
+   static Sources quotedColumnSources(String sql, int cursor, String dialect) {
       if (cursor < 0 || cursor > sql.length()) return null;
       int quote = cursor;
       while (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || sql.charAt(quote - 1) == '_' || sql.charAt(quote - 1) == '$')) quote--;
-      if (quote == 0 || sql.charAt(quote - 1) != '"') return null;
+      if (quote == 0 || sql.charAt(quote - 1) != '"' && sql.charAt(quote - 1) != '`'
+            && !(sql.charAt(quote - 1) == '[' && bracketsNames(dialect))) return null;
       quote--;
       if (quote > 0 && (Character.isLetterOrDigit(sql.charAt(quote - 1)) || "_$.\"`]".indexOf(sql.charAt(quote - 1)) >= 0)) return null;
       String right = sql.substring(cursor);
-      if (right.startsWith("\"")) right = right.substring(1);
+      if (!right.isEmpty() && right.charAt(0) == closing(sql.charAt(quote))) right = right.substring(1);
       var stripped = columnSources(sql.substring(0, quote) + right, quote);
       return stripped == null || !stripped.prefix().isEmpty() ? null : new Sources(sql.substring(quote, cursor), stripped.sources());
    }
@@ -216,14 +267,59 @@ final class SqlCompletionContext {
     * (Codex P2 on #122) the single source of a one-table query, which {@link #columnSources} leaves to the analysis target.
     * Null when the caret is not at a column position.
     */
-   static Sources scopeSources(String sql, int cursor) {
+   static Sources scopeSources(String sql, int cursor, String dialect) {
       Sources found = columnSources(sql, cursor);
-      if (found == null) found = quotedColumnSources(sql, cursor);
+      if (found == null) found = quotedColumnSources(sql, cursor, dialect);
       if (found != null) return found;
-      Analysis analysis = analyzeStatement(sql, cursor, true);
+      Analysis analysis = analyzeStatement(sql, cursor, true, dialect);
       Target target = analysis == null ? null : analysis.target();
       if (target == null || target.relation() == null || target.tableSearch()) return null;
       return new Sources(target.prefix(), List.of(new Source(target.relation().table().text(), target.relation(), target.localColumns())));
+   }
+
+   /** The relations an explicit list takes columns from; null when none is written yet (#143). */
+   static Sources listSources(String sql, int cursor, String dialect) {
+      Sources plain = columnSources(sql, cursor);
+      return plain != null ? plain : quotedColumnSources(sql, cursor, dialect);
+   }
+
+   private static final int UNDECLARED_STATEMENTS = 16, UNDECLARED_RELATIONS = 4;
+   private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", ",", "(", "+", "-", "/", "*", "=", "<", ">");
+
+   /**
+    * #152: a select list typed before any FROM. The relations of recently executed queries, newest first, so their
+    * verified columns can be listed. Null qualifier: no alias exists yet, so names are inserted bare.
+    */
+   static Sources undeclaredSources(String sql, int cursor, List<HistoryIndex.HistoryRecord> executed) {
+      if (executed.isEmpty() || cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      var analysis = analyzeStatement(sql, cursor, true);
+      if (analysis == null || analysis.target() != null) return null;
+      int start = cursor;
+      while (start > 0 && Character.isUnicodeIdentifierPart(sql.charAt(start - 1))) start--;
+      // Only for a typed word: at an empty slot every column would bury what history knows.
+      if (start == cursor || !Character.isLetter(sql.charAt(start))) return null;
+      var tokens = scopedTokens(sql, cursor).tokens();
+      if (tokens.isEmpty() || !tokens.getFirst().is("SELECT") || tokens.stream().anyMatch(t -> t.is("FROM") || t.is("JOIN"))) return null;
+      int previous = -1;
+      for (int i = 0; i < tokens.size() && tokens.get(i).end() <= start; i++) previous = i;
+      if (previous < 0 || !NAME_AFTER.contains(tokens.get(previous).text().toUpperCase(Locale.ROOT))) return null;
+      // `SELECT * |` is complete; elsewhere `*` multiplies.
+      if (tokens.get(previous).is("*") && previous > 0 && NAME_AFTER.contains(tokens.get(previous - 1).text().toUpperCase(Locale.ROOT))) return null;
+      var found = new LinkedHashMap<String, Source>();
+      for (var record : executed.subList(0, Math.min(executed.size(), UNDECLARED_STATEMENTS))) {
+         if (record.spelling() == null) continue;
+         String text = String.join(" ", record.spelling());
+         var scoped = scopedTokens(text, text.length());
+         for (var scope : scoped.tokens().stream().map(Token::scope).distinct().toList())
+            for (var binding : relations(scoped.tokens(), scope).values()) {
+               var relation = binding.relation();
+               if (binding.columns() != null || found.size() >= UNDECLARED_RELATIONS) continue;
+               found.putIfAbsent(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
+                  .filter(java.util.Objects::nonNull).map(Name::key).collect(java.util.stream.Collectors.joining(".")),
+                  new Source(null, relation, null));
+            }
+      }
+      return found.isEmpty() ? null : new Sources(sql.substring(start, cursor), List.copyOf(found.values()));
    }
 
    static Sources columnSources(String sql, int cursor) {
@@ -478,6 +574,12 @@ final class SqlCompletionContext {
          if (left != null && right != null && !left.relation().equals(right.relation())) return true;
       }
       return false;
+   }
+
+   /** The aliases, or table names when unaliased, of the relations written in the caret's scopes. */
+   static List<String> qualifiers(String sql, int cursor) {
+      var scoped = scopedTokens(sql, cursor);
+      return visibleAliases(scoped.tokens(), scoped.atCursor());
    }
 
    static List<String> visibleCtes(String sql, int cursor) {

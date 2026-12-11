@@ -46,11 +46,40 @@ final class CompletionChoices {
       return List.copyOf(var5);
    }
 
+   /**
+    * The prefix matches of {@code names}, familiar ones first. Ranks before the limit applies, so a familiar name is not
+    * cut off behind unfamiliar equal matches; {@code exact} (the learned continuation) stays first.
+    */
+   static List<String> familiarSuffixes(List<String> names, String prefix, String exact, int limit, Familiarity familiar) {
+      return JdbcNames.suffixes(names, prefix, exact, Integer.MAX_VALUE).stream()
+         .sorted(Comparator.<String, Boolean>comparing(suffix -> !suffix.equalsIgnoreCase(exact))
+            .thenComparingInt(suffix -> familiar.rank(prefix + suffix)))
+         .limit(limit).toList();
+   }
+
    private static int historyRank(String suffix, List<SqlHistory.Suggestion> history) {
       for (int i = 0; i < history.size(); i++) {
          if (SqlHistory.firstToken(history.get(i).suffix()).equalsIgnoreCase(suffix)) return i;
       }
       return history.size();
+   }
+
+   /**
+    * Whether {@code next}, right of the caret, closes the identifier quote still open on the line: the editor typed it
+    * by itself, so it is part of the name being completed.
+    */
+   static boolean closesOpenQuote(String linePrefix, String next, String dialect) {
+      if (next.isEmpty()) return false;
+      char quote = next.charAt(0);
+      if (quote == ']') {
+         if (!SqlCompletionContext.bracketsNames(dialect)) return false;
+         // The last token must be a bracket name still open: a `[` inside a string or comment is not one.
+         var tokens = SqlCompletionContext.TOKEN.matcher(linePrefix);
+         String last = "";
+         while (tokens.find()) last = tokens.end() == linePrefix.length() && tokens.start("quoted") >= 0 ? tokens.group() : "";
+         return last.startsWith("[") && (last.length() - last.replaceAll("]+$", "").length()) % 2 == 0;
+      }
+      return (quote == '"' || quote == '`') && linePrefix.chars().filter(c -> c == quote).count() % 2 == 1;
    }
 
    /**
@@ -104,11 +133,16 @@ final class CompletionChoices {
     * then other contiguous matches, shorter names first. Each replaces the typed fragment, in the list only.
     */
    static List<Choice> relationFragments(List<String> names, String fragment, SqlCompletionContext.Name schema, int limit) {
+      return relationFragments(names, fragment, schema, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> relationFragments(List<String> names, String fragment, SqlCompletionContext.Name schema, int limit,
+         Familiarity familiar) {
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
-         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
-            .thenComparing(Comparator.naturalOrder()))
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(familiar::rank)
+            .thenComparingInt(String::length).thenComparing(Comparator.naturalOrder()))
          .limit(limit)
          .map(name -> new Choice(name, name + "  ·  Table", null, true,
             new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, schema, new SqlCompletionContext.Name(name, false)), null),
@@ -123,7 +157,7 @@ final class CompletionChoices {
     */
    static List<Choice> quotedNames(List<String> names, String fragment, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref,
          String columnAlias, int limit) {
-      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      if (fragment.isEmpty() || SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> name.length() > 2 && name.startsWith("\"") && name.endsWith("\""))
@@ -144,7 +178,7 @@ final class CompletionChoices {
     * Names that need quoting in PostgreSQL are inserted quoted.
     */
    static List<Choice> savedNames(List<String> saved, List<String> live, String fragment, SqlCompletionContext.Name schema, int limit) {
-      if (fragment.startsWith("\"")) return List.of();
+      if (SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       var shown = new java.util.HashSet<String>();
       for (String name : live) shown.add(name.replace("\"", "").toLowerCase(java.util.Locale.ROOT));
       return saved.stream().distinct()
@@ -170,12 +204,17 @@ final class CompletionChoices {
     * fragment, in the list only. Names come from the cached complete column list: no request per keystroke.
     */
    static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit) {
-      if (fragment.isEmpty() || fragment.startsWith("\"")) return List.of();
+      return columnFragments(names, fragment, relation, columnAlias, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> columnFragments(List<String> names, String fragment, SqlCompletionContext.Relation relation, String columnAlias, int limit,
+         Familiarity familiar) {
+      if (fragment.isEmpty() || SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       String typed = fragment.toLowerCase(java.util.Locale.ROOT);
       return names.stream().distinct()
          .filter(name -> !name.toLowerCase(java.util.Locale.ROOT).startsWith(typed) && searchRank(fragment, name, null) >= 2)
-         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(String::length)
-            .thenComparing(Comparator.naturalOrder()))
+         .sorted(Comparator.<String>comparingInt(name -> searchRank(fragment, name, null)).thenComparingInt(familiar::rank)
+            .thenComparingInt(String::length).thenComparing(Comparator.naturalOrder()))
          .limit(limit)
          .map(name -> new Choice(name, name + "  ·  Column", null, true, new ColumnInspector.Ref(relation, name), 0, null, columnAlias,
             fragment.length()))
@@ -194,7 +233,7 @@ final class CompletionChoices {
 
    /** 3.1.1 (#69): the identifier typed in full ranks first in the list (prefix retrieval needs a longer name). */
    static List<Choice> exactFirst(List<Choice> choices, List<String> names, String typed, String kind, java.util.function.Function<String, ColumnInspector.Ref> ref, int limit) {
-      if (typed.isEmpty() || typed.startsWith("\"")) return choices;
+      if (typed.isEmpty() || SqlCompletionContext.openQuote(typed) != 0) return choices;
       String exact = names.stream().filter(name -> name.equalsIgnoreCase(typed)).findFirst().orElse(null);
       if (exact == null) return choices;
       var result = new java.util.ArrayList<Choice>();
@@ -230,30 +269,58 @@ final class CompletionChoices {
       return Math.floorMod(var0 + var1, var2);
    }
 
+   /** #168: rows already listed keep their order; a row new in {@code next} goes after them, and a gone row leaves. */
+   static List<CompletionChoices.Choice> keepOrder(List<CompletionChoices.Choice> shown, List<CompletionChoices.Choice> next) {
+      var rest = new java.util.ArrayList<>(next);
+      var kept = new java.util.ArrayList<CompletionChoices.Choice>();
+      for (var old : shown) {
+         for (int i = 0; i < rest.size(); i++) {
+            var row = rest.get(i);
+            if (row.label().equals(old.label()) && java.util.Objects.equals(row.column(), old.column())
+                  && row.identifier() == old.identifier()) { kept.add(rest.remove(i)); break; }
+         }
+      }
+      kept.addAll(rest);
+      return kept;
+   }
+
+   /**
+    * #186: the selection stays on its row when the user chose it or the list only narrowed or reordered (typing); a row
+    * that arrives late, such as columns loaded after the list opened, lets the best row be selected instead.
+    */
+   static boolean keepSelection(List<CompletionChoices.Choice> shown, List<CompletionChoices.Choice> next, boolean chosen) {
+      // Typing changes what a row inserts (its suffix), not which row it is.
+      return chosen || next.stream().allMatch(row -> shown.stream().anyMatch(old -> old.label().equals(row.label())
+         && java.util.Objects.equals(old.column(), row.column())));
+   }
+
+   /**
+    * #148: accepting {@code choice} at the caret would leave the text and the caret as they are. This follows what
+    * {@code GhostTextAddIn.insert} does with a replacing row: the typed word (with its opening quote) and a closing quote
+    * the editor added are replaced by the suffix, and the caret ends {@code cursorBack} before its end. Equal labels or
+    * equal names ignoring case do not decide it: a changed case, added quotes or a longer name are edits.
+    *
+    * @param linePrefix the text left of the caret on its line
+    * @param next the character right of the caret, or empty
+    */
+   static boolean noOp(Choice choice, String linePrefix, String next, String dialect) {
+      int replace = choice.replace();
+      String suffix = choice.suffix();
+      if (replace <= 0 || suffix.isEmpty() || replace > linePrefix.length() || SqlSnippets.is(choice) || saved(choice)) return false;
+      String replaced = linePrefix.substring(linePrefix.length() - replace);
+      char quote = SqlCompletionContext.openQuote(replaced);
+      boolean quoted = quote != 0 && suffix.endsWith(String.valueOf(SqlCompletionContext.closing(quote)));
+      if (!(quoted ? replaced.substring(1) : replaced).chars().allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '$'))
+         return false;
+      int right = suffix.endsWith(next) && closesOpenQuote(linePrefix, next, dialect) ? 1 : 0;
+      return suffix.equals(replaced + (right == 1 ? next : "")) && Math.min(choice.cursorBack(), suffix.length()) == right;
+   }
+
    static int selectionIndex(List<CompletionChoices.Choice> var0, CompletionChoices.Choice var1) {
       if (var0.isEmpty()) {
          return -1;
       } else {
          return var1 == null ? 0 : Math.max(0, var0.indexOf(var1));
-      }
-   }
-
-   static List<CompletionChoices.Choice> withSyntax(List<CompletionChoices.Choice> var0, List<CompletionChoices.Choice> var1, int var2) {
-      if (!var1.isEmpty() && var0.size() < var2) {
-         ArrayList<Choice> var3 = new ArrayList<>(var0);
-
-         for (CompletionChoices.Choice var5 : var1) {
-            if (var3.stream().noneMatch(var1x -> var1x.suffix().equalsIgnoreCase(var5.suffix()))) {
-               var3.add(var5);
-               if (var3.size() == var2) {
-                  break;
-               }
-            }
-         }
-
-         return List.copyOf(var3);
-      } else {
-         return var0;
       }
    }
 
@@ -294,12 +361,17 @@ final class CompletionChoices {
     * {@code names} holds each source's verified column names, in the order of {@code sources}.
     */
    static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit) {
+      return sourceColumns(sources, names, limit, Familiarity.NONE);
+   }
+
+   static List<Choice> sourceColumns(SqlCompletionContext.Sources sources, List<List<String>> names, int limit, Familiarity familiar) {
       if (sources == null || names.size() != sources.sources().size()) return List.of();
       String prefix = sources.prefix();
       // #33: a partial quoted identifier matches quoted spellings case-sensitively and inserts the quoted name.
-      boolean quoted = prefix.startsWith("\"");
+      char quote = SqlCompletionContext.openQuote(prefix);
+      boolean quoted = quote != 0;
       String typed = quoted ? prefix.substring(1) : prefix;
-      if (typed.indexOf('"') >= 0) return List.of();
+      if (typed.indexOf(quoted ? SqlCompletionContext.closing(quote) : '"') >= 0) return List.of();
       var owners = new java.util.HashMap<String, Integer>();
       for (List<String> columns : names)
          for (String name : new java.util.LinkedHashSet<>(columns.stream().map(n -> n.toLowerCase(Locale.ROOT)).toList()))
@@ -311,33 +383,64 @@ final class CompletionChoices {
          var source = sources.sources().get(i);
          for (String name : names.get(i)) {
             if (quoted ? !name.startsWith(typed) : name.length() < prefix.length() || !name.regionMatches(true, 0, prefix, 0, prefix.length())) continue;
-            boolean shared = owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
-            if (!seen.add(i + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
+            // No qualifier (#152, no FROM yet): one bare row per name, from the first source that has it.
+            boolean declared = source.qualifier() != null;
+            boolean shared = declared && owners.getOrDefault(name.toLowerCase(Locale.ROOT), 0) > 1;
+            if (!seen.add((declared ? i : -1) + "\u0000" + name.toLowerCase(Locale.ROOT))) continue;
             var ref = new ColumnInspector.Ref(source.relation(), name);
             String table = source.relation().table().text();
             if (quoted) {
-               String text = (shared ? source.qualifier() + "." : "") + "\"" + name.replace("\"", "\"\"") + "\"";
-               candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared ? table : source.qualifier()), null, false, ref, 0, null, null,
+               String text = (shared ? source.qualifier() + "." : "") + SqlCompletionContext.quote(name, quote);
+               candidates.add(new Candidate(new Choice(text, text + "  ·  " + (shared || !declared ? table : source.qualifier()), null, false, ref, 0, null, null,
                   prefix.length()), name, i));
             } else if (shared) {
                String text = source.qualifier() + "." + name;
                candidates.add(new Candidate(new Choice(text, text + "  ·  " + table, null, false, ref, 0, null, null, prefix.length()), name, i));
             } else if (name.length() > prefix.length()) {
-               candidates.add(new Candidate(new Choice(name.substring(prefix.length()), name + "  ·  " + source.qualifier(), null, true, ref),
+               candidates.add(new Candidate(new Choice(name.substring(prefix.length()), name + "  ·  " + (declared ? source.qualifier() : table), null, true, ref),
                   name, i));
             }
          }
       }
-      candidates.sort(Comparator.<Candidate>comparingInt(c -> c.name().length())
+      candidates.sort(Comparator.<Candidate>comparingInt(c -> familiar.rank(c.name())).thenComparingInt(c -> c.name().length())
          .thenComparing(Candidate::name, String.CASE_INSENSITIVE_ORDER).thenComparingInt(Candidate::source));
       return candidates.stream().limit(limit).map(Candidate::choice).toList();
    }
 
-   /** #120: the learned continuation of a list that may also be drawn inline beside it, or null when there is none. */
-   static Choice inlineBesideList(List<Choice> list) {
-      for (Choice choice : list)
-         if (choice.learned() != null && !choice.identifier() && choice.replace() == 0 && !choice.suffix().isEmpty()) return choice;
-      return null;
+   /**
+    * #139: a row never shows or inserts a token that mixes the typed case with the catalog's ({@code am} + {@code OUNT}).
+    * Where the database ignores case, a single-case name follows the case typed; where case may matter, the typed prefix
+    * is replaced by the catalog spelling (list only). Mixed-case names ({@code OrderId}) stay as they are where case is ignored.
+    */
+   static List<Choice> consistentCase(List<Choice> choices, String typed, List<String> names, String dialect) {
+      if (typed.isEmpty() || SqlCompletionContext.openQuote(typed) != 0) return choices;
+      String id = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean anyName = id.contains("postgres") || id.contains("sqlite");
+      boolean columnNames = anyName || id.contains("mysql") || id.contains("maria") || id.contains("starrocks");
+      var exact = new HashSet<>(names);
+      var folded = new java.util.HashMap<String, String>();
+      for (String name : names) folded.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+      return choices.stream().map(choice -> {
+         if (!choice.identifier() || choice.replace() != 0 || choice.suffix().isEmpty()) return choice;
+         String joined = typed + choice.suffix();
+         String name = exact.contains(joined) ? null : folded.get(joined.toLowerCase(Locale.ROOT));
+         if (name == null || name.startsWith(typed)) return choice;
+         int detail = choice.label().indexOf("  ·  ");
+         String rest = detail < 0 ? "" : choice.label().substring(detail);
+         boolean column = choice.column() != null && !choice.column().table();
+         ColumnInspector.Ref ref = choice.column() == null ? null : column
+            ? new ColumnInspector.Ref(choice.column().relation(), name)
+            : new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, choice.column().relation().schema(),
+               new SqlCompletionContext.Name(name, false)), null);
+         if (!(anyName || column && columnNames))
+            return new Choice(name, name + rest, choice.learned(), true, ref, choice.cursorBack(), choice.function(), choice.columnAlias(), typed.length());
+         boolean single = name.equals(name.toLowerCase(Locale.ROOT)) || name.equals(name.toUpperCase(Locale.ROOT));
+         String suffix = !single ? choice.suffix()
+            : typed.equals(typed.toLowerCase(Locale.ROOT)) ? choice.suffix().toLowerCase(Locale.ROOT)
+            : typed.equals(typed.toUpperCase(Locale.ROOT)) ? choice.suffix().toUpperCase(Locale.ROOT) : choice.suffix();
+         return suffix.equals(choice.suffix()) ? choice
+            : new Choice(suffix, typed + suffix + rest, choice.learned(), true, ref, choice.cursorBack(), choice.function(), choice.columnAlias());
+      }).toList();
    }
 
    record Choice(String suffix, String label, SqlHistory.Suggestion learned, boolean identifier, ColumnInspector.Ref column,

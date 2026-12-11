@@ -1,5 +1,192 @@
 # Release Notes
 
+## 4.0.0
+
+Stable release. Plug-in version `4.0.0.v202612111105`. Updates 3.3.0 and the 4.0.0 betas. Back up the DBeaver workspace first.
+
+**Published without independent code review** (#128, owner's one-time decision). Installed testing covers Linux aarch64 DBeaver 26.2.4; Windows and macOS are covered only by the installation smoke check.
+
+### New since 3.3.0
+
+- One recommendation engine: metadata, learned SQL, templates and the pretrained dialect prior are ranked together; typing and Backspace reuse the computed list instead of searching again.
+- Ghost Text and the list stay together; the list closes once a name is fully typed.
+- Statements you execute are offered again, also about another table or column of the same shape.
+- Joins from declared, virtual and observed keys; temporary tables and views of the session; table descriptions on demand.
+- More SQL knowledge for PostgreSQL, StarRocks and Oracle, and analytical templates.
+- Learned knowledge is separated by connection, database role, catalog and schema.
+
+### Behaviour changes
+
+- After a procedure `CALL`, or when the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect.
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+
+### Known limitations
+
+- A key pressed while a list that takes focus is still appearing can be lost (#190).
+- Reopening the list with Backspace can sometimes stall the editor for about 0.3 s (#191).
+- A multiline suggestion is sometimes shown as its first line only (#192). In one test run Tab accepted a multiline suggestion only partly (#188).
+- At 30,000 lines and more no multiline suggestion appears; very large scripts without string literals are slow in DBeaver itself (#164).
+- Oracle knowledge was not tested against an Oracle server; SQL Server behaviour is covered by unit tests only.
+- MariaDB older than 10.2 would be offered CTE templates (#194).
+- The goal of five times fewer missed suggestions than 3.3.0 is not met.
+
+## 4.0.0-beta.6
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612101045-beta6`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.5 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.5
+
+- Delete Line, Undo and other editing commands no longer leave an empty phantom line while a multiline suggestion is shown (#189).
+- The automatic list closes at once when the name you typed is all it has left, and no longer offers a name whose acceptance would change nothing (#148). Longer matches stay; Backspace brings the list back; Ctrl+Space still lists everything.
+- The list selects the best row when columns arrive after it opened, keeps your row while typing narrows it, and is recomputed when a statement is recorded after it was built (#186).
+- Two editors of one connection under different database roles no longer read each other's learned SQL; more role and transaction changes are followed, and temporary table names are not kept after a rollback (#170, #130, #157).
+- PostgreSQL and StarRocks: new continuations for half-written constructs (CTE, CAST types, CASE, window frames, upsert assignments); Ghost Text only where one word is certain.
+- Oracle: keywords, hierarchy, MERGE, FETCH FIRST and analytic forms, 53 documented functions and several snippets. Checked against Oracle documentation only, not against an Oracle server.
+
+### Behaviour change
+
+- After a procedure `CALL`, or when the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect.
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+
+### Known limitations
+
+- A key pressed while a list that takes focus is still appearing can be lost (#190).
+- Reopening the list with Backspace can sometimes stall the editor for about 0.3 s (#191).
+- A multiline suggestion is sometimes shown as its first line only (#192).
+- At 30,000 lines and more no multiline suggestion appears; very large scripts without string literals are slow in DBeaver itself (#164).
+- One check right after upgrading from 3.3.0 failed once and has not been reproduced (#185).
+- Oracle knowledge was not tested against an Oracle server; SQL Server behaviour is covered by unit tests only.
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. `filter` is still listed after a non-aggregate call (#183).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
+## 4.0.0-beta.5
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612090745-beta5`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.4 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.4
+
+- A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed (#158). After one execution nothing changes.
+- PostgreSQL functions that SQL cannot call are no longer offered, so `string_agg` and `array_agg` are no longer listed behind their support functions (#184).
+- Learned joins rank only in the catalog and SQL dialect where they were seen (#169).
+- PostgreSQL lists `RECURSIVE` after `WITH re`; StarRocks completes `LATERAL` after `CROSS JOIN lat` (#182).
+
+### Behaviour change
+
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+- When the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect (since beta.3).
+
+### Known limitations
+
+- A column typed in a transferred statement is taken to play the same part as in the learned one; this is an inference.
+- Window functions are offered only once `OVER` is written (PostgreSQL). `filter` is still listed after a non-aggregate call (#183).
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. No Oracle dialect knowledge; no Oracle server was tested.
+- Very large scripts without string literals are slow to type in with or without the plug-in (#164).
+- SQL Server `REVERT` and role changes inside stored procedures are not seen (#170).
+- The dialect prior comes from regression tests and examples, not from real users' queries.
+- Table rows are filtered by name, type and description until details are opened. Some metadata statements are still sent twice (#178).
+- Join scoping (#169), column type refresh after DDL (#176) and SQL Server brackets (#174) are covered by unit tests only.
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
+## 4.0.0-beta.4
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612082249-beta4`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.3 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.3
+
+- StarRocks: aggregate and window functions after a select-list comma, ranking functions after `QUALIFY`, `QUALIFY` and `LEFT/RIGHT ANTI|SEMI`, table functions after `FROM` commas and `LATERAL`; functions with many overloads no longer hide other names.
+- PostgreSQL: `ON CONFLICT`, `DO NOTHING|UPDATE`, `excluded`, `WITH RECURSIVE`, `LATERAL`, `FILTER (WHERE`, `WINDOW` and related words without history.
+- PostgreSQL and StarRocks keyword and function rows are ordered by a small prior built from permissively licensed public SQL (licence notices are included in the plug-in). It reorders the list only.
+- Fewer keywords listed where the database rejects them (#183).
+- Learned SQL follows more role changes (#170).
+- A multi-line suggestion cut short by the time budget is recomputed on the next key (#179).
+
+### Behaviour change
+
+- When the current database role cannot be told (for example after a rolled back `SET ROLE`, `set_config` or a `DO` block), nothing learned is shown or stored until `RESET ROLE` or reconnect.
+
+### Known limitations
+
+- Window functions are offered only once `OVER` is written (PostgreSQL). `filter` is still listed after a non-aggregate call (#183). Some PostgreSQL support functions rank above `string_agg` and `array_agg` (#184).
+- Remaining StarRocks and PostgreSQL gaps: #181, #182. No Oracle dialect knowledge; no Oracle server was tested.
+- `with re` does not suggest `RECURSIVE` (PostgreSQL) and `CROSS JOIN lat` does not suggest `LATERAL` (StarRocks); these are the one failing case in each installed dialect check.
+- SQL Server `REVERT` and role changes inside stored procedures are not seen (#170).
+- The dialect prior comes from regression tests and examples, not from real users' queries.
+- Table rows are filtered by name, type and description until details are opened. Some metadata statements are still sent twice (#178).
+- Column type refresh after DDL (#176) and SQL Server brackets (#174) are covered by unit tests only.
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
+## 4.0.0-beta.3
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612081846-beta3`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.2 and 3.3.0. Back up the DBeaver workspace first.
+
+### Changed since beta.2
+
+- Typing a table name no longer queries the server on every key (#175), including again within a minute of a navigator Refresh (#177).
+- Far fewer repeated metadata requests for the list's row labels (#178).
+- Column types and details are re-read after a statement that changes the catalog (#176).
+- Suggestions inside an unclosed quoted name on StarRocks, MySQL and PostgreSQL (#173) and `[bracket]` names on SQL Server (#174).
+- Before `FROM` is written, an opened list offers columns of recently queried tables (#152).
+
+### Behaviour change
+
+- The list filter matches a table row by name, type and description. It matches column count, primary key and referenced tables only after that table's details have been opened (F2).
+
+### Known limitations
+
+- Some metadata statements are still sent twice (#178). On a slow datasource the table cache is not preloaded (#177).
+- Words whose candidate list is incomplete are recomputed (#172). Matching inside quotes and brackets is case-sensitive (#180).
+- SQL Server brackets are covered by unit tests only; no SQL Server was available.
+- Re-reading column types after DDL (#176) is covered by unit tests only: the installed check verified current names, not displayed types.
+- Role changes in a rolled-back transaction, with `SET LOCAL ROLE`, or made outside the editor are not seen (#170).
+- Join evidence is not separated by catalog or dialect (#169). StarRocks and MySQL table names are not saved on disk (#157).
+- A list may reorder before the first arrow key (#168). One multi-line suggestion check failed once and has not recurred (#179).
+- Very large scripts are slow to edit in DBeaver itself (#164).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
+## 4.0.0-beta.2
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612080953-beta2`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.1 and 3.3.0. Back up the DBeaver workspace first.
+
+### Fixed since beta.1
+
+- Typing and Backspace no longer blank the ghost text or close and reopen the list while the same word is edited, and the suggestions already computed are reused (#172).
+- Learned SQL is separated by database user and role; after `SET ROLE` it is no longer offered (#157).
+
+### Known limitations
+
+- While a table name is typed on StarRocks, the same table query is sent repeatedly; DBeaver without the plug-in does not do this (#175).
+- Words whose candidate list is still incomplete are recomputed, keeping the current ghost text.
+- Role changes made inside a rolled-back transaction, with `SET LOCAL ROLE`, or outside the editor are not seen (#170).
+- Nothing is offered inside an unclosed quoted name on StarRocks (#173).
+- A list may reorder before the first arrow key press (#168); very large scripts are slow to edit in DBeaver itself (#164).
+- StarRocks and MySQL table names are not saved on disk (#157).
+- The 4.0 target of five times fewer missed suggestions is not met. No independent review (#128). Only Linux aarch64 was tested in an installed DBeaver.
+
+## 4.0.0-beta.1
+
+Experimental pre-release for testing. Plug-in version `4.0.0.v202612080557-beta1`. Not a stable release: not independently reviewed, and not on the update channels. Back up the DBeaver workspace before installing.
+
+### What's new since 3.3.0
+
+- One recommendation pipeline for Ghost Text and the list: one candidate pool, one ranker.
+- A statement executed once is learned and offered again; learned continuations compete with database names.
+- More suggestions before any history exists (next clause keywords, `OVER (`, `count(*`).
+- Slow databases: the first table and column lists arrive sooner; local suggestions do not wait for optional metadata work.
+- Learned lines and joins are kept per connection, dialect, catalog and schema; joins survive a restart (#166).
+
+### Changes to saved data
+
+- Line completions learned by 3.3.0 or earlier stay in the history file but are no longer offered, because they carry no schema. Execution history is kept.
+- StarRocks and MySQL table names are not saved on disk in this beta (#157).
+
+### Known limitations
+
+- Per-user and per-role separation of saved PostgreSQL names has not been checked in an installed DBeaver (#157); learned history is separated by connection and schema, not by database user.
+- The first minute after opening a 10,000-line script can be slow (#164).
+- A list may reorder before the first arrow key press (#168).
+- The 4.0 goal of five times fewer missed suggestions is not met.
+- No independent review (#128). Linux aarch64 is the only installed platform tested.
+
 ## 3.3.0
 
 Stable release. Plug-in version `3.3.0.v202612062009`. Updates 3.2.5 in place and keeps learned history and preferences. Back up DBeaver before installing, as for any plug-in.

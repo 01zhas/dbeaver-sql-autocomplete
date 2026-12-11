@@ -17,6 +17,7 @@ config.json is re-read when it changes: {"meta_delay_ms": 500, "meta_jitter_ms":
 Only for disposable synthetic databases; it never sees TLS (the harness connects without SSL).
 """
 import asyncio
+import hashlib
 import json
 import os
 import random
@@ -54,7 +55,7 @@ class Request:
     def close(self, outcome="ok"):
         LOG.write(json.dumps({
             "ts": round(self.wall, 3), "label": self.label, "client": self.client, "metadata": self.meta,
-            "sql": self.sql[:120], "delay_ms": self.delay, "request_bytes": self.size, "response_bytes": self.response,
+            "sql": self.sql[:120], "digest": hashlib.sha1(self.sql.encode("utf-8", "replace")).hexdigest(), "delay_ms": self.delay, "request_bytes": self.size, "response_bytes": self.response,
             "first_byte_ms": None if self.first is None else round((self.first - self.start) * 1000, 1),
             "last_byte_ms": None if self.last is None else round((self.last - self.start) * 1000, 1),
             "outcome": outcome}) + "\n")

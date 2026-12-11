@@ -26,9 +26,17 @@ final class DatabaseCapabilities {
    private static final Set<String> EXPRESSION_START = Set.of(
       "SELECT", "DISTINCT", "ALL", "WHERE", "ON", "HAVING", "QUALIFY", "AND", "OR", "NOT",
       "THEN", "ELSE", "WHEN", "BY", "RETURNING", "(", ",", "=", "<", ">", "+", "-", "*", "/", "%");
+   /** StarRocks 3.3 reports these as aggregates, but they are valid only with OVER (never in HAVING). */
+   private static final Set<String> RANKING = Set.of("row_number", "rank", "dense_rank");
+   private static final Set<String> WINDOW_ONLY = Set.of("row_number", "rank", "dense_rank", "ntile", "lag", "lead",
+      "first_value", "last_value", "cume_dist", "percent_rank");
+   private static final Set<String> UNCALLABLE_RESULTS = Set.of("internal", "trigger", "event_trigger");
    private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
+   private static final String ORACLE_DOCS = "https://docs.oracle.com/en/database/oracle/oracle-database/";
+   private static final List<OracleFunction> ORACLE = oraclePack();
+   private record OracleFunction(String since, Descriptor descriptor) {}
    private static final IdentifierIndex STARROCKS_NAMES = new IdentifierIndex(STARROCKS.stream().map(Descriptor::name).toList());
    private static final Map<String, List<Descriptor>> STARROCKS_BY_NAME = starRocksByName();
    private static final Snapshot EMPTY = new Snapshot("", "", "", List.of(), List.of(), false);
@@ -128,6 +136,7 @@ final class DatabaseCapabilities {
          }
          if ("starrocks".equals(product) && starRocksPackMatches(version))
             overloads.addAll(STARROCKS_BY_NAME.getOrDefault(call.name(), List.of()));
+         if ("oracle".equals(product)) oracleFunctions(version).filter(f -> f.name().equalsIgnoreCase(call.name())).forEach(overloads::add);
          var applicable = overloads.stream().filter(descriptor -> {
             var signature = descriptor.structured();
             var args = signature.arguments();
@@ -169,10 +178,13 @@ final class DatabaseCapabilities {
             for (String name : names) for (var descriptor : STARROCKS_BY_NAME.getOrDefault(name, List.of()))
                if (allowedKind(context, descriptor.kind(), automatic)) matches.add(descriptor);
          }
+         // Documented, never verified on a server: list rows only, no automatic offer.
+         if ("oracle".equals(product) && !automatic) oracleFunctions(version)
+            .filter(f -> matches(prefix, f.name()) && allowedKind(context, f.kind(), false)).forEach(matches::add);
          if (prefix.toLowerCase(Locale.ROOT).startsWith(bucket) && (!automatic || complete)) {
             for (String row : encoded) {
                var descriptor = decode(row);
-               if (matches(prefix, descriptor.name()) && allowedKind(context, descriptor.kind(), automatic)
+               if (matches(prefix, descriptor.name()) && allowed(context, descriptor, automatic)
                      && (!automatic || descriptor.verified()))
                   matches.add(descriptor);
             }
@@ -228,6 +240,11 @@ final class DatabaseCapabilities {
       while (tokens.group("ignored") != null) if (!tokens.find()) return false;
       return switch (tokens.group().toUpperCase(Locale.ROOT)) {
          case "SET", "RESET", "USE", "CREATE", "ALTER", "DROP", "GRANT", "REVOKE", "DISCARD" -> true;
+         // StarRocks EXECUTE AS <user> switches the session user (not PostgreSQL's EXECUTE of a prepared statement).
+         case "EXECUTE" -> {
+            do if (!tokens.find()) yield false; while (tokens.group("ignored") != null);
+            yield tokens.group().equalsIgnoreCase("AS");
+         }
          default -> false;
       };
    }
@@ -258,6 +275,7 @@ final class DatabaseCapabilities {
       if (name.contains("postgresql")) return "postgresql";
       if (name.contains("sqlite")) return "sqlite";
       if (name.contains("mysql")) return "mysql";
+      if (name.contains("oracle")) return "oracle";
       return null;
    }
 
@@ -267,14 +285,35 @@ final class DatabaseCapabilities {
       String last = context.tokens().getLast();
       return context.parser().syntax().slot() == SqlSyntax.Slot.EXPRESSION && EXPRESSION_START.contains(last)
          || context.parser().syntax().slot() == SqlSyntax.Slot.RELATION && Set.of("FROM", "JOIN").contains(last)
+         || lateralSource(context)
          || last.equals("CALL");
+   }
+
+   /** {@code FROM t, |} and {@code LATERAL |}: the parser calls these a clause position; only a table function fits. */
+   private static boolean lateralSource(PredictionEngine.SQLContext context) {
+      if (context.parser().syntax().slot() != SqlSyntax.Slot.CLAUSE) return false;
+      String last = context.tokens().getLast();
+      return last.equals("LATERAL") || last.equals(",") && "FROM".equals(SqlSnippets.clause(context.leftText()));
+   }
+
+   private static boolean allowed(PredictionEngine.SQLContext context, Descriptor function, boolean automatic) {
+      String name = function.name().toLowerCase(Locale.ROOT);
+      // Only StarRocks lists these as aggregates, so a MySQL driver (dialect id mysql) is covered by the kind.
+      if (WINDOW_ONLY.contains(name) && (function.kind() == Kind.AGGREGATE_FUNCTION
+            || context.dialect().toLowerCase(Locale.ROOT).contains("starrocks"))) {
+         // QUALIFY (StarRocks 2.5+) filters on a ranking function.
+         if (context.tokens().getLast().equals("QUALIFY")) return RANKING.contains(name);
+         if (context.tokens().getLast().equals("HAVING")) return false;
+      }
+      return allowedKind(context, function.kind(), automatic);
    }
 
    private static boolean allowedKind(PredictionEngine.SQLContext context, Kind kind, boolean automatic) {
       String last = context.tokens().getLast();
       if (last.equals("CALL")) return !automatic && kind == Kind.PROCEDURE;
-      if (context.parser().syntax().slot() == SqlSyntax.Slot.RELATION) return kind == Kind.TABLE_FUNCTION;
-      boolean selectList = Set.of("SELECT", "DISTINCT", "ALL").contains(last);
+      if (context.parser().syntax().slot() == SqlSyntax.Slot.RELATION || lateralSource(context)) return kind == Kind.TABLE_FUNCTION;
+      boolean selectList = Set.of("SELECT", "DISTINCT", "ALL").contains(last)
+         || last.equals(",") && SqlSnippets.inSelectList(context.leftText());
       return switch (kind) {
          case SCALAR_FUNCTION -> true;
          case AGGREGATE_FUNCTION -> selectList || last.equals("HAVING");
@@ -329,6 +368,34 @@ final class DatabaseCapabilities {
       }
    }
 
+   private static java.util.stream.Stream<Descriptor> oracleFunctions(String version) {
+      return ORACLE.stream().filter(f -> SqlSyntax.oracleAtLeast(version, f.since())).map(OracleFunction::descriptor);
+   }
+
+   private static List<OracleFunction> oraclePack() {
+      try (var stream = DatabaseCapabilities.class.getResourceAsStream("/dev/sqlghost/knowledge/oracle-functions.tsv")) {
+         if (stream == null) return List.of();
+         try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            var result = new ArrayList<OracleFunction>();
+            for (String line; (line = reader.readLine()) != null;) {
+               if (line.startsWith("#") || line.isBlank()) continue;
+               String[] row = line.split("\t", -1);
+               Kind kind = Kind.valueOf(row[1] + "_FUNCTION");
+               var arguments = new ArrayList<Argument>();
+               // Names only: with no type, a column is never judged incompatible.
+               for (String argument : row[3].isEmpty() ? new String[0] : row[3].split(", "))
+                  arguments.add(new Argument(argument, "", arguments.size() + 1, false, false));
+               result.add(new OracleFunction(row[2], new Descriptor("oracle:" + row[0], row[0], "", kind, row[3], row[4],
+                  Source.KNOWLEDGE_PACK, Verification.SUPPORTED_BY_DIALECT, ORACLE_DOCS,
+                  new FunctionSignature(arguments, row[4], kind, SignatureCompleteness.PARTIAL))));
+            }
+            return List.copyOf(result);
+         }
+      } catch (IOException | IllegalArgumentException malformedPack) {
+         return List.of();
+      }
+   }
+
    private static Map<String, List<Descriptor>> starRocksByName() {
       var grouped = new java.util.LinkedHashMap<String, List<Descriptor>>();
       for (Descriptor descriptor : STARROCKS)
@@ -369,6 +436,16 @@ final class DatabaseCapabilities {
    }
 
    private static boolean nativeFunctions(Connection jdbc, Lookup key, Collection<String> rows) throws SQLException {
+      var id = key.identity();
+      // StarRocks behind a MySQL driver reports "MySQL" 5.1.0; its own catalog statement tells the two apart.
+      if (id.databaseProduct().equals("mysql") && id.databaseVersion() != null && id.databaseVersion().startsWith("5.1.0")) {
+         try {
+            return nativeFunctions(jdbc, new Lookup(new DatabaseIdentity(id.connectionId(), "starrocks", id.databaseVersion(),
+               id.dialectId(), id.driverId(), id.catalog(), id.schema()), key.contextId(), key.bucket()), rows);
+         } catch (SQLException realMySql) {
+            // A genuine MySQL 5.1.0 rejects the statement: read its routines below.
+         }
+      }
       String sql = switch (key.identity().databaseProduct()) {
          case "postgresql" -> """
             SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_function_result(p.oid), p.prokind,
@@ -400,20 +477,48 @@ final class DatabaseCapabilities {
          statement.setQueryTimeout(2);
          statement.setMaxRows(4096);
          if (sql.contains("?")) statement.setString(1, key.bucket());
+         // StarRocks and pg_proc list one row per overload (max_by has hundreds): read all, then keep every name under the cap.
+         Collection<String> found = overloadRows(key.identity().databaseProduct()) ? new LinkedHashSet<>() : rows;
          try (var result = statement.executeQuery()) {
             int scanned = 0;
-            while (scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES && result.next()) {
+            while (scanned < 4096 && (found != rows || rows.size() < CompletionCache.MAX_NAMES) && result.next()) {
                scanned++;
-               readNative(result, key, rows, jdbcArguments);
+               readNative(result, key, found, jdbcArguments);
             }
-            return scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
+            boolean everyName = found == rows || spreadOverloads(found, rows);
+            return everyName && scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
          }
       }
    }
 
+   private static boolean overloadRows(String product) {
+      return product.equals("starrocks") || product.equals("postgresql");
+   }
+
+   /** One overload of every name first, then second overloads and so on, below the cache's cap; false if a name was cut. */
+   private static boolean spreadOverloads(Collection<String> found, Collection<String> rows) {
+      var byName = new java.util.LinkedHashMap<String, java.util.ArrayDeque<String>>();
+      for (String row : found)
+         byName.computeIfAbsent(row.substring(0, row.indexOf('\t')), name -> new java.util.ArrayDeque<>()).add(row);
+      boolean everyName = byName.size() < CompletionCache.MAX_NAMES;
+      while (!byName.isEmpty() && rows.size() < CompletionCache.MAX_NAMES - 1) {
+         for (var overloads = byName.values().iterator(); overloads.hasNext() && rows.size() < CompletionCache.MAX_NAMES - 1;) {
+            var next = overloads.next();
+            rows.add(next.removeFirst());
+            if (next.isEmpty()) overloads.remove();
+         }
+      }
+      return everyName;
+   }
+
    static boolean nativeFunctions(Connection jdbc, String product, String catalog, String schema, String prefix,
          Collection<String> rows) throws SQLException {
-      var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), "", "", "", catalog, schema);
+      return nativeFunctions(jdbc, product, "", catalog, schema, prefix, rows);
+   }
+
+   static boolean nativeFunctions(Connection jdbc, String product, String version, String catalog, String schema, String prefix,
+         Collection<String> rows) throws SQLException {
+      var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), version, "", "", catalog, schema);
       return nativeFunctions(jdbc, new Lookup(identity, 0, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
    }
 
@@ -464,13 +569,20 @@ final class DatabaseCapabilities {
    private static void readNative(ResultSet row, Lookup key, Collection<String> rows,
          Map<String, List<Argument>> jdbcArguments) throws SQLException {
       switch (key.identity().databaseProduct()) {
-         case "postgresql" -> add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
-            case "f" -> row.getBoolean(10) ? Kind.TABLE_FUNCTION : Kind.SCALAR_FUNCTION;
-            case "a" -> Kind.AGGREGATE_FUNCTION;
-            case "w" -> Kind.WINDOW_FUNCTION;
-            case "p" -> Kind.PROCEDURE;
-            default -> Kind.UNKNOWN;
-         }, row.getString(3), row.getString(4), Source.NATIVE, postgresArguments(row), SignatureCompleteness.COMPLETE);
+         case "postgresql" -> {
+            String result = row.getString(4);
+            var args = postgresArguments(row);
+            // #184: SQL cannot call a function with an internal argument or result, nor a trigger function.
+            if (result != null && UNCALLABLE_RESULTS.contains(result)
+               || args.stream().anyMatch(arg -> arg.type().equals("internal"))) return;
+            add(rows, key, row.getString(2), row.getString(1), switch (row.getString(5)) {
+               case "f" -> row.getBoolean(10) ? Kind.TABLE_FUNCTION : Kind.SCALAR_FUNCTION;
+               case "a" -> Kind.AGGREGATE_FUNCTION;
+               case "w" -> Kind.WINDOW_FUNCTION;
+               case "p" -> Kind.PROCEDURE;
+               default -> Kind.UNKNOWN;
+            }, row.getString(3), result, Source.NATIVE, args, SignatureCompleteness.COMPLETE);
+         }
          case "mysql" -> {
             String name = row.getString(2), schema = row.getString(1);
             var args = jdbcArguments.get(schema + "." + name);
@@ -504,7 +616,8 @@ final class DatabaseCapabilities {
 
    private static void add(Collection<String> rows, Lookup key, String name, String schema, Kind kind, String args,
          String returns, Source source, List<Argument> structured, SignatureCompleteness completeness) {
-      if (rows.size() >= CompletionCache.MAX_NAMES || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
+      int limit = source == Source.NATIVE && overloadRows(key.identity().databaseProduct()) ? 4096 : CompletionCache.MAX_NAMES;
+      if (rows.size() >= limit || name == null || !NAME.matcher(name).matches() || !matches(key.bucket(), name)) return;
       if (key.identity().databaseProduct().equals("postgresql") && !name.equals(name.toLowerCase(Locale.ROOT))) return;
       var encoded = new StringBuilder(String.join("\t", name, safe(schema), kind.name(), safe(args), safe(returns), source.name()));
       if (structured != null) {

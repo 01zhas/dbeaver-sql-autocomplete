@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -47,7 +48,7 @@ public final class IsolatedAcceptanceProbe {
       settings.get("port").setValue(args[0]);
       vm = socket.attach(settings);
       if (args.length > 1 && (args[1].equals("provider") || args[1].equals("choose") || args[1].equals("sqlite")
-            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override") || args[1].equals("bind")
+            || args[1].equals("index") || args[1].equals("prefs-index") || args[1].equals("prefs-open") || args[1].equals("saved") || args[1].equals("optin") || args[1].equals("override") || args[1].equals("bind") || args[1].equals("role")
             || args[1].equals("responsive") || args[1].equals("staleness"))) {
          try {
             if (!title().contains("<" + CONNECTION + ">")) bind();
@@ -56,6 +57,7 @@ public final class IsolatedAcceptanceProbe {
             else if (args[1].equals("prefs-index")) preferencesIndex();
             else if (args[1].equals("prefs-open")) preferencesOpen();
             else if (args[1].equals("saved")) savedNames();
+            else if (args[1].equals("role")) roleSwitch();
             else if (args[1].equals("optin")) prototypeArm();
             else if (args[1].equals("override")) connectionOverride();
             else if (args[1].equals("bind")) step("bound", true, title());
@@ -83,7 +85,8 @@ public final class IsolatedAcceptanceProbe {
          return;
       }
       try {
-         bind();
+         // A large-document run keeps the prefilled script: binding would clear it.
+         if (!Boolean.getBoolean("sqlghost.keep") || !title().contains("<" + CONNECTION + ">")) bind();
          var checks = args.length > 1 ? List.of(args).subList(1, args.length) : List.of("VA-01", "VA-02", "VA-03", "VA-04", "VA-05");
          for (String check : checks) {
             int before = failures.size();
@@ -94,6 +97,30 @@ public final class IsolatedAcceptanceProbe {
                   case "VA-03" -> dateRange();
                   case "VA-04" -> qualifiedColumns();
                   case "VA-05" -> largeCatalog();
+                  case "VA-125" -> linkedTemplate();
+                  case "VA-125A" -> allTemplates();
+                  case "VA-139" -> typedCase();
+                  case "VA-140" -> typedRows();
+                  case "VA-143" -> listBeforeFrom();
+                  case "VA-152C" -> columnsBeforeFrom();
+                  case "VA-176" -> freshAfterDdl();
+                  case "VA-142" -> snippetUndo();
+                  case "VA-142H" -> snippetHistory();
+                  case "VA-142D" -> snippetDisposal();
+                  case "VA-120" -> bothSurfaces();
+                  case "VA-148" -> noOpList();
+                  case "VA-148L" -> closeLatency(30);
+                  case "VA-WL" -> workload();
+                  case "VA-158" -> learnOnce();
+                  case "VA-HO" -> holdout();
+                  case "VA-H2" -> holdout2();
+                  case "VA-182" -> dialect("positive", POSTGRES_OFFERS, true);
+                  case "VA-152D" -> dialect("positive", STARROCKS_OFFERS, true);
+                  case "VA-183" -> dialect("forbidden", forbidden(), false);
+                  case "VA-187" -> recordingOff();
+                  case "VA-189" -> phantomLine();
+                  case "VA-189H" -> hostLayoutAndCycles();
+                  case "VA-189L" -> largeDocuments();
                   default -> throw new IllegalArgumentException(check);
                }
             } catch (Exception | AssertionError e) {
@@ -191,6 +218,1101 @@ public final class IsolatedAcceptanceProbe {
       xdo("key", "Escape");
       var aliased = list("SELECT * FROM reporting.customer c WHERE reporting.customer.", false);
       if (!aliased.isEmpty()) throw new AssertionError("alias should hide the table name: " + aliased);
+   }
+
+   /** #125: an explicit template, its fields filled with Tab between them, and one Undo back to the typed text. */
+   private static void linkedTemplate() throws Exception {
+      // The templates are asked for with FROM already written; the list is narrowed to its template rows.
+      clear();
+      type("SELECT  FROM pg_class");
+      xdo("key", "Home", "Right", "Right", "Right", "Right", "Right", "Right", "Right");
+      type("cas");
+      saved(); // let the automatic popup of the typed text settle before the explicit request
+      labels(true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      // Tab cycles the fields; Escape leaves linked editing. Undo follows at once, before any save.
+      xdo("key", "Escape");
+      Thread.sleep(500);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas FROM pg_class")) throw new AssertionError("one Undo left: " + undone);
+   }
+
+   /**
+    * #125: every template the connected engine offers, each accepted, all fields filled, and one Undo back to the typed
+    * text. -Dsqlghost.templates is the expected number of distinct templates (PostgreSQL 12).
+    */
+   private static void allTemplates() throws Exception {
+      var fields = java.util.regex.Pattern.compile("(?i)\\b(group_expression|sort_expression|condition|result|fallback|target_type|cte_name|query_expression"
+         + "|source_relation|anchor_query|recursive_query|joined_relation|date_part|date_modifier|json_path)\\b");
+      var done = new java.util.TreeSet<String>();
+      var failed = new ArrayList<String>();
+      for (String prefix : List.of("row", "ran", "cas", "sum", "ext", "jso", "dat", "get", "wi", "sel")) {
+         boolean query = prefix.equals("wi") || prefix.equals("sel");
+         String right = query ? "" : " FROM pg_class";
+         String sql = (query ? "" : "SELECT ") + prefix + right;
+         for (int index = 0; ; index++) {
+            open(sql, right);
+            var rows = labels(true, null);
+            // Metadata rows may still arrive and move the templates: select by position only once the list is unchanged.
+            for (List<String> seen = List.of(); !rows.equals(seen); ) {
+               seen = rows;
+               Thread.sleep(800);
+               rows = visibleLabels().orElse(List.of());
+            }
+            var snippets = rows.stream().filter(row -> row.endsWith("Snippet") || row.endsWith("Query template")).toList();
+            if (index >= snippets.size()) break;
+            String row = snippets.get(index), body = row.substring(0, row.lastIndexOf("  ·  "));
+            for (int i = 0; i < rows.indexOf(row); i++) { xdo("key", "Down"); Thread.sleep(60); }
+            xdo("key", "Return");
+            Thread.sleep(700);
+            var expected = new StringBuilder();
+            var match = fields.matcher(body);
+            // A name that occurs twice is one linked field: typed once, mirrored, and Tab does not stop there again.
+            var filledNames = new java.util.LinkedHashMap<String, String>();
+            while (match.find()) {
+               String name = match.group().toLowerCase(Locale.ROOT);
+               if (!filledNames.containsKey(name)) {
+                  if (!filledNames.isEmpty()) xdo("key", "Tab");
+                  filledNames.put(name, "f" + filledNames.size());
+                  type(filledNames.get(name));
+               }
+               match.appendReplacement(expected, filledNames.get(name));
+            }
+            match.appendTail(expected);
+            xdo("key", "Escape");
+            Thread.sleep(700);
+            // With columns in scope a field shows its own proposal popup, which takes the first Escape.
+            if (addIns().stream().anyMatch(addIn -> ((com.sun.jdi.BooleanValue) get(addIn, "snippetSession")).value())) {
+               System.out.println("  still in linked editing after one Escape: " + body);
+               shot("second-escape");
+               xdo("key", "Escape");
+               Thread.sleep(700);
+            }
+            String want = (query ? "" : "SELECT ") + expected + right, filled = saved();
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            String undone = saved();
+            if (!filled.equalsIgnoreCase(want)) failed.add(body + " -> " + filled);
+            else if (!undone.equalsIgnoreCase(sql)) failed.add(body + " Undo -> " + undone);
+            else if (done.add(body.toUpperCase(Locale.ROOT))) System.out.println("  " + filled);
+         }
+         xdo("key", "Escape");
+      }
+      System.out.println("  templates verified: " + done.size());
+      if (!failed.isEmpty() || done.size() != Integer.getInteger("sqlghost.templates", 12))
+         throw new AssertionError(done.size() + " verified; failed: " + failed);
+   }
+
+   /** Types {@code sql} and leaves the caret before {@code right}. */
+   private static void open(String sql, String right) throws Exception {
+      clear();
+      type(sql);
+      for (int i = 0; i < right.length(); i++) xdo("key", "Left");
+      saved(); // lets the automatic suggestions of the typed text settle
+   }
+
+   /** #139: an upper-case prefix of a lower-case column gives one upper-case token, in the list and on acceptance. */
+   private static void typedCase() throws Exception {
+      // -Dsqlghost.seeded=true (MySQL, StarRocks, SQLite): sg_rows is created in the engine's own dialect beforehand.
+      if (!Boolean.getBoolean("sqlghost.seeded")) {
+         execute("DROP TABLE IF EXISTS sg_rows");
+         execute("CREATE TABLE sg_rows (amount numeric(10,2), dt date NOT NULL, flag boolean, "
+            + "doc jsonb, label text, PRIMARY KEY (dt)) PARTITION BY RANGE (dt)");
+      }
+      var labels = list("SELECT * FROM sg_rows WHERE AM", true, "AMOUNT");
+      if (!labels.getFirst().toLowerCase().startsWith("amount")) throw new AssertionError("#147 column first: " + labels);
+      expect(labels, "AMOUNT", "typed case");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().endsWith(" AMOUNT")) throw new AssertionError("inserted: " + saved());
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().endsWith(" AM")) throw new AssertionError("one Undo left: " + saved());
+      xdo("key", "Escape");
+   }
+
+   /** #140: leaves the column list of the partitioned table open for the screenshot. Run after VA-139. */
+   private static void typedRows() throws Exception {
+      expect(list("SELECT * FROM sg_rows WHERE ", true, "amount"), "amount", "columns");
+      Thread.sleep(4000);
+   }
+
+   /** #143: the explicit list answers while no FROM is written yet. */
+   private static void listBeforeFrom() throws Exception {
+      expect(list("SELECT cas", true, "Snippet"), "Snippet", "before FROM");
+      xdo("key", "Escape");
+      expect(list("SELECT a, cas", true, "Snippet"), "Snippet", "second select item");
+      xdo("key", "Escape");
+   }
+
+   /** #152: before any FROM, a column of an already queried table is listed and inserted bare. Needs sg_rows (VA-139). */
+   private static void columnsBeforeFrom() throws Exception {
+      execute("SELECT * FROM sg_rows");
+      expect(list("SELECT am", true, "sg_rows"), "amount  ·  sg_rows", "queried column before FROM");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().equalsIgnoreCase("SELECT amount")) throw new AssertionError("inserted: " + saved());
+      xdo("key", "Escape");
+   }
+
+   /**
+    * #175, #176, #178: after the plug-in has cached a table list, columns and row labels, DDL run in the editor is
+    * reflected: a created, renamed or dropped name is offered or no longer offered, and a changed column type is shown.
+    */
+   private static void freshAfterDdl() throws Exception {
+      execute("DROP TABLE IF EXISTS sg_ddl_one");
+      execute("DROP TABLE IF EXISTS sg_ddl_two");
+      execute("CREATE TABLE sg_ddl_one (alpha_old integer)");
+      expect(list("SELECT * FROM sg_ddl_", true, "sg_ddl_one"), "sg_ddl_one", "first table list");
+      var before = list("SELECT * FROM sg_ddl_one WHERE alp", true, "alpha_old");
+      expect(before, "alpha_old", "first column list");
+      Thread.sleep(2000); // row labels load after the list
+      System.out.println("  labels before: " + labels(false, "alpha_old"));
+      execute("ALTER TABLE sg_ddl_one RENAME COLUMN alpha_old TO alpha_new");
+      execute("ALTER TABLE sg_ddl_one ALTER COLUMN alpha_new TYPE text");
+      list("SELECT * FROM sg_ddl_one WHERE alp", true, "alpha_new");
+      Thread.sleep(2000);
+      var after = labels(false, "alpha_new");
+      System.out.println("  labels after: " + after);
+      if (after.stream().anyMatch(row -> row.contains("alpha_old"))) throw new AssertionError("renamed column still offered: " + after);
+      var row = after.stream().filter(label -> label.contains("alpha_new")).findFirst()
+         .orElseThrow(() -> new AssertionError("new column missing: " + after));
+      if (row.toLowerCase().contains("int")) throw new AssertionError("stale column type: " + row);
+      execute("CREATE TABLE sg_ddl_two (id integer)");
+      expect(list("SELECT * FROM sg_ddl_", true, "sg_ddl_two"), "sg_ddl_two", "created table");
+      execute("DROP TABLE sg_ddl_one");
+      var tables = list("SELECT * FROM sg_ddl_", true, "sg_ddl_two");
+      Thread.sleep(2000);
+      tables = labels(false, "sg_ddl_two");
+      if (tables.stream().anyMatch(label -> label.contains("sg_ddl_one"))) throw new AssertionError("dropped table still offered: " + tables);
+      execute("DROP TABLE sg_ddl_two");
+      System.out.println("  tables after drop: " + tables);
+   }
+
+   /** #142: fill the three linked fields, leave with Escape, and one Undo restores the typed text. */
+   private static void snippetUndo() throws Exception {
+      list("SELECT cas", true, "Snippet");
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(500);
+      type("alpha");
+      xdo("key", "Tab");
+      type("beta");
+      xdo("key", "Tab");
+      type("gamma");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String filled = saved();
+      if (!filled.equalsIgnoreCase("SELECT CASE WHEN alpha THEN beta ELSE gamma END")) throw new AssertionError("filled: " + filled);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      String undone = saved();
+      if (!undone.equalsIgnoreCase("SELECT cas")) throw new AssertionError("one Undo left: " + undone);
+      xdo("key", "ctrl+shift+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(filled)) throw new AssertionError("Redo: " + saved());
+   }
+
+   /** #120, #146: both surfaces and the keys of each. Needs sg_rows (VA-139). */
+   private static void bothSurfaces() throws Exception {
+      String columns = "SELECT * FROM sg_rows s WHERE s.";
+      both(columns + "am", "ount", "Tab", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Right", columns + "amount", columns + "am");
+      both(columns + "am", "ount", "Return", columns + "amount", columns + "am");
+      both("SELECT * FROM sg_r", "ows", "Tab", "SELECT * FROM sg_rows", "SELECT * FROM sg_r");
+      // Up/Down move the list only: the ghost stays, Enter takes the selected row, Tab the ghost.
+      both(columns + "d", null, "Down Tab", null, columns + "d");
+      both(columns + "d", null, "Down Return", null, columns + "d");
+      // Escape dismisses both and changes nothing.
+      list(columns + "am", false, "amount");
+      awaitGhost("'ount'");
+      xdo("key", "Escape");
+      Thread.sleep(1000);
+      if (!ghost().equals("none") || visibleLabels().isPresent()) throw new AssertionError("after Escape: " + ghost() + " " + visibleLabels());
+      if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("Escape edited: " + saved());
+      // The explicit list has the focus: Enter takes its row as one edit, Escape leaves neither surface.
+      for (String key : List.of("Return", "Escape")) {
+         list(columns + "am", true, "amount");
+         Thread.sleep(1500);
+         System.out.println("  explicit list with ghost " + ghost() + ", " + key);
+         xdo("key", key);
+         Thread.sleep(1000);
+         String want = columns + (key.equals("Return") ? "amount" : "am");
+         if (!saved().equalsIgnoreCase(want)) throw new AssertionError("explicit " + key + ": " + saved());
+         if (!ghost().equals("none") || key.equals("Escape") && visibleLabels().isPresent()) throw new AssertionError("explicit " + key + " left " + ghost() + " " + visibleLabels());
+         if (key.equals("Return")) {
+            xdo("key", "ctrl+z");
+            Thread.sleep(500);
+            if (!saved().equalsIgnoreCase(columns + "am")) throw new AssertionError("explicit one Undo: " + saved());
+         }
+      }
+      // #148: a name typed in full leaves Return to the editor.
+      list(columns + "amount", false, "amount");
+      Thread.sleep(1500);
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(800);
+      if (!saved().replace("\r", "").matches("(?i).*s\\.amount\n\\s*x")) throw new AssertionError("Return after a full name: " + saved().replace("\n", "\\n"));
+      xdo("key", "Escape");
+      // No suggestions: Tab, Down and Return are the editor's own.
+      clear();
+      xdo("key", "minus", "minus");
+      type(" note");
+      Thread.sleep(1500);
+      xdo("key", "Tab", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("-- note[\t ]+\n\\s*x")) throw new AssertionError("plain keys: " + saved().replace("\n", "\\n"));
+   }
+
+   // ----- #148: an automatic list never offers the name already typed in full -----
+
+   /** JDBC metadata calls since {@link #countJdbc()}: breakpoints that do not suspend anything. */
+   private static final java.util.concurrent.atomic.AtomicInteger JDBC = new java.util.concurrent.atomic.AtomicInteger();
+   private static int jdbcBreakpoints;
+   /** Full ranker invocations and provider executions since {@link #countEngine()}. */
+   private static final java.util.concurrent.atomic.AtomicInteger RANKINGS = new java.util.concurrent.atomic.AtomicInteger(),
+      PROVIDERS = new java.util.concurrent.atomic.AtomicInteger();
+   private static boolean engineCounted;
+
+   /** Non-suspending breakpoints on the full ranker and on the provider run; the classes are loaded once something was typed. */
+   private static void countEngine() {
+      if (engineCounted) return;
+      for (var entry : java.util.Map.of("dev.sqlghost.SharedRanker", "rank", "dev.sqlghost.RecommendationOrchestrator", "collect").entrySet())
+         for (var type : vm.classesByName(entry.getKey()))
+            for (var method : type.methodsByName(entry.getValue()))
+               if (method.location() != null) {
+                  var request = vm.eventRequestManager().createBreakpointRequest(method.location());
+                  request.putProperty("engine", entry.getValue());
+                  request.setSuspendPolicy(com.sun.jdi.request.EventRequest.SUSPEND_NONE);
+                  request.enable();
+                  engineCounted = true;
+               }
+      if (!engineCounted) throw new AssertionError("no ranker or provider method to count");
+   }
+
+   private static void countJdbc() {
+      if (jdbcBreakpoints > 0) return;
+      for (var type : vm.classesByName("org.postgresql.jdbc.PgDatabaseMetaData"))
+         for (var method : type.methods())
+            if (List.of("getColumns", "getPrimaryKeys", "getImportedKeys", "getIndexInfo", "getTables", "getSchemas").contains(method.name())
+                  && method.location() != null) {
+               var request = vm.eventRequestManager().createBreakpointRequest(method.location());
+               request.setSuspendPolicy(com.sun.jdi.request.EventRequest.SUSPEND_NONE);
+               request.enable();
+               jdbcBreakpoints++;
+            }
+      if (jdbcBreakpoints == 0) throw new AssertionError("no JDBC metadata method to count");
+      var events = new Thread(() -> {
+         try {
+            while (true) {
+               var set = vm.eventQueue().remove();
+               for (var event : set) if (event instanceof com.sun.jdi.event.BreakpointEvent hit) {
+                  Object kind = hit.request().getProperty("engine");
+                  if ("rank".equals(kind)) RANKINGS.incrementAndGet();
+                  else if ("collect".equals(kind)) PROVIDERS.incrementAndGet();
+                  else JDBC.incrementAndGet();
+               }
+               set.resume();
+            }
+         } catch (Exception stopped) {
+            // the VM was disposed
+         }
+      }, "jdbc-count");
+      events.setDaemon(true);
+      events.start();
+   }
+
+   private static long counter(String name) {
+      for (var type : vm.classesByName("dev.sqlghost.CompletionSession")) {
+         var field = type.fieldByName(name);
+         if (field != null && type.getValue(field) instanceof ObjectReference value && get(value, "value") instanceof com.sun.jdi.LongValue number)
+            return number.value();
+      }
+      return -1;
+   }
+
+   private static boolean noPicker() {
+      return addIns().stream().allMatch(addIn -> get(addIn, "picker") == null);
+   }
+
+   private static boolean rowNamed(List<String> rows, String name) {
+      return rows.stream().anyMatch(row -> row.split("  ·  ", 2)[0].equalsIgnoreCase(name));
+   }
+
+   /** Types one character at a time; returns the rows shown after each (empty when no list is open). */
+   private static List<List<String>> typeEach(String text, long gapMs) throws Exception {
+      var steps = new ArrayList<List<String>>();
+      for (char c : text.toCharArray()) {
+         xdo("type", "--delay", "35", "--", String.valueOf(c));
+         Thread.sleep(gapMs);
+         steps.add(visibleLabels().orElse(List.of()));
+      }
+      return steps;
+   }
+
+   /** The list closed within a few seconds of the last character and never came back for two seconds more. */
+   private static void closesAndStays(String what) throws Exception {
+      long start = System.nanoTime();
+      if (await(() -> noPicker() ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(3)) == null)
+         throw new AssertionError(what + ": the list is still open with " + visibleLabels());
+      System.out.println("  " + what + ": closed after " + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + " ms");
+      long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+      while (System.nanoTime() < end) {
+         if (!noPicker()) throw new AssertionError(what + ": the list reopened with " + visibleLabels());
+         Thread.sleep(50);
+      }
+   }
+
+   /** Total garbage collection time of the other Java processes in the container (DBeaver), for attributing a slow step. */
+   private static long gcMillis() throws Exception {
+      String bin = System.getProperty("java.home") + "/bin/";
+      double seconds = 0;
+      for (String pid : new String(new ProcessBuilder(bin + "jps", "-q").start().getInputStream().readAllBytes()).split("\\s+")) {
+         if (pid.isBlank() || Long.parseLong(pid) == ProcessHandle.current().pid()) continue;
+         var lines = new String(new ProcessBuilder(bin + "jstat", "-gc", pid).start().getInputStream().readAllBytes()).strip().split("\\n");
+         if (lines.length < 2) continue;
+         var names = lines[0].strip().split("\\s+");
+         var values = lines[1].strip().split("\\s+");
+         for (int i = 0; i < names.length; i++) if (names[i].equals("GCT")) seconds += Double.parseDouble(values[i]);
+      }
+      return Math.round(seconds * 1000);
+   }
+
+   private static long median(List<Long> values) {
+      var sorted = new ArrayList<>(values);
+      java.util.Collections.sort(sorted);
+      return sorted.get(sorted.size() / 2);
+   }
+
+   /**
+    * #148: the dismissal is the key's own edit handling. Per cycle: Backspace restores the name from the session, the last
+    * character closes the list again; read the in-process stamps of that edit and of the close (no probe round trip in them).
+    */
+   private static void closeLatency(int cycles) throws Exception {
+      countJdbc();
+      execute("DROP TABLE IF EXISTS sg148_lat");
+      execute("CREATE TABLE sg148_lat (id int)");
+      clear();
+      type("SELECT * FROM ");
+      typeEach("sg148_lat", 300);
+      closesAndStays("latency warm-up");
+      countEngine();
+      var edit = new ArrayList<Long>();
+      var cost = new ArrayList<Long>();
+      var back = new ArrayList<Long>();
+      var seen = new ArrayList<Long>();
+      var wall = new ArrayList<Long>();
+      var slow = new ArrayList<String>();
+      long generations = 0, analyses = 0, jdbc = 0, providers = 0, backRankings = 0, closeRankings = 0;
+      for (int i = 0; i < cycles; i++) {
+         final int cycle = i;
+         long g = counter("GENERATIONS"), a = counter("ANALYSES"), j = JDBC.get(), r = RANKINGS.get(), pr = PROVIDERS.get();
+         xdo("key", "BackSpace");
+         if (await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_lat")).orElse(null), TimeUnit.SECONDS.toNanos(4)) == null)
+            throw new AssertionError("cycle " + cycle + ": Backspace did not restore the name: " + visibleLabels());
+         Thread.sleep(400);
+         back.add(counter("EDIT_COST_NS"));
+         long afterBack = RANKINGS.get();
+         backRankings += afterBack - r;
+         long stamp = counter("EDIT_NS"), collected = gcMillis();
+         long wallStart = System.currentTimeMillis();
+         xdo("type", "--delay", "35", "--", "t");
+         long sent = System.nanoTime();
+         if (await(() -> noPicker() ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(3)) == null)
+            throw new AssertionError("cycle " + cycle + ": the list is still open with " + visibleLabels());
+         long observed = System.nanoTime() - sent;
+         long editedAt = counter("EDIT_NS"), closedAt = counter("CLOSE_NS");
+         if (editedAt == stamp) throw new AssertionError("cycle " + cycle + ": the edit handler did not run");
+         edit.add(closedAt - editedAt);
+         cost.add(counter("EDIT_COST_NS"));
+         if (closedAt - editedAt > TimeUnit.MILLISECONDS.toNanos(25))
+            slow.add(String.format("cycle %d: %.1f ms, garbage collection in that step %d ms", cycle, (closedAt - editedAt) / 1e6, gcMillis() - collected));
+         seen.add(observed);
+         wall.add(counter("CLOSE_WALL_MS") - wallStart);
+         generations += counter("GENERATIONS") - g; analyses += counter("ANALYSES") - a; jdbc += JDBC.get() - j;
+         closeRankings += RANKINGS.get() - afterBack; providers += PROVIDERS.get() - pr;
+      }
+      Thread.sleep(300);
+      long worst = java.util.Collections.max(edit), worstCost = java.util.Collections.max(cost);
+      System.out.printf("  close latency over %d cycles: edit->close median %.2f ms max %.2f ms; edit handler UI time median %.2f ms max %.2f ms;"
+         + " key send->close wall clock (incl. xdotool spawn and its 35 ms typing delay) median %d ms max %d ms; probe-observed (incl. JDI polling) median %d ms max %d ms%n",
+         cycles, median(edit) / 1e6, worst / 1e6, median(cost) / 1e6, worstCost / 1e6, median(wall), java.util.Collections.max(wall),
+         TimeUnit.NANOSECONDS.toMillis(median(seen)), TimeUnit.NANOSECONDS.toMillis(java.util.Collections.max(seen)));
+      System.out.printf("  Backspace restore, edit handler UI time median %.2f ms max %.2f ms%n", median(back) / 1e6, java.util.Collections.max(back) / 1e6);
+      System.out.printf("  rankings: Backspace step %d, closing key %d; generations +%d analyses +%d JDBC +%d providers +%d; steps over 25 ms %s%n",
+         backRankings, closeRankings, generations, analyses, jdbc, providers, slow);
+      // Fast cold typing: the whole name in one go, a list may or may not have had time to open; report the last close after the last edit.
+      var late = new ArrayList<String>();
+      for (int i = 0; i < 8; i++) {
+         clear();
+         Thread.sleep(500);
+         long wallStart = System.currentTimeMillis();
+         type("SELECT * FROM sg148_lat");
+         Thread.sleep(1500);
+         if (!noPicker()) throw new AssertionError("fast typing left the list open with " + visibleLabels());
+         long editedAt = counter("EDIT_NS"), closedAt = counter("CLOSE_NS");
+         late.add(closedAt >= editedAt ? String.format("%.1f ms after the last edit", (closedAt - editedAt) / 1e6) : "not open at the last edit");
+      }
+      System.out.println("  fast cold typing, last edit to close: " + late);
+      execute("DROP TABLE IF EXISTS sg148_lat");
+      if (generations != 0 || analyses != 0 || jdbc != 0 || backRankings != 0 || closeRankings != 0 || providers != 0)
+         throw new AssertionError("closing recomputed: generations +" + generations + " analyses +" + analyses + " JDBC +" + jdbc
+            + " rankings on Backspace +" + backRankings + ", on the closing key +" + closeRankings + " providers +" + providers);
+      if (worst < 0 || worst > TimeUnit.MILLISECONDS.toNanos(50))
+         throw new AssertionError("the list closed " + worst / 1e6 + " ms after the edit, more than 50 ms");
+   }
+
+   /** #148: automatic close at the last character, a longer name and a case-changing one kept, Backspace, manual list, keys. */
+   private static void noOpList() throws Exception {
+      countJdbc();
+      for (String name : List.of("sg148_solo", "sg148_arch_old", "sg148_arch", "\"Sg148Mixed\"")) execute("DROP TABLE IF EXISTS " + name);
+      execute("CREATE TABLE sg148_solo (id int, amount numeric, note text)");
+      execute("CREATE TABLE sg148_arch (id int)");
+      execute("CREATE TABLE sg148_arch_old (id int)");
+      execute("CREATE TABLE \"Sg148Mixed\" (id int)");
+      // 1. Table: open on the last-but-one character, closed at the last one, closed for good, Return is the editor's.
+      clear();
+      type("SELECT * FROM ");
+      var steps = typeEach("sg148_solo", 300);
+      var before = steps.get(steps.size() - 2);
+      if (!rowNamed(before, "sg148_solo")) throw new AssertionError("table before the last character: " + before);
+      closesAndStays("table");
+      // Backspace restores the candidates from the session: no new generation, no JDBC call.
+      long generations = counter("GENERATIONS"), jdbc = JDBC.get();
+      xdo("key", "BackSpace");
+      var restored = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_solo")).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (restored == null) throw new AssertionError("Backspace did not restore the table: " + visibleLabels());
+      Thread.sleep(800);
+      System.out.println("  Backspace: generations +" + (counter("GENERATIONS") - generations) + ", JDBC +" + (JDBC.get() - jdbc) + ", rows " + restored);
+      if (counter("GENERATIONS") != generations) throw new AssertionError("Backspace ranked again: +" + (counter("GENERATIONS") - generations));
+      if (JDBC.get() != jdbc) throw new AssertionError("Backspace asked the database: +" + (JDBC.get() - jdbc));
+      type("o");
+      closesAndStays("table retyped");
+      // The explicit list still offers everything, the name typed in full included.
+      xdo("key", "ctrl+alt+g");
+      var manual = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_solo")).orElse(null), WAIT);
+      if (manual == null) {
+         for (var addIn : addIns()) System.out.println("  no explicit list: picker=" + get(addIn, "picker") + " pickerContext=" + get(addIn, "pickerContext")
+            + " automatic=" + get(addIn, "automaticPicker") + " answered=" + get(addIn, "answered") + " spentList=" + get(addIn, "spentList")
+            + " dismissed=" + get(addIn, "dismissed") + " providerActive=" + get(addIn, "providerActive") + " text=" + saved());
+         throw new AssertionError("the explicit list lost the typed name: " + visibleLabels());
+      }
+      xdo("key", "Escape");
+      Thread.sleep(500);
+      // Return belongs to the editor once the list is gone.
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("(?is).*from sg148_solo\\s*\n\\s*x")) throw new AssertionError("Return after the name: " + saved().replace("\n", "\\n"));
+      // 2. A longer name stays; Return takes it and one Undo gives the typed text back.
+      clear();
+      type("SELECT * FROM ");
+      steps = typeEach("sg148_arch", 300);
+      var longer = await(() -> visibleLabels().filter(rows -> rowNamed(rows, "sg148_arch_old")).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (longer == null) throw new AssertionError("the longer name vanished: " + visibleLabels());
+      if (rowNamed(longer, "sg148_arch")) throw new AssertionError("the typed name is still a row: " + longer);
+      Thread.sleep(800);
+      if (visibleLabels().isEmpty()) throw new AssertionError("the list with the longer name closed");
+      xdo("key", "Return");
+      Thread.sleep(800);
+      if (!saved().toLowerCase().endsWith("from sg148_arch_old")) throw new AssertionError("longer name taken: " + saved());
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().toLowerCase().endsWith("from sg148_arch")) throw new AssertionError("one Undo: " + saved());
+      // 3. A column of an alias.
+      clear();
+      type("SELECT * FROM sg148_solo s WHERE s.");
+      steps = typeEach("amount", 300);
+      if (!rowNamed(steps.get(steps.size() - 2), "amount")) throw new AssertionError("column before the last character: " + steps.get(steps.size() - 2));
+      closesAndStays("column");
+      xdo("key", "Return");
+      type("y");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").matches("(?is).*s\\.amount\\s*\n\\s*y")) throw new AssertionError("Return after the column: " + saved().replace("\n", "\\n"));
+      // 4. An open quote with its auto-closed partner: accepting the name moves the caret past the closing quote, so the
+      // row is an edit, not a no-op. It stays, and Return takes it.
+      clear();
+      type("SELECT * FROM ");
+      typeEach("\"sg148_solo", 300);
+      var quoted = await(() -> visibleLabels().filter(rows -> rows.stream().anyMatch(row -> row.startsWith("\"sg148_solo\""))).orElse(null), TimeUnit.SECONDS.toNanos(4));
+      if (quoted == null) throw new AssertionError("the quoted name vanished: " + visibleLabels() + " " + saved());
+      Thread.sleep(1500);
+      if (visibleLabels().isEmpty()) throw new AssertionError("the list closed though accepting the name passes the closing quote");
+      xdo("key", "Return");
+      type("x");
+      Thread.sleep(500);
+      if (!saved().replace("\r", "").endsWith("\"sg148_solo\"x")) throw new AssertionError("the caret did not pass the closing quote: " + saved());
+      xdo("key", "Escape");
+      for (String name : List.of("sg148_solo", "sg148_arch_old", "sg148_arch", "\"Sg148Mixed\"")) execute("DROP TABLE IF EXISTS " + name);
+      // The dismissal is immediate and computes nothing.
+      closeLatency(30);
+   }
+
+   /** Opens the automatic list, requires the ghost beside it, presses the keys, then one Undo. */
+   private static void both(String sql, String suffix, String keys, String expected, String undone) throws Exception {
+      var labels = list(sql, false, "·");
+      String shown = awaitGhost(suffix == null ? null : "'" + suffix + "'");
+      String selected = labels.size() > 1 ? labels.get(1).split("  ·")[0] : "";
+      if (suffix == null && labels.size() < 2) throw new AssertionError("need two rows: " + labels);
+      if (suffix == null) System.out.println("  rows at open " + labels + ", with ghost " + visibleLabels());
+      for (String key : keys.split(" ")) {
+         xdo("key", key);
+         Thread.sleep(400);
+         if (key.equals("Down") && !ghost().equals(shown)) throw new AssertionError("ghost after Down: " + shown + " -> " + ghost());
+      }
+      Thread.sleep(600);
+      if (expected == null) expected = sql.substring(0, sql.length() - 1)
+         + (keys.endsWith("Tab") ? "d" + shown.substring(1, shown.length() - 1) : selected);
+      String text = saved();
+      if (!text.equalsIgnoreCase(expected)) throw new AssertionError(keys + " on [" + sql + "]: " + text + ", expected " + expected);
+      xdo("key", "ctrl+z");
+      Thread.sleep(500);
+      if (!saved().equalsIgnoreCase(undone)) throw new AssertionError("one Undo after " + keys + ": " + saved());
+      System.out.println("  " + keys + " [" + sql + "] ghost " + shown + " -> " + expected);
+      xdo("key", "Escape");
+   }
+
+   private static String awaitGhost(String expected) throws InterruptedException {
+      String found = await(() -> {
+         String now = ghost();
+         return visibleLabels().isPresent() && (expected == null ? !now.equals("none") : now.equals(expected)) ? now : null;
+      }, TimeUnit.SECONDS.toNanos(8));
+      if (found == null) throw new AssertionError("list " + visibleLabels() + " with ghost " + ghost() + ", expected " + expected);
+      return found;
+   }
+
+   private static String ghost() {
+      for (var addIn : addIns()) {
+         var preview = (ObjectReference) get(addIn, "preview");
+         if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
+      }
+      return "none";
+   }
+
+   /**
+    * Stateful analytical workload replay: one document, one connection, accumulated cache and history. Each step types
+    * more text and records what the user sees; nothing is asserted, the WL lines are the audit. Synthetic schema
+    * qa/acceptance/workload-starrocks.sql mirrors the shape of a real analyst's identifiers.
+    */
+   private static void workload() throws Exception {
+      String table = "QX_WVU_ZY_TSR_CRED_RHUB_REPORT";
+      // -Dsqlghost.keep=true: type at the end of the document already in the editor (large-document run).
+      if (Boolean.getBoolean("sqlghost.keep")) xdo("key", "ctrl+End");
+      else clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "select", "SEL", "SELECT");
+         step(r + "function", "ECT get_json_s", "get_json_string");
+         step(r + "parameters", "tring(", "get_json_string(");
+         type0("r.payload_body, '$.traceId') as traceId , r.*");
+         step(r + "from-keyword", " FR", "FROM");
+         step(r + "schema", "OM APP", "APPGWX");
+         step(r + "tables-of-schema", "GWX.", "QX_");
+         step(r + "fragment", "rhub", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         step(r + "two-fragments", "cred_rhub", table);
+         xdo("key", "--repeat", "9", "BackSpace");
+         step(r + "table-prefix", "QX_W", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(table + " r");
+         newline();
+         step(r + "alias-columns", "WHERE r.", "payload_body");
+         step(r + "dollar-column", "s$", "s$update_date");
+         step(r + "curdate", "update_date > cur", "curdate");
+         step(r + "interval", "date() - INTER", "INTERVAL");
+         step(r + "unit", "VAL 3 D", "DAY");
+         type0("AY");
+         newline();
+         step(r + "lower", "AND low", "lower");
+         step(r + "scoped-in-function", "er(r.", "payload_body");
+         step(r + "column", "pay", "payload_body");
+         step(r + "like", "load_body) LIK", "LIKE");
+         step(r + "like-value", "E ", "'");
+         type0("'%x%';");
+         execute0();
+         newline();
+         newline();
+         step(r + "second-select", "SELECT * FR", "FROM");
+         step(r + "repeat-table", "OM APPGWX.rhub", table);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(table + ";");
+         execute0();
+         newline();
+         newline();
+         step(r + "third-from", "SELECT * FROM APPGWX.QX", table);
+         xdo("key", "--repeat", "2", "BackSpace");
+         type0(table + " r");
+         newline();
+         step(r + "third-where", "WHERE r.", "s$update_date");
+         step(r + "third-curdate", "s$update_date > CUR", "curdate");
+         type0("DATE();");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      // A run is evidence only if every keystroke reached the editor and nothing was accepted.
+      long statements = document.lines().filter("SELECT * FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT;"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Holdout replay: other schema and SQL shapes than VA-WL; the plug-in is not tuned against it. */
+   private static void holdout() throws Exception {
+      String ledger = "order_item_ledger";
+      clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "select", "SEL", "SELECT");
+         type0("ECT c.region_code, ");
+         step(r + "aggregate", "SU", "sum");
+         type0("M(o.amount_net) AS total");
+         step(r + "from-keyword", " FR", "FROM");
+         step(r + "schema", "OM sho", "shopq");
+         step(r + "fragment", "pq.ledg", ledger);
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0(ledger + " o");
+         newline();
+         step(r + "join-keyword", "JOI", "JOIN");
+         step(r + "join-table", "N shopq.cust", "customer_dim");
+         type0("omer_dim c");
+         step(r + "on-keyword", " O", "ON");
+         step(r + "join-column", "N c.id = o.cust", "customer_id");
+         type0("omer_id");
+         newline();
+         step(r + "where-column", "WHERE o.crea", "created_at");
+         step(r + "date-function", "ted_at >= date_s", "date_sub");
+         type0("ub(now(), INTERVAL 7 DAY)");
+         newline();
+         step(r + "group", "GRO", "GROUP");
+         step(r + "group-column", "UP BY c.reg", "region_code");
+         type0("ion_code");
+         newline();
+         step(r + "order", "ORD", "ORDER");
+         step(r + "order-alias", "ER BY tot", "total");
+         step(r + "desc", "al DE", "DESC");
+         type0("SC;");
+         execute0();
+         newline();
+         newline();
+         step(r + "repeat-table", "SELECT count(*) FROM shopq.item_led", ledger);
+         xdo("key", "--repeat", "8", "BackSpace");
+         type0(ledger + " o");
+         newline();
+         step(r + "second-where", "WHERE o.chan", "channel_code");
+         type0("nel_code = 'web';");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      long statements = document.lines().filter("WHERE o.channel_code = 'web';"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Second holdout: CTE, subquery, CASE, HAVING and LIMIT over a mixed-case table; never tuned against. */
+   private static void holdout2() throws Exception {
+      clear();
+      for (int round = 1; round <= Integer.getInteger("sqlghost.rounds", 3); round++) {
+         String r = "r" + round + ".";
+         step(r + "with", "WIT", "WITH");
+         type0("H paid AS (");
+         xdo("key", "Delete"); // DBeaver auto-closes the bracket; the CTE body is typed before its ")"
+         newline();
+         step(r + "select", "SELE", "SELECT");
+         type0("CT e.dept_id, ");
+         step(r + "avg", "AV", "avg");
+         type0("G(e.base_salary) AS avg_pay");
+         newline();
+         step(r + "table-fragment", "FROM hrx.mast", "Employee_Master");
+         xdo("key", "--repeat", "4", "BackSpace");
+         type0("Employee_Master e");
+         newline();
+         step(r + "date-column", "WHERE e.hir", "hire_date");
+         type0("e_date < '2020-01-01'");
+         newline();
+         step(r + "group", "GROUP BY e.dep", "dept_id");
+         type0("t_id");
+         newline();
+         step(r + "having", "HAV", "HAVING");
+         step(r + "having-call", "ING cou", "count");
+         type0("nt(*) > 3)");
+         newline();
+         step(r + "main-select", "SELE", "SELECT");
+         type0("CT d.dept_name, p.");
+         step(r + "cte-column", "avg", "avg_pay");
+         type0("_pay,");
+         newline();
+         step(r + "case", "CAS", "CASE");
+         step(r + "when", "E WHE", "WHEN");
+         type0("N p.avg_pay > 100 THEN 'high' ");
+         step(r + "else", "ELS", "ELSE");
+         type0("E 'low' END AS band");
+         newline();
+         step(r + "from-cte", "FROM pai", "paid");
+         type0("d p");
+         newline();
+         step(r + "join-table", "JOIN hrx.dep", "department_ref");
+         type0("artment_ref d ");
+         step(r + "on-column", "ON d.id = p.dep", "dept_id");
+         type0("t_id");
+         newline();
+         step(r + "limit", "LIMI", "LIMIT");
+         type0("T 20;");
+         execute0();
+         newline();
+         newline();
+      }
+      String document = saved();
+      System.out.println("WL document\n" + document);
+      long statements = document.lines().filter("LIMIT 20;"::equals).count();
+      if (statements != Integer.getInteger("sqlghost.rounds", 3)) throw new AssertionError("replayed document is not the typed one");
+   }
+
+   /** Types text that is not a measured opportunity. */
+   /**
+    * #158, #152 contract B: execute once, move two lines down, type a related query in the same console; repeated after
+    * 0, 1, 2 and 5 executions. Uses the VA-WL fixture. For the restart cell run it, then {@code isolated.sh restart}, then
+    * run it again with -Dsqlghost.keep=true -Dsqlghost.restarted=true: nothing is executed before the measurement.
+    */
+   // Needs the StarRocks workload fixture (as VA-WL): on another database every execution fails and nothing is learned.
+   private static void learnOnce() throws Exception {
+      String from = " FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT r WHERE r.payload_status = 'ok' ";
+      boolean restarted = Boolean.getBoolean("sqlghost.restarted");
+      if (Boolean.getBoolean("sqlghost.keep")) xdo("key", "ctrl+End");
+      else clear();
+      var missed = new ArrayList<String>();
+      for (int runs = 0; runs <= (restarted ? 0 : 5); runs++) {
+         if (runs > 0) {
+            newline(); // the previous unfinished statement ends at its ";": start the executed one on its own line
+            newline();
+            type0("SELECT r.report_id" + from + "GROUP BY r.report_id;");
+            execute0();
+         }
+         newline();
+         newline();
+         if (runs == 3 || runs == 4) continue;
+         String id = restarted ? "restart." : "n" + runs + ".";
+         step(id + "select", "SEL", "SELECT");
+         step(id + "predicate", "ECT r.report_id FROM APPGWX.QX_WVU_ZY_TSR_CRED_RHUB_REPORT r WHERE r.", "payload_status");
+         step(id + "group", "payload_status = 'ok' GRO", "GROUP BY");
+         String shown = ghost();
+         // Only learned SQL can know which column this analyst groups by.
+         if ((runs > 0 || restarted) && !shown.contains("r.report_id")) missed.add(id + "group ghost=" + shown);
+         type0("UP BY r.report_id;"); // finished but never executed: it teaches nothing
+      }
+      System.out.println("VA-158 document\n" + saved());
+      if (!missed.isEmpty()) throw new AssertionError("learned continuation missing: " + missed);
+   }
+
+   private static void type0(String text) throws Exception {
+      xdo("type", "--delay", "35", "--", text);
+      Thread.sleep(150);
+   }
+
+   /** Enter belongs to the editor: close any list first, so it cannot accept a row. */
+   private static void newline() throws Exception {
+      if (editorAddIns != null && editorAddIns.stream().anyMatch(addIn -> get(addIn, "picker") != null || get(addIn, "preview") != null)) {
+         xdo("key", "Escape");
+         Thread.sleep(250);
+      }
+      xdo("key", "Return");
+      Thread.sleep(150);
+   }
+
+   private static void execute0() throws Exception {
+      xdo("key", "Escape");
+      Thread.sleep(250);
+      xdo("key", "ctrl+Return");
+      Thread.sleep(2500);
+   }
+
+   private static void step(String id, String text, String expected) throws Exception {
+      // One heap walk per step, before typing: each walk pauses the VM for hundreds of ms and would be timed as latency.
+      if (editorAddIns == null || editorAddIns.isEmpty()) editorAddIns = addIns();
+      var addIns = editorAddIns;
+      xdo("type", "--delay", "35", "--", text);
+      long start = System.nanoTime();
+      String needle = expected.toLowerCase(java.util.Locale.ROOT);
+      long listAt = -1, ghostAt = -1;
+      int rank = 0;
+      List<String> rows = List.of();
+      String inline = "none";
+      while (System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(Integer.getInteger("sqlghost.waitMs", 2500))) {
+         var shown = pluginRows(addIns);
+         rows = shown == null ? List.of() : shown;
+         inline = preview(addIns);
+         long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+         int found = rankOf(rows, needle);
+         // A call's "(" is answered by parameter information, which is neither a list row nor ghost text.
+         if (found == 0 && needle.endsWith("(") && addIns.stream().anyMatch(addIn -> get(addIn, "parameterCall") != null)) found = 1;
+         if (found > 0) {
+            if (listAt < 0) listAt = ms;
+            rank = found;
+         }
+         if (ghostAt < 0 && !inline.equals("none")) ghostAt = ms;
+         if (listAt >= 0 && ms - listAt > 400) break;
+         Thread.sleep(20);
+      }
+      if (rank == 0 && inline.equals("none") && Boolean.getBoolean("sqlghost.diag"))
+         for (var addIn : addIns) System.out.println("  miss " + id + " title=" + title() + " revision=" + get(addIn, "revision") + " picker=" + (get(addIn, "picker") != null)
+            + " pickerContext=" + (get(addIn, "pickerContext") != null) + " automatic=" + get(addIn, "automaticPicker") + " nativeAssist=" + get(addIn, "nativeAssistActive")
+            + " dismissed=" + (get(addIn, "dismissed") != null) + " parameterInfo=" + (get(addIn, "parameterCall") != null) + " text=" + saved().replace("\n", " / "));
+      System.out.println("WL\t" + id + "\ttyped=" + text + "\texpect=" + expected + "\trank=" + (listAt < 0 ? 0 : rank) + "\tlistMs=" + listAt
+         + "\tghostMs=" + ghostAt + "\tghost=" + inline.replace("\n", "\\n") + "\tlist=" + rows.stream().limit(5).toList());
+   }
+
+   private static List<ObjectReference> editorAddIns;
+
+   private static int rankOf(List<String> rows, String needle) {
+      for (int i = 0; i < rows.size(); i++) if (rows.get(i).toLowerCase(java.util.Locale.ROOT).contains(needle)) return i + 1;
+      return 0;
+   }
+
+   private static String preview(List<ObjectReference> addIns) {
+      for (var addIn : addIns) {
+         var preview = (ObjectReference) get(addIn, "preview");
+         if (preview != null) return "'" + ((StringReference) get((ObjectReference) get(preview, "choice"), "suffix")).value() + "'";
+      }
+      return "none";
+   }
+
+   // ----- #152, #182, #183: what DBeaver's real dialect offers at a caret. {word, text before the caret} -----
+
+   private static final String[][] POSTGRES_OFFERS = {
+      {"conflict", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') ON CONF"},
+      {"update", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') on conflict (product_id) do up"},
+      {"nothing", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') ON CONFLICT DO NO"},
+      {"excluded", "INSERT INTO sales.product (product_id, product_name) VALUES (1, 'x') on conflict (product_id) do update set product_name = excl"},
+      {"returning", "delete from sales.product where product_id = 1 retu"},
+      {"recursive", "WITH RECUR"},
+      {"recursive", "with re"},
+      {"filter", "SELECT customer_id, count(*) FIL"},
+      {"filter", "select sum(total_amount) filt"},
+      {"where", "SELECT customer_id, count(*) FILTER (WH"},
+      {"on", "SELECT DISTINCT O"},
+      {"lateral", "SELECT c.customer_id FROM sales.customer c CROSS JOIN LAT"},
+      {"over", "SELECT customer_id, row_number() ov"},
+      {"row_number", "SELECT customer_id, row_n"},
+      {"string_agg", "SELECT customer_id, string_a"},
+      {"array_agg", "SELECT customer_id, array_ag"},
+      {"ilike", "SELECT customer_id FROM sales.customer WHERE email ILI"},
+      {"nulls", "select order_id from sales.orders order by shipped_date nu"},
+      {"where", "SELECT order_id FROM sales.orders o w"},
+      {"group", "SELECT status, count(*) FROM sales.orders g"},
+      {"order", "SELECT order_id FROM sales.orders o WHERE o.total_amount > 0 o"},
+      {"limit", "SELECT order_id FROM sales.orders ORDER BY order_id l"},
+      {"join", "SELECT o.order_id FROM sales.orders o LEFT j"},
+      {"between", "SELECT order_id FROM sales.orders WHERE total_amount b"},
+      {"within", "SELECT customer_id, percentile_cont(0.5) with"},
+      {"matched", "MERGE INTO sales.product t USING sales.product s ON t.product_id = s.product_id WHEN mat"}};
+   private static final String[][] STARROCKS_OFFERS = {
+      {"qualify", "SELECT id FROM shopq.order_item_ledger QU"},
+      {"qualify", "SELECT id FROM shopq.order_item_ledger WHERE id > 0 qu"},
+      {"row_number", "SELECT id FROM shopq.order_item_ledger QUALIFY row_n"},
+      {"anti", "SELECT o.id FROM shopq.order_item_ledger o LEFT an"},
+      {"semi", "SELECT o.id FROM shopq.order_item_ledger o LEFT se"},
+      {"left", "SELECT o.id FROM shopq.order_item_ledger o le"},
+      {"sum", "SELECT channel_code, su"},
+      {"max_by", "SELECT channel_code, max_b"},
+      {"min_by", "SELECT channel_code, min_b"},
+      {"group_concat", "SELECT customer_id, group_c"},
+      {"approx_count_distinct", "SELECT channel_code, approx_co"},
+      {"percentile_approx", "SELECT channel_code, percentile_a"},
+      {"bitmap_union_count", "SELECT channel_code, bitmap_union_c"},
+      {"row_number", "SELECT id, row_n"},
+      {"get_json_string", "SELECT get_json_s"},
+      {"date_trunc", "SELECT date_t"},
+      {"lateral", "SELECT o.id FROM shopq.order_item_ledger o CROSS JOIN lat"},
+      {"unnest", "SELECT o.id FROM shopq.order_item_ledger o CROSS JOIN LATERAL un"},
+      {"where", "SELECT id FROM shopq.order_item_ledger o w"},
+      {"group", "SELECT channel_code, count(*) FROM shopq.order_item_ledger g"},
+      {"order", "SELECT id FROM shopq.order_item_ledger o WHERE o.amount_net > 0 o"},
+      {"limit", "SELECT id FROM shopq.order_item_ledger ORDER BY id l"},
+      {"join", "SELECT o.id FROM shopq.order_item_ledger o LEFT j"},
+      {"between", "SELECT id FROM shopq.order_item_ledger WHERE amount_net b"},
+      {"partition", "SELECT id FROM shopq.order_item_ledger part"},
+      {"nulls", "SELECT id FROM shopq.order_item_ledger ORDER BY id nu"}};
+
+   /** Words the connection's database rejects at the caret. */
+   private static String[][] forbidden() {
+      if (CONNECTION.contains("StarRocks")) return new String[][] {
+      {"qualify", "SELECT id FROM shopq.order_item_ledger WHERE qu"},
+      {"returning", "DELETE FROM shopq.order_item_ledger WHERE id = 1 retu"},
+      {"ilike", "SELECT id FROM shopq.order_item_ledger WHERE channel_code il"},
+      {"row_number", "SELECT id FROM shopq.order_item_ledger WHERE row_n"},
+      {"row_number", "SELECT id, count(*) FROM shopq.order_item_ledger GROUP BY id HAVING row_n"},
+      {"max_by", "SELECT id FROM shopq.order_item_ledger WHERE amount_net > 0, max_b"},
+      {"conflict", "INSERT INTO shopq.order_item_ledger (id) VALUES (1) ON conf"},
+      {"filter", "SELECT count(*) fil"},
+      {"recursive", "WITH recur"}};
+      if (CONNECTION.contains("MySQL")) return new String[][] {
+      {"conflict", "INSERT INTO sales.product (product_id) VALUES (1) ON conf"},
+      {"filter", "SELECT count(*) fil"},
+      {"on", "SELECT DISTINCT o"},
+      {"nulls", "SELECT order_id FROM sales.orders ORDER BY shipped_date nu"},
+      {"returning", "DELETE FROM sales.product WHERE product_id = 1 retu"},
+      {"qualify", "SELECT row_number() OVER (ORDER BY id) FROM shopq.order_item_ledger qu"},
+      {"anti", "SELECT o.id FROM shopq.order_item_ledger o LEFT an"}};
+      if (CONNECTION.contains("SQLite")) return new String[][] {
+      {"on", "SELECT DISTINCT o"},
+      {"qualify", "SELECT row_number() OVER (ORDER BY id) FROM shopq.order_item_ledger qu"}};
+      return new String[][] {
+      {"filter", "SELECT total_amount fil"},
+      {"filter", "SELECT lower(status) fil"},
+      {"recursive", "SELECT recur"},
+      {"lateral", "SELECT lat"},
+      {"row_number", "SELECT order_id FROM sales.orders WHERE row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY customer_id HAVING row_n"},
+      {"row_number", "SELECT count(*) FROM sales.orders GROUP BY customer_id, row_n"},
+      {"conflict", "SELECT order_id FROM sales.orders o JOIN sales.customer c ON conf"},
+      {"conflict", "UPDATE sales.product SET list_price = 1 ON conf"},
+      {"excluded", "SELECT order_id FROM sales.orders WHERE status = excl"},
+      {"nothing", "SELECT order_id FROM sales.orders WHERE status = noth"},
+      {"qualify", "SELECT order_id FROM sales.orders qu"}};
+   }
+
+   /**
+    * Types each case into the cleared editor and records the automatic suggestions, then the explicit request when no
+    * list opened ("explicit"). A word is offered when the inline text completes it or a list row names it.
+    */
+   private static void dialect(String kind, String[][] cases, boolean wanted) throws Exception {
+      var wrong = new ArrayList<String>();
+      for (String[] one : cases) {
+         String word = one[0], sql = one[1];
+         clear();
+         var addIns = addIns();
+         type0(sql);
+         Thread.sleep(1500);
+         String inline = preview(addIns);
+         var rows = pluginRows(addIns);
+         String how = "auto";
+         if (rows == null) {
+            xdo("key", "ctrl+alt+g");
+            Thread.sleep(2500);
+            rows = pluginRows(addIns);
+            how = "explicit";
+            if (inline.equals("none")) inline = preview(addIns);
+         }
+         if (rows == null) rows = List.of();
+         var named = java.util.regex.Pattern.compile("(?i)(?<![A-Za-z0-9_])" + word + "(?![A-Za-z0-9_])");
+         int rank = 0;
+         for (int i = 0; i < rows.size() && rank == 0; i++) if (named.matcher(rows.get(i).split("  ")[0]).find()) rank = i + 1;
+         var typed = java.util.regex.Pattern.compile("[A-Za-z0-9_]*$").matcher(sql);
+         typed.find();
+         boolean ghost = !inline.equals("none") && named.matcher((typed.group() + inline.substring(1, inline.length() - 1)).strip())
+            .lookingAt();
+         System.out.println("DIALECT\t" + kind + "\t" + word + "\toffered=" + (rank > 0 || ghost) + "\trank=" + rank + "\tghost="
+            + inline.replace("\n", "\\n") + "\t" + how + "\tsql=" + sql + "\tlist=" + rows.stream().limit(6).toList());
+         if ((rank > 0 || ghost) != wanted) wrong.add(word + " | " + sql);
+         xdo("key", "Escape");
+         Thread.sleep(200);
+      }
+      System.out.println("DIALECT " + kind + " " + (cases.length - wrong.size()) + "/" + cases.length + " as expected");
+      if (!wrong.isEmpty()) throw new AssertionError((wanted ? "not offered: " : "offered: ") + wrong);
+   }
+
+   /** #142: earlier history, cancelled fields, an edit outside the fields and two templates in a row. */
+   private static void snippetHistory() throws Exception {
+      // Left without typing: one Undo restores the prefix.
+      template("SELECT cas");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String skeleton = saved();
+      undo(1, "SELECT cas", "cancelled template");
+      // Two templates in a row on top of earlier typing: each Undo takes back one, older history stays.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String first = saved();
+      xdo("key", "Escape", "End");
+      type(", cas");
+      accept();
+      type("omega");
+      xdo("key", "Escape");
+      Thread.sleep(800);
+      String second = saved();
+      if (second.equals(first) || !second.contains("omega") || !second.contains("alpha")) throw new AssertionError("two templates: " + second);
+      undo(1, first + ", cas", "second template");
+      int steps = 0;
+      while (!saved().equalsIgnoreCase(first) && steps++ < 10) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(first)) throw new AssertionError("typing after the first template: " + saved());
+      undo(1, "SELECT cas", "first template");
+      steps = 0;
+      while (!saved().isEmpty() && steps++ < 20) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().isEmpty()) throw new AssertionError("older history lost: " + saved());
+      steps = 0;
+      while (!saved().equalsIgnoreCase(second) && steps++ < 30) { xdo("key", "ctrl+shift+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase(second)) throw new AssertionError("Redo of all: " + saved() + ", expected " + second);
+      System.out.println("  history kept through two templates: " + second);
+      // An edit outside the fields ends linked editing: nothing is rewritten, Undo walks back to the prefix.
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+Home");
+      type("x");
+      Thread.sleep(1000);
+      String edited = saved();
+      if (!edited.toLowerCase().startsWith("xselect case when alpha")) throw new AssertionError("outside edit: " + edited);
+      steps = 0;
+      while (!saved().equalsIgnoreCase("SELECT cas") && steps++ < 8) { xdo("key", "ctrl+z"); Thread.sleep(300); }
+      if (!saved().equalsIgnoreCase("SELECT cas")) throw new AssertionError("Undo after outside edit: " + saved());
+      System.out.println("  outside edit undone in " + steps + " steps; skeleton was " + skeleton);
+   }
+
+   /** #142: the editor is closed while linked editing is active. Run last: it closes the script. */
+   private static void snippetDisposal() throws Exception {
+      Path log = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.log");
+      long before = Files.size(log);
+      template("SELECT cas");
+      type("alpha");
+      xdo("key", "ctrl+w");
+      Thread.sleep(2000);
+      shot("closing");
+      if (title().contains("Save") || new ProcessBuilder("bash", "-c", "xdotool search --name '^Save' >/dev/null").start().waitFor() == 0) {
+         xdo("key", "Return");
+         Thread.sleep(2000);
+      }
+      String added = new String(java.util.Arrays.copyOfRange(Files.readAllBytes(log), (int) before, (int) Files.size(log)));
+      if (added.contains("dev.sqlghost") || added.contains("LinkedMode") || added.contains("Widget is disposed"))
+         throw new AssertionError("log after closing: " + added.substring(0, Math.min(1500, added.length())));
+      System.out.println("  closed in linked editing, title now: " + title());
+   }
+
+   private static void template(String sql) throws Exception {
+      list(sql, true, "Snippet");
+      accept0();
+   }
+
+   private static void accept() throws Exception {
+      labels(true, "Snippet");
+      accept0();
+   }
+
+   private static void accept0() throws Exception {
+      type("snippet");
+      Thread.sleep(500);
+      xdo("key", "Return");
+      Thread.sleep(600);
+   }
+
+   private static void undo(int times, String expected, String what) throws Exception {
+      for (int i = 0; i < times; i++) { xdo("key", "ctrl+z"); Thread.sleep(500); }
+      if (!saved().equalsIgnoreCase(expected)) throw new AssertionError("one Undo of the " + what + ": " + saved() + ", expected " + expected);
    }
 
    /** VA-05 (#68): a schema after 120 others, then its relation. */
@@ -850,6 +1972,54 @@ public final class IsolatedAcceptanceProbe {
       optIn(datasource, false);
    }
 
+   /**
+    * #157, installed, PostgreSQL with DBeaver's separate metadata connection (see qa/acceptance/role-isolation.sh): names
+    * and SQL learned as the login are not offered after SET ROLE in the editor session, and come back after RESET ROLE.
+    */
+   private static void roleSwitch() throws Exception {
+      String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
+      var match = java.util.regex.Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"Isolated PostgreSQL\"").matcher(sources);
+      if (!match.find()) throw new AssertionError("no Isolated PostgreSQL datasource");
+      String datasource = match.group(1);
+      optIn(datasource, true);
+      var rows = list("SELECT * FROM sales.idx_role", true, "idx_role_probe");
+      pick(rows, "idx_role_probe");
+      Thread.sleep(1000);
+      // Only learned SQL can know which column follows ORDER BY.
+      execute("SELECT zz_role_marker FROM sales.idx_role_probe ORDER BY zz_role_marker;");
+      String typed = "SELECT zz_role_marker FROM sales.idx_role_probe ORD";
+      list(typed, false);
+      Thread.sleep(1500);
+      step("login is offered its own SQL", ghost().contains("zz_role_marker"), ghost());
+      execute("SET ROLE sg_restricted;");
+      rows = list("SELECT * FROM sales.idx_role", true);
+      step("no saved name for another role", rows.stream().noneMatch(row -> row.contains("Saved name")), rows);
+      rows = list(typed, false);
+      Thread.sleep(1500);
+      step("login's SQL not offered to the role", !ghost().contains("zz_role_marker"), rows + " ghost=" + ghost());
+      execute("RESET ROLE;");
+      rows = list(typed, false);
+      Thread.sleep(1500);
+      step("login's SQL back after RESET ROLE", ghost().contains("zz_role_marker"), rows + " ghost=" + ghost());
+      // #170: what the server's role is after each script follows from PostgreSQL's transaction rules.
+      roleAfter(typed, false, "BEGIN;", "SET LOCAL ROLE sg_restricted;");
+      roleAfter(typed, true, "COMMIT;");
+      roleAfter(typed, false, "SET ROLE sg_restricted;", "BEGIN;", "RESET ROLE;", "ROLLBACK;");
+      roleAfter(typed, true, "RESET ROLE;");
+      roleAfter(typed, false, "SELECT set_config('role', 'sg_restricted', false);");
+      roleAfter(typed, true, "RESET ROLE;");
+      optIn(datasource, false);
+      clear();
+   }
+
+   private static void roleAfter(String typed, boolean login, String... script) throws Exception {
+      for (String sql : script) execute(sql);
+      var rows = list(typed, false);
+      Thread.sleep(1500);
+      step("login's SQL " + (login ? "offered" : "not offered") + " after " + String.join(" ", script),
+         ghost().contains("zz_role_marker") == login, rows + " ghost=" + ghost());
+   }
+
    /** #87: prepares the prototype arm: opted in, identified, and one accepted table admitted (index not empty). */
    private static void prototypeArm() throws Exception {
       String sources = Files.readString(SCRIPT.getParent().getParent().getParent().resolve("General/.dbeaver/data-sources.json"));
@@ -941,6 +2111,107 @@ public final class IsolatedAcceptanceProbe {
       System.out.println("bound: " + title());
    }
 
+   // ----- #187: history recording off captures nothing -----
+
+   /**
+    * Recording off through the plug-in's real preference store: an executed statement, a typed ";", an accepted ghost and
+    * a dismissed ghost leave every learned store and both history files as they were. The same actions with recording
+    * on change them, so the check cannot pass on a dead path.
+    */
+   private static void recordingOff() throws Exception {
+      var wrong = new ArrayList<String>();
+      try {
+         for (boolean record : new boolean[] {false, true}) {
+            record(record);
+            for (String action : List.of("execute", "typed;", "accept", "dismiss")) {
+               clear();
+               var before = learned();
+               switch (action) {
+                  case "execute" -> execute("SELECT o.order_id FROM sales.orders o JOIN sales.customer c ON o.customer_id = c.customer_id"
+                     + " WHERE o.status = 'zq187" + record + "'");
+                  case "typed;" -> type("SELECT c.customer_id FROM sales.customer c;");
+                  default -> {
+                     // Escape records a dismissal only for a ghost without a list: a list takes the key first.
+                     boolean accept = action.equals("accept");
+                     type(accept ? "SELECT * FROM sales.ord" : "SEL");
+                     if (await(() -> ghost().equals("none") || !accept && visibleLabels().isPresent() ? null : Boolean.TRUE, WAIT) == null)
+                        throw new AssertionError("no ghost to " + action + ": ghost " + ghost() + ", list " + visibleLabels());
+                     xdo("key", accept ? "Tab" : "Escape");
+                  }
+               }
+               Thread.sleep(7000); // both history files are saved every 5 s
+               var after = learned();
+               var changed = after.keySet().stream().filter(store -> !after.get(store).equals(before.get(store))).toList();
+               System.out.println("  recording " + (record ? "on" : "off") + ", " + action + ": changed " + changed);
+               if (!record) changed.forEach(store -> System.out.println("    " + store + ": " + before.get(store) + " -> " + after.get(store)));
+               if (record == changed.isEmpty()) wrong.add((record ? "on, nothing captured by " : "off, captured by ") + action + " " + changed);
+               if (record && action.equals("dismiss") && !after.get("ux feedback").contains("DISMISSED"))
+                  wrong.add("on, Escape recorded no dismissal: " + after.get("ux feedback"));
+            }
+         }
+      } finally {
+         record(true);
+      }
+      if (!wrong.isEmpty()) throw new AssertionError("recording " + wrong);
+   }
+
+   private static void record(boolean on) throws Exception {
+      var ui = uiThread();
+      try {
+         var type = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.GhostPreferences").get(0);
+         var store = (ObjectReference) type.getValue(type.fieldByName("STORE"));
+         var set = store.referenceType().methodsByName("setValue", "(Ljava/lang/String;Z)V").get(0);
+         store.invokeMethod(ui, set, List.of(vm.mirrorOf("recordHistory"), vm.mirrorOf(on)), 0);
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+   }
+
+   /** A fingerprint of everything learned from the user: both history files and the in-memory stores behind them. */
+   private static java.util.Map<String, String> learned() throws Exception {
+      var capture = (com.sun.jdi.ClassType) vm.classesByName("dev.sqlghost.HistoryCapture").get(0);
+      var history = (ObjectReference) capture.getValue(capture.fieldByName("HISTORY"));
+      var feedback = (ObjectReference) capture.getValue(capture.fieldByName("FEEDBACK"));
+      var graph = (ObjectReference) capture.getValue(capture.fieldByName("GRAPH"));
+      var result = new java.util.LinkedHashMap<String, String>();
+      Path state = SCRIPT.getParent().getParent().getParent().resolve(".metadata/.plugins/dev.sqlghost.dbeaver");
+      for (String name : List.of("learned-sql.tsv", "prediction-history.tsv")) {
+         Path file = state.resolve(name);
+         result.put(name, Files.exists(file) ? Files.readString(file) : "");
+      }
+      result.put("line history", String.valueOf(get(history, "revision")));
+      result.put("journal ids", table((ObjectReference) get((ObjectReference) get(feedback, "sessionIds"), "map")).stream()
+         .map(entry -> String.valueOf(get(entry, "key"))).sorted().toList().toString());
+      result.put("pending acceptance", linked((ObjectReference) get(feedback, "pending")).stream()
+         .map(entry -> String.valueOf(get((ObjectReference) get(entry, "value"), "sql"))).toList().toString());
+      result.put("ux feedback", linked((ObjectReference) get(feedback, "interactionCounts")).stream()
+         .flatMap(connection -> table((ObjectReference) get(connection, "value")).stream())
+         .map(count -> get((ObjectReference) get(count, "key"), "name") + "=" + get((ObjectReference) get(count, "value"), "value"))
+         .sorted().toList().toString());
+      // Metadata lookups add catalogs of verified tables and reorder the map: count only the statements learned from.
+      result.put("observed joins", linked((ObjectReference) get(graph, "catalogs")).stream()
+         .map(entry -> ((com.sun.jdi.DoubleValue) get((ObjectReference) get(entry, "value"), "completed")).value())
+         .filter(completed -> completed > 0).sorted().toList().toString());
+      return result;
+   }
+
+   /** The entries of a LinkedHashMap, read from its fields. */
+   private static List<ObjectReference> linked(ObjectReference map) {
+      var result = new ArrayList<ObjectReference>();
+      for (var node = (ObjectReference) get(map, "head"); node != null; node = (ObjectReference) get(node, "after")) result.add(node);
+      return result;
+   }
+
+   /** The entries of a HashMap (also of a HashSet's map). */
+   private static List<ObjectReference> table(ObjectReference map) {
+      var result = new ArrayList<ObjectReference>();
+      if (!(get(map, "table") instanceof ArrayReference buckets)) return result;
+      for (var bucket : buckets.getValues())
+         for (var node = (ObjectReference) bucket; node != null; node = (ObjectReference) get(node, "next")) result.add(node);
+      return result;
+   }
+
    private static String title() {
       try {
          var process = new ProcessBuilder("xdotool", "getactivewindow", "getwindowname").redirectErrorStream(true).start();
@@ -963,7 +2234,12 @@ public final class IsolatedAcceptanceProbe {
    }
 
    private static void clear() throws Exception {
-      xdo("key", "Escape", "ctrl+a", "BackSpace");
+      // Escape closes a focused list asynchronously: keys sent in the same burst can still reach the closing popup, so
+      // wait for the list to be gone and the workbench to be the active window before editing (cause of the empty list).
+      xdo("key", "Escape");
+      await(() -> addIns().stream().allMatch(addIn -> get(addIn, "picker") == null) && title().contains("DBeaver") ? Boolean.TRUE : null,
+         TimeUnit.SECONDS.toNanos(5));
+      xdo("key", "ctrl+a", "BackSpace");
       Thread.sleep(300);
    }
 
@@ -997,6 +2273,13 @@ public final class IsolatedAcceptanceProbe {
       if (shown == null && request) {
          if (last[0].isEmpty()) xdo("key", "ctrl+alt+g");
          shown = await(ready, WAIT);
+         // An explicit request that shows nothing: record what the add-in held at that moment.
+         if (shown == null && last[0].isEmpty()) {
+            shot("no-list");
+            for (var addIn : addIns()) System.out.println("  no list: title=" + title() + " revision=" + get(addIn, "revision") + " providerActive="
+               + get(addIn, "providerActive") + " enabled=" + get(addIn, "enabled") + " dismissed=" + get(addIn, "dismissed") + " picker=" + get(addIn, "picker")
+               + " pickerContext=" + get(addIn, "pickerContext") + " nativeAssist=" + get(addIn, "nativeAssistActive") + " text=" + saved());
+         }
       }
       return shown == null ? last[0] : shown;
    }
@@ -1005,6 +2288,9 @@ public final class IsolatedAcceptanceProbe {
       for (var addIn : addIns()) {
          var picker = (ObjectReference) get(addIn, "picker");
          if (picker == null) continue;
+         // #186: rows exist before the popup is shown and active; a key sent then is lost in the focus change, as it would be for a user.
+         var ready = get(picker, "ready");
+         if (ready != null && !ready.toString().equals("true")) continue;
          var visible = (ObjectReference) get(picker, "visible");
          if (visible == null) continue;
          var labels = values(visible).stream().map(ObjectReference.class::cast)
@@ -1076,6 +2362,346 @@ public final class IsolatedAcceptanceProbe {
          Thread.sleep(50);
       } while (System.nanoTime() < end);
       return null;
+   }
+
+   // ----- #189: native editing commands while multiline Ghost Text is visible -----
+
+   private static final String[] STATEMENT = {"SELECT o.order_id, o.customer_id, o.status, o.total_amount", "FROM sales.orders o",
+      "WHERE o.total_amount > 0", "AND o.status = 'shipped'", "ORDER BY o.order_id;"};
+
+   /** What the editor widget shows for one add-in: the document text and StyledText's own line bookkeeping. */
+   private record Layout(String text, int docLines, int widgetLines, String indents, int caret, int reserved, int reservedPixels, boolean preview) {
+      @Override public String toString() {
+         return "lines doc=" + docLines + " widget=" + widgetLines + " indents=[" + indents + "] caret=" + caret + " reserved=" + reserved + "/"
+            + reservedPixels + " preview=" + preview + " head=" + text.substring(0, Math.min(150, text.length())).replace("\n", "\\n");
+      }
+      boolean sound() {
+         String want = reserved >= 0 ? reserved + ":" + reservedPixels : "";
+         return docLines == widgetLines && indents.equals(want) && (preview || reserved < 0);
+      }
+   }
+
+   private static List<ObjectReference> liveAddIns() {
+      return addIns().stream().filter(addIn -> {
+         var widget = (ObjectReference) get(addIn, "widget");
+         return widget != null && (((com.sun.jdi.IntegerValue) get(widget, "state")).value() & 1) == 0 && get(widget, "renderer") != null;
+      }).toList();
+   }
+
+   private static Layout layout(ObjectReference addIn) {
+      var widget = (ObjectReference) get(addIn, "widget");
+      var renderer = (ObjectReference) get(widget, "renderer");
+      var adapter = (ObjectReference) get(widget, "content");
+      var document = (ObjectReference) get(adapter, "fDocument");
+      String text = documentText(document);
+      // A projection viewer shows a projection of the master document: without folding both read the same.
+      if (text == null && get(document, "fMasterDocument") instanceof ObjectReference master) text = documentText(master);
+      int rows = ((com.sun.jdi.IntegerValue) get(renderer, "lineCount")).value();
+      var infos = (ArrayReference) get(renderer, "lines");
+      var indents = new StringBuilder();
+      for (int i = 0; infos != null && i < Math.min(rows, infos.length()); i++) {
+         var info = (ObjectReference) infos.getValue(i);
+         int indent = info == null ? 0 : ((com.sun.jdi.IntegerValue) get(info, "verticalIndent")).value();
+         if (indent != 0) indents.append(indents.length() == 0 ? "" : ",").append(i).append(':').append(indent);
+      }
+      int caret = ((ArrayReference) get(widget, "caretOffsets")).getValues().stream().mapToInt(v -> ((com.sun.jdi.IntegerValue) v).value()).findFirst().orElse(-1);
+      return new Layout(text, text.split("\n", -1).length, rows, indents.toString(), caret,
+         ((com.sun.jdi.IntegerValue) get(addIn, "reservedLine")).value(), ((com.sun.jdi.IntegerValue) get(addIn, "reservedPixels")).value(),
+         get(addIn, "preview") != null);
+   }
+
+   private static void lines(String... lines) throws Exception {
+      for (int i = 0; i < lines.length; i++) {
+         if (i > 0) xdo("key", "Escape", "Return");
+         xdo("type", "--delay", "35", "--", lines[i]);
+         Thread.sleep(250);
+      }
+   }
+
+   /** A native command, how to send it, and what the document must be afterwards. Offsets are of the text before it. */
+   private record Command(String name, String[] keys, java.util.function.Function<Edit, List<String>> expected, List<String> carets) { }
+
+   /** The document before a command: its text, the caret, the start and end of the caret line. */
+   private record Edit(String text, int caret) {
+      int lineStart() { return text.lastIndexOf('\n', caret - 1) + 1; }
+      int lineEnd() { int end = text.indexOf('\n', caret); return end < 0 ? text.length() : end; }
+      String without(int from, int to) { return text.substring(0, from) + text.substring(to); }
+   }
+
+   private static final String PASTE = "pasted_one\npasted_two\npasted_three\n";
+
+   private static List<Command> commands() {
+      return List.of(
+         new Command("delete-line", new String[] {"ctrl+d"}, e -> {
+            var allowed = new ArrayList<>(List.of(e.without(e.lineStart(), Math.min(e.lineEnd() + 1, e.text().length()))));
+            if (e.lineEnd() == e.text().length() && e.lineStart() > 0) allowed.add(e.without(e.lineStart() - 1, e.lineEnd()));
+            return allowed;
+         }, List.of("*")),
+         new Command("backspace", new String[] {"BackSpace"}, e -> List.of(e.without(e.caret() - 1, e.caret())), List.of("-1")),
+         new Command("delete", new String[] {"Delete"}, e -> List.of(e.caret() < e.text().length() ? e.without(e.caret(), e.caret() + 1) : e.text()), List.of("0")),
+         new Command("cut-selection", new String[] {"shift+Home", "ctrl+x"}, e -> List.of(e.without(e.lineStart(), e.caret())), List.of("*")),
+         new Command("delete-selection", new String[] {"shift+Up", "Delete"}, e -> {
+            int previous = e.text().lastIndexOf('\n', e.lineStart() - 2) + 1;
+            return List.of(e.without(previous + Math.min(e.caret() - e.lineStart(), e.lineStart() - 1 - previous), e.caret()));
+         }, List.of("*")),
+         new Command("paste-multiline", new String[] {"ctrl+v"}, e -> List.of(e.text().substring(0, e.caret()) + PASTE + e.text().substring(e.caret())), List.of("*")),
+         new Command("undo-redo", new String[] {"ctrl+z", "ctrl+shift+z"}, e -> List.of(e.text()), List.of("0")),
+         new Command("delete-line-undo", new String[] {"ctrl+d", "ctrl+z"}, e -> List.of(e.text()), List.of("*")),
+         new Command("delete-line-undo-redo", new String[] {"ctrl+d", "ctrl+z", "ctrl+shift+z"}, e -> {
+            var allowed = new ArrayList<>(List.of(e.without(e.lineStart(), Math.min(e.lineEnd() + 1, e.text().length()))));
+            if (e.lineEnd() == e.text().length() && e.lineStart() > 0) allowed.add(e.without(e.lineStart() - 1, e.lineEnd()));
+            return allowed;
+         }, List.of("*")),
+         new Command("caret-up", new String[] {"Up"}, e -> List.of(e.text()), List.of("*")),
+         new Command("caret-home", new String[] {"Home"}, e -> List.of(e.text()), List.of("*")),
+         new Command("caret-end-of-document", new String[] {"ctrl+End"}, e -> List.of(e.text()), List.of("*")),
+         new Command("editor-switch", new String[] {"ctrl+bracketright", "@switch", "ctrl+w", "@switch"}, e -> List.of(e.text()), List.of("0")));
+   }
+
+   /** Typed statement start, one multiline ghost visible at the end of its second line, in a long document or alone. */
+   private static final String[] PROJECTION = {"SELECT p.order_id,", "p.customer_id,", "p.status,", "p.total_amount", "FROM sales.orders p"};
+
+   /** Typed statement start, one multiline ghost visible: "end" and "middle" of a long document, or inside a SELECT list. */
+   private static Layout arrange(String mode, boolean dropdown) throws Exception {
+      clear();
+      if (mode.equals("middle")) {
+         lines("SELECT 1;\n".repeat(41).split("\n"));
+         xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+      }
+      if (mode.equals("projection")) {
+         // The user's scenario: an existing query, the caret between two projection expressions, the rest of the query below.
+         xdo("key", "Return");
+         lines("p.created_at,", "p.updated_at", PROJECTION[4], "WHERE p.total_amount > 0;");
+         xdo("key", "Escape", "ctrl+Home");
+         lines(PROJECTION[0], PROJECTION[1].substring(0, 4));
+      } else if (dropdown) lines(STATEMENT[0], STATEMENT[1], STATEMENT[2], "AND o.st");
+      else lines(STATEMENT[0], STATEMENT[1], "WH");
+      boolean list = dropdown;
+      String shown = await(() -> ghost().contains("\n") && (mode.equals("projection") || visibleLabels().isPresent() == list) ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+      step("VA-189 " + mode + (dropdown ? "+dropdown" : "") + " precondition: multiline ghost" + (dropdown ? " beside the list" : mode.equals("projection") ? "" : " alone")
+         + " is shown", shown != null, shown == null ? ghost() + " " + visibleLabels() : visibleLabels().isPresent() ? "list open" : "");
+      Thread.sleep(500);
+      return active();
+   }
+
+   private static void setClipboard(String text) throws Exception {
+      new ProcessBuilder("bash", "-c", "printf '%s' \"$1\" | xclip -selection clipboard -i >/dev/null 2>&1", "bash", text).start().waitFor();
+   }
+
+   private static Layout active() throws Exception {
+      var layouts = liveAddIns().stream().map(IsolatedAcceptanceProbe::layout).toList();
+      // The focused editor holds the typed statement; other open scripts are empty.
+      return layouts.stream().filter(l -> l.text().length() > 0).findFirst().orElse(layouts.get(0));
+   }
+
+   /** Every open editor: the widget agrees with its document (line count, no leftover room) and with the add-in. */
+   private static void sound(String what) {
+      for (var addIn : liveAddIns()) {
+         var found = layout(addIn);
+         step("VA-189 " + what + ": no phantom line", found.sound(), found);
+      }
+   }
+
+   private static void phantomLine() throws Exception {
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(STATEMENT);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(PROJECTION);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+      for (String mode : List.of("middle", "end", "projection")) {
+         for (boolean dropdown : List.of(false, true)) {
+            if (mode.equals("projection") && dropdown) continue;
+            for (var command : commands()) {
+               String id = mode + (dropdown ? "+dropdown " : " ") + command.name();
+               if (!id.contains(System.getProperty("sqlghost.only", ""))) continue;
+               int executed0 = passed.size() + failures.size(), failed0 = failures.size();
+               if (command.name().equals("paste-multiline")) setClipboard(PASTE);
+               var before = arrange(mode, dropdown);
+               sound(id + " before");
+               shot("va189-" + id.replace(' ', '-') + "-1-before");
+               var edit = new Edit(before.text(), before.caret());
+               for (String key : command.keys()) {
+                  if (key.equals("@switch")) { Thread.sleep(2500); sound(id + " switched"); }
+                  else xdo("key", key);
+                  Thread.sleep(700);
+               }
+               Thread.sleep(800);
+               shot("va189-" + id.replace(' ', '-') + "-2-after");
+               sound(id);
+               var after = active();
+               var allowed = command.expected().apply(edit);
+               String shownText = after.text().replace("\n", "\\n");
+               step("VA-189 " + id + ": the document is exactly what the command does", allowed.contains(after.text()), shownText.substring(0, Math.min(200, shownText.length())));
+               if (command.carets().contains("-1")) step("VA-189 " + id + ": caret", after.caret() == before.caret() - 1, after.caret());
+               if (command.carets().contains("0")) step("VA-189 " + id + ": caret", after.caret() == before.caret(), after.caret() + " expected " + before.caret());
+               if (command.name().equals("caret-home")) step("VA-189 " + id + ": caret", after.caret() == edit.lineStart(), after.caret());
+               if (command.name().equals("caret-end-of-document")) step("VA-189 " + id + ": caret", after.caret() == after.text().length(), after.caret());
+               // A new ghost renders and is accepted normally after the command, at the top of the document where a
+               // multiline ghost has room below its line (at the bottom of a long document it is cut to one line by design).
+               xdo("key", "Escape", "ctrl+Home", "Return", "Return", "Up", "Up");
+               lines(STATEMENT[0], STATEMENT[1], "WH");
+               String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+               step("VA-189 " + id + ": a new multiline ghost renders", shown != null, ghost());
+               sound(id + " new ghost");
+               var typed = active();
+               xdo("key", "Tab");
+               Thread.sleep(1200);
+               var accepted = active();
+               String want = typed.text().substring(0, typed.caret()) + (shown == null ? "" : shown.substring(1, shown.length() - 1)) + typed.text().substring(typed.caret());
+               step("VA-189 " + id + ": Tab accepts the new ghost", shown != null && accepted.text().equalsIgnoreCase(want),
+                  "expected " + want.substring(0, Math.min(want.length(), 160)).replace("\n", "\\n") + " got " + accepted.text().substring(0, Math.min(accepted.text().length(), 160)).replace("\n", "\\n"));
+               sound(id + " accepted");
+               // Caret navigation across the former ghost position: two lines down from the top, then the line start.
+               xdo("key", "ctrl+Home", "Down", "Down", "Home");
+               Thread.sleep(300);
+               var moved = active();
+               int line2 = accepted.text().indexOf('\n', accepted.text().indexOf('\n') + 1) + 1;
+               step("VA-189 " + id + ": caret navigation after the cycle", moved.caret() == line2, moved.caret() + " expected " + line2);
+               int executed = passed.size() + failures.size() - executed0, failed = failures.size() - failed0;
+               System.out.println("COMBO " + id + " executed=" + executed + " passed=" + (executed - failed) + " failed=" + failed);
+            }
+         }
+      }
+   }
+
+   private static ObjectReference editorAddIn() {
+      return liveAddIns().stream().max(java.util.Comparator.comparingInt(a -> ((com.sun.jdi.IntegerValue) get((ObjectReference) get((ObjectReference) get(a, "widget"), "renderer"), "lineCount")).value())).orElseThrow();
+   }
+
+   private static int widgetLines(ObjectReference addIn) {
+      return ((com.sun.jdi.IntegerValue) get((ObjectReference) get((ObjectReference) get(addIn, "widget"), "renderer"), "lineCount")).value();
+   }
+
+   /** Non-zero vertical indents of the first {@code n} lines, "line:pixels,..." (cheap in a huge document). */
+   private static String headIndents(ObjectReference addIn, int n) {
+      var infos = (ArrayReference) get((ObjectReference) get((ObjectReference) get(addIn, "widget"), "renderer"), "lines");
+      var out = new StringBuilder();
+      if (infos == null) return "";
+      var values = infos.getValues(0, Math.min(n, infos.length()));
+      for (int i = 0; i < values.size(); i++) {
+         var info = (ObjectReference) values.get(i);
+         int indent = info == null ? 0 : ((com.sun.jdi.IntegerValue) get(info, "verticalIndent")).value();
+         if (indent != 0) out.append(out.length() == 0 ? "" : ",").append(i).append(':').append(indent);
+      }
+      return out.toString();
+   }
+
+   private static int reservedLineOf(ObjectReference addIn) {
+      return ((com.sun.jdi.IntegerValue) get(addIn, "reservedLine")).value();
+   }
+
+   private static void learnStatement() throws Exception {
+      for (int i = 0; i < 3; i++) {
+         clear();
+         lines(STATEMENT);
+         xdo("key", "Escape", "ctrl+a", "ctrl+Return");
+         Thread.sleep(2500);
+      }
+   }
+
+   /**
+    * #189: host-owned vertical indents on other lines (one exactly the size of the reservation) survive Delete Line and
+    * Undo untouched, and repeated create / invalidate / accept cycles leave no residue.
+    */
+   private static void hostLayoutAndCycles() throws Exception {
+      learnStatement();
+      clear();
+      lines("SELECT 1;\n".repeat(41).split("\n"));
+      xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+      var ui = uiThread();
+      int px;
+      try {
+         var widget = (ObjectReference) get(editorAddIn(), "widget");
+         px = ((com.sun.jdi.IntegerValue) call(ui, widget, "getLineHeight")).value();
+         for (int line : new int[] {12, 22}) call(ui, widget, "setLineVerticalIndent", vm.mirrorOf(line), vm.mirrorOf(px));
+         call(ui, widget, "setLineVerticalIndent", vm.mirrorOf(32), vm.mirrorOf(5));
+      } finally {
+         ui.resume();
+         vm.resume();
+      }
+      lines(STATEMENT[0], STATEMENT[1], "WH");
+      String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+      step("VA-189H precondition: multiline ghost shown with host indents around", shown != null, ghost());
+      var before = layout(editorAddIn());
+      step("VA-189H host indents and the reservation are all present", before.indents().equals("3:" + px + ",14:" + px + ",24:" + px + ",34:5"), before.indents());
+      xdo("key", "ctrl+d");
+      Thread.sleep(1200);
+      var deleted = layout(editorAddIn());
+      step("VA-189H Delete Line: only the host's three indents remain, moved up with their lines",
+         deleted.indents().equals("13:" + px + ",23:" + px + ",33:5") && deleted.docLines() == deleted.widgetLines(), deleted);
+      xdo("key", "ctrl+z");
+      Thread.sleep(1200);
+      var undone = layout(editorAddIn());
+      step("VA-189H Undo: the host's indents are back with their lines and the document is as before",
+         (undone.indents().equals("14:" + px + ",24:" + px + ",34:5") || undone.indents().equals("3:" + px + ",14:" + px + ",24:" + px + ",34:5"))
+            && undone.text().equals(before.text()), undone);
+      shot("va189h-host");
+      // Repeated creation, invalidation and acceptance on one document.
+      clear();
+      lines("SELECT 1;\n".repeat(41).split("\n"));
+      for (int cycle = 0; cycle < 8; cycle++) {
+         xdo("key", "Escape", "ctrl+Home", "Return", "Up");
+         lines(STATEMENT[0], STATEMENT[1], "WH");
+         String ghost = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(10));
+         var shownNow = layout(editorAddIn());
+         step("VA-189H cycle " + cycle + ": ghost shown with its room", ghost != null && shownNow.sound() && shownNow.reserved() >= 0, shownNow);
+         xdo("key", cycle % 2 == 0 ? "ctrl+d" : "Tab");
+         Thread.sleep(1000);
+         var done = layout(editorAddIn());
+         step("VA-189H cycle " + cycle + (cycle % 2 == 0 ? " Delete Line" : " accept") + ": no residue", done.sound() && done.reserved() < 0 && done.indents().isEmpty(), done);
+         // Remove what the cycle left at the top so that every cycle starts on the same document.
+         int extra = done.docLines() - 41;
+         xdo("key", "ctrl+Home");
+         for (int i = 0; i < extra; i++) xdo("key", "shift+Down");
+         if (extra > 0) xdo("key", "Delete");
+         Thread.sleep(500);
+      }
+   }
+
+   /** #189: cleanup after Delete Line costs the same in 10k, 30k and 100k-line documents. */
+   private static void largeDocuments() throws Exception {
+      learnStatement();
+      for (int size : java.util.Arrays.stream(System.getProperty("sqlghost.sizes", "10000,30000").split(",")).mapToInt(Integer::parseInt).toArray()) {
+         Files.writeString(Path.of("/tmp/va189.txt"), "SELECT 1;\n".repeat(size));
+         new ProcessBuilder("bash", "-c", "xclip -selection clipboard -i </tmp/va189.txt >/dev/null 2>&1").start().waitFor();
+         clear();
+         xdo("key", "ctrl+v");
+         if (await(() -> widgetLines(editorAddIn()) >= size ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(120)) == null)
+            throw new AssertionError(size + ": paste did not finish, " + widgetLines(editorAddIn()) + " lines");
+         Thread.sleep(2000);
+         // Control: the same Delete Line without Ghost Text.
+         xdo("key", "Escape", "ctrl+Home", "Down", "Down");
+         Thread.sleep(500);
+         var addIn = editorAddIn();
+         int rows = widgetLines(addIn);
+         long start = System.nanoTime();
+         xdo("key", "ctrl+d");
+         if (await(() -> widgetLines(editorAddIn()) == rows - 1 ? Boolean.TRUE : null, TimeUnit.SECONDS.toNanos(60)) == null) throw new AssertionError("control Delete Line");
+         double control = (System.nanoTime() - start) / 1e6;
+         // With a multiline ghost and its reserved room on the next line.
+         xdo("key", "ctrl+Home", "Return", "Up");
+         lines(STATEMENT[0], STATEMENT[1], "WH");
+         String shown = await(() -> ghost().contains("\n") ? ghost() : null, TimeUnit.SECONDS.toNanos(45));
+         addIn = editorAddIn();
+         step("VA-189L " + size + " precondition: multiline ghost with room", shown != null && reservedLineOf(addIn) >= 0, ghost() + " reserved=" + reservedLineOf(addIn));
+         int rowsWith = widgetLines(addIn);
+         start = System.nanoTime();
+         xdo("key", "ctrl+d");
+         var finalAddIn = addIn;
+         boolean clean = await(() -> widgetLines(finalAddIn) == rowsWith - 1 && reservedLineOf(finalAddIn) < 0 && headIndents(finalAddIn, 80).isEmpty() ? Boolean.TRUE : null,
+            TimeUnit.SECONDS.toNanos(60)) != null;
+         double withGhost = (System.nanoTime() - start) / 1e6;
+         step("VA-189L " + size + ": Delete Line with the ghost leaves no residue", clean, headIndents(addIn, 80) + " reserved=" + reservedLineOf(addIn));
+         System.out.printf("LARGE %d lines: Delete Line without ghost %.0f ms, with multiline ghost %.0f ms, difference %.0f ms%n", size, control, withGhost, withGhost - control);
+         step("VA-189L " + size + ": the ghost adds no document-size-dependent cost (difference under 300 ms)", withGhost - control < 300, withGhost - control);
+      }
    }
 
    private static void xdo(String... args) throws Exception {

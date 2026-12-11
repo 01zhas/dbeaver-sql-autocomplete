@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
  * ended without an error, then commit, rollback, autocommit and context open/close. Unexecuted or failed DDL is never
  * seen.</li>
  * <li>It runs no SQL, keeps nothing on disk, and holds each context weakly.</li>
+ * <li>Typed transaction control counts like DBeaver's own. After a procedure call or a DO block, which may drop
+ * anything, every relation of the session is forgotten.</li>
  * <li>Without autocommit, a new relation is visible to its session until rollback. A rollback forgets every relation
  * created since the last commit. ON COMMIT DROP relations are forgotten on commit, and are never kept under autocommit.</li>
  * <li>Anything it cannot read exactly (a quoted mixed-case name, LIKE, a column after ALTER) is left out rather than
@@ -41,7 +43,8 @@ final class TempRelations {
    private static final Pattern CREATE_PERMANENT = Pattern.compile("(?is)CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:UNLOGGED\\s+)?"
       + "(TABLE|VIEW)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")(?=[\\s(;]|$)");
    private static final Pattern IF_NOT_EXISTS = Pattern.compile("(?is)\\bIF\\s+NOT\\s+EXISTS\\b");
-   private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(.+?)\\s*(?:\\b(?:CASCADE|RESTRICT)\\b\\s*)?;?\\s*$");
+   private static final Pattern DROP = Pattern.compile("(?is)DROP\\s+(?:TEMPORARY\\s+)?(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(.+?)\\s*(?:\\b(?:CASCADE|RESTRICT)\\b\\s*)?;?\\s*$");
+   private static final Pattern DROP_SCHEMA = Pattern.compile("(?is)DROP\\s+(?:SCHEMA|DATABASE)\\s+(?:IF\\s+EXISTS\\s+)?(" + IDENT + ").*");
    private static final Pattern ALTER = Pattern.compile("(?is)ALTER\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(?:(" + IDENT + ")\\s*\\.\\s*)?(" + IDENT + ")");
    private static final Pattern SET_SCHEMA = Pattern.compile("(?is).*\\bSET\\s+SCHEMA\\s+(" + IDENT + ")\\s*;?\\s*");
    private static final Pattern RENAME_TABLE = Pattern.compile("(?is)RENAME\\s+TABLE\\s+(.+?)\\s*;?\\s*");
@@ -56,6 +59,8 @@ final class TempRelations {
       final Map<String, Relation> pending = new LinkedHashMap<>();
       /** Committed entries a still open transaction dropped or renamed: removed on commit, kept on rollback. */
       final java.util.Set<String> touched = new java.util.HashSet<>();
+      /** A typed BEGIN or SAVEPOINT; a failed statement while changes were pending. */
+      boolean begun, failed;
    }
 
    private final Map<Object, Session> sessions = Collections.synchronizedMap(new WeakHashMap<>());
@@ -77,10 +82,77 @@ final class TempRelations {
    /** {@code autoCommit} is asked only for a statement that creates a temporary relation. */
    void executed(Object context, String sql, java.util.function.BooleanSupplier autoCommitState, String activeSchema) {
       if (context == null || sql == null) return;
+      for (String statement : Principals.statements(sql))
+         if (!control(context, statement)) apply(context, statement, autoCommitState, activeSchema);
+   }
+
+   /** Typed transaction control and statements that drop relations without naming them; true when it was one. */
+   private boolean control(Object context, String sql) {
+      String text = LEADING.matcher(sql).replaceFirst("").strip();
+      List<String> words = List.of(text.toUpperCase(Locale.ROOT).split("[\\s;(]+", 8));
+      switch (words.get(0)) {
+         case "BEGIN", "SAVEPOINT" -> begin(context);
+         case "START" -> {
+            if (!words.contains("TRANSACTION")) return false;
+            begin(context);
+         }
+         case "COMMIT", "END", "ROLLBACK", "ABORT" -> {
+            if (words.get(0).equals("COMMIT") || words.get(0).equals("END")) committed(context);
+            else rolledBack(context);
+            if (words.contains("TO") || words.contains("CHAIN") && !words.contains("NO")) begin(context);
+         }
+         case "DISCARD" -> {
+            if (words.contains("ALL") || words.contains("TEMP") || words.contains("TEMPORARY")) synchronized (sessions) {
+               Session session = sessions.get(context);
+               if (session != null) {
+                  session.committed.values().removeIf(relation -> !relation.permanent());
+                  session.pending.values().removeIf(relation -> !relation.permanent());
+               }
+            }
+         }
+         case "CALL", "DO" -> forgetAll(context, null);
+         case "DROP" -> {
+            Matcher schema = DROP_SCHEMA.matcher(text);
+            if (!schema.matches()) return false;
+            forgetAll(context, unquote(schema.group(1)));
+         }
+         default -> { return false; }
+      }
+      return true;
+   }
+
+   private void begin(Object context) {
+      synchronized (sessions) {
+         sessions.computeIfAbsent(context, ignored -> new Session()).begun = true;
+      }
+   }
+
+   /** Forgets every relation, or those that are or may be in {@code schema} (MySQL drops temporary ones with it). */
+   private void forgetAll(Object context, String schema) {
+      synchronized (sessions) {
+         Session session = sessions.get(context);
+         if (session == null) return;
+         for (var map : List.of(session.committed, session.pending))
+            map.values().removeIf(relation -> schema == null
+               || !relation.permanent() || relation.schema() == null || relation.schema().equalsIgnoreCase(schema));
+      }
+   }
+
+   /** A failed statement: PostgreSQL then turns the transaction's commit into a rollback. */
+   void failed(Object context) {
+      synchronized (sessions) {
+         Session session = sessions.get(context);
+         if (session != null && (!session.pending.isEmpty() || !session.touched.isEmpty())) session.failed = true;
+      }
+   }
+
+   private void apply(Object context, String sql, java.util.function.BooleanSupplier statementAutoCommit, String activeSchema) {
       String text = LEADING.matcher(sql).replaceFirst("");
       Relation created = parseCreate(text);
       if (created == null) created = parsePermanent(text, clock.getAsLong(), activeSchema);
       synchronized (sessions) {
+         Session open = sessions.get(context);
+         java.util.function.BooleanSupplier autoCommitState = open != null && open.begun ? () -> false : statementAutoCommit;
          if (created != null) {
             boolean autoCommit = autoCommitState.getAsBoolean();
             if (autoCommit && created.dropOnCommit()) return;
@@ -195,6 +267,11 @@ final class TempRelations {
       synchronized (sessions) {
          Session session = sessions.get(context);
          if (session == null) return;
+         if (session.failed) {
+            rolledBack(context);
+            return;
+         }
+         session.begun = false;
          for (String key : session.touched) session.committed.remove(key);
          session.touched.clear();
          for (var entry : session.pending.entrySet())
@@ -212,6 +289,7 @@ final class TempRelations {
             for (String key : session.touched) session.committed.remove(key);
             session.pending.clear();
             session.touched.clear();
+            session.begun = session.failed = false;
          }
       }
    }

@@ -27,6 +27,12 @@ final class SuggestionPicker extends PopupDialog {
    private final Runnable onClose;
    private final DBCExecutionContext context;
    private final boolean automatic;
+   /**
+    * #186: true once the list is on screen and, when it takes the keyboard, active. Rows exist earlier (the add-in fills
+    * the list before it opens the shell), but a key sent in between goes to the editor window just before the focus
+    * moves away and is dropped (traced: a Return sent between the first rows and the popup's activation never reached SWT).
+    */
+   private volatile boolean ready;
    private Composite area, side, columnPart;
    private List<CompletionChoices.Choice> choices, visible;
    private Table rows;
@@ -40,7 +46,7 @@ final class SuggestionPicker extends PopupDialog {
    private int stickyWidth;
    private final java.util.Set<Integer> truncated = new java.util.HashSet<>();
    private ColumnInspector.SampleRequest sampleRequest;
-   private boolean loading, suspended;
+   private boolean loading, suspended, navigated, chosen, arrived, stale = true;
    private volatile int selectionRevision;
    private int sampleRevision;
    private ColumnInspector.Info info;
@@ -53,8 +59,8 @@ final class SuggestionPicker extends PopupDialog {
    }
 
    /** Kind of a candidate, shown as its icon. */
-   enum Kind { SCHEMA, TABLE, VIEW, COLUMN, PRIMARY_KEY, FOREIGN_KEY, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
-      ARGUMENT, JOIN, OTHER }
+   enum Kind { SCHEMA, TABLE, VIEW, COLUMN, ALIAS, FUNCTION, KEYWORD, HISTORY, TEXT, NUMBER, DATE, BOOLEAN, NULL, LIST,
+      ARGUMENT, JOIN, BINARY, JSON, XML, UUID, OTHER }
 
    /** Display model of one row; {@code matchStart..matchEnd} is the part of {@code name} the user already typed. */
    record Row(String name, String meta, Kind kind, int matchStart, int matchEnd) {}
@@ -81,10 +87,15 @@ final class SuggestionPicker extends PopupDialog {
          if (data.typeName().toUpperCase(Locale.ROOT).contains("VIEW")) kind = Kind.VIEW;
          if (!data.typeName().isBlank()) meta = data.typeName().toLowerCase(Locale.ROOT);
       } else if (choice.column() != null && data != null) {
-         if (data.text().contains("\nPrimary key")) kind = Kind.PRIMARY_KEY;
-         else if (data.text().contains("\nForeign key → ")) kind = Kind.FOREIGN_KEY;
-         if (!data.typeName().isBlank()) meta = data.typeName();
+         // #140: the icon is the data type's; keys, index and partition evidence are words beside the type.
+         if (!data.typeName().isBlank()) {
+            meta = data.typeName();
+            kind = typeKind(data.type(), data.typeName(), kind);
+         }
+         if (data.text().contains("\nPrimary key")) meta += "  ·  PK";
+         if (data.text().contains("\nForeign key → ")) meta += "  ·  FK";
          if (ColumnInspector.leadingIndex(data.text())) meta += "  ·  indexed";
+         if (data.text().contains("\nPartition key")) meta += "  ·  partition key";
       }
       int start = 0, end = 0;
       String lower = name.toLowerCase(Locale.ROOT);
@@ -101,6 +112,30 @@ final class SuggestionPicker extends PopupDialog {
          }
       }
       return new Row(name, meta, kind, start, end);
+   }
+
+   /** The kind of a column's data type, from the declared name first (drivers map some types to VARCHAR or OTHER). */
+   static Kind typeKind(int type, String typeName, Kind unknown) {
+      String name = typeName.toUpperCase(Locale.ROOT);
+      if (name.startsWith("_") || name.endsWith("[]") || name.startsWith("ARRAY")) return Kind.LIST;
+      if (name.startsWith("JSON")) return Kind.JSON;
+      if (name.equals("UUID")) return Kind.UUID;
+      if (name.equals("XML")) return Kind.XML;
+      if (name.startsWith("BOOL")) return Kind.BOOLEAN;
+      if (name.startsWith("DATE") || name.startsWith("TIME") || name.startsWith("INTERVAL")) return Kind.DATE;
+      return switch (type) {
+         case java.sql.Types.BOOLEAN, java.sql.Types.BIT -> Kind.BOOLEAN;
+         case java.sql.Types.TINYINT, java.sql.Types.SMALLINT, java.sql.Types.INTEGER, java.sql.Types.BIGINT, java.sql.Types.REAL,
+              java.sql.Types.FLOAT, java.sql.Types.DOUBLE, java.sql.Types.NUMERIC, java.sql.Types.DECIMAL -> Kind.NUMBER;
+         case java.sql.Types.CHAR, java.sql.Types.VARCHAR, java.sql.Types.LONGVARCHAR, java.sql.Types.NCHAR, java.sql.Types.NVARCHAR,
+              java.sql.Types.LONGNVARCHAR, java.sql.Types.CLOB, java.sql.Types.NCLOB -> Kind.TEXT;
+         case java.sql.Types.DATE, java.sql.Types.TIME, java.sql.Types.TIMESTAMP, java.sql.Types.TIME_WITH_TIMEZONE,
+              java.sql.Types.TIMESTAMP_WITH_TIMEZONE -> Kind.DATE;
+         case java.sql.Types.BINARY, java.sql.Types.VARBINARY, java.sql.Types.LONGVARBINARY, java.sql.Types.BLOB -> Kind.BINARY;
+         case java.sql.Types.ARRAY -> Kind.LIST;
+         case java.sql.Types.SQLXML -> Kind.XML;
+         default -> unknown;
+      };
    }
 
    private static Kind valueKind(String value) {
@@ -184,9 +219,10 @@ final class SuggestionPicker extends PopupDialog {
       GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1); statusData.horizontalIndent = PAD; status.setLayoutData(statusData);
       status.setForeground(secondary);
       filter.addModifyListener(e -> { refresh(); preload(); });
+      getShell().addListener(automatic ? SWT.Show : SWT.Activate, e -> ready = true);
       filter.addListener(SWT.DefaultSelection, e -> acceptSelection());
       rows.addListener(SWT.DefaultSelection, e -> acceptSelection());
-      rows.addListener(SWT.Selection, e -> showDetails());
+      rows.addListener(SWT.Selection, e -> { navigated = chosen = true; showDetails(); });
       for (Control control : new Control[]{filter, rows}) {
          control.addListener(SWT.Traverse, e -> {
             if (e.detail == SWT.TRAVERSE_TAB_PREVIOUS) e.doit = !loadSamples();
@@ -232,7 +268,8 @@ final class SuggestionPicker extends PopupDialog {
       x += ICON + GAP;
       Font regular = rows.getFont();
       gc.setFont(regular);
-      String meta = ellipsize(gc, row.meta(), Math.max(0, (right - x) * 2 / 5));
+      // #140: a short name leaves its room to the type and key words, which otherwise keep two fifths of the row.
+      String meta = ellipsize(gc, row.meta(), Math.max(0, Math.max((right - x) * 2 / 5, right - x - META_GAP - width(gc, row))));
       int metaWidth = meta.isEmpty() ? 0 : gc.textExtent(meta).x;
       int nameLimit = right - x - (metaWidth == 0 ? 0 : metaWidth + META_GAP);
       String name = row.name();
@@ -302,8 +339,10 @@ final class SuggestionPicker extends PopupDialog {
                case TABLE -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE;
                case VIEW -> org.jkiss.dbeaver.model.DBIcon.TREE_VIEW;
                case COLUMN -> org.jkiss.dbeaver.model.DBIcon.TREE_COLUMN;
-               case PRIMARY_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_UNIQUE_KEY;
-               case FOREIGN_KEY -> org.jkiss.dbeaver.model.DBIcon.TREE_FOREIGN_KEY;
+               case BINARY -> org.jkiss.dbeaver.model.DBIcon.TYPE_BINARY;
+               case JSON -> org.jkiss.dbeaver.model.DBIcon.TYPE_JSON;
+               case XML -> org.jkiss.dbeaver.model.DBIcon.TYPE_XML;
+               case UUID -> org.jkiss.dbeaver.model.DBIcon.TYPE_UUID;
                case ALIAS -> org.jkiss.dbeaver.model.DBIcon.TREE_TABLE_ALIAS;
                case FUNCTION -> org.jkiss.dbeaver.model.DBIcon.TREE_FUNCTION;
                case KEYWORD -> org.jkiss.dbeaver.ui.UIIcon.SQL_SCRIPT;
@@ -399,21 +438,39 @@ final class SuggestionPicker extends PopupDialog {
       return getShell().computeSize(SWT.DEFAULT, SWT.DEFAULT, true);
    }
    void update(List<CompletionChoices.Choice> choices, boolean loading) {
+      // #168: once the user is stepping through the rows, late results must not move them. Typing resets this.
+      if (navigated && !suspended) choices = CompletionChoices.keepOrder(this.choices, choices);
       if (!this.choices.equals(choices) || this.loading != loading || suspended) {
          suspended = false;
+         arrived = !CompletionChoices.keepSelection(this.choices, choices, chosen);
          this.choices = choices; this.loading = loading;
-         if (rows != null && !rows.isDisposed()) { refresh(); preload(); }
+         if (rows != null && !rows.isDisposed()) { refresh(); if (!narrowing) preload(); }
       }
    }
+   /** #172: the same list for a longer or shorter word, in place: no loading state, no new details for the same row. */
+   void narrow(List<CompletionChoices.Choice> rows) {
+      navigated = false;
+      // A preload already running for these rows goes on; restarting it would ask for the same details again.
+      narrowing = rows.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
+         .allMatch(ref -> ref == null || preloading.contains(ref) || HistoryCapture.INSPECTOR.cachedInfo(context, ref) != null);
+      try { update(rows, false); } finally { narrowing = false; }
+   }
+   private boolean narrowing;
+   private List<ColumnInspector.Ref> preloading = List.of();
+   /** The rows on screen, or null while they are stale. */
+   List<CompletionChoices.Choice> shown() { return suspended ? null : choices; }
    void suspend() {
+      stale = true;
       suspended = true;
+      navigated = false;
       selectionRevision++; preloadRevision++;
       cancelSample(); info = null;
       if (samples != null && !samples.isDisposed()) samples.setEnabled(false);
       if (details != null && !details.isDisposed()) setDetails("Updating suggestions…");
       if (status != null && !status.isDisposed()) status.setText("Updating suggestions…");
    }
-   public boolean close() { cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
+   boolean ready() { return ready; }
+   public boolean close() { ready = false; cancelSample(); selectionRevision++; preloadRevision++; boolean closed = super.close(); if (closed) onClose.run(); return closed; }
    private CompletionChoices.Choice selected() {
       int i = rows.getSelectionIndex(); return visible != null && i >= 0 && i < visible.size() ? visible.get(i) : null;
    }
@@ -442,8 +499,9 @@ final class SuggestionPicker extends PopupDialog {
             TableItem item = rows.getItem(i);
             if (!label.equals(item.getText())) item.setText(label);
          }
-         int index = CompletionChoices.selectionIndex(visible, previous);
-         if (previous != null && !visible.contains(previous)) {
+         int index = CompletionChoices.selectionIndex(visible, arrived ? null : previous);
+         boolean late = arrived; arrived = false;
+         if (!late && previous != null && !visible.contains(previous)) {
             for (int i = 0; i < visible.size(); i++) {
                var candidate = visible.get(i);
                if (candidate.label().equals(previous.label()) && java.util.Objects.equals(candidate.column(), previous.column())
@@ -456,7 +514,12 @@ final class SuggestionPicker extends PopupDialog {
       rows.redraw();
       updateStatus();
       fit();
-      if (!java.util.Objects.equals(previous, selected()) || info == null) showDetails();
+      if (stale || !sameTarget(previous, selected())) { stale = false; showDetails(); }
+   }
+   /** Typing changes what a row inserts, not what it names. */
+   private static boolean sameTarget(CompletionChoices.Choice a, CompletionChoices.Choice b) {
+      return a == b || a != null && b != null && a.label().equals(b.label()) && java.util.Objects.equals(a.column(), b.column())
+         && java.util.Objects.equals(a.function(), b.function());
    }
    private void updateStatus() {
       if (status == null || status.isDisposed()) return;
@@ -491,13 +554,14 @@ final class SuggestionPicker extends PopupDialog {
       String requestedScope = scope();
       List<ColumnInspector.Ref> refs = visible.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
          .filter(java.util.Objects::nonNull).distinct().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList();
+      preloading = refs;
       preloadNext(refs, 0, revision, requestedScope);
    }
 
    private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {
       if (index >= refs.size() || rows.isDisposed() || revision != preloadRevision || side.getVisible()) return;
       var display = rows.getDisplay();
-      HistoryCapture.INSPECTOR.inspect(context, refs.get(index), result -> asyncExec(display, () -> {
+      HistoryCapture.INSPECTOR.inspectLabel(context, refs.get(index), result -> asyncExec(display, () -> {
          if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
          refresh();
          preloadNext(refs, index + 1, revision, requestedScope);
@@ -636,9 +700,12 @@ final class SuggestionPicker extends PopupDialog {
    boolean moveSelection(int direction) {
       if (suspended) return true;
       if (visible == null || visible.isEmpty()) return false;
+      navigated = chosen = true;
       rows.setSelection(CompletionChoices.cycle(rows.getSelectionIndex(), direction, visible.size())); rows.showSelection(); rows.redraw(); showDetails(); return true;
    }
    void focusFilter() { if (filter != null && !filter.isDisposed()) { getShell().forceActive(); filter.setFocus(); } }
+   /** The row Enter would accept, or null while the list is stale or empty. */
+   CompletionChoices.Choice selectedChoice() { return suspended ? null : selected(); }
    boolean acceptSelection() {
       if (suspended) return true;
       CompletionChoices.Choice choice = selected();
