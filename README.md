@@ -101,13 +101,13 @@ Open **Preferences → SQL Ghost Text**.
 - **List:** automatic while typing, or only when requested. Multiline suggestions can be turned off.
 - **Learning:** learn from executed SQL, learn literal values, continue remembered statements past a value, clear learned values.
 - **Column examples:** allow them, maximum rows (1–20) and query timeout (1–15 s).
-- **Persistent metadata index** (PostgreSQL, opt-in per connection): saved table names, checked against the database before use.
+- **Persistent metadata index** (PostgreSQL, on by default, can be turned off per connection): saved table names, checked against the database before use.
 
 Clear one connection's history with the command **Clear SQL Ghost Text History for Current Connection**.
 
 ## Privacy
 
-Prediction, learning and storage run inside DBeaver. Learned history and values stay in your workspace and can contain SQL and literals from queries you ran. Statements that mention passwords, secrets, tokens or keys, user and grant commands, and statements over 8,192 characters are not learned. Example rows are read only when you press `Shift+Tab`.
+Prediction, learning and storage run inside DBeaver. Learned history and values stay in your workspace and can contain SQL and literals from queries you ran. Literal values from statements that mention passwords, secrets, tokens or keys, from user and grant commands, and from statements over 8,192 characters are not learned; the sanitized statement structure can still be. Example rows are read only when you press `Shift+Tab`.
 
 ## Compatibility
 
