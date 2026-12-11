@@ -68,6 +68,55 @@ final class HistoryIndex {
          for (int level = 0; level < HISTORY_WEIGHTS.length; level++) sum += HISTORY_WEIGHTS[level] * counter.read(level, now);
          return sum;
       }
+
+      /**
+       * #158: this statement about other objects. Table and column names (a word after {@code .}, FROM or JOIN) are
+       * typed placeholders bound by the words already typed; everything else, a schema included, must be the same.
+       * Aliases are placeholders already. Null when the shapes differ. The caller verifies every replayed name against metadata.
+       */
+      HistoryRecord transferred(List<String> typed, List<String> typedSpelling) {
+         if (spelling == null || typed.size() >= statementTokens.size() || spelling.size() != statementTokens.size()) return null;
+         var names = new HashMap<String, Integer>();
+         for (int i = 0; i < typed.size(); i++) {
+            String old = statementTokens.get(i), now = typed.get(i);
+            if (named(statementTokens, i) && named(typed, i)) {
+               Integer first = names.putIfAbsent(old, i);
+               if (first != null && !typed.get(first).equals(now)) return null;
+            } else if (!old.equals(now)) return null;
+         }
+         var words = new ArrayList<>(statementTokens);
+         var written = new ArrayList<>(spelling);
+         for (int i = 0; i < words.size(); i++) {
+            Integer at = i < typed.size() || named(statementTokens, i) ? names.get(words.get(i)) : null;
+            if (at == null) continue;
+            words.set(i, typed.get(at));
+            written.set(i, typedSpelling.get(at));
+         }
+         var bound = new HashMap<Integer, SqlCompletionContext.AliasUse>();
+         aliases.forEach((position, use) -> {
+            var table = use.relation().table();
+            Integer at = names.get(key(table.quoted() ? '"' + table.text() + '"' : table.text()));
+            bound.put(position, at == null ? use : new SqlCompletionContext.AliasUse(use.declaration(), use.declarationEnd(),
+               new SqlCompletionContext.Relation(use.relation().catalog(), use.relation().schema(),
+                  relationName(typedSpelling.get(at))), use.spelling()));
+         });
+         return new HistoryRecord(List.copyOf(words), counter, fingerprint, catalog, schema, List.copyOf(written),
+            Map.copyOf(bound), lineBreaks);
+      }
+
+      private static SqlCompletionContext.Name relationName(String spelled) {
+         boolean quoted = "\"`[".indexOf(spelled.charAt(0)) >= 0;
+         return new SqlCompletionContext.Name(quoted ? spelled.substring(1, spelled.length() - 1) : spelled, quoted);
+      }
+
+      private static boolean named(List<String> words, int i) {
+         if (i == 0 || i >= words.size()) return false;
+         String before = words.get(i - 1), word = words.get(i);
+         return (before.equals(".") || before.equals("FROM") || before.equals("JOIN"))
+            && (i + 1 >= words.size() || !words.get(i + 1).equals("."))
+            && (Character.isJavaIdentifierStart(word.charAt(0)) || "\"`[".indexOf(word.charAt(0)) >= 0)
+            && !word.startsWith("ALIAS_");
+      }
    }
    private static final String DELIMITER = "\u001f";
    private static final class StatementIndex {
@@ -162,7 +211,7 @@ final class HistoryIndex {
 
    List<Value> values(String connection, String dialect, String catalog, String schema, LiteralValues.Site site, long now) {
       var index = connection == null ? null : connections.get(connection);
-      var row = index == null ? null : index.values.get(new ValueKey(dialect, catalog, schema, site));
+      var row = index == null ? null : index.values.get(new ValueKey(Principals.tag(connection, dialect), catalog, schema, site));
       if (row == null) return List.of();
       return row.entrySet().stream().map(entry -> new Value(entry.getKey(),
             entry.getValue().read(1, now) + entry.getValue().read(2, now), entry.getValue().raw(), entry.getValue().latest()))
@@ -397,6 +446,7 @@ final class HistoryIndex {
    }
 
    List<HistoryRecord> latest(String connection, String dialect, String catalog, String schema, List<String> prefix, String partial, long deadline) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.exact.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
@@ -408,6 +458,7 @@ final class HistoryIndex {
 
    List<HistoryRecord> latestTemplates(String connection, String dialect, String catalog, String schema, List<String> prefix,
          String partial, long deadline) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.templates.get(new StatementKey(dialect, catalog, schema));
       return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
@@ -420,6 +471,7 @@ final class HistoryIndex {
 
    Evidence lookup(String connection, String dialect, String catalog, String schema, Site site, List<String> exact, List<String> template,
          List<String> candidates, List<String> normalizedCandidates, long now) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size());
       long revision = index.revision;
@@ -459,6 +511,7 @@ final class HistoryIndex {
 
    /** Decayed counts of {@code candidates} at a {@link #qualifiedSlot}; empty for an unknown slot. */
    Counts qualified(String connection, String dialect, String catalog, String schema, List<String> slot, List<String> candidates, long now) {
+      dialect = Principals.tag(connection, dialect);
       var index = connection == null || slot == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size()).template();
       var row = index.qualified.get(new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)));

@@ -14,7 +14,6 @@ import org.jkiss.dbeaver.model.exec.DBCStatement;
 import org.jkiss.dbeaver.model.qm.QMExecutionHandler;
 import org.jkiss.dbeaver.model.sql.SQLDialect;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -204,17 +203,40 @@ final class LearningPipelineTest {
       assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
    }
 
-   @Test @Disabled("BLOCKED: Eclipse preference store requires an initialized DBeaver/OSGi runtime")
-   void learn007_disabledHistoryPreferencePreventsCapture() throws Exception {
+   /** #187: outside a running platform GhostPreferences.STORE is in memory, so the production handler reads the real key. */
+   @Test void learn007_disabledHistoryPreferencePreventsCapture() throws Exception {
       boolean previous = GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD);
       String connection = "disabled-" + UUID.randomUUID();
+      String sql = "SELECT * FROM album al JOIN artist ar ON al.artist_id = ar.id WHERE al.title = 'zq187value'";
+      // Observed joins show only between tables that metadata has verified.
+      HistoryCapture.GRAPH.verifyTables(SchemaGraph.scope(connection, "", "sqlite"), "", List.of("album", "artist"));
       try {
          GhostPreferences.STORE.setValue(GhostPreferences.RECORD, false);
-         notifyExecution(connection, SQL, null);
-         assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
+         notifyExecution(connection, sql, null);
+         assertEquals(List.of(0, 0, 0, 0, 0), captured(connection, sql), "history lines, journal, index, joins, literals");
+         // The same callback with recording on fills every one of these stores, so the zeros above mean something.
+         GhostPreferences.STORE.setValue(GhostPreferences.RECORD, true);
+         notifyExecution(connection, sql, null);
+         assertTrue(captured(connection, sql).stream().allMatch(count -> count > 0), "recording on: " + captured(connection, sql));
       } finally {
          GhostPreferences.STORE.setValue(GhostPreferences.RECORD, previous);
+         HistoryCapture.clearHistory(connection);
       }
+   }
+
+   /** What one connection holds in each learned store: line history (learned-sql.tsv), journal, index, joins, values. */
+   private static List<Integer> captured(String connection, String sql) throws Exception {
+      var file = FeedbackCollector.class.getDeclaredField("file");
+      file.setAccessible(true);
+      var journal = (PredictionHistoryFile) file.get(HistoryCapture.FEEDBACK);
+      String typed = sql.substring(0, sql.indexOf('\'') + 1);
+      return List.of(
+         (int) HistoryCapture.HISTORY.snapshot().stream().filter(line -> line.connection().startsWith(connection)).count(),
+         journal.connection(connection).size(),
+         HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(sql), "", Long.MAX_VALUE).size(),
+         HistoryCapture.KNOWLEDGE.relations(new KnowledgeEngine.Scope(connection, "sqlite", "", "")).edgeSet().size(),
+         LiteralValues.suggestions(HistoryCapture.INDEX, connection, "sqlite", "", "", typed, typed.length(),
+            System.currentTimeMillis()).size());
    }
 
    @Test void learn008_observationIsVisibleAfterQueueWithoutPersistence(@TempDir Path directory) throws Exception {
@@ -449,7 +471,7 @@ final class LearningPipelineTest {
       String connection = "preview-" + UUID.randomUUID();
       notifyExecution(connection, SQL, null, DBCExecutionPurpose.META);
       assertEquals(0, HistoryCapture.INDEX.latest(connection, "sqlite", "", "", tokens(SQL), "", Long.MAX_VALUE).size());
-      assertTrue(HistoryCapture.HISTORY.statementStarts(connection).isEmpty(), "sample preview must not train statement starts");
+      assertTrue(HistoryCapture.HISTORY.statementStarts(SqlHistory.scope(connection, "sqlite", "", "")).isEmpty(), "sample preview must not train statement starts");
    }
 
    private static void notifyExecution(String connection, String sql, Throwable error) throws Exception {

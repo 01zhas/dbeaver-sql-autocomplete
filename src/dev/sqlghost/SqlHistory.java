@@ -42,8 +42,34 @@ final class SqlHistory {
    private long aliasCacheRevision = -1;
    private final LinkedHashMap<AliasKey, List<String>> aliasCache = new LinkedHashMap<>(16, 0.75f, true);
 
+   private long wordsRevision = -1;
+   private final java.util.Map<String, Set<String>> words = new java.util.HashMap<>();
+
+   /** Lower-case words of this connection's executed statements and accepted names; rebuilt only after history changes. */
+   synchronized Set<String> usedWords(String connection) {
+      if (wordsRevision != revision) {
+         words.clear();
+         wordsRevision = revision;
+      }
+      return words.computeIfAbsent(connection, id -> {
+         var text = new StringBuilder();
+         for (Learned entry : entries.values()) if (entry.connection().equals(id)) text.append(entry.line()).append('\n');
+         return java.util.Collections.unmodifiableSet(Familiarity.words(text));
+      });
+   }
+
+   /**
+    * #166: the namespace of one connection, dialect, catalog and schema; the other methods take it as their "connection".
+    * Rows of older files carry the bare connection id, so they stay in the file but match no scope.
+    */
+   static String scope(String connection, String dialect, String catalog, String schema) {
+      return connection == null ? null : String.join("\0", connection, java.util.Objects.toString(Principals.tag(connection, dialect), ""),
+         java.util.Objects.toString(catalog, ""), java.util.Objects.toString(schema, ""));
+   }
+
+   /** Removes every scope of the connection. */
    synchronized void clear(String connection) {
-      if (entries.keySet().removeIf(key -> key.connection().equals(connection))) {
+      if (entries.keySet().removeIf(key -> key.connection().equals(connection) || key.connection().startsWith(connection + "\0"))) {
          revision++;
          rebuildStatementCounts();
       }
@@ -55,6 +81,8 @@ final class SqlHistory {
 
    synchronized void remember(String connection, String sql, String dialect, String catalog, String schema) {
       if (connection == null || sql == null || sql.length() > MAX_STATEMENT_LENGTH) return;
+      String tagged = Principals.tag(connection, dialect);
+      if (dialect != null) connection = scope(connection, dialect, catalog, schema);
       boolean persistable = true;
       Iterator<String> lines = sql.lines().iterator();
       while (lines.hasNext()) {
@@ -83,7 +111,7 @@ final class SqlHistory {
             record(connection, "FROM " + key + " " + binding.alias(), 1, 0, true);
          }
          if (dialect != null)
-            record(connection, "FROM " + scopedAliasKey(binding.relation(), dialect, catalog, schema) + " " + binding.alias(), 1, 0, true);
+            record(connection, "FROM " + scopedAliasKey(binding.relation(), tagged, catalog, schema) + " " + binding.alias(), 1, 0, true);
       }
       rebuildStatementCounts();
    }
@@ -128,16 +156,19 @@ final class SqlHistory {
    synchronized void acceptAlias(String connection, AliasSuggestions.Site site, String alias,
          String dialect, String catalog, String schema) {
       if (connection == null || site == null || site.object() == null || !AliasSuggestions.validDeclaration(site, alias)) return;
-      record(connection, "FROM " + scopedAliasKey(site, dialect, catalog, schema) + " " + alias, 0, 1, true);
+      record(scope(connection, dialect, catalog, schema), "FROM " + scopedAliasKey(site, Principals.tag(connection, dialect), catalog, schema) + " " + alias, 0, 1, true);
    }
 
    synchronized List<String> learnedAliases(String connection, AliasSuggestions.Site site,
          String dialect, String catalog, String schema) {
       if (site == null || site.object() == null) return List.of();
-      var result = new java.util.LinkedHashSet<>(learnedAliases(connection, scopedAliasKey(site, dialect, catalog, schema)));
+      String namespace = scope(connection, dialect, catalog, schema), digest = scopedAliasKey(site, Principals.tag(connection, dialect), catalog, schema);
+      var result = new java.util.LinkedHashSet<>(learnedAliases(namespace, digest));
+      // Rows of older files under the bare connection: only the digest ones prove their scope.
+      result.addAll(learnedAliases(connection, digest));
       boolean legacyScoped = (schema == null || schema.isBlank() || site.object().schema() != null)
          && (catalog == null || catalog.isBlank() || site.object().catalog() != null);
-      if (legacyScoped) result.addAll(learnedAliases(connection, site.relation()));
+      if (legacyScoped) result.addAll(learnedAliases(namespace, site.relation()));
       return List.copyOf(result);
    }
 
@@ -163,7 +194,7 @@ final class SqlHistory {
    }
 
    private void record(String var1, String var2, int var3, int var4, boolean var5) {
-      if (!var1.isEmpty() && var1.length() <= 256 && var2.length() > 3 && var2.length() <= 512 && !var2.startsWith("--") && !var2.startsWith("/*")) {
+      if (!var1.isEmpty() && !Principals.unknown(var1) && var1.length() <= 1024 && var2.length() > 3 && var2.length() <= 512 && !var2.startsWith("--") && !var2.startsWith("/*")) {
          SqlHistory.Key var6 = new SqlHistory.Key(var1, normalize(var2));
          this.entries
             .merge(

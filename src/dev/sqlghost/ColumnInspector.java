@@ -19,7 +19,8 @@ final class ColumnInspector implements AutoCloseable {
    record Info(String text, int type, String typeName) {
       Info(String text, int type) { this(text, type, ""); }
    }
-   private record Key(DBCExecutionContext context, Object defaults, Ref ref) {}
+   /** {@code label}: a list row's table lookup, which reads the table's type and description only (#178). */
+   private record Key(DBCExecutionContext context, Object defaults, Ref ref, boolean label) {}
    private record Examples(long at, int rows, int timeout, String text) {}
    /** {@code complete}: every table fact behind {@code info} was read; otherwise the entry expires early (#103). */
    record CachedInfo(long at, Info info, boolean complete) {}
@@ -28,9 +29,10 @@ final class ColumnInspector implements AutoCloseable {
       if (cached == null) return null;
       return now - cached.at() < TimeUnit.SECONDS.toNanos(cached.complete() ? 600 : 30) ? cached.info() : null;
    }
-   /** #103: a table's primary key, imported keys and indexes; null where the driver reported nothing usable. */
-   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) {
-      boolean complete() { return primaryKey != null && importedKeys != null && indexes != null; }
+   /** #103: a table's primary key, imported keys, indexes and partition key; null where the driver reported nothing usable. */
+   record TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes, List<String> partitionKey) {
+      TableFacts(List<String> primaryKey, List<String[]> importedKeys, List<Index> indexes) { this(primaryKey, importedKeys, indexes, List.of()); }
+      boolean complete() { return primaryKey != null && importedKeys != null && indexes != null && partitionKey != null; }
    }
    /** Where {@link #read(DatabaseMetaData, Ref, FactsSource)} gets a table's facts: read directly, or from a cache. */
    interface FactsSource {
@@ -42,6 +44,18 @@ final class ColumnInspector implements AutoCloseable {
    private final Map<FactsKey, CachedFacts> facts = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
       protected boolean removeEldestEntry(Map.Entry<FactsKey, CachedFacts> e) { return size() > 64; }
    });
+   /** #162: the columns of a table, read once; each single-column read costs the driver two or three round trips. */
+   private final Map<FactsKey, CachedColumns> columns = Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
+      protected boolean removeEldestEntry(Map.Entry<FactsKey, CachedColumns> e) { return size() > 16; }
+   });
+   record CachedColumns(long at, List<Map<String, String>> rows) {}
+   private static final String[] COLUMN_FIELDS = {"TABLE_NAME", "COLUMN_NAME", "TABLE_SCHEM", "TABLE_CAT", "TYPE_NAME",
+      "COLUMN_SIZE", "DECIMAL_DIGITS", "DATA_TYPE", "NULLABLE", "COLUMN_DEF", "REMARKS"};
+   private static final int MAX_CACHED_COLUMNS = 2_000;
+   /** Where {@link #read} gets column rows: one column from the driver, or the table's cached columns. */
+   interface ColumnSource {
+      List<Map<String, String>> get(DatabaseMetaData md, String catalog, String schema, String table, String column) throws SQLException;
+   }
    private final ExecutorService worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
       new ArrayBlockingQueue<>(16), r -> { Thread t = new Thread(r, "SQL Ghost column details"); t.setDaemon(true); return t; },
       new ThreadPoolExecutor.AbortPolicy());
@@ -56,9 +70,26 @@ final class ColumnInspector implements AutoCloseable {
    /** Liveness of each pending batch's requesters; a batch that nobody wants any more is skipped by the worker (#7). */
    private final Map<List<Consumer<Info>>, List<java.util.function.BooleanSupplier>> wanted = new java.util.IdentityHashMap<>();
 
+   /** Bumped by {@link #invalidate}: a lookup started before a DDL statement delivers its result but is not cached. */
+   private volatile long ddl;
+
+   /** #176: a statement changed the catalog, so what was read from this datasource may be wrong. */
+   void invalidate(String connection) {
+      java.util.function.Predicate<DBCExecutionContext> changed = context -> context.getDataSource() != null
+         && connection.equals(context.getDataSource().getContainer().getId());
+      synchronized (pendingInfo) {
+         ddl++;
+         infos.keySet().removeIf(key -> changed.test(key.context()));
+         examples.keySet().removeIf(key -> changed.test(key.context()));
+         facts.keySet().removeIf(key -> changed.test(key.context()));
+         columns.keySet().removeIf(key -> changed.test(key.context()));
+      }
+   }
+
    Info cachedInfo(DBCExecutionContext context, Ref ref) {
       if (context == null || !context.isConnected()) return null;
-      return fresh(infos.get(key(context, ref)), System.nanoTime());
+      Info full = fresh(infos.get(key(context, ref)), System.nanoTime());
+      return full != null || !ref.table() ? full : fresh(infos.get(key(context, ref, true)), System.nanoTime());
    }
 
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done) {
@@ -70,8 +101,17 @@ final class ColumnInspector implements AutoCloseable {
     * {@code stillWanted} any more (another row was selected, the list closed), it opens no session and calls nobody.
     */
    void inspect(DBCExecutionContext context, Ref ref, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
+      request(context, ref, false, done, stillWanted);
+   }
+
+   /** What a list row shows: for a column everything, for a table one {@code getTables} call (#178). */
+   void inspectLabel(DBCExecutionContext context, Ref ref, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
+      request(context, ref, ref.table(), done, stillWanted);
+   }
+
+   private void request(DBCExecutionContext context, Ref ref, boolean label, Consumer<Info> done, java.util.function.BooleanSupplier stillWanted) {
       if (context == null || !context.isConnected()) { done.accept(new Info("Connection unavailable", Types.OTHER)); return; }
-      Key key = key(context, ref);
+      Key key = key(context, ref, label);
       List<Consumer<Info>> batch;
       synchronized (pendingInfo) {
          Info cached = fresh(infos.get(key), System.nanoTime());
@@ -97,15 +137,16 @@ final class ColumnInspector implements AutoCloseable {
             }
             Info result;
             boolean[] complete = {true};
+            long started = ddl;
             try (DBCSession session = open(context)) {
                FactsSource shared = cachedFacts(context);
-               result = session instanceof JDBCSession jdbc ? read(jdbc.getMetaData(), ref, (md, c, sc, t, ft) -> {
+               result = session instanceof JDBCSession jdbc ? label ? readTable(jdbc.getMetaData(), ref.relation(), false) : read(jdbc.getMetaData(), ref, (md, c, sc, t, ft) -> {
                   TableFacts f = shared.get(md, c, sc, t, ft);
                   if (f == null || !f.complete()) complete[0] = false;
                   return f;
-               }) : new Info("JDBC metadata unavailable", Types.OTHER);
+               }, cachedColumns(context)) : new Info("JDBC metadata unavailable", Types.OTHER);
                synchronized (pendingInfo) {
-                  if (pendingInfo.get(key) == batch) infos.put(key, new CachedInfo(System.nanoTime(), result, complete[0]));
+                  if (pendingInfo.get(key) == batch && started == ddl) infos.put(key, new CachedInfo(System.nanoTime(), result, complete[0]));
                }
             } catch (Exception e) { result = new Info("Could not load column details: " + message(e), Types.OTHER); }
             finishInfo(key, batch, result);
@@ -168,8 +209,10 @@ final class ColumnInspector implements AutoCloseable {
       synchronized (pendingInfo) {
          Key key = key(context, ref);
          infos.remove(key);
+         infos.remove(key(context, ref, true));
          pendingInfo.remove(key);
          facts.keySet().removeIf(cached -> cached.context() == context); // "Refresh details" re-reads the table's keys too
+         columns.keySet().removeIf(cached -> cached.context() == context);
       }
    }
    /** True when an examples result is a status message rather than database values. */
@@ -179,12 +222,50 @@ final class ColumnInspector implements AutoCloseable {
          || result.startsWith("Could not load examples: ");
    }
    void clearExamples(DBCExecutionContext context, Ref ref) { if (context != null) examples.remove(key(context, ref)); }
-   private static Key key(DBCExecutionContext context, Ref ref) {
+   private static Key key(DBCExecutionContext context, Ref ref) { return key(context, ref, false); }
+   private static Key key(DBCExecutionContext context, Ref ref, boolean label) {
       var defaults = context.getContextDefaults();
-      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref);
+      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref, label);
    }
    private static DBCSession open(DBCExecutionContext context) throws Exception {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
+   }
+   private ColumnSource cachedColumns(DBCExecutionContext context) {
+      var defaults = context.getContextDefaults();
+      Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
+      return (md, catalog, schema, table, column) ->
+         sharedColumns(columns, new FactsKey(context, cachedDefault, catalog, schema, table, null), System::nanoTime, md, column);
+   }
+   /**
+    * The table's columns from the cache (10 minutes), filled by one read of the whole table. A column that is not among
+    * them (added since) is asked for by name.
+    */
+   static List<Map<String, String>> sharedColumns(Map<FactsKey, CachedColumns> cache, FactsKey key,
+         java.util.function.LongSupplier clock, DatabaseMetaData md, String column) throws SQLException {
+      var cached = cache.get(key);
+      if (cached == null || clock.getAsLong() - cached.at() >= TimeUnit.SECONDS.toNanos(600)) {
+         cached = new CachedColumns(clock.getAsLong(), columnRows(md, key.catalog(), key.schema(), key.table(), null));
+         cache.put(key, cached);
+      }
+      if (cached.rows().stream().anyMatch(row -> column.equalsIgnoreCase(row.get("COLUMN_NAME")))) return cached.rows();
+      return columnRows(md, key.catalog(), key.schema(), key.table(), column);
+   }
+   private static List<Map<String, String>> columnRows(DatabaseMetaData md, String catalog, String schema, String table, String column) throws SQLException {
+      String escape = md.getSearchStringEscape();
+      var found = new ArrayList<Map<String, String>>();
+      try (ResultSet rows = md.getColumns(catalog, schema == null ? null : JdbcNames.literalPattern(schema, escape),
+            JdbcNames.literalPattern(table, escape), column == null ? null : JdbcNames.literalPattern(column, escape))) {
+         while (found.size() < MAX_CACHED_COLUMNS && rows.next()) {
+            var row = new HashMap<String, String>();
+            for (String field : COLUMN_FIELDS) row.put(field, rows.getString(field));
+            found.add(row);
+         }
+      }
+      return found;
+   }
+   private static int number(Map<String, String> row, String field) {
+      String value = row.get(field);
+      return value == null ? 0 : Integer.parseInt(value);
    }
    private FactsSource cachedFacts(DBCExecutionContext context) {
       var defaults = context.getContextDefaults();
@@ -206,7 +287,10 @@ final class ColumnInspector implements AutoCloseable {
       return read(md, ref, ColumnInspector::tableFacts);
    }
    static Info read(DatabaseMetaData md, Ref ref, FactsSource source) throws SQLException {
-      if (ref.table()) return readTable(md, ref.relation());
+      return read(md, ref, source, ColumnInspector::columnRows);
+   }
+   static Info read(DatabaseMetaData md, Ref ref, FactsSource source, ColumnSource columnSource) throws SQLException {
+      if (ref.table()) return readTable(md, ref.relation(), true);
       var rel = ref.relation();
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
@@ -219,20 +303,20 @@ final class ColumnInspector implements AutoCloseable {
       String escape = md.getSearchStringEscape();
       String tablePattern = JdbcNames.literalPattern(table, escape), colPattern = JdbcNames.literalPattern(column, escape);
       if (tablePattern == null || colPattern == null) return new Info("Column details unavailable", Types.OTHER);
-      try (ResultSet rows = md.getColumns(catalog, schema == null ? null : JdbcNames.literalPattern(schema, escape), tablePattern, colPattern)) {
-         while (rows.next()) {
-            String foundTable = rows.getString("TABLE_NAME");
-            String foundColumn = rows.getString("COLUMN_NAME");
-            String foundSchema = rows.getString("TABLE_SCHEM");
-            String foundCatalog = rows.getString("TABLE_CAT");
+      {
+         for (var row : columnSource.get(md, catalog, schema, table, column)) {
+            String foundTable = row.get("TABLE_NAME");
+            String foundColumn = row.get("COLUMN_NAME");
+            String foundSchema = row.get("TABLE_SCHEM");
+            String foundCatalog = row.get("TABLE_CAT");
             if (foundTable == null || foundColumn == null) continue;
             if (rel.table().quoted() ? !table.equals(foundTable) : !table.equalsIgnoreCase(foundTable)) continue;
             if (ref.foldable() ? !column.equalsIgnoreCase(foundColumn) : !column.equals(foundColumn)) continue;
             if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
             if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
-            String type = rows.getString("TYPE_NAME");
-            int size = rows.getInt("COLUMN_SIZE"), scale = rows.getInt("DECIMAL_DIGITS"), sqlType = rows.getInt("DATA_TYPE");
-            String nullable = switch (rows.getInt("NULLABLE")) { case DatabaseMetaData.columnNoNulls -> "No"; case DatabaseMetaData.columnNullable -> "Yes"; default -> "Unknown"; };
+            String type = row.get("TYPE_NAME");
+            int size = number(row, "COLUMN_SIZE"), scale = number(row, "DECIMAL_DIGITS"), sqlType = number(row, "DATA_TYPE");
+            String nullable = switch (number(row, "NULLABLE")) { case DatabaseMetaData.columnNoNulls -> "No"; case DatabaseMetaData.columnNullable -> "Yes"; default -> "Unknown"; };
             StringBuilder qualified = new StringBuilder();
             String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
             String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
@@ -242,7 +326,7 @@ final class ColumnInspector implements AutoCloseable {
             StringBuilder text = new StringBuilder("Column: ").append(qualified).append("\nType: ").append(type == null ? "Unknown" : type);
             if (size > 0 && size < 1000000) text.append("  (size ").append(size).append(scale > 0 ? ", scale " + scale : "").append(")");
             text.append("\nNULL: ").append(nullable);
-            String def = rows.getString("COLUMN_DEF"), remarks = rows.getString("REMARKS");
+            String def = row.get("COLUMN_DEF"), remarks = row.get("REMARKS");
             if (def != null && !def.isBlank()) text.append("\nDefault: ").append(def);
             if (remarks != null && !remarks.isBlank())
                text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
@@ -250,13 +334,17 @@ final class ColumnInspector implements AutoCloseable {
             if (known.primaryKey() != null && known.primaryKey().stream().anyMatch(column::equalsIgnoreCase)) text.append("\nPrimary key");
             appendForeignKeys(known, column, text);
             appendIndexes(known, foundColumn, text);
+            appendPartitionKey(known, foundColumn, text);
             return new Info(text.toString(), sqlType, type == null ? "" : type);
          }
       }
       return new Info("No metadata available for " + column, Types.OTHER);
    }
-   /** Verified relation metadata: qualified name, type, description, column count, primary key and referenced tables. */
-   static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel) throws SQLException {
+   /**
+    * Verified relation metadata: qualified name, type and description; with {@code details} also column count, primary
+    * key and referenced tables. A list row skips those: the driver's getColumns repeats the getTables statement (#178).
+    */
+   static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel, boolean details) throws SQLException {
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
       if (!md.supportsSchemasInTableDefinitions() && md.supportsCatalogsInTableDefinitions() && rel.schema() != null && rel.catalog() == null) {
@@ -285,6 +373,7 @@ final class ColumnInspector implements AutoCloseable {
             StringBuilder text = new StringBuilder("Table: ").append(qualified);
             if (type != null && !type.isBlank()) text.append("\nType: ").append(type);
             if (remarks != null && !remarks.isBlank()) text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
+            if (!details) return new Info(text.toString(), Types.OTHER, type == null ? "" : type);
             String lookupCatalog = foundCatalog == null ? catalog : foundCatalog, lookupSchema = foundSchema == null ? schema : foundSchema;
             try (ResultSet columns = md.getColumns(lookupCatalog, lookupSchema == null ? null : JdbcNames.literalPattern(lookupSchema, escape),
                   JdbcNames.literalPattern(found, escape), null)) {
@@ -322,7 +411,74 @@ final class ColumnInspector implements AutoCloseable {
          primaryKey = new ArrayList<>();
          while (keys.next()) primaryKey.add(keys.getString("COLUMN_NAME"));
       } catch (SQLException ignored) { /* Some drivers do not expose key metadata. */ }
-      return new TableFacts(primaryKey, importedKeys(md, catalog, schema, table), indexes(md, catalog, schema, foundTable));
+      return new TableFacts(primaryKey, importedKeys(md, catalog, schema, table), indexes(md, catalog, schema, foundTable),
+         partitionKey(md, catalog, schema, foundTable));
+   }
+
+   /**
+    * #140: the partition key columns, in key order, from the engine's own catalog; null for an expression part. Empty when
+    * the table is not partitioned or the engine has no such catalog here (SQLite, others); null when reading failed.
+    * Never inferred from an index or a distribution key.
+    */
+   static List<String> partitionKey(DatabaseMetaData md, String catalog, String schema, String table) {
+      try {
+         String product = md.getDatabaseProductName();
+         if ("PostgreSQL".equalsIgnoreCase(product)) {
+            if (md.getDatabaseMajorVersion() < 10) return List.of();
+            return strings(md, "SELECT a.attname FROM pg_catalog.pg_partitioned_table p JOIN pg_catalog.pg_class c ON c.oid = p.partrelid "
+               + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL unnest(p.partattrs) WITH ORDINALITY k(num, ord) "
+               + "LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.num "
+               + "WHERE n.nspname = COALESCE(?, current_schema()) AND c.relname = ? ORDER BY k.ord", schema, table);
+         }
+         if (!"MySQL".equalsIgnoreCase(product) && !"MariaDB".equalsIgnoreCase(product)) return List.of();
+         String database = schema != null ? schema : catalog;
+         List<String> declared;
+         try { // StarRocks speaks the MySQL protocol and reports the key here; MySQL has no such view.
+            declared = strings(md, "SELECT PARTITION_KEY FROM information_schema.tables_config "
+               + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? LIMIT 1", database, table);
+         } catch (SQLException notStarRocks) {
+            declared = strings(md, "SELECT PARTITION_EXPRESSION FROM information_schema.PARTITIONS "
+               + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL LIMIT 1", database, table);
+         }
+         return declared.isEmpty() ? List.of() : partitionColumns(declared.get(0));
+      } catch (SQLException | RuntimeException e) {
+         return null;
+      }
+   }
+
+   /** The plain column names of a declared key such as {@code `region`,`dt`}; an expression part is null. */
+   static List<String> partitionColumns(String declared) {
+      var columns = new ArrayList<String>();
+      if (declared == null || declared.isBlank()) return columns;
+      for (String part : declared.split(",")) {
+         String name = part.strip();
+         if (name.length() > 1 && name.startsWith("`") && name.endsWith("`")) name = name.substring(1, name.length() - 1);
+         columns.add(name.matches("[\\p{L}_][\\p{L}\\p{N}_$]*") ? name : null);
+      }
+      return columns;
+   }
+
+   private static List<String> strings(DatabaseMetaData md, String sql, String schema, String table) throws SQLException {
+      try (var query = md.getConnection().prepareStatement(sql)) {
+         query.setString(1, schema);
+         query.setString(2, table);
+         query.setQueryTimeout(3);
+         try (ResultSet rows = query.executeQuery()) {
+            var values = new ArrayList<String>();
+            while (rows.next() && values.size() < 32) values.add(rows.getString(1));
+            return values;
+         }
+      }
+   }
+
+   static void appendPartitionKey(TableFacts table, String column, StringBuilder text) {
+      var key = table.partitionKey();
+      if (key == null) return;
+      for (int i = 0; i < key.size(); i++) {
+         if (!column.equalsIgnoreCase(key.get(i))) continue;
+         text.append("\nPartition key").append(key.size() == 1 ? "" : " (position " + (i + 1) + " of " + key.size() + ")");
+         return;
+      }
    }
 
    static void appendIndexes(TableFacts table, String column, StringBuilder text) {
@@ -517,6 +673,7 @@ final class ColumnInspector implements AutoCloseable {
          });
          infos.keySet().removeIf(key -> key.context() == context);
          facts.keySet().removeIf(key -> key.context() == context);
+         columns.keySet().removeIf(key -> key.context() == context);
          examples.keySet().removeIf(key -> key.context() == context);
       }
    }
@@ -527,6 +684,8 @@ final class ColumnInspector implements AutoCloseable {
          pendingInfo.clear();
          wanted.clear();
          infos.clear();
+         facts.clear();
+         columns.clear();
          examples.clear();
       }
    }

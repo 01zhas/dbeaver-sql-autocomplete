@@ -123,7 +123,13 @@ public class MutationContractTest {
          case "getDatabaseProductVersion" -> "qa";
          default -> null;
       });
-      var source = proxy(DBPDataSource.class, (method, args) -> method.equals("getInfo") ? info : null);
+      // DBeaver's connection recovery reads the container's preferences; no retries here.
+      var preferences = proxy(org.jkiss.dbeaver.model.preferences.DBPPreferenceStore.class,
+         (method, args) -> method.equals("getBoolean") ? false : method.equals("getInt") ? 0 : null);
+      var container = proxy(org.jkiss.dbeaver.model.DBPDataSourceContainer.class,
+         (method, args) -> method.equals("getPreferenceStore") ? preferences : null);
+      var source = proxy(DBPDataSource.class, (method, args) -> method.equals("getInfo") ? info
+         : method.equals("getContainer") ? container : null);
       var session = proxy(JDBCSession.class, (method, args) -> {
          if (!method.equals("prepareStatement")) return null;
          var statement = db.prepareStatement((String) args[0]);

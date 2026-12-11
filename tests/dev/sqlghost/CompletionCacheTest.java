@@ -88,12 +88,12 @@ public class CompletionCacheTest {
          };
          cache.request("first", blocked, () -> {});
          await(started);
-         cache.request("second", blocked, () -> {});
-         CountDownLatch rejected = new CountDownLatch(1);
-         cache.request("third", blocked, rejected::countDown);
-         await(rejected);
-         check(!cache.needsRefresh("third"), "Saturated queue must back off instead of leaving loading stuck");
+         cache.request("second", blocked, () -> { throw new AssertionError("a displaced lookup must not run"); });
+         CountDownLatch newest = new CountDownLatch(1);
+         cache.request("third", () -> List.of("name"), newest::countDown);
+         check(cache.needsRefresh("second"), "The oldest queued lookup makes room and can be asked again");
          release.countDown();
+         await(newest);
       }
       try (var cache = new CompletionCache<String>(2, 1, clock::get)) {
          CountDownLatch running = new CountDownLatch(1);
@@ -139,6 +139,21 @@ public class CompletionCacheTest {
          cache.request("next-editor", () -> List.of("fresh"), next::countDown);
          await(next);
          check(cache.lookup("closing-editor") == null, "Disposed editor must stay out of the cache");
+      }
+      // #154: names of one scope are found across lookups; another scope stays separate.
+      try (var cache = new CompletionCache<String>(4, 4, clock::get)) {
+         var loaded = new java.util.concurrent.CountDownLatch(3);
+         cache.request("a:re", () -> java.util.List.of("report", "region"), loaded::countDown);
+         cache.request("a:*rhub", () -> java.util.List.of("cred_rhub", "report"), loaded::countDown);
+         cache.request("b:re", () -> java.util.List.of("other"), loaded::countDown);
+         if (!loaded.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("loads did not finish");
+         java.util.function.Predicate<String> scopeA = key -> key.startsWith("a:");
+         if (!cache.known(scopeA, name -> true).equals(java.util.List.of("report", "region", "cred_rhub")))
+            throw new AssertionError("known names of scope a: " + cache.known(scopeA, name -> true));
+         if (!cache.known(scopeA, name -> name.contains("rhub")).equals(java.util.List.of("cred_rhub")))
+            throw new AssertionError("known names are filtered");
+         clock.addAndGet(CompletionCache.MAX_TTL + 1);
+         if (!cache.known(scopeA, name -> true).isEmpty()) throw new AssertionError("expired names must not be served");
       }
       System.out.println("Nonblocking metadata cache scenarios passed");
    }

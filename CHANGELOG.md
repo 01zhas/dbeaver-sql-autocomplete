@@ -1,5 +1,78 @@
 # Changelog
 
+## Unreleased
+
+- Analytical templates in the requested list (#123, #124): CTE and recursive CTE, grouped and joined query, conditional SUM, CAST, running-total window, and dialect- and version-gated EXTRACT, DATE and JSON forms, for PostgreSQL, MySQL, StarRocks and SQLite. A repeated field is typed once and mirrored.
+- `NOT IN (` after an operand (on PostgreSQL once `IN` is typed, because `NOT ILIKE` shares the first letter).
+
+## 4.0.0 — 2026-12-11
+
+Plug-in version `4.0.0.v202612111105`. Everything in the 4.0.0 betas below, and since beta.6:
+
+- Templates for CTEs (also recursive), grouped and joined queries, conditional and running totals, CAST, EXTRACT, dates and JSON, gated by dialect and server version (#123, #124).
+- PostgreSQL: `WITHIN GROUP`, `ILIKE`, `NULLS`, `RETURNING`, `MERGE` on 15 and later; `filter` only after aggregates (#182, #183). StarRocks: `LEFT`/`RIGHT` after an alias, `FROM t PARTITION (` (#181).
+- `sum(` stays above the SUM templates (#195).
+
+## 4.0.0-beta.6 — 2026-12-10
+
+Plug-in version `4.0.0.v202612101045-beta6`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta6).
+
+- Delete Line, Undo and other editing commands no longer leave an empty phantom line while a multiline suggestion is shown (#189).
+- The automatic list closes at once when the name you typed is all it has left, and no longer offers a name whose acceptance would change nothing (#148). Longer matches stay; Backspace brings the list back; Ctrl+Space still lists everything.
+- The list selects the best row when columns arrive after it opened, keeps your row while typing narrows it, and is recomputed when a statement is recorded after it was built (#186).
+- Two editors of one connection under different database roles no longer read each other's learned SQL; more role and transaction changes are followed, and temporary table names are not kept after a rollback (#170, #130, #157).
+- PostgreSQL and StarRocks: new continuations for half-written constructs (CTE, CAST types, CASE, window frames, upsert assignments); Ghost Text only where one word is certain.
+- Oracle: keywords, hierarchy, MERGE, FETCH FIRST and analytic forms, 53 documented functions and several snippets. Checked against Oracle documentation only, not against an Oracle server.
+
+## 4.0.0-beta.5 — 2026-12-09
+
+Plug-in version `4.0.0.v202612090745-beta5`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta5).
+
+- PostgreSQL lists `RECURSIVE` from two letters after `WITH`; StarRocks completes `LATERAL` after `CROSS JOIN` or a `FROM` comma (#182).
+- Observed joins rank only in the catalog and SQL dialect where they were seen, no longer in every database of the connection with the same schema and table names. Saved history that records no catalog is kept but not used for join ranking (#169).
+- PostgreSQL functions that SQL cannot call (an `internal` argument or result, trigger functions) are no longer offered, so `string_agg` and `array_agg` are not listed behind their support functions (#184).
+- A statement executed twice is also offered about another table, column or alias of the same shape, once `FROM` is typed and the columns exist there (#158).
+
+## 4.0.0-beta.4 — 2026-12-09
+
+Plug-in version `4.0.0.v202612082249-beta4`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta4).
+
+- PostgreSQL (#182): `ON CONFLICT`, `DO NOTHING|UPDATE`, `UPDATE SET`, `excluded`, `WITH RECURSIVE`, `UNION ALL`, `LATERAL`, `FILTER (WHERE`, `OVER` after window-only calls and `WINDOW` complete without history. Measured headlessly against the function catalog of server 16.16; not yet checked in an installed DBeaver.
+- A multi-line suggestion cut short by the time budget is recomputed on the next key instead of being typed through as if complete (#179).
+- StarRocks (#152): aggregate and window functions are offered after a select-list comma and ranking functions after `QUALIFY`; functions with many overloads no longer hide other names; table functions after a `FROM` comma or `LATERAL`; `QUALIFY` (server 2.5+) and `LEFT/RIGHT ANTI|SEMI` complete without history. Measured headlessly against the function catalog of server 3.3.22; not yet checked in an installed DBeaver.
+- The remaining #172 limits (partial pools, per-key re-sort, metadata delay) were measured and left unchanged; a seeded typing/Backspace test now checks every reused answer against a fresh one. No behaviour change.
+- Learned SQL follows more role changes: `SET LOCAL ROLE` at transaction end, initialisation SQL, and two editors under different roles. When the role cannot be told (a rolled back `SET ROLE`, `set_config`, a `DO` block), nothing learned is shown or stored until `RESET ROLE` or reconnect (#170).
+
+## 4.0.0-beta.3 — 2026-12-08
+
+Plug-in version `4.0.0.v202612081846-beta3`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta3).
+
+- Fewer repeated database requests while typing (#175, #177, #178). Until a table's details are opened, the list filter no longer matches its column count, primary key or referenced tables.
+- The table cache is asked for again at most once a minute, so a navigator Refresh does not bring the per-key table queries back until reconnect (#177).
+- On SQL Server, a name typed inside an open or auto-closed `[bracket]` is completed and closed (#174).
+- In a select list typed before its `FROM`, an explicitly opened list offers the columns of recently queried tables (#152).
+- Column type labels and details are read again after a statement that changes the catalog (#176).
+- Typing a table name no longer makes DBeaver's background parser query the server on every key: the schema's tables are loaded into DBeaver's own cache once (#175).
+
+## 4.0.0-beta.2 — 2026-12-08
+
+Plug-in version `4.0.0.v202612080953-beta2`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta2).
+
+- No flicker or recomputation while a word is typed or erased (#172); learned SQL per database user and role (#157).
+
+## 4.0.0-beta.1 — 2026-12-08
+
+Plug-in version `4.0.0.v202612080557-beta1`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta1).
+
+- Shared recommendation pipeline, learning after one execution, per-schema learned knowledge (#152, #166), more cold-start suggestions, faster first lists on slow databases (#162).
+- A column of the queried table is listed ahead of a database function with the same prefix (#147).
+- With the automatic list open, the table or column completion is drawn inline beside it too, and a prediction that arrives late no longer erases that text (#146).
+- Enter is no longer swallowed when the selected name is already typed in full (#148).
+- After a snippet's fields are filled and linked editing ends (Esc), one Undo restores the text before the snippet (#142).
+- The list you open yourself works before a `FROM` clause is written; it used to open nothing (#143).
+- A completion no longer mixes the typed case with the catalog's (`am` + `OUNT`) (#139).
+- Column rows show the data type's icon; `PK`, `FK`, `indexed` and `partition key` are written beside the type. Partition keys are read from PostgreSQL, MySQL and StarRocks catalogs (#140).
+
 ## 3.3.0 — 2026-12-07
 
 Plug-in version `3.3.0.v202612062009`. Stable release. Updates 3.2.5 in place and keeps learned history and preferences. See [release notes](RELEASE-NOTES.md#330).

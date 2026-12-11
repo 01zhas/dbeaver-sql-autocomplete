@@ -43,6 +43,14 @@ public class ColumnInspectorTest {
          check(table.text().lines().anyMatch(line -> line.startsWith("Table: ") && line.endsWith("sg_child_demo"))
             && table.text().contains("Columns: 3") && table.text().contains("Primary key columns: id")
             && table.text().contains("References: sg_parent_demo") && table.typeName().equalsIgnoreCase("TABLE"), "Table details: " + table.text());
+         // #178: a list row reads the table itself only; getColumns would repeat the driver's table statement.
+         var calls = new java.util.ArrayList<String>();
+         DatabaseMetaData counted = (DatabaseMetaData) java.lang.reflect.Proxy.newProxyInstance(DatabaseMetaData.class.getClassLoader(), new Class<?>[]{DatabaseMetaData.class}, (proxy, method, args) -> {
+            if (java.util.Set.of("getTables", "getColumns", "getPrimaryKeys", "getImportedKeys").contains(method.getName())) calls.add(method.getName());
+            try { return method.invoke(actualMetadata, args); } catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+         });
+         var label = ColumnInspector.readTable(counted, new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_child_demo", false)), false);
+         check(calls.equals(java.util.List.of("getTables")) && label.typeName().equalsIgnoreCase("TABLE"), "Row label lookup: " + calls + " " + label.typeName());
          // #103: one table's keys and indexes are read once and rendered per column, exactly as a direct read does.
          s.execute("CREATE INDEX sg_child_note_demo ON sg_child_demo (note, parent_id)");
          var loads = new java.util.HashMap<String, Integer>();
@@ -197,6 +205,17 @@ public class ColumnInspectorTest {
       check(denied.contains("Foreign key → customers.id") && indexLines(denied).isEmpty(), "missing privilege: " + denied);
    }
 
+   /** #140: only plain declared columns are claimed as partition key parts; SQLite has no partitioning. */
+   private static void partitions(Connection db) throws Exception {
+      check(ColumnInspector.partitionColumns("`region`, dt").equals(java.util.List.of("region", "dt")), "declared columns");
+      check(ColumnInspector.partitionColumns("to_days(`d`)").equals(java.util.Collections.singletonList(null)), "expression");
+      check(ColumnInspector.partitionColumns("").isEmpty(), "unpartitioned");
+      check(ColumnInspector.partitionKey(db.getMetaData(), null, null, "orders").isEmpty(), "SQLite");
+      var text = new StringBuilder();
+      ColumnInspector.appendPartitionKey(new ColumnInspector.TableFacts(null, null, null, java.util.Arrays.asList(null, "dt")), "DT", text);
+      check(text.toString().equals("\nPartition key (position 2 of 2)"), text.toString());
+   }
+
    /** #103: a table record with a failed section is retried after 30 s; a complete one is kept for 10 minutes. */
    private static void factsRecovery() {
       var cache = new java.util.HashMap<ColumnInspector.FactsKey, ColumnInspector.CachedFacts>();
@@ -224,12 +243,40 @@ public class ColumnInspectorTest {
       check(ColumnInspector.fresh(partial, 29 * s) == info && ColumnInspector.fresh(partial, 31 * s) == null, "Incomplete info expires at 30 s");
       check(ColumnInspector.fresh(full, 31 * s) == info && ColumnInspector.fresh(full, 601 * s) == null, "Complete info lives 10 minutes");
    }
+   private static <T> T proxy(Class<T> type, java.util.function.Function<String, Object> answer) {
+      return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (self, method, args) ->
+         method.getName().equals("equals") ? self == args[0] : method.getName().equals("hashCode") ? System.identityHashCode(self)
+            : answer.apply(method.getName())));
+   }
+   /** #176: what was read before a DDL statement is not shown after it; other datasources keep theirs. */
+   private static void ddlInvalidates() throws Exception {
+      var container = proxy(org.jkiss.dbeaver.model.DBPDataSourceContainer.class, m -> m.equals("getId") ? "db" : null);
+      var source = proxy(org.jkiss.dbeaver.model.DBPDataSource.class, m -> m.equals("getContainer") ? container : null);
+      var session = proxy(org.jkiss.dbeaver.model.exec.DBCSession.class, m -> null);
+      var context = proxy(org.jkiss.dbeaver.model.exec.DBCExecutionContext.class, m -> switch (m) {
+         case "isConnected" -> true;
+         case "getDataSource" -> source;
+         case "openSession" -> session;
+         default -> null;
+      });
+      var ref = new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("t", false)), "c");
+      try (var inspector = new ColumnInspector()) {
+         var done = new java.util.concurrent.CountDownLatch(1);
+         inspector.inspect(context, ref, info -> done.countDown());
+         check(done.await(5, java.util.concurrent.TimeUnit.SECONDS) && inspector.cachedInfo(context, ref) != null, "Result is cached");
+         inspector.invalidate("other");
+         check(inspector.cachedInfo(context, ref) != null, "Another datasource's DDL keeps the cache");
+         inspector.invalidate("db");
+         check(inspector.cachedInfo(context, ref) == null, "DDL on this datasource drops the cache");
+      }
+   }
    public static void main(String[] args) throws Exception {
+      ddlInvalidates();
       caseSummary();
       factsRecovery();
       infoExpiry();
       try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { test(db); }
-      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); }
+      try (var db = DriverManager.getConnection("jdbc:sqlite::memory:")) { indexes(db); partitions(db); }
       if (args.length > 0) try (var db = DriverManager.getConnection(args[0], "agent", "")) { test(db); testSchemas(db); testCancellation(db); }
       System.out.println("Column details and examples passed");
    }
