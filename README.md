@@ -99,6 +99,7 @@ Open **Preferences → SQL Ghost Text**.
 
 - **Completion provider:** SQL Ghost Text or DBeaver's own SQL Assist, one at a time. Switching back restores DBeaver as it was.
 - **List:** automatic while typing, or only when requested. Multiline suggestions can be turned off.
+- **SQL keyword case:** Automatic, UPPERCASE or lowercase for generated syntax and templates; identifiers and literals keep their spelling.
 - **Learning:** learn from executed SQL, learn literal values, continue remembered statements past a value, clear learned values.
 - **Column examples:** allow them, maximum rows (1–20) and query timeout (1–15 s).
 - **Persistent metadata index** (PostgreSQL, on by default, can be turned off per connection): saved table names, checked against the database before use.

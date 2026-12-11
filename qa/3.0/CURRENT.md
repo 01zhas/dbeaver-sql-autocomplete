@@ -1,7 +1,7 @@
 # Current checkpoint
 
 - Branches: `main` (stable), `develop` (renamed from `dev/3.0.0` on 2026-12-05), `gh-pages`; temporary issue branches only (AGENTS.md "Branches"). Verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/develop`.
-- **Stable: SQL Ghost Text 3.2.5** (2026-12-05, owner-authorized publication before the extended performance research). Bundle `3.2.5.v202612050555`, P2 and portable ZIP SHA-256 `930be7d9…ab58`, JAR `95bf06a6…181e0f`. Evidence: [release-3.2.5.md](evidence/release-3.2.5.md). Previous stable 3.1.1 (`3.1.1.v202612041344`).
+- **Stable: SQL Ghost Text 4.0.0** (2026-12-11, tag on `main` 10b5f42, owner one-time exception from Codex review, [evidence](evidence/release-4.0.0.md)). Not included: PR #198 (shipped only in 4.0.0-beta.6.1; needed before the next stable to avoid losing the keyword case setting). Older entries below are history.
 - **Backlog = GitHub milestones** ([ROADMAP.md](../../ROADMAP.md)). Releases: betas `X.Y.Z-beta.N`, UTC qualifiers, STANDARD on the exact ZIP, offline-check + provider-crash-check on the exact ZIP. Every stable needs owner approval.
 - **Baseline numbers (3.2.5):** STANDARD JUnit 492/0 (1 skipped), golden 0/254 incorrect, recall 218/219, useful 1496; Gate 10 not met (#23).
 - **3.2.5 content:** #89 exclusive provider, #88 welcome/preferences, #91 portable offline ZIP (`release.py` writes it; standalone archives discontinued, #94 closed), #92 in-memory suppression, #93 override notice, #99 recovery after a lost connection, 3.2.0 context (#8 #30 #38 #55 #68), experimental index (#83 #85 #86, off by default).
