@@ -5,6 +5,14 @@
 - Analytical templates in the requested list (#123, #124): CTE and recursive CTE, grouped and joined query, conditional SUM, CAST, running-total window, and dialect- and version-gated EXTRACT, DATE and JSON forms, for PostgreSQL, MySQL, StarRocks and SQLite. A repeated field is typed once and mirrored.
 - `NOT IN (` after an operand (on PostgreSQL once `IN` is typed, because `NOT ILIKE` shares the first letter).
 
+## 4.0.0 — 2026-12-11
+
+Plug-in version `4.0.0.v202612111105`. Everything in the 4.0.0 betas below, and since beta.6:
+
+- Templates for CTEs (also recursive), grouped and joined queries, conditional and running totals, CAST, EXTRACT, dates and JSON, gated by dialect and server version (#123, #124).
+- PostgreSQL: `WITHIN GROUP`, `ILIKE`, `NULLS`, `RETURNING`, `MERGE` on 15 and later; `filter` only after aggregates (#182, #183). StarRocks: `LEFT`/`RIGHT` after an alias, `FROM t PARTITION (` (#181).
+- `sum(` stays above the SUM templates (#195).
+
 ## 4.0.0-beta.6 — 2026-12-10
 
 Plug-in version `4.0.0.v202612101045-beta6`. Experimental pre-release; see [release notes](RELEASE-NOTES.md#400-beta6).

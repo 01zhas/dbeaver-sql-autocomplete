@@ -1,5 +1,35 @@
 # Release Notes
 
+## 4.0.0
+
+Stable release. Plug-in version `4.0.0.v202612111105`. Updates 3.3.0 and the 4.0.0 betas. Back up the DBeaver workspace first.
+
+**Published without independent code review** (#128, owner's one-time decision). Installed testing covers Linux aarch64 DBeaver 26.2.4; Windows and macOS are covered only by the installation smoke check.
+
+### New since 3.3.0
+
+- One recommendation engine: metadata, learned SQL, templates and the pretrained dialect prior are ranked together; typing and Backspace reuse the computed list instead of searching again.
+- Ghost Text and the list stay together; the list closes once a name is fully typed.
+- Statements you execute are offered again, also about another table or column of the same shape.
+- Joins from declared, virtual and observed keys; temporary tables and views of the session; table descriptions on demand.
+- More SQL knowledge for PostgreSQL, StarRocks and Oracle, and analytical templates.
+- Learned knowledge is separated by connection, database role, catalog and schema.
+
+### Behaviour changes
+
+- After a procedure `CALL`, or when the current database role cannot be told, nothing learned is shown or stored until `RESET ROLE` or reconnect.
+- Join history saved without a catalog is kept but no longer used for ranking joins.
+
+### Known limitations
+
+- A key pressed while a list that takes focus is still appearing can be lost (#190).
+- Reopening the list with Backspace can sometimes stall the editor for about 0.3 s (#191).
+- A multiline suggestion is sometimes shown as its first line only (#192). In one test run Tab accepted a multiline suggestion only partly (#188).
+- At 30,000 lines and more no multiline suggestion appears; very large scripts without string literals are slow in DBeaver itself (#164).
+- Oracle knowledge was not tested against an Oracle server; SQL Server behaviour is covered by unit tests only.
+- MariaDB older than 10.2 would be offered CTE templates (#194).
+- The goal of five times fewer missed suggestions than 3.3.0 is not met.
+
 ## 4.0.0-beta.6
 
 Experimental pre-release for testing. Plug-in version `4.0.0.v202612101045-beta6`. Not a stable release: not independently reviewed, and not on the update channels. Updates 4.0.0-beta.5 and 3.3.0. Back up the DBeaver workspace first.

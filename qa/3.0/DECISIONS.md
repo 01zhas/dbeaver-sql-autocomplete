@@ -110,3 +110,7 @@ The owner ordered the immediate publication of stable 3.3.0 and accepted the res
 - Hard stops that were checked and absent: no confirmed critical defect, no data-loss risk, install/upgrade verified by the three-OS smoke on `1868cef`.
 - Follow-ups: #128 #129 #130 #131 #132 #133 (and #127 fixed in `1868cef`).
 
+
+## 2026-12-11 — 4.0.0 stable without Codex acceptance (one-time exception)
+
+Asked explicitly, the owner granted a **one-time exception for 4.0.0 only**: merge the 4.0 work (PR #171) into `develop` and `main` without Codex's independent review (#128) and publish it to the stable update channel. It does not change the permanent gates and does not carry to later releases. The owner also chose: full release checks before publishing (mutation, soak, memory, performance), and PR #198 left out of 4.0.0.
