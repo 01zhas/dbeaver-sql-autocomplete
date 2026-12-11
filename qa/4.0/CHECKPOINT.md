@@ -4,7 +4,12 @@ Branch `feat/4.0-recommendation-engine` (from `integration/3.3.1`, PR #141). Own
 system, measured against `BASELINE.md`; no stable release without approval; unreviewed work is not merged.
 Private workload SQL is never committed: use the synthetic fixture.
 
-**Current (2026-12-10 late).** 4.0.0-beta.6 published as a pre-release at 839c6db (evidence/release-4.0.0-beta.6.md);
+**Current (2026-12-11).** Merged since beta.6 (5342d10): analytical snippets (#138 port), dialect gaps (#181-#183, partly
+open), SUM ranking (#195), recording opt-out checks (#187). STANDARD 494/0; installed pass 19/19 plus VA-187 alone
+(it needs its own instance), replay 69/72, VA-152D, VA-158; flicker one "Tab inserts exactly the painted ghost" in 1 of 3
+runs (#188, recheck before the next beta). Running: Workstream H personalization (feat/4.0-personalization). Open: #194.
+
+**Earlier (2026-12-10).** 4.0.0-beta.6 published as a pre-release at 839c6db (evidence/release-4.0.0-beta.6.md);
 #148, #189, #186 closed. Next, owner priority order: dialect intelligence, smart snippets (port PR #138),
 personalization, recommendation-engine optimization (Epic #152 closure roadmap). Open follow-ups: #185, #188, #190,
 #191, #192. Oracle server testing still needs the owner's licence approval. No stable release without approval.
