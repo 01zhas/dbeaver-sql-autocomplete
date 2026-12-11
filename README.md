@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/01zhas/dbeaver-sql-autocomplete?sort=date&amp;style=flat-square&amp;color=5B45C2"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
-  <a href="#compatibility"><img alt="Java 21" src="https://img.shields.io/badge/Java-21-0969da?style=flat-square"></a>
+  <a href="#compatibility"><img alt="Java 21+" src="https://img.shields.io/badge/Java-21%2B-0969da?style=flat-square"></a>
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/01zhas/dbeaver-sql-autocomplete?style=flat-square"></a>
 </p>
 
@@ -114,7 +114,7 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 | | |
 |---|---|
 | DBeaver | Community Edition 26.2 (tested on 26.2.4 and 26.2.5) |
-| Java | 21, bundled with DBeaver |
+| Java | 21 or later. Use the runtime bundled with DBeaver |
 | Platforms | Windows, macOS and Linux. Installed testing of 4.0.0: Linux aarch64; macOS and Windows: install smoke check |
 | Databases | Real JDBC tests: SQLite, PostgreSQL, MySQL, StarRocks in CI containers |
 
@@ -149,7 +149,7 @@ Measured in disposable, installed DBeaver instances with a synthetic workload. S
 
 ## Quality
 
-Headless suites run on every pull request: fast and smoke tests, an SWT editor tier under Xvfb, acceptance scenarios, JDBC integration, mutation testing and benchmarks. Measured numbers and the gaps that are still open are published in the [release notes](RELEASE-NOTES.md) and under [`qa/`](qa/). No latency or large-catalog advantage over native completion is claimed beyond what is measured there.
+Every pull request runs smoke, standard (including the SWT editor tier under Xvfb) and acceptance tests. Container JDBC integration and mutation tests run nightly or on manual dispatch; full benchmarks are run separately. Measured numbers and the gaps that are still open are published in the [release notes](RELEASE-NOTES.md) and under [`qa/`](qa/). No latency or large-catalog advantage over native completion is claimed beyond what is measured there.
 
 ## Build from source
 

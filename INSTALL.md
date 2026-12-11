@@ -1,6 +1,6 @@
 # Install, update and roll back SQL Ghost Text
 
-Applies to 3.2.5 (plug-in version `3.2.5.v202612050555`) on DBeaver Community Edition 26.2 with its bundled Java 21. SQL Ghost Text is a plug-in: it installs into an existing DBeaver and does not include DBeaver or Java.
+Applies to 3.2.5 (plug-in version `3.2.5.v202612050555`) on DBeaver Community Edition 26.2 with its bundled Java runtime (Java 21 is the minimum; DBeaver 26.2.4 on Linux x86_64 ships Java 25). SQL Ghost Text is a plug-in: it installs into an existing DBeaver and does not include DBeaver or Java.
 
 ## Before you start
 
