@@ -25,6 +25,11 @@ on:
         type: string
         default: ''
 
+# A newer push supersedes a running pull_request/push run; scheduled and dispatched runs are never cancelled by pushes (#136).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 permissions:
   contents: read
 
