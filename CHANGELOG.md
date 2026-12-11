@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 4.0.1 — 2026-12-11
 
-- Analytical templates in the requested list (#123, #124): CTE and recursive CTE, grouped and joined query, conditional SUM, CAST, running-total window, and dialect- and version-gated EXTRACT, DATE and JSON forms, for PostgreSQL, MySQL, StarRocks and SQLite. A repeated field is typed once and mirrored.
-- `NOT IN (` after an operand (on PostgreSQL once `IN` is typed, because `NOT ILIKE` shares the first letter).
+Plug-in version `4.0.1.v202612111540`.
+
+- New setting **SQL keyword case** (Automatic, UPPERCASE, lowercase) for generated syntax and templates; identifiers, literals and history rows keep their spelling (#197).
+- The completion list draws its label and metadata over its full width (#196).
 
 ## 4.0.0 — 2026-12-11
 

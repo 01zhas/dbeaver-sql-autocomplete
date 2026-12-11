@@ -2,6 +2,7 @@ package dev.sqlghost;
 
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jface.preference.BooleanFieldEditor;
+import org.eclipse.jface.preference.ComboFieldEditor;
 import org.eclipse.jface.preference.FieldEditorPreferencePage;
 import org.eclipse.jface.preference.IPersistentPreferenceStore;
 import org.eclipse.jface.preference.RadioGroupFieldEditor;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class GhostPreferences extends FieldEditorPreferencePage implements IWorkbenchPreferencePage {
+   static final String KEYWORD_CASE = "completionKeywordCase";
    static final String MODE = "completionMode";
    static final String RECORD = "recordHistory";
    static final String SAMPLES = "allowExamples";
@@ -34,6 +36,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       ? new ScopedPreferenceStore(InstanceScope.INSTANCE, "dev.sqlghost.dbeaver") : new org.eclipse.jface.preference.PreferenceStore();
 
    static {
+      STORE.setDefault(KEYWORD_CASE, "auto");
       STORE.setDefault(MODE, "auto");
       STORE.setDefault(RECORD, true);
       STORE.setDefault(LEARN_VALUES, true);
@@ -107,6 +110,9 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Composite suggestions = group("SQL Ghost Text suggestions");
       addField(new RadioGroupFieldEditor(MODE, "Show the list", 2, new String[][] {
          {"Automatically while typing", "auto"}, {"Only when requested", "manual"}
+      }, suggestions));
+      addField(new ComboFieldEditor(KEYWORD_CASE, "SQL keyword case", new String[][] {
+         {"Automatic", "auto"}, {"UPPERCASE", "upper"}, {"lowercase", "lower"}
       }, suggestions));
       addField(new BooleanFieldEditor(MULTILINE, "Show suggestions that continue over several lines (not with word wrap)", suggestions));
       note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");

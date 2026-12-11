@@ -166,6 +166,10 @@ final class SuggestionPicker extends PopupDialog {
       rows = new Table(area, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL | SWT.NO_SCROLL);
       rows.setData("sqlghost.role", "suggestions");
       rows.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+      // SWT clips owner drawing to the native cell, which can be narrower than a columnless table.
+      var rowColumn = new TableColumn(rows, SWT.LEFT);
+      rowColumn.setResizable(false);
+      rows.addListener(SWT.Resize, e -> fitRowColumn());
       FontData[] fonts = rows.getFont().getFontData();
       for (FontData font : fonts) font.setStyle(font.getStyle() | SWT.BOLD);
       bold = new Font(rows.getDisplay(), fonts);
@@ -310,6 +314,7 @@ final class SuggestionPicker extends PopupDialog {
 
    private static String ellipsize(GC gc, String text, int limit) {
       if (text.isEmpty() || gc.textExtent(text).x <= limit) return text;
+      if (limit < gc.textExtent("…").x) return "";
       int low = 0, high = text.length();
       while (low < high) {
          int mid = (low + high + 1) / 2;
@@ -386,10 +391,21 @@ final class SuggestionPicker extends PopupDialog {
       stickyWidth = fitWidth(2 * PAD + ICON + GAP + content + scroll + 4, bounds.width, stickyWidth);
       GridData data = (GridData) rows.getLayoutData();
       int height = rows.getItemHeight() * Math.max(1, Math.min(MAX_ROWS, count));
-      if (data.widthHint == stickyWidth && data.heightHint == height) return;
+      if (data.widthHint == stickyWidth && data.heightHint == height) {
+         fitRowColumn();
+         return;
+      }
       data.widthHint = stickyWidth; data.heightHint = height;
       Point size = shell.computeSize(SWT.DEFAULT, SWT.DEFAULT, true);
-      shell.setBounds(new Rectangle(getInitialLocation(size).x, getInitialLocation(size).y, size.x, size.y));
+      Point location = getInitialLocation(size);
+      shell.setBounds(new Rectangle(location.x, location.y, size.x, size.y));
+      fitRowColumn();
+   }
+
+   private void fitRowColumn() {
+      int width = rows.getClientArea().width;
+      TableColumn column = rows.getColumn(0);
+      if (column.getWidth() != width) column.setWidth(width);
    }
 
    private Monitor monitor() {

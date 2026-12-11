@@ -1,5 +1,14 @@
 # Release Notes
 
+## 4.0.1
+
+Stable release. Plug-in version `4.0.1.v202612111540`. Updates 4.0.0, 3.3.0 and the 4.0.0 betas. Back up the DBeaver workspace first.
+
+- **SQL keyword case** in **Preferences → SQL Ghost Text**: Automatic (default), UPPERCASE or lowercase. It applies to generated syntax and templates; identifiers, literals and suggestions from your history keep their spelling (#197).
+- The completion list uses its full width for names and details (#196).
+
+The 4.0.0 known limitations below still apply.
+
 ## 4.0.0
 
 Stable release. Plug-in version `4.0.0.v202612111105`. Updates 3.3.0 and the 4.0.0 betas. Back up the DBeaver workspace first.
