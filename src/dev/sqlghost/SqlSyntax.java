@@ -96,6 +96,15 @@ final class SqlSyntax {
       java.util.stream.Stream.of("NVL(", "NVL2(", "DECODE(", "SUBSTR(", "TO_CHAR(", "TO_DATE(", "SYSDATE", "SYSTIMESTAMP",
          "ROWNUM", "LEVEL", "PRIOR")).toList();
 
+   private static final java.util.Set<String> COMPLETION_KEYWORDS = java.util.stream.Stream
+      .of(START, CLAUSES, EXPRESSIONS, ORACLE_START, ORACLE_CLAUSES, ORACLE_EXPRESSIONS)
+      .flatMap(List::stream).flatMap(text -> java.util.Arrays.stream(text.split("[ (]+")))
+      .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+   static boolean completionKeyword(String word) {
+      return COMPLETION_KEYWORDS.contains(word);
+   }
+
    static boolean oracle(String dialect) {
       return dialect != null && dialect.toLowerCase(Locale.ROOT).contains("oracle");
    }

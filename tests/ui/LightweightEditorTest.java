@@ -253,6 +253,12 @@ public final class LightweightEditorTest {
          + (after != null && popupControls.contains(after) ? " (a picker control)" : ""));
    }
 
+   private static void assertPickerColumnFillsViewport(org.eclipse.swt.widgets.Table list) {
+      int width = list.getClientArea().width;
+      if (list.getColumnCount() != 1 || width <= 0 || list.getColumn(0).getWidth() != width)
+         throw new AssertionError("Suggestion cell must fill the table viewport after layout and resize: " + width);
+   }
+
    static void pickerFocusSelfCheck() {
       Object editor = "editor", popupShell = "popup", appShell = "app", filter = "filter";
       if (!pickerFocusKept("check", editor, editor, appShell, popupShell, List.of(filter))) throw new AssertionError("kept focus must pass");
@@ -330,7 +336,12 @@ public final class LightweightEditorTest {
          int width = ((org.eclipse.swt.layout.GridData)list.getLayoutData()).widthHint;
          if (width < SuggestionPicker.MIN_WIDTH || width > SuggestionPicker.MAX_WIDTH)
             throw new AssertionError("Automatic picker width out of bounds: " + width);
+         assertPickerColumnFillsViewport(list);
          var originalShell = popup.getShell();
+         var shellSize = originalShell.getSize();
+         originalShell.setSize(shellSize.x + 60, shellSize.y);
+         while (display.readAndDispatch()) { }
+         assertPickerColumnFillsViewport(list);
          if (!popup.moveSelection(1)) throw new AssertionError("Select second candidate");
          org.eclipse.swt.events.ModifyListener pendingRefresh = event -> popup.suspend();
          text.addModifyListener(pendingRefresh);
@@ -377,6 +388,13 @@ public final class LightweightEditorTest {
          collectControls(manual.getShell(), controls);
          if (controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).noneMatch(c -> c.getVisible()))
             throw new AssertionError("Manual picker must retain its search field");
+         var list = role(controls, "suggestions");
+         manual.update(java.util.stream.IntStream.range(0, 15).mapToObj(i ->
+            new CompletionChoices.Choice("column_" + i, "column_" + i + "  ·  timestamp with time zone", null, true)).toList(), false);
+         while (display.readAndDispatch()) { }
+         if (list.getItemCount() != 15 || list.getVerticalBar() == null)
+            throw new AssertionError("Long completion list must stay scrollable");
+         assertPickerColumnFillsViewport(list);
       } finally { if (manual.getShell() != null && !manual.getShell().isDisposed()) manual.close(); }
       var function = new DatabaseCapabilities.Descriptor("fixture", "mock_fn", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
          "text, integer", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
@@ -516,6 +534,42 @@ public final class LightweightEditorTest {
       System.out.println("LIGHTWEIGHT EDITOR: editing, async stale guard, keys, metadata, 1 MB, JFace popup, function fixture and dialect switch passed");
    }
 
+   private void completionCaseAndUndo() throws Exception {
+      var document = new Document("sel");
+      var viewer = new org.eclipse.jface.text.TextViewer(shell, SWT.MULTI);
+      viewer.setDocument(document);
+      var undo = new TextViewerUndoManager(5);
+      viewer.setUndoManager(undo);
+      undo.connect(viewer);
+      var control = viewer.getTextWidget();
+      var addIn = new GhostTextAddIn();
+      var widgetField = GhostTextAddIn.class.getDeclaredField("widget");
+      widgetField.setAccessible(true);
+      widgetField.set(addIn, control);
+      var viewerField = GhostTextAddIn.class.getDeclaredField("viewer");
+      viewerField.setAccessible(true);
+      viewerField.set(addIn, viewer);
+      var insert = GhostTextAddIn.class.getDeclaredMethod("insert", GhostTextAddIn.Context.class, CompletionChoices.Choice.class, boolean.class);
+      insert.setAccessible(true);
+      var store = GhostPreferences.STORE;
+      try {
+         store.setValue(GhostPreferences.RECORD, false);
+         store.setValue(GhostPreferences.KEYWORD_CASE, "upper");
+         control.setSelection(3);
+         var context = new GhostTextAddIn.Context(null, 3, "sel", true, 0, "sqlite", null, null);
+         var proposal = new CompletionChoices.Choice("ect * from ", "select * from  ·  SQL template", null, false);
+         if (!(boolean) insert.invoke(addIn, context, proposal, false) || !document.get().equals("SELECT * FROM "))
+            throw new AssertionError("Explicit case must include the already typed keyword: " + document.get());
+         undo.undo();
+         if (!document.get().equals("sel")) throw new AssertionError("Undo must restore the typed casing and remove the continuation");
+      } finally {
+         store.setToDefault(GhostPreferences.RECORD);
+         store.setToDefault(GhostPreferences.KEYWORD_CASE);
+         undo.disconnect();
+         control.dispose();
+      }
+   }
+
    private void multilineReservation() throws Exception {
       String sql = "SELECT id\nSELECT 42";
       var document = new Document(sql);
@@ -604,7 +658,7 @@ public final class LightweightEditorTest {
    public static void main(String[] args) throws Exception {
       pickerFocusSelfCheck();
       var editor = new LightweightEditorTest();
-      try { editor.warmUp(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
+      try { editor.warmUp(); editor.completionCaseAndUndo(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
    }
 }

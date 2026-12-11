@@ -384,6 +384,10 @@ final class SqlHistory {
       return Set.of("FROM", "JOIN", "UPDATE", "INTO", "AS", "TABLE").contains(word);
    }
 
+   static boolean completionKeyword(String keyword) {
+      return SQL_KEYWORDS.contains(keyword);
+   }
+
    static String keywordStyle(String prefix) {
       Matcher words = WORD.matcher(prefix);
       String style = null;
