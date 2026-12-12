@@ -11,9 +11,8 @@ release.
 
 ## Released versions
 
-- [3.3.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.3.0)
-- [3.2.5 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5)
-  is the latest stable release. It includes opt-in saved table names in the
+- [3.3.0 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.3.0) is the latest stable release.
+- [3.2.5 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5) introduced opt-in saved table names in the
   explicit picker.
 - [3.1.1 stable](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.1.1)
   delivered the identifier discovery hotfix.

@@ -150,7 +150,7 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 ## Development Roadmap
 
-Latest stable release · [3.2.5](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/tag/v3.2.5)
+Latest stable release · [GitHub Releases](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/latest)
 
 | Milestone | Issue progress |
 | --- | --- |
