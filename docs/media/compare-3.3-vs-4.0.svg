@@ -1,0 +1,24 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='318' viewBox='0 0 760 318' font-family='-apple-system,Segoe UI,Helvetica,Arial,sans-serif' role='img' aria-label='Useful suggestions, 3.3.0 against 4.0'>
+<text x='20' y='28' font-size='16' font-weight='600' fill='#8b949e'>Useful suggestions, same workload: 3.3.0 against 4.0</text>
+<text x='20' y='68' font-size='13' fill='#8b949e'>History replay, useful of 240</text>
+<rect x='70' y='76' width='320' height='20' rx='3' fill='#9aa4b2'/>
+<text x='20' y='91' font-size='12' fill='#8b949e'>3.3.0</text>
+<text x='398' y='91' font-size='12' fill='#8b949e'>154 (64%)</text>
+<rect x='70' y='102' width='479' height='20' rx='3' fill='#5B45C2'/>
+<text x='20' y='117' font-size='12' fill='#8b949e'>4.0</text>
+<text x='557' y='117' font-size='12' fill='#8b949e'>230 (96%)</text>
+<text x='20' y='154' font-size='13' fill='#8b949e'>300 ms server delay, useful of 72</text>
+<rect x='70' y='162' width='284' height='20' rx='3' fill='#9aa4b2'/>
+<text x='20' y='177' font-size='12' fill='#8b949e'>3.3.0</text>
+<text x='362' y='177' font-size='12' fill='#8b949e'>41 (57%)</text>
+<rect x='70' y='188' width='451' height='20' rx='3' fill='#5B45C2'/>
+<text x='20' y='203' font-size='12' fill='#8b949e'>4.0</text>
+<text x='529' y='203' font-size='12' fill='#8b949e'>65 (90%)</text>
+<text x='20' y='240' font-size='13' fill='#8b949e'>Server stalled, useful of 24</text>
+<rect x='70' y='248' width='333' height='20' rx='3' fill='#9aa4b2'/>
+<text x='20' y='263' font-size='12' fill='#8b949e'>3.3.0</text>
+<text x='411' y='263' font-size='12' fill='#8b949e'>16 (67%)</text>
+<rect x='70' y='274' width='479' height='20' rx='3' fill='#5B45C2'/>
+<text x='20' y='289' font-size='12' fill='#8b949e'>4.0</text>
+<text x='557' y='289' font-size='12' fill='#8b949e'>23 (96%)</text>
+</svg>

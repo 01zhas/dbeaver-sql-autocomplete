@@ -14,6 +14,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
+  <a href="#how-it-compares">Compared</a> ·
   <a href="#keyboard">Keyboard</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#build-from-source">Build</a> ·
@@ -31,6 +32,27 @@
 **It stays on your machine.** No language model, no network service, nothing sent anywhere. Learned history lives in your DBeaver workspace.
 
 **It never guesses loudly.** Nothing changes until you accept, suggested SQL is never executed, and a replay stops where your own history disagrees with itself.
+
+## How it compares
+
+Measured in disposable, installed DBeaver instances with a synthetic workload; one run per version on a shared host, so read the numbers as indicative. Raw data and caveats: [`qa/4.0/MEASUREMENTS.md`](qa/4.0/MEASUREMENTS.md).
+
+<p align="center"><img src="docs/media/compare-3.3-vs-4.0.svg" alt="Useful suggestions: 3.3.0 against 4.0 on history replay, a slow server and a stalled server" width="720"></p>
+
+- **Far fewer misses than 3.3.0.** In the 10-round replay used for tuning, 10 missed steps against 86; on two untouched holdout sets, 1.3 and 1.4 times fewer misses.
+- **Works when the database is slow.** With 300 ms added to every server reply, 4.0 still offered 65 useful suggestions of 72 (3.3.0: 41), and `SHOW` queries to the server dropped 29%.
+- **Does not freeze when the server stalls.** Every server reply held back indefinitely: 23 of 24 useful, worst case 55 ms.
+- **More than a name list.** Native SQL Assist lists names well. It does not continue statements, replay your history, learn values or offer templates; SQL Ghost Text does all four.
+
+**Speed against native DBeaver.** In the one installed latency comparison (explicit list, 140-schema PostgreSQL, 3.2.5 beta) native opened the list about 20 ms sooner (P50 41 ms against 61 ms); both stayed under 100 ms. The claim is not "faster than native" but "predicts more of what you type, in about the same time". Catalog-scale and slow-network comparison against native is still open ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)).
+
+**Still open.** 4.0 shows the first table list later than 3.3.0 on a cold, slow connection, and the goal of 5 times fewer misses than 3.3.0 was not met. Details in the [release notes](RELEASE-NOTES.md#known-limitations).
+
+## Actively developed
+
+<p align="center"><img src="docs/media/release-pace.svg" alt="Releases per day since 2026-11-27: 29 releases in 16 days" width="720"></p>
+
+29 releases and 240+ commits since 2026-11-27, from the 2.0 preview to 4.0.1 stable. Every release ships a changelog entry, release notes with known limitations and installed-DBeaver checks. Open work is tracked in [issues](https://github.com/01zhas/dbeaver-sql-autocomplete/issues); goals are in [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -121,33 +143,6 @@ Prediction, learning and storage run inside DBeaver. Learned history and values 
 
 4.0.0 was published without independent code review (#128). Known limitations: [release notes](RELEASE-NOTES.md#known-limitations).
 
-## How it compares
-
-Measured in disposable, installed DBeaver instances with a synthetic workload. Sample sizes are small (one run per version) and the host was shared, so read the numbers as indicative. Raw data and caveats: [`qa/4.0/MEASUREMENTS.md`](qa/4.0/MEASUREMENTS.md).
-
-**4.0 against 3.3.0, same 10-round replay (240 steps)**
-
-| | 3.3.0 | 4.0 |
-|---|---|---|
-| Useful suggestions | 154 | **230** |
-| Missed | 86 | **10** |
-
-**Slow and unresponsive databases**
-
-| | 3.3.0 | 4.0 |
-|---|---|---|
-| 300 ms added to every server reply, useful of 72 | 41 | **65–67** |
-| Server stalled completely, useful of 24 | 10 warm / 16 stalled | **23 / 23**, worst case 55 ms |
-| `SHOW` statements sent to the server | 136 | 96 (−29%) |
-
-**Against DBeaver's native completion.** Native SQL Assist lists names well; it does not continue statements, replay your history, learn values or offer templates. In the one installed latency comparison (explicit list, 140-schema PostgreSQL, 3.2.5 beta) native opened the list about 20 ms sooner (P50 41 ms against 61 ms); both stayed under 100 ms. SQL Ghost Text does not claim to be faster than native, only to predict more of what you type. Catalog-scale and slow-network comparison against native is still open ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)).
-
-**Still open:** 4.0 misses the first table list on a cold, slow connection that 3.3.0 shows sooner, and the 5× fewer missed suggestions goal was not met (two holdouts show 1.3× and 1.4×). Details in the [release notes](RELEASE-NOTES.md#known-limitations).
-
-## Actively developed
-
-28 releases in the two weeks since 2026-11-27, from the 2.0 preview to the 4.0.0 stable, with 240+ commits. Every release ships a changelog entry, release notes with known limitations, and installed-DBeaver checks. Open work is tracked in [issues](https://github.com/01zhas/dbeaver-sql-autocomplete/issues) and [milestones](https://github.com/01zhas/dbeaver-sql-autocomplete/milestones).
-
 ## Quality
 
 Every pull request runs smoke, standard (including the SWT editor tier under Xvfb) and acceptance tests. Container JDBC integration and mutation tests run nightly or on manual dispatch; full benchmarks are run separately. Measured numbers and the gaps that are still open are published in the [release notes](RELEASE-NOTES.md) and under [`qa/`](qa/). No latency or large-catalog advantage over native completion is claimed beyond what is measured there.
@@ -170,11 +165,9 @@ export SQLITE_JAR=/path/to/sqlite-jdbc.jar           # only for non-editor tests
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md) and [RELEASING.md](RELEASING.md).
 
-## Roadmap and docs
+## Documentation
 
-Scope and progress live in [GitHub milestones](https://github.com/01zhas/dbeaver-sql-autocomplete/milestones); goals are in [ROADMAP.md](ROADMAP.md).
-
-[Install](INSTALL.md) · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Download statistics](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json)
+[Install](INSTALL.md) · [Release notes](RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Design](DESIGN.md) · [Contributing](CONTRIBUTING.md) · [Download statistics](https://01zhas.github.io/dbeaver-sql-autocomplete/stats/latest.json)
 
 ## License
 
