@@ -1,0 +1,35 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='476' viewBox='0 0 760 476' font-family='-apple-system,Segoe UI,Helvetica,Arial,sans-serif' role='img' aria-label='Right completion shown out of 100, by version and against original DBeaver; time to first suggestion on a slow database'>
+<text x='20' y='28' font-size='17' font-weight='600' fill='#8b949e'>Out of 100 times you needed a completion, how often was the right one shown</text>
+<text x='20' y='64' font-size='13' font-weight='600' fill='#8b949e'>1. Version 2.0 against 3.0</text>
+<text x='20' y='81' font-size='11' fill='#8b949e'>Right completion shown, of 690 typing cases</text>
+<text x='20' y='104' font-size='12' fill='#8b949e'>2.0</text>
+<rect x='110' y='90' width='223' height='18' rx='3' fill='#9aa4b2'/>
+<text x='341' y='104' font-size='12' fill='#8b949e'>43</text>
+<text x='20' y='128' font-size='12' fill='#8b949e'>3.0</text>
+<rect x='110' y='114' width='384' height='18' rx='3' fill='#5B45C2'/>
+<text x='502' y='128' font-size='12' fill='#8b949e'>74</text>
+<text x='20' y='166' font-size='13' font-weight='600' fill='#8b949e'>2. Version 3.3 against 4.0</text>
+<text x='20' y='183' font-size='11' fill='#8b949e'>Right completion shown, of 240 typing steps</text>
+<text x='20' y='206' font-size='12' fill='#8b949e'>3.3</text>
+<rect x='110' y='192' width='332' height='18' rx='3' fill='#9aa4b2'/>
+<text x='450' y='206' font-size='12' fill='#8b949e'>64</text>
+<text x='20' y='230' font-size='12' fill='#8b949e'>4.0</text>
+<rect x='110' y='216' width='499' height='18' rx='3' fill='#5B45C2'/>
+<text x='617' y='230' font-size='12' fill='#8b949e'>96</text>
+<text x='20' y='268' font-size='13' font-weight='600' fill='#8b949e'>3. Slow big database, original DBeaver against the plug-in</text>
+<text x='20' y='285' font-size='11' fill='#8b949e'>Right completion shown, of 105 attempts (100,000 tables)</text>
+<text x='20' y='308' font-size='12' fill='#8b949e'>DBeaver</text>
+<rect x='110' y='294' width='462' height='18' rx='3' fill='#9aa4b2'/>
+<text x='580' y='308' font-size='12' fill='#8b949e'>89</text>
+<text x='20' y='332' font-size='12' fill='#8b949e'>Plug-in 3.3</text>
+<rect x='110' y='318' width='494' height='18' rx='3' fill='#5B45C2'/>
+<text x='612' y='332' font-size='12' fill='#8b949e'>95</text>
+<text x='20' y='370' font-size='17' font-weight='600' fill='#8b949e'>How long until the first suggestion (slow big database, milliseconds, shorter is better)</text>
+<text x='20' y='406' font-size='12' fill='#8b949e'>DBeaver</text>
+<rect x='110' y='392' width='520' height='18' rx='3' fill='#9aa4b2'/>
+<text x='638' y='406' font-size='12' fill='#8b949e'>536 ms</text>
+<text x='20' y='430' font-size='12' fill='#8b949e'>Plug-in 3.3</text>
+<rect x='110' y='416' width='59' height='18' rx='3' fill='#5B45C2'/>
+<text x='177' y='430' font-size='12' fill='#8b949e'>61 ms</text>
+<text x='20' y='462' font-size='11' fill='#8b949e'>Panel 1 and 2: same workload for both versions; panel 3 and speed: same database and link for both. Details in qa/.</text>
+</svg>
