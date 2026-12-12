@@ -8,6 +8,7 @@
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/01zhas/dbeaver-sql-autocomplete?sort=date&amp;style=flat-square&amp;color=5B45C2"></a>
   <a href="#compatibility"><img alt="DBeaver CE 26.2" src="https://img.shields.io/badge/DBeaver%20CE-26.2-2E8B74?style=flat-square"></a>
   <a href="#compatibility"><img alt="Java 21+" src="https://img.shields.io/badge/Java-21%2B-0969da?style=flat-square"></a>
+  <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/releases"><img alt="Plug-in downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2F01zhas.github.io%2Fdbeaver-sql-autocomplete%2Fstats%2Flatest.json&amp;query=%24.packages_total&amp;label=downloads&amp;style=flat-square&amp;color=2E8B74"></a>
   <a href="https://github.com/01zhas/dbeaver-sql-autocomplete/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/01zhas/dbeaver-sql-autocomplete?style=flat-square"></a>
 </p>
 
@@ -21,7 +22,29 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+## Install
+
+**Download** (latest stable, 4.0.1):
+
+| | |
+|---|---|
+| **[Standard ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1.zip)** (recommended) | Normal install; also adds the update site for later updates. |
+| **[Portable ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1-portable.zip)** | Offline: needs no network, adds no update site. |
+
+In DBeaver choose **Help → Install New Software… → Add… → Archive…**, select the ZIP without extracting it, tick **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, trust the unsigned content, and restart DBeaver. For the Portable ZIP, also clear **Contact all update sites during install to find required software**.
+
+**Or from the update site** (updates arrive through **Help → Installation Information → Installed Software → Update…**): in **Help → Install New Software…** paste into **Work with**
+
+```text
+https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
+```
+
+Pre-releases are on `…/update/beta/`. Upgrading from 2.0 or 3.x keeps your learned history and preferences; back up the workspace first. Verification, rollback and uninstall: [INSTALL.md](INSTALL.md).
+
 <p align="center"><a href="docs/media/history-replay.gif"><img src="docs/media/history-replay.gif" alt="In the DBeaver SQL editor the rest of a statement you ran before appears in grey and is accepted with Tab" width="850"></a></p>
+
+<p align="center"><b>389</b> plug-in downloads · <b>17</b> GitHub stars</p>
+<p align="center"><sub>Downloads of the install ZIPs from GitHub Releases, counted daily; installs from the update site are not counted. Live numbers in the badges above.</sub></p>
 
 ## Why SQL Ghost Text
 
@@ -35,40 +58,21 @@
 
 ## How it compares
 
-Measured in disposable, installed DBeaver instances with a synthetic workload; one run per version on a shared host, so read the numbers as indicative. Raw data and caveats: [`qa/4.0/MEASUREMENTS.md`](qa/4.0/MEASUREMENTS.md).
+Numbers below are measured in installed DBeaver instances or on the same recorded workload for both sides; the sources are in [`qa/`](qa/). There was no 1.x: the first public version is 2.0.
 
-<p align="center"><img src="docs/media/compare-3.3-vs-4.0.svg" alt="Useful suggestions: 3.3.0 against 4.0 on history replay, a slow server and a stalled server" width="720"></p>
+<p align="center"><img src="docs/media/compare.svg" alt="Out of 100 times a completion was needed, how often the right one was shown, by version and against original DBeaver; time to first suggestion on a slow database" width="720"></p>
 
-- **Far fewer misses than 3.3.0.** In the 10-round replay used for tuning, 10 missed steps against 86; on two untouched holdout sets, 1.3 and 1.4 times fewer misses.
-- **Works when the database is slow.** With 300 ms added to every server reply, 4.0 still offered 65 useful suggestions of 72 (3.3.0: 41), and `SHOW` queries to the server dropped 29%.
-- **Does not freeze when the server stalls.** Every server reply held back indefinitely: 23 of 24 useful, worst case 55 ms.
-- **More than a name list.** Native SQL Assist lists names well. It does not continue statements, replay your history, learn values or offer templates; SQL Ghost Text does all four.
+| | Original DBeaver | SQL Ghost Text |
+|---|---|---|
+| **Fast, local database** | List opens in about 41 ms | About 61 ms. Both feel instant (under 100 ms); original is about 20 ms ahead |
+| **Slow, big database** (100,000 tables, 150 ms network delay, 1 s per metadata query) | First suggestion after 0.54 s, right one in 89 of 100 | First suggestion after 0.06 s, right one in 95 of 100 |
+| **Very slow database** (200 ms delay, 5 s per metadata query) | First suggestion after 8.0 s | After 6.8 s |
+| **Server stops answering** | Not measured | Keeps suggesting from what it already knows: 23 of 24 right, worst case 55 ms |
+| **Continues a whole statement, replays your history, learns values, templates** | No | Yes |
 
-**Speed against native DBeaver.** In the one installed latency comparison (explicit list, 140-schema PostgreSQL, 3.2.5 beta) native opened the list about 20 ms sooner (P50 41 ms against 61 ms); both stayed under 100 ms. The claim is not "faster than native" but "predicts more of what you type, in about the same time". Catalog-scale and slow-network comparison against native is still open ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)).
+**The honest summary.** On a fast database the plug-in is a few milliseconds behind DBeaver's own list and nobody will feel it. The gap opens on loaded and slow databases: DBeaver has to wait for the server before it can show names, while the plug-in answers from what it has already learned about your catalog and queries, and keeps getting the answer right more often. Compared with 3.3, version 4.0 raised the share of right suggestions from 64 to 96 of 100 in the tuning replay, and from 57 to 90 of 100 when every server reply is delayed by 300 ms. On two untouched test sets the gain is smaller (1.3 and 1.4 times fewer misses).
 
-**Still open.** 4.0 shows the first table list later than 3.3.0 on a cold, slow connection, and the goal of 5 times fewer misses than 3.3.0 was not met. Details in the [release notes](RELEASE-NOTES.md#known-limitations).
-
-## Actively developed
-
-<p align="center"><img src="docs/media/release-pace.svg" alt="Releases per day since 2026-11-27: 29 releases in 16 days" width="720"></p>
-
-29 releases and 240+ commits since 2026-11-27, from the 2.0 preview to 4.0.1 stable. Every release ships a changelog entry, release notes with known limitations and installed-DBeaver checks. Open work is tracked in [issues](https://github.com/01zhas/dbeaver-sql-autocomplete/issues); goals are in [ROADMAP.md](ROADMAP.md).
-
-## Install
-
-In DBeaver choose **Help → Install New Software…**, paste the update site into **Work with** and press Enter:
-
-```text
-https://01zhas.github.io/dbeaver-sql-autocomplete/update/stable/
-```
-
-Select **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, trust the unsigned content, and restart DBeaver. Later releases arrive through **Help → Installation Information → Installed Software → Update…**.
-
-- **Offline or rollback:** every release attaches a *Standard* ZIP and a *Portable* ZIP (no network needed). Add it with **Add → Archive** without extracting.
-- **Pre-releases:** `https://01zhas.github.io/dbeaver-sql-autocomplete/update/beta/`
-- **Upgrading from 2.0 or 3.x** keeps your learned history and preferences. Back up the workspace first.
-
-Verification, upgrade paths, rollback and uninstall: [INSTALL.md](INSTALL.md).
+**Limits of these numbers.** Each row comes from one run on a shared machine. The slow-database comparison with original DBeaver was measured on 3.3; 4.0 against original DBeaver on a slow database is still open ([#87](https://github.com/01zhas/dbeaver-sql-autocomplete/issues/87)), and 4.0 shows the very first table list later than 3.3 on a cold slow connection. Raw data: [`qa/4.0/MEASUREMENTS.md`](qa/4.0/MEASUREMENTS.md), [`qa/3.0/evidence/benchmark-3.3.0-scale100k.md`](qa/3.0/evidence/benchmark-3.3.0-scale100k.md), [`qa/3.0/ACCEPTANCE-MATRIX.md`](qa/3.0/ACCEPTANCE-MATRIX.md).
 
 ## Features
 
