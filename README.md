@@ -26,7 +26,7 @@
 
 **Download** (latest stable, 4.0.1):
 
-| | |
+| File | Use it when |
 |---|---|
 | **[Standard ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1.zip)** (recommended) | Normal install; also adds the update site for later updates. |
 | **[Portable ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1-portable.zip)** | Offline: needs no network, adds no update site. |
@@ -62,7 +62,7 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 
 <p align="center"><img src="docs/media/compare.svg" alt="Out of 100 times a completion was needed, how often the right one was shown, by version and against original DBeaver; time to first suggestion on a slow database" width="720"></p>
 
-| | Original DBeaver | SQL Ghost Text |
+| Situation | Original DBeaver | SQL Ghost Text |
 |---|---|---|
 | **Fast, local database** | List opens in about 41 ms | About 61 ms. Both feel instant (under 100 ms); original is about 20 ms ahead |
 | **Slow, big database** (100,000 tables, 150 ms network delay, 1 s per metadata query) | First suggestion after 0.54 s, right one in 89 of 100 | First suggestion after 0.06 s, right one in 95 of 100 |
@@ -76,7 +76,7 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | **Ghost Text** | Grey continuation at the caret, also over several lines. `Tab` accepts all, `→` one SQL token. |
 | **Suggestion list** | Opens by itself after `alias.` or `table.`, with column types. Open it anywhere with `⌘⌥G` / `Ctrl+Alt+G`. |
@@ -88,19 +88,31 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 | **Column details** | `F2` shows column metadata; `Shift+Tab` loads up to five example values, only when you ask. |
 | **Context** | Clause and scope aware: CTEs, subqueries, set operations, temporary tables of the session, schema-qualified paths. |
 
-<table>
-<tr>
-<td width="50%" valign="top"><b>One token at a time</b><br><a href="docs/media/token-acceptance.gif"><img src="docs/media/token-acceptance.gif" alt="Typing SEL shows ECT in grey; Right Arrow accepts one token at a time"></a></td>
-<td width="50%" valign="top"><b>Columns, details and example rows</b><br><a href="docs/media/dropdown-details.gif"><img src="docs/media/dropdown-details.gif" alt="A list of columns after a dot; F2 and Shift+Tab show type and example values"></a></td>
-</tr>
-<tr>
-<td width="50%" valign="top"><b>Learned values</b><br><a href="docs/media/learned-values.gif"><img src="docs/media/learned-values.gif" alt="After c.Country = a list offers previously used values"></a></td>
-<td width="50%" valign="top"><b>Foreign key JOINs</b><br><a href="docs/media/fk-join.gif"><img src="docs/media/fk-join.gif" alt="After JOIN … ON the list shows the foreign key predicate first"></a></td>
-</tr>
-<tr>
-<td colspan="2" valign="top"><b>Parameter Info</b><br><a href="docs/media/parameter-info.gif"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows the signature and an overload counter" width="520"></a></td>
-</tr>
-</table>
+### See it work
+
+**One token at a time.** Type `SEL` and the rest appears in grey; `→` takes one token, `Tab` takes everything.
+
+<p align="center"><img src="docs/media/token-acceptance.gif" alt="Typing SEL shows ECT in grey; Right Arrow accepts one token at a time" width="800"></p>
+
+**History replay.** Start a statement you ran before and the rest of it appears; then pick a value you used earlier.
+
+<p align="center"><img src="docs/media/history-replay.gif" alt="A previously run statement is completed with Tab and a learned value is chosen from the list" width="800"></p>
+
+**Learned values.** After `column =` the values you used for that column are offered.
+
+<p align="center"><img src="docs/media/learned-values.gif" alt="After c.Country = a list offers previously used values" width="800"></p>
+
+**Foreign key JOINs.** After `JOIN … ON` the predicate from the foreign key comes first.
+
+<p align="center"><img src="docs/media/fk-join.gif" alt="After JOIN … ON the list shows the foreign key predicate first" width="800"></p>
+
+**Columns, details and example rows.** After `alias.` a list opens with column types; `F2` shows details and `Shift+Tab` loads example values.
+
+<p align="center"><img src="docs/media/dropdown-details.gif" alt="A list of columns after a dot with details and example values for the selected column" width="800"></p>
+
+**Parameter Info.** The signature and overloads of the function you are typing.
+
+<p align="center"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows the signature and an overload counter" width="800"></p>
 
 **Dialects:** PostgreSQL, MySQL, StarRocks and SQLite have dedicated SQL knowledge; Oracle knowledge is checked against documentation only, and SQL Server by unit tests only. Any other JDBC connection DBeaver supports works with metadata and history.
 
