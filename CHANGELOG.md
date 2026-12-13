@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New **Report issue…** button in the preferences (Project group): an editable report with plug-in versions, DBeaver, OS and Java and an anonymised log excerpt (messages removed; no SQL, connection names, paths or data) that opens a prefilled GitHub issue. Nothing is sent by the plug-in.
+
 ## 4.0.1 — 2026-12-11
 
 Plug-in version `4.0.1.v202612111540`.

@@ -154,11 +154,14 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Group project = group("Project");
       WelcomeDialog.projectLinks(project);
       Composite buttons = row(new Composite(project, SWT.NONE));
-      buttons.setLayout(new GridLayout(2, false));
+      buttons.setLayout(new GridLayout(3, false));
       Button welcome = new Button(buttons, SWT.PUSH); welcome.setText("Welcome…");
       welcome.addListener(SWT.Selection, e -> new WelcomeDialog(getShell()).open());
       Button diagnostics = new Button(buttons, SWT.PUSH); diagnostics.setText("Installation diagnostics…");
       diagnostics.addListener(SWT.Selection, e -> Diagnostics.show(getShell()));
+      Button report = new Button(buttons, SWT.PUSH); report.setText("Report issue…");
+      report.setToolTipText("Collect versions and an anonymised log excerpt for a GitHub issue; nothing is sent until you open it");
+      report.addListener(SWT.Selection, e -> ReportIssue.open(getShell()));
    }
 
    private void showProvider(String chosen) {
