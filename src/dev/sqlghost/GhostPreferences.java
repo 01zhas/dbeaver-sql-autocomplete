@@ -160,7 +160,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Button diagnostics = new Button(buttons, SWT.PUSH); diagnostics.setText("Installation diagnostics…");
       diagnostics.addListener(SWT.Selection, e -> Diagnostics.show(getShell()));
       Button report = new Button(buttons, SWT.PUSH); report.setText("Report issue…");
-      report.setToolTipText("Collect versions and an anonymised log excerpt for a GitHub issue; nothing is sent until you open it");
+      report.setToolTipText("Copy a short report (plug-in, versions, platform) for a bug report");
       report.addListener(SWT.Selection, e -> ReportIssue.open(getShell()));
    }
 
