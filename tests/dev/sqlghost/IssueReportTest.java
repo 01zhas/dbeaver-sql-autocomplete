@@ -24,6 +24,12 @@ public class IssueReportTest {
       check(out.contains("java.lang.IllegalStateException") && out.contains("at dev.sqlghost.X.run") && out.contains("Caused by: java.io.IOException"), out);
       noLeak(out, "SELECT", "Prod DB", "alice", "unrelated", "failed on");
 
+      String cont = "!ENTRY dev.sqlghost 4 0 2026-12-13 10:00:00.000\n!MESSAGE Failed\nat /home/alice/private.sql password=hunter2\n... 3 more\n"
+         + "!STACK 0\njava.lang.Error: x\n\tat a.B.c(B.java:3)\n\tat /home/alice/x password=hunter2\n\t... 2 more\n";
+      String kept = IssueReport.logExcerpt(cont, List.of("dev.sqlghost"), 5);
+      noLeak(kept, "alice", "hunter2", "3 more");
+      check(kept.contains("at a.B.c(B.java:3)") && kept.contains("... 2 more"), kept);
+
       String url = IssueReport.issueUrl("https://github.com/o/r", "A b", "x".repeat(100), 10);
       check(url.startsWith("https://github.com/o/r/issues/new?labels=bug&title=A%20b&body=xxxxxxxxxx"), url);
       System.out.println("IssueReportTest passed");
