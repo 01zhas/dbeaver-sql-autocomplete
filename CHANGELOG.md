@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Inlay hints: `INSERT INTO t (a, b) VALUES (1, 2)` shows `a:` and `b:` in front of the values, taken from the statement's own column list (no database access). Rows with a different number of values get no hints. Setting: *Show column names in front of INSERT ... VALUES values* (on by default). Uses the platform's code-mining extension point, SQL editors only.
+- New **Report issue…** button in the preferences (Project group): a short editable report (plug-in, its version, DBeaver version, platform) copied to the clipboard. Nothing else is collected or sent.
 
 ## 4.0.1 — 2026-12-11
 
