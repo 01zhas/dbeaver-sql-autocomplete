@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Search Everywhere** (`Shift Shift` or `Ctrl+Shift+A`): one popup for tables, views, columns, routines of all connections, scripts, open editors, commands and settings. Fuzzy match, recents first, prefixes `@` `/` `>` `?` (#209).
+- Catalog names (schemas, tables, views, routines, optionally columns) of every connection, for any database, are saved as a names-only snapshot and loaded at startup, so search works after a restart without connecting (#208). Completion still uses the PostgreSQL-only saved names (#158).
+
 ## 4.0.1 — 2026-12-11
 
 Plug-in version `4.0.1.v202612111540`.

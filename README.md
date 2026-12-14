@@ -84,6 +84,7 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 | **Learned values** | After `column =`, values you used for that column before are offered. Stored locally. |
 | **Foreign key JOINs** | Predicates from declared, virtual and observed keys come first after `JOIN … ON`. |
 | **Templates** | CTEs (also recursive), grouped and joined queries, running totals, `CAST`, `EXTRACT`, dates and JSON, gated by dialect and server version. |
+| **Search Everywhere** | `Shift Shift` or `Ctrl+Shift+A`: find tables, views, columns, scripts, open editors, commands and settings by a few letters. Names are indexed locally in the background, saved across restarts for any database, and a connection is never connected just to index it. |
 | **Parameter Info** | Function signature, return type and overloads above the call. |
 | **Column details** | `F2` shows column metadata; `Shift+Tab` loads up to five example values, only when you ask. |
 | **Context** | Clause and scope aware: CTEs, subqueries, set operations, temporary tables of the session, schema-qualified paths. |

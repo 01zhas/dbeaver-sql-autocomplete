@@ -11,7 +11,22 @@
         <command id="dev.sqlghost.show" name="Show SQL Ghost Text Suggestions" categoryId="dev.sqlghost.commands"/>
         <command id="dev.sqlghost.clear" name="Clear SQL Ghost Text History for Current Connection" categoryId="dev.sqlghost.commands"/>
     </extension>
+    <extension point="org.eclipse.ui.startup">
+        <startup class="dev.sqlghost.SearchStartup"/>
+    </extension>
+    <extension point="org.eclipse.ui.commands">
+        <command id="dev.sqlghost.search" name="Search Everywhere" description="Find database objects, scripts, editors, commands and settings" categoryId="dev.sqlghost.commands"/>
+    </extension>
+    <extension point="org.eclipse.ui.handlers">
+        <handler commandId="dev.sqlghost.search" class="dev.sqlghost.SearchOpenHandler"/>
+    </extension>
+    <extension point="org.eclipse.ui.menus">
+        <menuContribution allPopups="false" locationURI="menu:help?after=additions">
+            <command commandId="dev.sqlghost.search" style="push"/>
+        </menuContribution>
+    </extension>
     <extension point="org.eclipse.ui.bindings">
+        <key commandId="dev.sqlghost.search" sequence="M1+M2+A" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.contexts.window"/>
         <key commandId="dev.sqlghost.show" sequence="M1+M3+G" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.textEditorScope"/>
         <!-- SWT on macOS reports the key in the active input source: the G key is П in Russian, Ukrainian and Belarusian (#14). -->
         <key commandId="dev.sqlghost.show" sequence="M1+M3+П" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" contextId="org.eclipse.ui.textEditorScope" platform="cocoa"/>

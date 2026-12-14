@@ -1,0 +1,142 @@
+package dev.sqlghost;
+
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class SearchEverywhereTest {
+   private static int failures;
+   private static void assertTrue(String m, boolean c) { if (!c) { failures++; System.out.println("FAIL " + m); } }
+   private static void assertTrue(boolean c) { assertTrue("assertion", c); }
+   private static void assertFalse(boolean c) { assertTrue(!c); }
+   private static void assertEquals(Object a, Object b) { assertTrue("expected <" + a + "> got <" + b + ">", a.equals(b)); }
+   private static void assertEquals(String m, Object a, Object b) { assertTrue(m + ": expected <" + a + "> got <" + b + ">", a.equals(b)); }
+
+   private static SearchItem obj(String name, String detail) { return new SearchItem(SearchItem.Kind.OBJECT, name, detail, detail + "/" + name); }
+
+   static void fuzzyBasics() throws Exception {
+      assertTrue(SearchFuzzy.score("usr", "users") > 0);
+      assertEquals(-1, SearchFuzzy.score("xyz", "users"));
+      assertTrue(SearchFuzzy.score("users", "users") > SearchFuzzy.score("users", "all_users"));
+      assertTrue(SearchFuzzy.score("us", "users") > SearchFuzzy.score("us", "status"));
+      assertTrue("camel humps", SearchFuzzy.score("cid", "CustomerId") > 0);
+      assertTrue("word starts beat scattered", SearchFuzzy.score("oi", "order_items") > SearchFuzzy.score("oi", "xoxxxxi"));
+      assertEquals(0, SearchFuzzy.score("", "anything"));
+      assertEquals(-1, SearchFuzzy.score("longer", "no"));
+   }
+
+   static void ordersByScoreAndMatchesDetail() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("db:a", List.of(obj("users", "public"), obj("user_roles", "public"), obj("id", "public.users"), obj("orders", "sales")));
+      var hits = ix.search("users", 10, Map.of(), null);
+      assertEquals("users", hits.get(0).item().name());
+      var byPath = ix.search("sales ord", 10, Map.of(), null);
+      assertEquals("orders", byPath.get(0).item().name());
+      assertEquals(1, byPath.size());
+      assertTrue(ix.search("zzz", 10, Map.of(), null).isEmpty());
+   }
+
+   static void looseMatchesAreDroppedWhenSomethingMatchesWell() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("s", List.of(obj("shop", "d"), obj("Show Perspective", "d")));
+      assertEquals(1, ix.search("shop", 10, Map.of(), null).size());
+      assertEquals("loose alone still shown", 1, ix.search("shpe", 10, Map.of(), null).size());
+   }
+
+   static void detailMatchesOnlyAsSubstring() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("s", List.of(obj("id", "Preferences > Editors > Data Editor")));
+      assertTrue(ix.search("order", 10, Map.of(), null).isEmpty());
+      assertEquals(1, ix.search("editors", 10, Map.of(), null).size());
+   }
+
+   static void kindPrefixAndLimit() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("x", List.of(obj("save", "db"), new SearchItem(SearchItem.Kind.COMMAND, "Save", "", "org.save"),
+            new SearchItem(SearchItem.Kind.SCRIPT, "save.sql", "Scripts", "/s/save.sql")));
+      assertEquals(3, ix.search("save", 10, Map.of(), null).size());
+      var cmds = ix.search(">save", 10, Map.of(), null);
+      assertEquals(1, cmds.size());
+      assertEquals(SearchItem.Kind.COMMAND, cmds.get(0).item().kind());
+      assertEquals(1, ix.search("@save", 10, Map.of(), null).size());
+      assertEquals(2, ix.search("save", 2, Map.of(), null).size());
+   }
+
+   static void recentsComeFirstAndShowOnEmptyQuery() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      SearchItem a = obj("alpha", "d"), b = obj("alphabet", "d");
+      ix.replace("s", List.of(a, b));
+      SearchRecents r = new SearchRecents();
+      assertTrue(ix.search("", 10, r.ranks(), null).isEmpty());
+      r.used(b);
+      assertEquals("alphabet", ix.search("", 10, r.ranks(), null).get(0).item().name());
+      assertEquals("alphabet", ix.search("alph", 10, r.ranks(), null).get(0).item().name());
+      r.used(a);
+      assertEquals("alpha", ix.search("", 10, r.ranks(), null).get(0).item().name());
+   }
+
+   static void replaceIsPerSourceAndEmptyRemoves() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("a", List.of(obj("one", "")));
+      ix.replace("b", List.of(obj("two", "")));
+      ix.replace("a", List.of());
+      assertEquals(1, ix.size());
+      assertEquals(List.of("b"), ix.sourceIds());
+   }
+
+   static void snapshotRoundTripAndCorruption() throws Exception {
+      Path dir = Files.createTempDirectory("se");
+      Path f = dir.resolve("s.tsv");
+      List<SearchItem> in = List.of(obj("we\tird\nname", "pub\\lic"), obj("plain", "x"));
+      SearchSnapshot.save(f, in);
+      assertEquals(in, SearchSnapshot.load(f));
+      Files.writeString(f, "v1\nOBJECT\tonly two\n");
+      assertTrue(SearchSnapshot.load(f).isEmpty());
+      Files.writeString(f, "garbage");
+      assertTrue(SearchSnapshot.load(f).isEmpty());
+      assertTrue(SearchSnapshot.load(dir.resolve("missing")).isEmpty());
+   }
+
+   static void recentsPersistAndCap() throws Exception {
+      Path f = Files.createTempDirectory("se").resolve("r.txt");
+      SearchRecents r = new SearchRecents();
+      for (int i = 0; i < SearchRecents.MAX + 20; i++) r.used(obj("n" + i, ""));
+      assertEquals(SearchRecents.MAX, r.idsNewestFirst().size());
+      r.save(f);
+      SearchRecents r2 = new SearchRecents();
+      r2.load(f);
+      assertEquals(r.idsNewestFirst(), r2.idsNewestFirst());
+   }
+
+   static void searchIsFastOn200kNames() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      List<SearchItem> items = new ArrayList<>();
+      for (int i = 0; i < 200_000; i++) items.add(obj("table_" + i + "_col" + (i % 37), "schema" + (i % 50)));
+      ix.replace("big", items);
+      ix.search("tbl7c", 50, Map.of(), null); // warm up
+      long t = System.nanoTime();
+      var hits = ix.search("tbl7c", 50, Map.of(), null);
+      long ms = (System.nanoTime() - t) / 1_000_000;
+      assertFalse(hits.isEmpty());
+      assertTrue("200k scan took " + ms + " ms", ms < 400);
+      System.out.println("200k-name search: " + ms + " ms");
+   }
+
+   public static void main(String[] args) throws Exception {
+      fuzzyBasics();
+      ordersByScoreAndMatchesDetail();
+      looseMatchesAreDroppedWhenSomethingMatchesWell();
+      detailMatchesOnlyAsSubstring();
+      kindPrefixAndLimit();
+      recentsComeFirstAndShowOnEmptyQuery();
+      replaceIsPerSourceAndEmptyRemoves();
+      snapshotRoundTripAndCorruption();
+      recentsPersistAndCap();
+      searchIsFastOn200kNames();
+      if (failures > 0) { System.out.println(failures + " failure(s)"); System.exit(1); }
+      System.out.println("OK SearchEverywhereTest");
+   }
+}

@@ -29,6 +29,8 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String REPLAY_VALUES = "replayLearnedValues";
    /** #44: let a suggestion span the line breaks of a remembered statement. */
    static final String MULTILINE = "multilineSuggestions";
+   /** Search Everywhere (double Shift / Ctrl+Shift+A) and its background catalog index. */
+   static final String SEARCH = "searchEverywhere", SEARCH_SHIFT = "searchDoubleShift", SEARCH_DEEP = "searchLoadTables", SEARCH_COLUMNS = "searchLoadColumns";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -43,6 +45,10 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(REPLAY_VALUES, true);
       STORE.setDefault(MULTILINE, true);
       STORE.setDefault(SAMPLES, true);
+      STORE.setDefault(SEARCH, true);
+      STORE.setDefault(SEARCH_SHIFT, true);
+      STORE.setDefault(SEARCH_DEEP, true);
+      STORE.setDefault(SEARCH_COLUMNS, false);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
    }
@@ -131,6 +137,15 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       samples = new BooleanFieldEditor(SAMPLES, "Allow loading column examples on request (Shift+Tab in the list)", exampleGroup); addField(samples);
       rows = new IntegerFieldEditor(SAMPLE_ROWS, "Maximum example rows (1–20)", exampleGroup); rows.setValidRange(1, 20); addField(rows);
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
+
+      Group search = group("Search Everywhere");
+      note(search, "Press Shift twice or Ctrl+Shift+A to find tables, views, columns, scripts, open editors, commands and settings. "
+         + "Names of all connections are kept in a local snapshot (names only, never data or credentials), so they are searchable "
+         + "right after a restart, without connecting.");
+      addField(new BooleanFieldEditor(SEARCH, "Enable Search Everywhere", search));
+      addField(new BooleanFieldEditor(SEARCH_SHIFT, "Open with double Shift", search));
+      addField(new BooleanFieldEditor(SEARCH_DEEP, "Load schemas, tables and views of connected databases in the background", search));
+      addField(new BooleanFieldEditor(SEARCH_COLUMNS, "Also load the columns of every table (extra metadata queries)", search));
 
       Group experimental = group("Persistent metadata index");
       note(experimental, "On by default. For a checked connection, table names you accept in the list are saved on this computer "

@@ -1,0 +1,116 @@
+package dev.sqlghost;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * In-memory name index, partitioned by source id ("db:<datasource>", "scripts", ...). A source is replaced atomically
+ * as a whole array, so readers (the popup, UI thread) never see a half-built source and writers (background jobs)
+ * never block them. Search is a linear scan: measured well under 20 ms for 200k names, no I/O.
+ */
+public final class SearchIndex {
+   private final Map<String, SearchItem[]> sources = new ConcurrentHashMap<>();
+
+   public void replace(String source, Collection<SearchItem> items) {
+      if (items.isEmpty()) sources.remove(source);
+      else sources.put(source, items.toArray(new SearchItem[0]));
+   }
+
+   public void remove(String source) {
+      sources.remove(source);
+   }
+
+   public int size() {
+      int n = 0;
+      for (SearchItem[] a : sources.values()) n += a.length;
+      return n;
+   }
+
+   public int size(String source) {
+      SearchItem[] a = sources.get(source);
+      return a == null ? 0 : a.length;
+   }
+
+   public List<String> sourceIds() {
+      return new ArrayList<>(sources.keySet());
+   }
+
+   /** Query syntax: an optional leading kind prefix (@ > / ?) narrows the kind; words are all required. */
+   public List<Hit> search(String rawQuery, int limit, Map<String, Integer> recents, Collection<SearchItem> extra) {
+      String q = rawQuery.strip();
+      SearchItem.Kind only = null;
+      if (!q.isEmpty()) {
+         for (SearchItem.Kind k : SearchItem.Kind.values()) {
+            if (k.prefix == q.charAt(0)) {
+               only = k == SearchItem.Kind.EDITOR ? SearchItem.Kind.SCRIPT : k;
+               q = q.substring(1).strip();
+               break;
+            }
+         }
+      }
+      String[] words = q.isEmpty() ? new String[0] : q.split("\\s+");
+      Top top = new Top(limit);
+      SearchItem.Kind scope = only;
+      for (SearchItem[] arr : sources.values()) scan(arr, words, scope, recents, top);
+      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top);
+      List<Hit> all = top.sorted();
+      // Noise cut: when something matches well (substring class, about 1000+), loose subsequence matches (under 1/5) are dropped.
+      if (!all.isEmpty() && words.length > 0) {
+         int floor = all.get(0).score() / 5;
+         all = all.stream().filter(h -> h.score() >= floor).toList();
+      }
+      return all;
+   }
+
+   private static void scan(SearchItem[] arr, String[] words, SearchItem.Kind only, Map<String, Integer> recents, Top top) {
+      for (SearchItem it : arr) {
+         if (only != null && !(it.kind() == only || (only == SearchItem.Kind.SCRIPT && it.kind() == SearchItem.Kind.EDITOR))) continue;
+         int rank = recents.getOrDefault(it.id(), 0);
+         int score = 0;
+         if (words.length == 0) {
+            if (rank == 0) continue; // empty query: recents only
+         } else {
+            for (String w : words) {
+               int s = SearchFuzzy.score(w, it.name());
+               if (s < 0 && !it.detail().isEmpty()) {
+                  s = SearchFuzzy.substring(w, it.detail());
+               }
+               if (s < 0) { score = -1; break; }
+               score += s;
+            }
+            if (score < 0) continue;
+         }
+         top.offer(new Hit(it, score + rank * 6 + (rank > 0 ? 300 : 0) + weight(it.kind())));
+      }
+   }
+
+   private static int weight(SearchItem.Kind k) {
+      return switch (k) { case EDITOR -> 30; case SCRIPT -> 10; case COMMAND, SETTING -> 0; case OBJECT -> 5; };
+   }
+
+   public record Hit(SearchItem item, int score) {}
+
+   /** Bounded best-N collector. */
+   private static final class Top {
+      private final int limit;
+      private final java.util.PriorityQueue<Hit> heap;
+      Top(int limit) {
+         this.limit = limit;
+         this.heap = new java.util.PriorityQueue<>(Math.max(limit, 1), Comparator.comparingInt(Hit::score));
+      }
+      void offer(Hit h) {
+         if (heap.size() < limit) heap.add(h);
+         else if (h.score() > heap.peek().score()) { heap.poll(); heap.add(h); }
+      }
+      List<Hit> sorted() {
+         Hit[] a = heap.toArray(new Hit[0]);
+         Arrays.sort(a, Comparator.comparingInt(Hit::score).reversed().thenComparing(h -> h.item().name()));
+         return List.of(a);
+      }
+   }
+}
