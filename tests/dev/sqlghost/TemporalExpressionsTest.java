@@ -51,7 +51,7 @@ public class TemporalExpressionsTest {
       check(texts("starrocks", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("NOW()", "'2026-12-04 00:00:00'")), "StarRocks datetime");
       // SQLite storage (ISO text, Julian day, Unix epoch) is not verifiable from metadata: no PostgreSQL literal or NOW().
       check(texts("sqlite", TemporalExpressions.Kind.DATE).isEmpty() && texts("sqlite", TemporalExpressions.Kind.TIMESTAMP).isEmpty(), "SQLite abstains");
-      check(texts("oracle", TemporalExpressions.Kind.DATE).isEmpty() && texts("", TemporalExpressions.Kind.DATE).isEmpty(), "unknown dialect abstains");
+      check(texts("sqlserver", TemporalExpressions.Kind.DATE).isEmpty() && texts("", TemporalExpressions.Kind.DATE).isEmpty(), "unknown dialect abstains");
       check(texts("postgresql", null).isEmpty(), "no kind, nothing");
 
       // Typed fragments: open quote completes only the plain literal; auto-closed quote is not duplicated.

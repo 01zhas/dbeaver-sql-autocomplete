@@ -43,6 +43,7 @@ public class DiscoveryEditorTest {
    private static SourceViewer viewer;
    private static StyledText widget;
    private static GhostTextAddIn addIn;
+   private static SQLEditor editor;
    private static DBCExecutionContext execution;
    private static SQLDialect dialect;
    private static org.jkiss.dbeaver.model.sql.SQLSyntaxManager syntaxManager;
@@ -65,6 +66,9 @@ public class DiscoveryEditorTest {
       @Override public org.jkiss.dbeaver.model.sql.SQLSyntaxManager getSyntaxManager() { return syntaxManager; }
       // #106: allocateInstance skips AbstractTextEditor's constructor (no action map); #89 routes Ctrl+Space through these.
       @Override public org.eclipse.jface.action.IAction getAction(String id) { return ACTIONS.get(id); }
+      // DBeaver's bracket inserter asks these before it closes a bracket.
+      @Override public boolean validateEditorInputState() { return true; }
+      @Override public org.eclipse.jface.viewers.ISelectionProvider getSelectionProvider() { return viewer; }
       @Override public void setAction(String id, org.eclipse.jface.action.IAction action) {
          if (action == null) ACTIONS.remove(id); else ACTIONS.put(id, action);
       }
@@ -330,6 +334,27 @@ public class DiscoveryEditorTest {
       check(awaitShown("customer_id", 2000) >= 0, "first typed letter opens the list");
    }
 
+   /**
+    * DBeaver closes a typed bracket and keeps the caret inside it in linked mode: the inserted pair and every edit inside
+    * it reach the document directly, so the widget sends no Modify event. The list must still follow the typing.
+    */
+   private static void insideClosedBracket() {
+      var inserter = new org.jkiss.dbeaver.ui.editors.sql.util.SQLSymbolInserter(editor);
+      inserter.setCloseBracketsEnabled(true);
+      viewer.prependVerifyKeyListener(inserter);
+      try {
+         reset("", 0);
+         type("SELECT * FROM orders o WHERE lower(");
+         check(widget.getText().equals("SELECT * FROM orders o WHERE lower()"), "the inserter closes the bracket");
+         type("o.");
+         check(awaitShown("customer_id", 2000) >= 0, "lower(o.|) lists the alias columns inside the closed bracket");
+         type("pay");
+         check(awaitShown("payment_date", 1000) >= 0 && !shows("customer_id"), "lower(o.pay|) narrows the list");
+      } finally {
+         viewer.removeVerifyKeyListener(inserter);
+      }
+   }
+
    private static void interaction() {
       reset("", 0);
       type("SELECT * FROM orders WHERE cust");
@@ -541,9 +566,11 @@ public class DiscoveryEditorTest {
          store.set(editorsPlugin, unsafe.allocateInstance(MemoryStore.class));
 
          // DBeaver UI classes ask the platform for preferences while initializing: an inert platform answers defaults.
-         Field platform = org.jkiss.dbeaver.runtime.DBWorkbench.class.getDeclaredField("platform");
+         // 26.2.4 (the Linux image) holds an application workbench there instead of the platform.
+         Field platform = java.util.Arrays.stream(org.jkiss.dbeaver.runtime.DBWorkbench.class.getDeclaredFields())
+            .filter(field -> field.getName().equals("platform") || field.getName().equals("applicationWorkbench")).findFirst().orElseThrow();
          platform.setAccessible(true);
-         platform.set(null, inert(org.jkiss.dbeaver.model.app.DBPPlatform.class));
+         platform.set(null, inert(platform.getType()));
 
          // Without OSGi bundles icon locations cannot resolve (and the fallback recurses): every icon is a blank image.
          Class.forName("org.jkiss.dbeaver.ui.DBeaverIcons", true, DiscoveryEditorTest.class.getClassLoader());
@@ -569,7 +596,8 @@ public class DiscoveryEditorTest {
          syntaxManager.init(dialect, (org.jkiss.dbeaver.model.preferences.DBPPreferenceStore) inert(org.jkiss.dbeaver.model.preferences.DBPPreferenceStore.class));
          PredictionDiagnostics.enabled(true);
          addIn = new GhostTextAddIn();
-         addIn.init((SQLEditor) unsafe.allocateInstance(FakeEditor.class));
+         editor = (SQLEditor) unsafe.allocateInstance(FakeEditor.class);
+         addIn.init(editor);
          pump(() -> false, 200);
          // #89/#106: with Ghost as the provider, Ctrl+Space (the content-assist action) opens the Ghost list.
          var assist = ACTIONS.get(org.eclipse.ui.texteditor.ITextEditorActionConstants.CONTENT_ASSIST);
@@ -579,6 +607,7 @@ public class DiscoveryEditorTest {
 
          if (postgresUrl != null) postgres();
          else {
+            insideClosedBracket();
             relations();
             columns();
             interaction();

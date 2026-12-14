@@ -2,6 +2,7 @@ package dev.sqlghost;
 
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jface.preference.BooleanFieldEditor;
+import org.eclipse.jface.preference.ComboFieldEditor;
 import org.eclipse.jface.preference.FieldEditorPreferencePage;
 import org.eclipse.jface.preference.IPersistentPreferenceStore;
 import org.eclipse.jface.preference.RadioGroupFieldEditor;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class GhostPreferences extends FieldEditorPreferencePage implements IWorkbenchPreferencePage {
+   static final String KEYWORD_CASE = "completionKeywordCase";
    static final String MODE = "completionMode";
    static final String RECORD = "recordHistory";
    static final String SAMPLES = "allowExamples";
@@ -27,6 +29,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String REPLAY_VALUES = "replayLearnedValues";
    /** #44: let a suggestion span the line breaks of a remembered statement. */
    static final String MULTILINE = "multilineSuggestions";
+   static final String INSERT_HINTS = "insertValueHints";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -34,11 +37,13 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       ? new ScopedPreferenceStore(InstanceScope.INSTANCE, "dev.sqlghost.dbeaver") : new org.eclipse.jface.preference.PreferenceStore();
 
    static {
+      STORE.setDefault(KEYWORD_CASE, "auto");
       STORE.setDefault(MODE, "auto");
       STORE.setDefault(RECORD, true);
       STORE.setDefault(LEARN_VALUES, true);
       STORE.setDefault(REPLAY_VALUES, true);
       STORE.setDefault(MULTILINE, true);
+      STORE.setDefault(INSERT_HINTS, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -108,7 +113,11 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       addField(new RadioGroupFieldEditor(MODE, "Show the list", 2, new String[][] {
          {"Automatically while typing", "auto"}, {"Only when requested", "manual"}
       }, suggestions));
+      addField(new ComboFieldEditor(KEYWORD_CASE, "SQL keyword case", new String[][] {
+         {"Automatic", "auto"}, {"UPPERCASE", "upper"}, {"lowercase", "lower"}
+      }, suggestions));
       addField(new BooleanFieldEditor(MULTILINE, "Show suggestions that continue over several lines (not with word wrap)", suggestions));
+      addField(new BooleanFieldEditor(INSERT_HINTS, "Show column names in front of INSERT ... VALUES values", suggestions));
       note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
       Button keys = new Button(suggestions, SWT.PUSH); keys.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());

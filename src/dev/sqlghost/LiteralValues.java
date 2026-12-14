@@ -121,6 +121,10 @@ final class LiteralValues {
       if (j < 0) return null;
       String token = tokens.get(j).token();
       if (token.equals("(") || token.equals(",")) return listItem(sql, tokens, j);
+      // #156: a row count or interval amount compares no column; only numbers are values there.
+      if (token.equals("LIMIT") || token.equals("INTERVAL"))
+         return start == tokens.size() || tokens.get(start).token().equals("NUMBER")
+            ? new Operand(new Site("", "", token, SINGLE), start, List.of(), tokens.get(j).end(), "") : null;
       if (token.equals("BETWEEN")) return column(sql, tokens, j - 1, "BETWEEN", SINGLE, start, List.of());
       if (token.equals("AND")) {
          int lower = j - 1;

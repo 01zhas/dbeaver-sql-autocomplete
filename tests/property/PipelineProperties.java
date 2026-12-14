@@ -169,6 +169,17 @@ class PipelineProperties {
       return query.substring(0, end) + "|";
    }
 
+   @net.jqwik.api.Example
+   @Label("REG-GLUED-KEYWORD no keyword is glued to a finished column")
+   void noKeywordGluedToColumn() throws Exception {
+      var history = List.of(new GoldenScenarioAcceptanceTest.Event(HistoryIndex.ObservationType.EXECUTION, 2, "a", null, "main",
+         "SELECT x.total FROM orders x"));
+      var scenario = GoldenScenarioAcceptanceTest.scenario("p", "sqlite", "a", "main", "SELECT x.total|", true,
+         Map.of("main.orders", List.of("id", "total")), history);
+      String insertion = GoldenScenarioAcceptanceTest.insertion(scenario);
+      Assertions.assertTrue(insertion.isEmpty() || Character.isWhitespace(insertion.charAt(0)), insertion);
+   }
+
    @Property(tries = 2500, seed = "30004")
    @Label("PROP-NO-INVENTION predictions use only known identifiers and never copy literals")
    void predictionsInventNothing(@ForAll long seed) throws Exception {
