@@ -6,6 +6,9 @@ These files are upstream skill instructions; their licenses apply to the vendore
 - Caveman: https://github.com/JuliusBrussee/caveman, commit `41d4d9afb04a62a4ced3285326998b44895493b1`; Apache-2.0 license and notice in `caveman/`.
 - Karpathy Guidelines: https://github.com/multica-ai/andrej-karpathy-skills, commit `2c606141936f1eeef17fa3043a72095b4765b9c2`; upstream skill front matter declares MIT.
 
+- Superpowers: https://github.com/obra/superpowers (MIT), not vendored; install in Claude Code with `/plugin install superpowers@claude-plugins-official`. Skills named in `dbeaver-plugin-dev` (brainstorming, writing-plans, test-driven-development, systematic-debugging, verification-before-completion, requesting-code-review) are taken from its published list; read their text after installing.
+- `dbeaver-plugin-dev`: project-authored ecosystem skill (seven modes), derived from the six dbeaver-* repositories.
+
 RTK is installed separately; see https://github.com/rtk-ai/rtk. Project hook setup requires a Codex CLI restart and project-hook trust.
 
 ## RTK bootstrap for Linux x86-64
