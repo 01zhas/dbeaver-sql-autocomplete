@@ -22,6 +22,7 @@ public final class HistoryCapture implements BundleActivator {
    static final PredictionEngine ENGINE = new PredictionEngine(INDEX);
    static final SchemaGraph GRAPH = new SchemaGraph();
    static final FeedbackCollector FEEDBACK = new FeedbackCollector(INDEX, GRAPH);
+   static final KnowledgeEngine KNOWLEDGE = new KnowledgeEngine(HISTORY, INDEX, GRAPH, FEEDBACK);
    static final SemanticAliases SEMANTICS = new SemanticAliases();
    static final MetadataSuggestions METADATA = new MetadataSuggestions();
    static final ColumnInspector INSPECTOR = new ColumnInspector();
@@ -50,29 +51,43 @@ public final class HistoryCapture implements BundleActivator {
                String connection = source.getContainer().getId();
                METADATA.clear(connection);
                DatabaseCapabilities.invalidate(connection);
-               GRAPH.clear(connection);
+               GRAPH.invalidate(connection);
             }
+            CompletionSession.knowledgeChanged();
             INSPECTOR.release(context);
             TEMP.reset(context);
+            Principals.reset(context);
             yield null;
          }
          case "handleContextOpen" -> {
+            CompletionSession.knowledgeChanged();
             TEMP.reset(args[0]);
+            Principals.reset(args[0]);
             yield null;
          }
          case "handleStatementExecuteEnd" -> {
             if (args[2] == null) {
                remember((DBCStatement) args[0]);
                temporary((DBCStatement) args[0]);
+            } else {
+               var session = ((DBCStatement) args[0]).getSession();
+               if (session != null) {
+                  Principals.failed(session.getExecutionContext());
+                  TEMP.failed(session.getExecutionContext());
+               }
             }
             yield null;
          }
          case "handleTransactionCommit" -> {
+            Principals.committed(args[0]);
+            CompletionSession.knowledgeChanged();
             TEMP.committed(args[0]);
             catalogSettled(args[0]);
             yield null;
          }
          case "handleTransactionRollback" -> {
+            Principals.rolledBack(args[0], args[1] != null);
+            CompletionSession.knowledgeChanged();
             TEMP.rolledBack(args[0]);
             catalogSettled(args[0]);
             yield null;
@@ -80,6 +95,8 @@ public final class HistoryCapture implements BundleActivator {
          case "handleTransactionAutocommit" -> {
             // Switching autocommit on commits the open transaction (JDBC setAutoCommit).
             if (Boolean.TRUE.equals(args[1])) {
+               Principals.committed(args[0]);
+               CompletionSession.knowledgeChanged();
                TEMP.committed(args[0]);
                catalogSettled(args[0]);
             }
@@ -106,6 +123,7 @@ public final class HistoryCapture implements BundleActivator {
       cacheInstall = runsFromOsgiCache(var1.getBundle().getLocation());
       if (cacheInstall) this.log.warn("SQL Ghost Text is installed in DBeaver's OSGi cache; starting DBeaver with -clean removes it (#72). Reinstall it from the portable ZIP.");
 
+      Principals.homes = new PreferenceHomes();
       try {
          var state = Platform.getStateLocation(var1.getBundle()).toFile().toPath();
          // Cheap: no thread, file or request until a datasource is opted in and used.
@@ -181,6 +199,7 @@ public final class HistoryCapture implements BundleActivator {
       if (!FEEDBACK.clear(connection)) return false;
       HISTORY.clear(connection);
       METADATA.clear(connection);
+      CompletionSession.knowledgeChanged();
       HistoryCapture current = active;
       if (current != null && current.writer != null) current.writer.execute(current::saveHistory);
       return true;
@@ -207,7 +226,34 @@ public final class HistoryCapture implements BundleActivator {
       return defaults == null || defaults.schemaName() == null ? "" : defaults.schemaName();
    }
 
+   /** The first seen login of each datasource, kept in the plug-in's preferences (a digest, never the name). */
+   private static final class PreferenceHomes extends java.util.concurrent.ConcurrentHashMap<String, String> {
+      @Override public String computeIfAbsent(String connection, java.util.function.Function<? super String, ? extends String> own) {
+         String known = get(connection);
+         if (known != null) return known;
+         known = GhostPreferences.STORE.getString("principal." + connection);
+         if (known.isEmpty()) {
+            known = own.apply(connection);
+            GhostPreferences.STORE.setValue("principal." + connection, known);
+            try {
+               GhostPreferences.STORE.save();
+            } catch (IOException ignored) {
+               // asked again after a restart
+            }
+         }
+         put(connection, known);
+         return known;
+      }
+   }
+
+   /** Also selects the principal of {@code context}: editors ask for the catalog before they read or write knowledge. */
    static String activeCatalog(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
+      Principals.use(context);
+      return catalogOf(context);
+   }
+
+   /** The catalog alone, for work off the editor's thread: it must not change the editors' principal (#170). */
+   static String catalogOf(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
       var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
       return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
    }
@@ -223,9 +269,11 @@ public final class HistoryCapture implements BundleActivator {
    private static void catalogChanged(String connection) {
       DatabaseCapabilities.invalidate(connection);
       METADATA.clear(connection);
+      INSPECTOR.invalidate(connection);
       MetadataIndex index = METADATA_INDEX;
       if (index != null && index.enabled(connection)) index.invalidate(connection);
       UNSETTLED.add(connection);
+      CompletionSession.knowledgeChanged();
    }
 
    private static void catalogSettled(Object context) {
@@ -241,14 +289,40 @@ public final class HistoryCapture implements BundleActivator {
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
-         if (DatabaseCapabilities.changesCatalog(sql)) catalogChanged(var3.getId());
+         var execution = var1.getExecutionContext();
+         boolean changed = Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
+         CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
+         // #157: also set_config, a procedure or a block, and every statement of a batch, so cached names are re-read
+         // and the session is identified again.
+         boolean ended = false;
+         for (String statement : sql == null ? java.util.List.<String>of() : Principals.statements(sql)) {
+            String verb = firstWord(statement);
+            changed |= verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement);
+            ended |= verb.equals("COMMIT") || verb.equals("ROLLBACK") || verb.equals("END") || verb.equals("ABORT");
+         }
+         if (changed) catalogChanged(var3.getId());
+         if (ended) catalogSettled(execution); // typed, so no transaction event follows
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
-         var dialect = var1.getDataSource().getSQLDialect();
-         HISTORY.remember(var3.getId(), sql, dialect == null ? null : dialect.getDialectId(),
-            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()));
-         if (sql != null && dialect != null) FEEDBACK.confirmed(null, var3.getId(), dialect.getDialectId(),
-            activeCatalog(var1.getExecutionContext()), activeSchema(var1.getExecutionContext()),
-            org.jkiss.dbeaver.model.sql.SQLUtils.maskDialectLineComments(dialect, sql), HistoryIndex.ObservationType.EXECUTION);
+         // Under the principal of the session that ran it, whatever another editor of the datasource asks for meanwhile.
+         Principals.as(execution, () -> KNOWLEDGE.executed(var3.getId(), sql, var1.getDataSource().getSQLDialect(),
+            catalogOf(execution), activeSchema(execution)));
+         CompletionSession.knowledgeChanged(); // and again once it is readable
+         synchronized (HistoryCapture.class) { if (active != null) java.util.List.copyOf(active.editors).forEach(GhostTextAddIn::knowledgeChanged); }
+      }
+   }
+
+   private static String firstWord(String statement) {
+      var tokens = SqlCompletionContext.TOKEN.matcher(statement);
+      while (tokens.find()) if (tokens.group("ignored") == null) return tokens.group().toUpperCase(java.util.Locale.ROOT);
+      return "";
+   }
+
+   private static boolean autoCommit(org.jkiss.dbeaver.model.exec.DBCExecutionContext context, boolean unknown) {
+      try {
+         var transactions = org.jkiss.dbeaver.model.DBUtils.getTransactionManager(context);
+         return transactions == null || transactions.isAutoCommit();
+      } catch (Exception | LinkageError e) {
+         return unknown;
       }
    }
 
@@ -258,14 +332,8 @@ public final class HistoryCapture implements BundleActivator {
          var session = statement.getSession();
          var context = session == null ? null : session.getExecutionContext();
          if (context == null) return;
-         TEMP.executed(context, statement.getQueryString(), () -> {
-            var transactions = org.jkiss.dbeaver.model.DBUtils.getTransactionManager(context);
-            try {
-               return transactions == null || transactions.isAutoCommit();
-            } catch (Exception e) {
-               return true; // unknown: treated as committed, so ON COMMIT DROP relations are not offered
-            }
-         }, activeSchema(context).isEmpty() ? null : activeSchema(context));
+         // Unknown autocommit: treated as committed, so ON COMMIT DROP relations are not offered.
+         TEMP.executed(context, statement.getQueryString(), () -> autoCommit(context, true), activeSchema(context).isEmpty() ? null : activeSchema(context));
       } catch (Exception | LinkageError e) {
          // Never disturb query execution; the relation is simply not offered.
       }

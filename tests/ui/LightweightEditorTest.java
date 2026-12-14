@@ -253,6 +253,12 @@ public final class LightweightEditorTest {
          + (after != null && popupControls.contains(after) ? " (a picker control)" : ""));
    }
 
+   private static void assertPickerColumnFillsViewport(org.eclipse.swt.widgets.Table list) {
+      int width = list.getClientArea().width;
+      if (list.getColumnCount() != 1 || width <= 0 || list.getColumn(0).getWidth() != width)
+         throw new AssertionError("Suggestion cell must fill the table viewport after layout and resize: " + width);
+   }
+
    static void pickerFocusSelfCheck() {
       Object editor = "editor", popupShell = "popup", appShell = "app", filter = "filter";
       if (!pickerFocusKept("check", editor, editor, appShell, popupShell, List.of(filter))) throw new AssertionError("kept focus must pass");
@@ -309,8 +315,10 @@ public final class LightweightEditorTest {
          var focusBefore = display.getFocusControl();
          boolean editorFocused = focusBefore == text;
          if (!editorFocused && focusBefore != null) throw new AssertionError("Fixture focus is on an unexpected control: " + focusBefore);
+         if (popup.ready()) throw new AssertionError("#186: a picker that is not open yet must not be ready for keys");
          popup.open();
          while (display.readAndDispatch()) { }
+         if (!popup.ready()) throw new AssertionError("#186: an open automatic picker must be ready");
          var focusAfter = display.getFocusControl();
          var popupControls = new java.util.ArrayList<org.eclipse.swt.widgets.Control>();
          collectControls(popup.getShell(), popupControls);
@@ -328,7 +336,12 @@ public final class LightweightEditorTest {
          int width = ((org.eclipse.swt.layout.GridData)list.getLayoutData()).widthHint;
          if (width < SuggestionPicker.MIN_WIDTH || width > SuggestionPicker.MAX_WIDTH)
             throw new AssertionError("Automatic picker width out of bounds: " + width);
+         assertPickerColumnFillsViewport(list);
          var originalShell = popup.getShell();
+         var shellSize = originalShell.getSize();
+         originalShell.setSize(shellSize.x + 60, shellSize.y);
+         while (display.readAndDispatch()) { }
+         assertPickerColumnFillsViewport(list);
          if (!popup.moveSelection(1)) throw new AssertionError("Select second candidate");
          org.eclipse.swt.events.ModifyListener pendingRefresh = event -> popup.suspend();
          text.addModifyListener(pendingRefresh);
@@ -375,6 +388,13 @@ public final class LightweightEditorTest {
          collectControls(manual.getShell(), controls);
          if (controls.stream().filter(c -> c instanceof org.eclipse.swt.widgets.Text).noneMatch(c -> c.getVisible()))
             throw new AssertionError("Manual picker must retain its search field");
+         var list = role(controls, "suggestions");
+         manual.update(java.util.stream.IntStream.range(0, 15).mapToObj(i ->
+            new CompletionChoices.Choice("column_" + i, "column_" + i + "  ·  timestamp with time zone", null, true)).toList(), false);
+         while (display.readAndDispatch()) { }
+         if (list.getItemCount() != 15 || list.getVerticalBar() == null)
+            throw new AssertionError("Long completion list must stay scrollable");
+         assertPickerColumnFillsViewport(list);
       } finally { if (manual.getShell() != null && !manual.getShell().isDisposed()) manual.close(); }
       var function = new DatabaseCapabilities.Descriptor("fixture", "mock_fn", "", DatabaseCapabilities.Kind.SCALAR_FUNCTION,
          "text, integer", "text", DatabaseCapabilities.Source.NATIVE, DatabaseCapabilities.Verification.VERIFIED, "");
@@ -514,17 +534,58 @@ public final class LightweightEditorTest {
       System.out.println("LIGHTWEIGHT EDITOR: editing, async stale guard, keys, metadata, 1 MB, JFace popup, function fixture and dialect switch passed");
    }
 
+   private void completionCaseAndUndo() throws Exception {
+      var document = new Document("sel");
+      var viewer = new org.eclipse.jface.text.TextViewer(shell, SWT.MULTI);
+      viewer.setDocument(document);
+      var undo = new TextViewerUndoManager(5);
+      viewer.setUndoManager(undo);
+      undo.connect(viewer);
+      var control = viewer.getTextWidget();
+      var addIn = new GhostTextAddIn();
+      var widgetField = GhostTextAddIn.class.getDeclaredField("widget");
+      widgetField.setAccessible(true);
+      widgetField.set(addIn, control);
+      var viewerField = GhostTextAddIn.class.getDeclaredField("viewer");
+      viewerField.setAccessible(true);
+      viewerField.set(addIn, viewer);
+      var insert = GhostTextAddIn.class.getDeclaredMethod("insert", GhostTextAddIn.Context.class, CompletionChoices.Choice.class, boolean.class);
+      insert.setAccessible(true);
+      var store = GhostPreferences.STORE;
+      try {
+         store.setValue(GhostPreferences.RECORD, false);
+         store.setValue(GhostPreferences.KEYWORD_CASE, "upper");
+         control.setSelection(3);
+         var context = new GhostTextAddIn.Context(null, 3, "sel", true, 0, "sqlite", null, null);
+         var proposal = new CompletionChoices.Choice("ect * from ", "select * from  ·  SQL template", null, false);
+         if (!(boolean) insert.invoke(addIn, context, proposal, false) || !document.get().equals("SELECT * FROM "))
+            throw new AssertionError("Explicit case must include the already typed keyword: " + document.get());
+         undo.undo();
+         if (!document.get().equals("sel")) throw new AssertionError("Undo must restore the typed casing and remove the continuation");
+      } finally {
+         store.setToDefault(GhostPreferences.RECORD);
+         store.setToDefault(GhostPreferences.KEYWORD_CASE);
+         undo.disconnect();
+         control.dispose();
+      }
+   }
+
    private void multilineReservation() throws Exception {
-      var control = new StyledText(shell, SWT.MULTI);
-      control.setBounds(0, 0, 600, 300);
       String sql = "SELECT id\nSELECT 42";
-      control.setText(sql);
+      var document = new Document(sql);
+      var viewer = new org.eclipse.jface.text.TextViewer(shell, SWT.MULTI);
+      viewer.setDocument(document);
+      var control = viewer.getTextWidget();
+      control.setBounds(0, 0, 600, 300);
       int next = control.getOffsetAtLine(1);
       int before = control.getLocationAtOffset(next).y;
       var addIn = new GhostTextAddIn();
       var widgetField = GhostTextAddIn.class.getDeclaredField("widget");
       widgetField.setAccessible(true);
       widgetField.set(addIn, control);
+      var viewerField = GhostTextAddIn.class.getDeclaredField("viewer");
+      viewerField.setAccessible(true);
+      viewerField.set(addIn, viewer);
       var reserve = GhostTextAddIn.class.getDeclaredMethod("reserveMultilinePreview", GhostTextAddIn.Context.class, String.class);
       reserve.setAccessible(true);
       var releaseSpace = GhostTextAddIn.class.getDeclaredMethod("releaseMultilineSpace");
@@ -538,16 +599,66 @@ public final class LightweightEditorTest {
       }
       if (!sql.equals(control.getText()) || before != control.getLocationAtOffset(next).y)
          throw new AssertionError("Cancellation did not restore layout and SQL");
+      // #189: the document edit reaches StyledText before the add-in, which moves or drops the reserved room with the
+      // text. Every native command, a host-owned indent of the same size on other lines and a long document.
+      int host = control.getLineHeight(0);
+      for (String command : new String[] {"delete-line", "delete-selection", "paste", "join-lines", "delete-reserved-line", "undo"}) {
+         document.set("SELECT id\nSELECT 42\nSELECT 43\nSELECT 44\nSELECT 45");
+         // Host-owned layout on other lines, one with exactly the size of the reservation.
+         control.setLineVerticalIndent(3, host);
+         control.setLineVerticalIndent(4, 5);
+         int second = control.getOffsetAtLine(1);
+         var again = new GhostTextAddIn.Context(null, second - 1, "SELECT id", true, 0, "sqlite", null, null);
+         if (!(boolean) reserve.invoke(addIn, again, "\n  FROM orders")) throw new AssertionError(command + ": no reserved space");
+         switch (command) {
+            case "delete-line" -> document.replace(0, second, "");
+            case "delete-selection" -> document.replace(4, 12, "");
+            case "paste" -> document.replace(second - 1, 0, "\nx\ny\nz");
+            case "join-lines" -> document.replace(second - 1, 1, "");
+            case "delete-reserved-line" -> document.replace(second, document.getLineLength(1), "");
+            default -> { document.replace(0, second, ""); document.replace(0, 0, "SELECT id\n"); }
+         }
+         releaseSpace.invoke(addIn);
+         int rows = control.getLineCount();
+         // The host's two indents move with their lines (one has exactly the reservation's size): a third means a
+         // phantom line, fewer a host attribute removed.
+         int hostLines = 0;
+         for (int line = 0; line < rows; line++) {
+            int indent = control.getLineVerticalIndent(line);
+            if (indent == host || indent == 5) hostLines++;
+            else if (indent != 0) throw new AssertionError(command + ": unknown indent on line " + line + " (" + indent + ")");
+         }
+         if (hostLines != 2) throw new AssertionError(command + ": " + hostLines + " indented lines, expected the host's 2");
+      }
+      for (int size : new int[] {10_000, 30_000, 100_000}) {
+         document.set("SELECT id\n" + "SELECT 1\n".repeat(size));
+         for (int line = 3; line < size; line += 1_000) control.setLineVerticalIndent(line, host);
+         int second = control.getOffsetAtLine(1);
+         var big = new GhostTextAddIn.Context(null, second - 1, "SELECT id", true, 0, "sqlite", null, null);
+         if (!(boolean) reserve.invoke(addIn, big, "\n  FROM orders")) throw new AssertionError(size + ": no reserved space");
+         document.replace(0, second, "");
+         long analyses = CompletionSession.ANALYSES.get() + CompletionSession.GENERATIONS.get() + CompletionSession.INCREMENTAL.get();
+         long start = System.nanoTime();
+         releaseSpace.invoke(addIn);
+         long micros = (System.nanoTime() - start) / 1_000;
+         if (analyses != CompletionSession.ANALYSES.get() + CompletionSession.GENERATIONS.get() + CompletionSession.INCREMENTAL.get())
+            throw new AssertionError("Releasing the room ran the ranker");
+         System.out.println("LIGHTWEIGHT EDITOR: release after Delete Line in " + size + " lines took " + micros + " us");
+         if (control.getLineVerticalIndent(0) != 0 || control.getLineVerticalIndent(1) != 0) throw new AssertionError(size + ": phantom room left");
+         if (micros > 20_000) throw new AssertionError(size + ": release took " + micros + " us");
+      }
+      document.set(sql);
       control.addLineStyleListener(event -> {});
       if ((boolean) reserve.invoke(addIn, context, "\n  FROM orders")) throw new AssertionError("Host-managed layout must fall back");
       control.dispose();
       System.out.println("LIGHTWEIGHT EDITOR: native multiline spacing and restoration passed");
    }
 
+
    public static void main(String[] args) throws Exception {
       pickerFocusSelfCheck();
       var editor = new LightweightEditorTest();
-      try { editor.warmUp(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
+      try { editor.warmUp(); editor.completionCaseAndUndo(); editor.multilineReservation(); if (args.length == 0) editor.selfTest(); }
       finally { editor.assistant.uninstall(); editor.undo.disconnect(); editor.worker.shutdownNow(); editor.shell.dispose(); editor.display.dispose(); }
    }
 }

@@ -51,6 +51,8 @@ public final class DatabaseCapabilitiesJdbcTest {
             check(signatures.get("sg_variadic").arguments().getFirst().variadic(), "Missing variadic marker");
             var builtins = nativeRows(db, "postgresql", "ab");
             checkRow(builtins, "abs", "SCALAR_FUNCTION", "integer", "integer");
+            var strings = nativeRows(db, "postgresql", "st").stream().map(row -> row.substring(0, row.indexOf('\t'))).toList();
+            check(strings.contains("string_agg") && !strings.contains("string_agg_finalfn"), "internal support functions: " + strings);
             var functions = nativeRows(db, "postgresql", "sg");
             check(functions.stream().filter(row -> row.startsWith("sg_catalog_test\t")).count() == 2,
                "PostgreSQL overloads were not preserved: " + functions);

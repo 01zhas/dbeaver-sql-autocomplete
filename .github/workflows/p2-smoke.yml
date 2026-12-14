@@ -56,7 +56,8 @@ jobs:
         if: env.SOURCE == 'build'
         shell: bash
         run: |
-          LABEL=${TAG:-$(sed -n 's/^Bundle-Version: \([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p' META-INF/MANIFEST.MF)}
+          # 4.0.0.v202612080557-beta1 -> 4.0.0-beta.1, as release.py expects
+          LABEL=${TAG:-$(sed -n 's/^Bundle-Version: \([0-9]*\.[0-9]*\.[0-9]*\)\.v[0-9]*-\{0,1\}\([a-z]*\)\([0-9]*\).*/\1-\2.\3/p' META-INF/MANIFEST.MF | sed 's/-\.$//')}
           echo "LABEL=$LABEL" >> "$GITHUB_ENV"
           ./build.sh
           python3 packaging/release.py build "${LABEL#v}"

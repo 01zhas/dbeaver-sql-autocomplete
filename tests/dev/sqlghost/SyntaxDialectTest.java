@@ -84,6 +84,19 @@ public class SyntaxDialectTest {
       var beforeRight = PredictionEngine.context("sample", "postgresql", "public", right, right.indexOf("DI FROM") + 2, "editor");
       var trimmed = SqlSyntax.dialectTemplate(beforeRight);
       check(trimmed != null && trimmed.suffix().equals("STINCT"), "Existing FROM must not be duplicated: " + trimmed);
+      for (String dialect : List.of("postgresql", "mysql", "sqlite", "starrocks")) {
+         // #124: NOT IN after an operand; a lone I could still be PostgreSQL's ILIKE.
+         String typed = dialect.equals("postgresql") ? "IN" : "I";
+         String clause = "SELECT x FROM t WHERE x NOT " + typed;
+         var in = SqlSyntax.dialectTemplate(PredictionEngine.context("sample", dialect, "public", clause, clause.length(), "editor"));
+         check(in != null && in.suffix().equals(dialect.equals("postgresql") ? " (" : "N ("), "NOT IN on " + dialect + ": " + in);
+         String unary = "SELECT x FROM t WHERE NOT " + typed;
+         check(SqlSyntax.dialectTemplate(PredictionEngine.context("sample", dialect, "public", unary, unary.length(), "editor")) == null,
+            "Unary NOT must not imply IN on " + dialect);
+      }
+      String open = "SELECT x FROM t WHERE x NOT I";
+      check(SqlSyntax.dialectTemplate(PredictionEngine.context("sample", "postgresql", "public", open, open.length(), "editor")) == null,
+         "NOT I stays open on PostgreSQL");
       System.out.println("Dialect and LIKE template scenarios passed");
    }
 }

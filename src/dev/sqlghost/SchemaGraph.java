@@ -29,13 +29,19 @@ final class SchemaGraph {
 
    record Node(String objectId, PredictionEngine.TokenType objectType) {}
    private record Pair(String source, String target) {}
+   private static final String SCOPE = "\u0002";
    private static final int MAX_CATALOGS = 64;
    private static final int MAX_NODES = 512;
    private static final int MAX_PAIRS = 2048;
    private final LinkedHashMap<String, Catalog> catalogs = new LinkedHashMap<>(16, .75f, true);
 
-   private synchronized Catalog catalog(String connection, boolean create) {
-      if (connection == null) return null;
+   private Catalog catalog(String connection, boolean create) {
+      return connection == null ? null : entry(connection + Principals.suffix(datasource(connection)), create);
+   }
+
+   private synchronized Catalog entry(String connection, boolean create) {
+      // An unknown principal has no namespace: two unknown roles must not share evidence.
+      if (Principals.unknown(connection)) return null;
       var catalog = create ? catalogs.computeIfAbsent(connection, ignored -> new Catalog()) : catalogs.get(connection);
       if (catalogs.size() > MAX_CATALOGS) catalogs.pollFirstEntry();
       return catalog;
@@ -53,6 +59,19 @@ final class SchemaGraph {
       double completed;
    }
 
+   /**
+    * #169: the graph of one catalog and dialect of a datasource, accepted wherever a connection is: the same schema.table
+    * elsewhere is another table. A null catalog (an old journal row) is its own graph, which no editor reads.
+    */
+   static String scope(String connection, String catalog, String dialect) {
+      return connection == null ? null : connection + SCOPE + dialect + (catalog == null ? "" : SCOPE + catalog);
+   }
+
+   private static String datasource(String scope) {
+      int at = scope.indexOf(SCOPE);
+      return at < 0 ? scope : scope.substring(0, at);
+   }
+
    static String canonical(String schema, String name) {
       if (name.contains(".") || schema == null || schema.isBlank() || schema.equals("null")) return name;
       return schema + "." + name;
@@ -61,18 +80,21 @@ final class SchemaGraph {
    void verifyTables(String connection, String schema, List<String> names) {
       if (connection == null) return;
       var catalog = catalog(connection, true);
+      if (catalog == null) return;
       synchronized (catalog) {
+         boolean added = false;
          for (String name : names) {
             String id = canonical(schema, name.toLowerCase(java.util.Locale.ROOT));
-            catalog.nodes.put(id, new Node(id, PredictionEngine.TokenType.TABLE));
+            added |= catalog.nodes.put(id, new Node(id, PredictionEngine.TokenType.TABLE)) == null;
          }
-         if (pruneNodes(catalog)) publish(catalog);
+         if (pruneNodes(catalog) || added && !catalog.cooccurrences.isEmpty()) publish(catalog);
       }
    }
 
    void foreignKey(String connection, String foreign, String primary) {
       if (connection == null || foreign.equals(primary)) return;
       var catalog = catalog(connection, true);
+      if (catalog == null) return;
       synchronized (catalog) {
          catalog.nodes.put(foreign, new Node(foreign, PredictionEngine.TokenType.TABLE));
          catalog.nodes.put(primary, new Node(primary, PredictionEngine.TokenType.TABLE));
@@ -92,24 +114,27 @@ final class SchemaGraph {
    private static boolean pruneNodes(Catalog catalog) {
       if (catalog.nodes.size() <= MAX_NODES) return false;
       while (catalog.nodes.size() > MAX_NODES) catalog.nodes.pollFirstEntry();
-      catalog.sourceCounts.keySet().retainAll(catalog.nodes.keySet());
       catalog.verified.keySet().retainAll(catalog.nodes.keySet());
       catalog.verified.replaceAll((source, edges) -> edges.stream().filter(edge -> catalog.nodes.containsKey(edge.target())).toList());
-      catalog.cooccurrences.keySet().removeIf(pair -> !catalog.nodes.containsKey(pair.source()) || !catalog.nodes.containsKey(pair.target()));
-      catalog.joins.keySet().retainAll(catalog.cooccurrences.keySet());
       return true;
    }
 
    void completed(String connection, String schema, String sql) {
-      var catalog = catalog(connection, false);
-      if (catalog == null) return;
+      completed(connection, Principals.suffix(datasource(connection)), schema, sql);
+   }
+
+   /** As above, for the principal that ran the statement (see {@link Principals}). */
+   void completed(String connection, String principal, String schema, String sql) {
       var parsed = SqlCompletionContext.sourceSignature(sql, sql.length());
+      var catalog = connection == null ? null : entry(connection + principal, !parsed.isEmpty());
+      if (catalog == null) return;
       synchronized (catalog) {
-         var sources = parsed.stream().map(name -> canonical(schema, name)).filter(catalog.nodes::containsKey).distinct().toList();
+         var sources = parsed.stream().map(name -> canonical(schema, name)).distinct().limit(MAX_CANDIDATES).toList();
          catalog.completed++;
          boolean twoSourceJoin = sources.size() == 2 && SqlCompletionContext.twoSourceEqualityJoin(sql);
          for (String source : sources) {
             catalog.sourceCounts.merge(source, 1.0, Double::sum);
+            if (catalog.sourceCounts.size() > MAX_PAIRS) catalog.sourceCounts.remove(catalog.sourceCounts.keySet().iterator().next());
             for (String target : sources) {
                if (source.equals(target)) continue;
                var pair = new Pair(source, target);
@@ -118,7 +143,8 @@ final class SchemaGraph {
                if (twoSourceJoin) catalog.joins.merge(pair, 1.0, Double::sum);
             }
          }
-         publish(catalog);
+         // Without verified tables there is no edge to show; verification publishes.
+         if (!catalog.nodes.isEmpty()) publish(catalog);
       }
    }
 
@@ -136,6 +162,7 @@ final class SchemaGraph {
    private static void addObserved(Catalog catalog, Map<String,List<Edge>> edges, Map<Pair,Double> observations, RelationType relation) {
       for (var observation : observations.entrySet()) {
          var pair = observation.getKey();
+         if (!catalog.nodes.containsKey(pair.source()) || !catalog.nodes.containsKey(pair.target())) continue;
          double probability = (catalog.sourceCounts.getOrDefault(pair.target(), 0.0) + 1) / (catalog.completed + 2);
          Edge edge = Edge.observed(pair.target(), relation, observation.getValue(),
             catalog.sourceCounts.getOrDefault(pair.source(), 0.0), probability);
@@ -148,7 +175,25 @@ final class SchemaGraph {
       return catalog == null ? Map.of() : catalog.published;
    }
 
-   synchronized void clear(String connection) { catalogs.remove(connection); }
+   /** Forgets what the closed session verified; observations stay and apply again once their tables are verified. */
+   void invalidate(String connection) {
+      List<Catalog> all;
+      synchronized (this) {
+         all = catalogs.entrySet().stream().filter(entry -> owns(connection, entry.getKey())).map(Map.Entry::getValue).toList();
+      }
+      for (var catalog : all) synchronized (catalog) {
+         catalog.nodes.clear();
+         catalog.verified.clear();
+         publish(catalog);
+      }
+   }
+
+   synchronized void clear(String connection) { catalogs.keySet().removeIf(key -> owns(connection, key)); }
+
+   /** Whether a graph key is this connection's, in any catalog, dialect or principal. */
+   private static boolean owns(String connection, String key) {
+      return key.equals(connection) || key.startsWith(connection + "\u0001") || key.startsWith(connection + SCOPE);
+   }
 
    Graph<String,DefaultWeightedEdge> snapshotGraph(String connection) {
       var catalog = catalog(connection, false);

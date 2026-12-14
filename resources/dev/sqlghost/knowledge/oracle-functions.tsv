@@ -1,0 +1,55 @@
+# Oracle built-ins: name, kind, first release (empty: 11.2 and older), argument names, result.
+# From facts in docs.oracle.com SQL Language Reference; NOT verified on an Oracle server.
+nvl	SCALAR		expr, replacement	value
+nvl2	SCALAR		expr, if_not_null, if_null	value
+decode	SCALAR		expr, search, result, default	value
+coalesce	SCALAR		expr1, expr2	value
+nullif	SCALAR		expr1, expr2	value
+greatest	SCALAR		expr1, expr2	value
+least	SCALAR		expr1, expr2	value
+to_char	SCALAR		value, format, nls_param	VARCHAR2
+to_date	SCALAR		text, format, nls_param	DATE
+to_number	SCALAR		text, format, nls_param	NUMBER
+to_timestamp	SCALAR		text, format, nls_param	TIMESTAMP
+trunc	SCALAR		value, format_or_places	value
+round	SCALAR		value, format_or_places	value
+mod	SCALAR		dividend, divisor	NUMBER
+ceil	SCALAR		number	NUMBER
+floor	SCALAR		number	NUMBER
+power	SCALAR		base, exponent	NUMBER
+sign	SCALAR		number	NUMBER
+substr	SCALAR		text, position, length	VARCHAR2
+instr	SCALAR		text, substring, position, occurrence	NUMBER
+length	SCALAR		text	NUMBER
+lpad	SCALAR		text, length, pad	VARCHAR2
+rpad	SCALAR		text, length, pad	VARCHAR2
+ltrim	SCALAR		text, set	VARCHAR2
+rtrim	SCALAR		text, set	VARCHAR2
+replace	SCALAR		text, search, replacement	VARCHAR2
+translate	SCALAR		text, from_chars, to_chars	VARCHAR2
+initcap	SCALAR		text	VARCHAR2
+add_months	SCALAR		date, months	DATE
+months_between	SCALAR		date1, date2	NUMBER
+last_day	SCALAR		date	DATE
+next_day	SCALAR		date, weekday	DATE
+numtodsinterval	SCALAR		number, unit	INTERVAL
+numtoyminterval	SCALAR		number, unit	INTERVAL
+regexp_substr	SCALAR		text, pattern, position, occurrence, match_param, subexpr	VARCHAR2
+regexp_replace	SCALAR		text, pattern, replacement, position, occurrence, match_param	VARCHAR2
+regexp_instr	SCALAR		text, pattern, position, occurrence, return_option, match_param, subexpr	NUMBER
+regexp_count	SCALAR	11.1	text, pattern, position, match_param	NUMBER
+sys_context	SCALAR		namespace, parameter, length	VARCHAR2
+sys_guid	SCALAR			RAW
+standard_hash	SCALAR	12.1	expr, method	RAW
+validate_conversion	SCALAR	12.2	expr_as_type	NUMBER
+json_value	SCALAR	12.1.0.2	document, path	value
+json_query	SCALAR	12.1.0.2	document, path	JSON
+json_object	SCALAR	12.2	entries	JSON
+json_transform	SCALAR	21	document, operations	JSON
+listagg	AGGREGATE	11.2	measure, delimiter	VARCHAR2
+median	AGGREGATE		expr	NUMBER
+stats_mode	AGGREGATE		expr	value
+approx_count_distinct	AGGREGATE	12.1	expr	NUMBER
+any_value	AGGREGATE	21	expr	value
+json_arrayagg	AGGREGATE	12.2	expr	JSON
+ratio_to_report	WINDOW		expr	NUMBER

@@ -22,7 +22,9 @@ final class TemporalExpressions {
    /** The temporal kind of a declared column type, or null for text, numbers and unknown types. */
    static Kind kind(int jdbcType, String typeName) {
       String name = typeName == null ? "" : typeName.toLowerCase(Locale.ROOT).strip();
-      if (jdbcType == Types.TIMESTAMP_WITH_TIMEZONE || name.equals("timestamptz") || name.equals("timestamp with time zone"))
+      // Oracle reports "TIMESTAMP(6) WITH TIME ZONE" with its own JDBC type code.
+      if (jdbcType == Types.TIMESTAMP_WITH_TIMEZONE || name.equals("timestamptz") || name.equals("timestamp with time zone")
+            || name.matches("timestamp\\(\\d\\) with time zone"))
          return Kind.TIMESTAMP_TZ;
       if (jdbcType == Types.DATE || name.equals("date")) return Kind.DATE;
       if (jdbcType == Types.TIMESTAMP || name.equals("timestamp") || name.equals("timestamp without time zone")
@@ -35,6 +37,7 @@ final class TemporalExpressions {
       if (name.contains("starrocks") || name.contains("doris")) return "starrocks";
       if (name.contains("postgres")) return "postgresql";
       if (name.contains("mysql") || name.contains("mariadb")) return "mysql";
+      if (name.contains("oracle")) return "oracle";
       return "";
    }
 
@@ -78,6 +81,23 @@ final class TemporalExpressions {
                result.add(new Expression("'" + midnight + "'", "Datetime string: 'YYYY-MM-DD hh:mm:ss'"));
             }
          }
+         // An Oracle DATE also holds a time of day, so "today" is truncated.
+         case "oracle" -> {
+            switch (kind) {
+               case DATE -> {
+                  result.add(new Expression("TRUNC(CURRENT_DATE)", "Today at midnight (session time zone)"));
+                  result.add(new Expression("DATE '" + date + "'", "Date literal: DATE 'YYYY-MM-DD'"));
+               }
+               case TIMESTAMP -> {
+                  result.add(new Expression("LOCALTIMESTAMP", "Current instant in the session time zone"));
+                  result.add(new Expression("TIMESTAMP '" + midnight + "'", "Timestamp literal: TIMESTAMP 'YYYY-MM-DD hh:mm:ss'"));
+               }
+               case TIMESTAMP_TZ -> {
+                  result.add(new Expression("CURRENT_TIMESTAMP", "Current instant with the session time zone"));
+                  result.add(new Expression("TIMESTAMP '" + midnight + " +00:00'", "Timestamp literal with offset"));
+               }
+            }
+         }
          default -> { }
       }
       return List.copyOf(result);
@@ -92,6 +112,7 @@ final class TemporalExpressions {
       if (kind != Kind.TIMESTAMP && kind != Kind.TIMESTAMP_TZ || !">=".equals(operator) || operand == null || operand.isBlank()) return null;
       String detail = "Any time today: [today, tomorrow) in the session time zone, by calendar day";
       return switch (dialect(dialect)) {
+         case "oracle" -> new Expression("TRUNC(CURRENT_DATE) AND " + operand + " < TRUNC(CURRENT_DATE) + 1", detail);
          case "postgresql" -> new Expression("CURRENT_DATE AND " + operand + " < CURRENT_DATE + 1", detail);
          case "mysql" -> new Expression("CURRENT_DATE AND " + operand + " < CURRENT_DATE + INTERVAL 1 DAY", detail);
          case "starrocks" -> new Expression("CURRENT_DATE() AND " + operand + " < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)", detail);

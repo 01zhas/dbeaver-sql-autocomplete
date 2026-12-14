@@ -126,6 +126,21 @@ Store digests with a workspace-local salt instead of raw endpoints; digests do n
 
 Opt-in per datasource, with disable, per-connection clear and global reset. Disable and reset advance epoch, cancel all work, close handles, remove shard and sidecars and prevent late results from recreating them. Known permission change, role change, catalog switch or reconnect invalidates old authorization immediately. A GRANT/REVOKE issued elsewhere may remain invisible until revalidation. For an opted-in identity that has been reverified, normal mode may display saved names as labelled hints before checking per-object permission. Strict privacy requires live per-object authorization before display, or L2 disabled. Acceptance always uses live authorization. Unknown identity fails closed.
 
+### StarRocks identity (measured on StarRocks 3.3.22, 2026-12-07)
+
+| Part | Source and finding |
+| --- | --- |
+| Server | `current_version()` (StarRocks only; MySQL fails, so the identity stays unknown) plus the driver's connected `host:port` without user information or parameters. No unprivileged cluster identifier exists (`SHOW FRONTENDS` needs admin rights, no `@@hostname`); an extra part can only split scopes. |
+| Principal | `current_user()`, the matched `'user'@'host'` (not `user()`, which carries the client address). The value must have that shape. `EXECUTE AS user WITH NO REVERT` changes it in the session, so `EXECUTE AS` now counts as a session change. |
+| Roles | `current_role()`, the active roles (`NONE` without any), sorted: `SET ROLE ALL` lists them as `r2, r1`. `SET ROLE` changes the shard. |
+| Catalog, database | `catalog()` (default or external catalog) and `database()` (unqualified resolution, like `search_path`). `USE` and `SET CATALOG` change the shard. Saved names carry the database as their JDBC catalog. |
+
+**Server defect.** A `SELECT` of several session functions returns blanks or one function's value in every column, e.g. `SELECT current_user(), current_role()` returned the role name as the user. Each part is read by its own statement (five bounded statements, one budget permit per epoch and session).
+
+**Sessions.** DBeaver can read metadata on a separate connection from the editor's, and a reconnect opens a new one. Each JDBC session is verified before its names count as proof or its editor reads saved names; a session that differs from the epoch's identity contributes and reads nothing until the next epoch. A verdict holds for one server session, read locally without a statement (pgjdbc backend PID, Connector/J connection id): `autoReconnect` keeps the Connection object but changes that id (measured 118 → 119), so the session is unverified again. A driver that exposes no id gets no identity. A proof is bound to the epoch taken before its load and to a session verified to the scope; saved-name results are cached per verified scope.
+
+**Revocation.** `REVOKE role FROM USER` elsewhere leaves `current_role()` of open sessions unchanged, so the identity cannot see it; the live check before insertion does. It uses `SHOW TABLES FROM db LIKE` with escaped wildcards and an exact, case-sensitive match. `information_schema.tables` is not usable: it lists tables that only an inactive role can read.
+
 ## Data model, lifecycle and freshness
 
 Use one SQLite shard per approved datasource/identity. An object also carries exact catalog/schema/parent ownership. Scope rows use normalized structural IDs so columns cannot cross parents. Separate original spelling from the normalized search key. Never deduplicate quoted variants through case folding. Use on-disk integer IDs to deduplicate catalog/schema/parent strings. No dependency on remote OID stability across server reconfiguration.

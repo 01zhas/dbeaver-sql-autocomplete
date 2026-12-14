@@ -22,7 +22,7 @@
 The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
 
 > [!NOTE]
-> **3.3.0 is the stable release.** It adds multiline Ghost Text, SQL snippets, inline Ghost Text beside the dropdown and a persistent metadata index that is on by default for PostgreSQL. Earlier: 3.2.5 runs exactly one completion provider (SQL Ghost Text or DBeaver's own), adds a first-run welcome, a portable offline ZIP and recovery after a lost connection. The owner authorized its publication after the functional, regression and offline installation checks passed. Performance on enterprise-scale catalogs and slow servers is still being measured and is not claimed; see [Quality](#quality). The persistent metadata index is experimental and off by default. Back up DBeaver before installing, as for any plug-in.
+> **4.0.1 is the stable release.** It replaces the recommendation engine: one ranked list from metadata, your executed SQL, templates and SQL dialect knowledge, reused while you type. Known limitations are in the [release notes](RELEASE-NOTES.md#400).
 
 ## Install
 
@@ -95,6 +95,12 @@ The signature of the function you are typing appears above the call, with the re
 <p align="center"><a href="docs/media/parameter-info.gif"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows a popup with the substr signature and an overload counter 1/2 above the line" width="720"></a></p>
 
 Also: context-aware completion by clause and scope (CTEs, subqueries, set operations), alias learning per connection and schema, and history kept per connection, catalog and schema.
+
+### Column names in INSERT values
+
+`INSERT INTO t (a, b) VALUES (1, 'x')` shows `a:` and `b:` in grey in front of the values, so long value lists stay readable. The names come from the statement itself (no database access); rows whose value count differs get no hints. Turn it off in Preferences > SQL Ghost Text.
+
+<p align="center"><img src="docs/media/insert-hints.png" alt="INSERT INTO customers (id, name, email) VALUES shows id:, name: and email: in front of 1, 'Ann' and 'ann@x.io'" width="620"></p>
 
 ## Keyboard
 

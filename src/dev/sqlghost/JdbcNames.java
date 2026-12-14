@@ -18,6 +18,19 @@ final class JdbcNames {
    static final String SCHEMAS = "\u0002";
    private static final Pattern UNQUOTED = Pattern.compile("[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*");
 
+   /** #152: JDBC metadata requests sent, by kind; "otherCase" and "retry" are the repeats among them. */
+   private static final java.util.Map<String, java.util.concurrent.atomic.LongAdder> REQUESTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+   static void count(String kind) {
+      REQUESTS.computeIfAbsent(kind, ignored -> new java.util.concurrent.atomic.LongAdder()).increment();
+   }
+
+   static java.util.Map<String, Long> requests() {
+      var counts = new java.util.TreeMap<String, Long>();
+      REQUESTS.forEach((kind, count) -> counts.put(kind, count.sum()));
+      return counts;
+   }
+
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
       return load(var0, var1, var2, var3, var4).names();
    }
@@ -35,12 +48,13 @@ final class JdbcNames {
          if (!fragment.isEmpty()) return schemasMatching(metadata, catalog, fragment);
          return new CompletionCache.Loaded(schemas(metadata, catalog, complete), complete[0]);
       }
-      var names = read(metadata, catalog, schema, target, bucket, complete);
-      return new CompletionCache.Loaded(names, complete[0]);
+      boolean[] partial = {false};
+      var names = read(metadata, catalog, schema, target, bucket, complete, partial);
+      return new CompletionCache.Loaded(names, complete[0], partial[0], true);
    }
 
    private static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3,
-         String var4, boolean[] complete) throws SQLException {
+         String var4, boolean[] complete, boolean[] partial) throws SQLException {
       SqlCompletionContext.Relation var5 = var3.relation();
       SqlCompletionContext.Name var6 = var5 == null ? null : var5.catalog();
       SqlCompletionContext.Name var7 = var5 == null ? var3.schema() : var5.schema();
@@ -56,7 +70,7 @@ final class JdbcNames {
       String anywhere = contains ? "%" : "";
       if ((var9 != null || !var0.supportsSchemasInTableDefinitions()) && (var8 != null || !var0.supportsCatalogsInTableDefinitions())) {
          String var10 = var5 == null ? null : identifier(var0, var5.table());
-         String var11 = identifier(var0, new SqlCompletionContext.Name(var4, var3.prefix().startsWith("\"")));
+         String var11 = identifier(var0, new SqlCompletionContext.Name(var4, SqlCompletionContext.openQuote(var3.prefix()) != 0));
          String var12 = var0.getDatabaseProductName();
          if (var12.equalsIgnoreCase("SQLite") && var10 == null && var0.getDatabaseMinorVersion() >= 37) {
             String var33 = "SELECT name FROM pragma_table_list WHERE schema = ? AND type IN ('table','view','virtual') AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?";
@@ -65,7 +79,7 @@ final class JdbcNames {
             try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
                var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
                var36.setString(2, anywhere + literalPattern(var11, "!") + "%");
-               var40 = boundedNames(var36, var0, 3, var3.prefix().startsWith("\""), complete);
+               var40 = boundedNames(var36, var0, 3, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var40;
@@ -77,7 +91,7 @@ final class JdbcNames {
                var35.setString(1, var10);
                var35.setString(2, var9 != null ? var9 : var8);
                var35.setString(3, literalPattern(var11, "!") + "%");
-               var39 = boundedNames(var35, var0, 4, var3.prefix().startsWith("\""), complete);
+               var39 = boundedNames(var35, var0, 4, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var39;
@@ -96,7 +110,7 @@ final class JdbcNames {
                }
 
                var34.setString(var37++, (var10 == null ? anywhere : "") + literalPattern(var11, "!") + "%");
-               var41 = boundedNames(var34, var0, var37, var3.prefix().startsWith("\""), complete);
+               var41 = boundedNames(var34, var0, var37, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
             }
 
             return var41;
@@ -117,25 +131,53 @@ final class JdbcNames {
                   } else {
                      ArrayList var18 = new ArrayList(96);
                      int var19 = 0;
+                     boolean full = false, caseIgnored = false;
+                     // #154: a server that keeps identifier case may also match patterns case-sensitively (StarRocks), so a
+                     // table typed in the other case is asked for too.
+                     // shortcut: MixedCase names still need their own case, until a driver offers a case-insensitive search.
+                     var patterns = var5 != null || SqlCompletionContext.openQuote(var3.prefix()) != 0 || var4.isEmpty()
+                           || var0.storesUpperCaseIdentifiers() || var0.storesLowerCaseIdentifiers() ? List.of(var17)
+                        : java.util.stream.Stream.of(
+                              var3.prefix().chars().anyMatch(Character::isUpperCase) ? var17.toUpperCase(Locale.ROOT) : var17,
+                              var17.toUpperCase(Locale.ROOT), var17.toLowerCase(Locale.ROOT),
+                              contains ? capitalized(var17) : var17).distinct().toList();
 
-                     try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, var17, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
-                        while (var18.size() < 96 && var19 < 192 && var20.next()) {
-                           var19++;
-                           String var21 = var20.getString("TABLE_NAME");
-                           String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
-                           String shown = spelling(var0, var22, var3.prefix().startsWith("\""));
-                           if (shown != null
-                              && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
-                                 : var22.regionMatches(true, 0, var4, 0, var4.length()))
-                              && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
-                              && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
-                              && (var10 == null || sameScope(var0, var10, var21))) {
-                              var18.add(shown);
+                     for (String pattern : patterns) {
+                        // A prefix lookup that answered needs no other case; a fragment may match names in both.
+                        // #159: the capitalized spelling (mast -> Master) is asked only when nothing else matched.
+                        // shortcut: a fragment spanning two capitalized words is still missed.
+                        if (caseIgnored || !var18.isEmpty() && (!contains || pattern.equals(capitalized(var17)))) break;
+                        // #162: a newer lookup is waiting; the other spellings are asked when this one is wanted again.
+                        if (!pattern.equals(patterns.getFirst()) && CompletionCache.superseded()) {
+                           partial[0] = true;
+                           break;
+                        }
+                        var19 = 0;
+                        count(var5 == null ? "tables" : "columns");
+                        if (!pattern.equals(patterns.getFirst())) count("otherCase");
+                        try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
+                           while (var18.size() < 96 && var19 < 192 && var20.next()) {
+                              var19++;
+                              String var21 = var20.getString("TABLE_NAME");
+                              String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
+                              String shown = spelling(var0, var22, SqlCompletionContext.openQuote(var3.prefix()) != 0);
+                              if (shown != null
+                                 && (contains ? var22.toLowerCase(java.util.Locale.ROOT).contains(var4.toLowerCase(java.util.Locale.ROOT))
+                                    : var22.regionMatches(true, 0, var4, 0, var4.length()))
+                                 && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
+                                 && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
+                                 && (var10 == null || sameScope(var0, var10, var21))) {
+                                 if (!var18.contains(shown)) var18.add(shown);
+                                 // A name matched in another case proves the server ignores case: one request is enough.
+                                 caseIgnored |= pattern.equals(patterns.getFirst())
+                                 && !var22.contains(pattern.equals(var17) ? var4 : var4.toUpperCase(Locale.ROOT));
+                              }
                            }
                         }
+                        full |= var18.size() >= 96 || var19 >= 192;
                      }
 
-                     complete[0] = var18.size() < 96 && var19 < 192;
+                     complete[0] = !full && !partial[0];
                      return var18;
                   }
                }
@@ -146,7 +188,16 @@ final class JdbcNames {
       }
    }
 
+   /** {@code %mast%} -> {@code %Mast%}. */
+   private static String capitalized(String pattern) {
+      for (int i = 0; i < pattern.length(); i++)
+         if (Character.isLetter(pattern.charAt(i))) return pattern.substring(0, i)
+            + Character.toUpperCase(pattern.charAt(i)) + pattern.substring(i + 1).toLowerCase(Locale.ROOT);
+      return pattern;
+   }
+
    private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete) throws SQLException {
+      count("query");
       var0.setInt(var2, 96);
       ArrayList var3 = new ArrayList(96);
       int visited = 0;
@@ -181,6 +232,7 @@ final class JdbcNames {
          statement.setString(2, fragment);
          statement.setString(3, pattern + "%");
          statement.setInt(4, CompletionCache.MAX_NAMES + 1);
+         count("schemas");
          try (var rows = statement.executeQuery()) {
             while (rows.next()) {
                if (names.size() == CompletionCache.MAX_NAMES) return new CompletionCache.Loaded(names, false);
@@ -198,6 +250,7 @@ final class JdbcNames {
     */
    static List<String> schemas(DatabaseMetaData metadata, String catalog, boolean[] complete) throws SQLException {
       var names = new ArrayList<String>();
+      count("schemas");
       int visited = 0;
       boolean sqlite = metadata.getDatabaseProductName().equalsIgnoreCase("SQLite");
       boolean catalogs = !sqlite && !metadata.supportsSchemasInTableDefinitions() && metadata.supportsCatalogsInTableDefinitions();
@@ -236,6 +289,7 @@ final class JdbcNames {
       var matches = new ArrayList<String>();
       int visited = 0;
       boolean scanned;
+      count("schemas");
       try (var statement = sqlite ? metadata.getConnection().prepareStatement("SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq") : null;
            ResultSet rows = sqlite ? statement.executeQuery() : catalogs ? metadata.getCatalogs() : metadata.getSchemas(catalog, pattern)) {
          while (visited < SCAN_LIMIT && rows.next()) {
@@ -320,7 +374,7 @@ final class JdbcNames {
       ArrayList var4 = new ArrayList();
 
       for (String var6 : var0) {
-         if (var6.length() > var1.length() && var6.regionMatches(!var1.startsWith("\""), 0, var1, 0, var1.length())) {
+         if (var6.length() > var1.length() && var6.regionMatches(SqlCompletionContext.openQuote(var1) == 0, 0, var1, 0, var1.length())) {
             var4.add(var6.substring(var1.length()));
          }
       }
