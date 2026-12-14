@@ -126,7 +126,7 @@ public class AutomaticColumnPickerTest {
          int caret = marked.indexOf('|');
          String sql = marked.replace("|", "");
          check(SqlCompletionContext.columnSources(sql, caret) == null, "unquoted analysis stays null: " + marked);
-         var site = SqlCompletionContext.quotedColumnSources(sql, caret);
+         var site = SqlCompletionContext.quotedColumnSources(sql, caret, null);
          check(site != null && site.prefix().equals("\"Art") && site.sources().size() == 2, "quoted sources: " + site);
          var choices = CompletionChoices.sourceColumns(site, metadata, 96);
          // Case-sensitive: "Art matches ArtistId in both relations, not artistNote.
@@ -138,13 +138,13 @@ public class AutomaticColumnPickerTest {
             + marked.substring(caret + 1).replaceFirst("^\"", "");
          check(accepted.equals("SELECT ar.\"ArtistId\" FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId"), "accepted: " + accepted);
       }
-      var single = SqlCompletionContext.quotedColumnSources("SELECT \"Ti FROM Album al JOIN Artist ar ON 1 = 1", 10);
+      var single = SqlCompletionContext.quotedColumnSources("SELECT \"Ti FROM Album al JOIN Artist ar ON 1 = 1", 10, null);
       check(single != null && CompletionChoices.sourceColumns(single, metadata, 96).stream().map(CompletionChoices.Choice::suffix).toList()
          .equals(List.of("\"Title\"")), "unique quoted name without qualifier");
       for (String marked : List.of("SELECT al.\"Art| FROM Album al JOIN Artist ar ON 1 = 1", "SELECT x\"Art| FROM Album al JOIN Artist ar ON 1 = 1",
             "SELECT \"Art| FROM Album al", "SELECT * FROM Album al WHERE al.Title = '\"Art|' AND 1 = 1",
             "SELECT \"a\"\"Art| FROM Album al JOIN Artist ar ON 1 = 1"))
-         check(SqlCompletionContext.quotedColumnSources(marked.replace("|", ""), marked.indexOf('|')) == null, "quoted abstains: " + marked);
+         check(SqlCompletionContext.quotedColumnSources(marked.replace("|", ""), marked.indexOf('|'), null) == null, "quoted abstains: " + marked);
    }
 
    /** #33: two visible relations list both sources' columns; a shared name is inserted qualified by its owner. */

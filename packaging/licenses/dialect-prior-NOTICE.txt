@@ -1,0 +1,13 @@
+dev/sqlghost/knowledge/prior-postgresql.tsv and prior-starrocks.tsv
+
+These files are counts of which SQL keyword or built-in function name follows up to two others. They contain no
+identifiers, literals or statements of their sources. They were derived by tests/eval/dialect_prior.py from:
+
+- PostgreSQL regression tests, https://github.com/postgres/postgres,
+  revision 36b0c95ba965735cfbbf0fda06bce36c4be3dff4, src/test/regress.
+  PostgreSQL Licence: PostgreSQL-License.txt.
+- StarRocks tests and English documentation, https://github.com/StarRocks/starrocks,
+  revision 13e62bc6eaa009e95c7f1a55ca4ca05c09caba62, test/sql and docs/en.
+  Apache License 2.0: StarRocks-Apache-2.0.txt; notice: StarRocks-NOTICE.txt.
+
+The source material was modified: it was reduced to the counts described above.
