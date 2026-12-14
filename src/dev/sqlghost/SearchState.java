@@ -24,7 +24,7 @@ final class SearchState {
       return GhostPreferences.STORE.getBoolean(GhostPreferences.SEARCH_COLUMNS);
    }
 
-   /** Load schemas, tables, views and routines of connected databases in the background. Default on. */
+   /** Preload schemas, tables and views of connected databases in the background. Default off: the index grows from use. */
    static boolean deepIndex() {
       return GhostPreferences.STORE.getBoolean(GhostPreferences.SEARCH_DEEP);
    }

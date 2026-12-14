@@ -125,6 +125,15 @@ public class SearchEverywhereTest {
       System.out.println("200k-name search: " + ms + " ms");
    }
 
+   static void relationsFromExecutedSql() {
+      assertEquals(java.util.List.of("orders", "public.customers"), SearchUsage.relations("select * from orders o join public.customers c on c.id=o.customer_id"));
+      assertEquals(java.util.List.of("My Tab"), SearchUsage.relations("select 1 from \"My Tab\" -- from fake\n"));
+      assertEquals(java.util.List.of("t"), SearchUsage.relations("with x as (select 1) select * from x join t on true"));
+      assertEquals(java.util.List.of("db.sch.t2"), SearchUsage.relations("update db.sch.t2 set a=1"));
+      assertTrue(SearchUsage.relations("select * from (select 1) q").isEmpty());
+      assertTrue(SearchUsage.relations(null).isEmpty());
+   }
+
    public static void main(String[] args) throws Exception {
       fuzzyBasics();
       ordersByScoreAndMatchesDetail();
@@ -136,6 +145,7 @@ public class SearchEverywhereTest {
       snapshotRoundTripAndCorruption();
       recentsPersistAndCap();
       searchIsFastOn200kNames();
+      relationsFromExecutedSql();
       if (failures > 0) { System.out.println(failures + " failure(s)"); System.exit(1); }
       System.out.println("OK SearchEverywhereTest");
    }

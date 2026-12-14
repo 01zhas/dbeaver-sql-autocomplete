@@ -36,7 +36,11 @@ final class SearchDbIndexer {
    static final int MAX_ITEMS = 100_000, MAX_LOADS = 2_000, MAX_DEPTH = 8;
    private static final Set<String> dirty = ConcurrentHashMap.newKeySet();
    private static final Set<String> snapshotsLoaded = ConcurrentHashMap.newKeySet();
-   private static final java.util.Map<String, Integer> saved = new ConcurrentHashMap<>();
+   /** A node that changed ({@code node} null: it was removed) and the URI it had. */
+   private record Change(String datasource, String uri, DBNDatabaseNode node) {}
+
+   private static final java.util.Queue<Change> EVENTS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+   private static final java.util.Map<String, String> CONNECTION_NAMES = new ConcurrentHashMap<>();
    private static boolean started;
    private static volatile boolean allDirty = true;
    private static final Job JOB = new Job("Search Everywhere: index databases") {
@@ -44,6 +48,7 @@ final class SearchDbIndexer {
       protected IStatus run(IProgressMonitor monitor) {
          try {
             runPass(monitor);
+            saveDirty();
          } catch (RuntimeException e) {
             // an indexing failure must never surface as a DBeaver error; the next event retries
          }
@@ -61,8 +66,13 @@ final class SearchDbIndexer {
       try {
          DBWorkbench.getPlatform().getNavigatorModel().addListener(event -> {
             DBNNode node = event.getNode();
-            if (node instanceof DBNDatabaseNode dn && dn.getDataSourceContainer() != null) {
-               dirty.add(dn.getDataSourceContainer().getId());
+            if (node instanceof DBNDatabaseNode dn && dn.getDataSourceContainer() != null && !(dn instanceof DBNDataSource)) {
+               // Event-driven, like a file index fed by a change journal: only the touched subtree is updated.
+               EVENTS.add(new Change(dn.getDataSourceContainer().getId(), dn.getNodeUri(),
+                  event.getAction() == org.jkiss.dbeaver.model.navigator.DBNEvent.Action.REMOVE ? null : dn));
+               JOB.schedule(1000);
+            } else if (node instanceof DBNDataSource ds) { // connect, disconnect, refresh of the whole connection
+               dirty.add(ds.getDataSourceContainer().getId());
                JOB.schedule(1500);
             }
          });
@@ -70,6 +80,46 @@ final class SearchDbIndexer {
          return; // no navigator model (headless): nothing to index
       }
       JOB.schedule(3000);
+      org.eclipse.swt.widgets.Display.getDefault().asyncExec(SearchDbIndexer::watchUserWork);
+   }
+
+   /**
+    * What the user works with is remembered: a node expanded in a tree, or an editor opened on an object (table, view,
+    * procedure DDL). DBeaver loads those nodes itself; this only reads them a moment later (no request of ours).
+    */
+   private static void watchUserWork() {
+      try {
+         org.eclipse.swt.widgets.Display.getDefault().addFilter(org.eclipse.swt.SWT.Expand, e -> {
+            if (e.item != null && e.item.getData() instanceof DBNDatabaseNode dn) touchLater(dn);
+         });
+         var window = org.eclipse.ui.PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+         if (window == null) return;
+         window.getPartService().addPartListener(new org.eclipse.ui.IPartListener2() {
+            @Override
+            public void partOpened(org.eclipse.ui.IWorkbenchPartReference ref) {
+               if (!(ref instanceof org.eclipse.ui.IEditorReference er)) return;
+               try {
+                  var input = er.getEditorInput();
+                  DBNDatabaseNode node = input == null ? null : input.getAdapter(DBNDatabaseNode.class);
+                  if (node == null && input != null) node = input.getAdapter(org.jkiss.dbeaver.model.navigator.DBNNode.class) instanceof DBNDatabaseNode n ? n : null;
+                  if (node != null) touchLater(node);
+               } catch (Exception | LinkageError ignored) {
+                  // not an object editor
+               }
+            }
+         });
+      } catch (RuntimeException | LinkageError ignored) {
+         // best effort
+      }
+   }
+
+   private static void touchLater(DBNDatabaseNode node) {
+      if (node instanceof DBNDataSource || node.getDataSourceContainer() == null) return;
+      Change change = new Change(node.getDataSourceContainer().getId(), node.getNodeUri(), node);
+      EVENTS.add(change);
+      JOB.schedule(1500);
+      // Children load in DBeaver's own job after the click; read again once they have arrived.
+      org.eclipse.swt.widgets.Display.getDefault().timerExec(5000, () -> { EVENTS.add(change); JOB.schedule(0); });
    }
 
    /** Re-walk connected databases now, e.g. when the popup opens; cheap if nothing changed. */
@@ -83,12 +133,71 @@ final class SearchDbIndexer {
    }
 
    private static Path snapshotFile(DBPDataSourceContainer c) {
-      return SearchState.stateDir().resolve("db-" + c.getId().replaceAll("[^A-Za-z0-9_.-]", "_") + ".tsv");
+      return snapshotFile(c.getId());
+   }
+
+   private static Path snapshotFile(String id) {
+      return SearchState.stateDir().resolve("db-" + id.replaceAll("[^A-Za-z0-9_.-]", "_") + ".tsv");
+   }
+
+   /** Writes the snapshots of connections whose names changed, once per pass (atomic file, names only). */
+   private static void saveDirty() {
+      for (String id : new ArrayList<>(dirtySaves)) {
+         dirtySaves.remove(id);
+         // Tables now listed from the navigator no longer need their "used" twin in the results.
+         java.util.Set<String> listed = new java.util.HashSet<>();
+         for (SearchItem i : SearchState.INDEX.items("db:" + id)) listed.add(i.name().toLowerCase(java.util.Locale.ROOT));
+         SearchUsage.resolved(id, CONNECTION_NAMES.getOrDefault(id, ""), listed);
+         try {
+            SearchSnapshot.save(snapshotFile(id), SearchState.INDEX.items("db:" + id));
+         } catch (Exception ignored) {
+            // snapshot is optional
+         }
+      }
+   }
+
+   /** Applies queued node changes to the index: remove the subtree by URI prefix, add what is loaded under the node now. */
+   private static void applyChanges(DefaultProgressMonitor mon, IProgressMonitor ipm) {
+      Change c;
+      java.util.Set<String> touched = new java.util.HashSet<>();
+      while ((c = EVENTS.poll()) != null && !ipm.isCanceled()) {
+         String src = "db:" + c.datasource();
+         String uri = c.uri();
+         List<SearchItem> add = new ArrayList<>();
+         if (c.node() != null && !c.node().isDisposed()) {
+            DBNDatabaseNode n = c.node();
+            if (!(n instanceof DBNDatabaseFolder) && searchable(n)) {
+               add.add(new SearchItem(SearchItem.Kind.OBJECT, n.getNodeDisplayName(), detail(n, pathOf(n.getParentNode())), uri));
+            }
+            walk(n, pathOf(n), 0, false, SearchState.indexColumns(), new int[] {0}, add, mon, ipm);
+         }
+         if (c.node() == null) SearchState.INDEX.patch(src, i -> i.key().equals(uri) || i.key().startsWith(uri + "/"), add);
+         else SearchState.INDEX.merge(src, add);
+         touched.add(c.datasource());
+      }
+      dirtySaves.addAll(touched);
+   }
+
+   private static final java.util.Set<String> dirtySaves = ConcurrentHashMap.newKeySet();
+
+   private static String detail(DBNDatabaseNode n, String path) {
+      String type = n.getNodeTypeLabel();
+      return (type == null ? "" : type + " · ") + path;
+   }
+
+   /** "connection / schema / table" of a node's ancestors (folders skipped). */
+   private static String pathOf(DBNNode node) {
+      java.util.ArrayDeque<String> names = new java.util.ArrayDeque<>();
+      for (DBNNode p = node; p instanceof DBNDatabaseNode d; p = d.getParentNode()) {
+         if (!(d instanceof DBNDatabaseFolder)) names.addFirst(d.getNodeDisplayName());
+      }
+      return String.join(" / ", names);
    }
 
    private static void runPass(IProgressMonitor ipm) {
       DBNModel model = DBWorkbench.getPlatform().getNavigatorModel();
       var mon = new DefaultProgressMonitor(ipm);
+      applyChanges(mon, ipm);
       boolean all = allDirty;
       allDirty = false;
       boolean deep = SearchState.deepIndex();
@@ -97,11 +206,12 @@ final class SearchDbIndexer {
          for (DBNDataSource ds : p.getDatabases().getDataSources()) {
             if (ipm.isCanceled()) return;
             DBPDataSourceContainer c = ds.getDataSourceContainer();
+            CONNECTION_NAMES.put(c.getId(), c.getName());
             String src = source(c);
             if (snapshotsLoaded.add(c.getId())) {
                List<SearchItem> snap = SearchSnapshot.load(snapshotFile(c));
                if (!snap.isEmpty() && SearchState.INDEX.size(src) == 0) SearchState.INDEX.replace(src, snap);
-               saved.put(c.getId(), snap.size());
+               SearchUsage.restore(c.getId(), c.getName());
             }
             boolean touched = dirty.remove(c.getId()) || all;
             if (!touched) continue;
@@ -114,15 +224,8 @@ final class SearchDbIndexer {
             int[] budget = {MAX_LOADS};
             walk(ds, ds.getNodeDisplayName(), 0, deep, SearchState.indexColumns(), budget, items, mon, ipm);
             if (ipm.isCanceled()) return;
-            SearchState.INDEX.replace(src, items);
-            if (saved.getOrDefault(c.getId(), -1) != items.size()) {
-               try {
-                  SearchSnapshot.save(snapshotFile(c), items);
-                  saved.put(c.getId(), items.size());
-               } catch (Exception ignored) {
-                  // snapshot is optional
-               }
-            }
+            SearchState.INDEX.merge(src, items);
+            dirtySaves.add(c.getId());
          }
       }
    }

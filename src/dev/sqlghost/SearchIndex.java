@@ -21,6 +21,31 @@ public final class SearchIndex {
       else sources.put(source, items.toArray(new SearchItem[0]));
    }
 
+   /**
+    * Incremental update of one source (an event, not a rescan): drops the items {@code remove} selects, appends
+    * {@code add}. Copy-on-write, so concurrent searches keep reading the old array.
+    */
+   public void patch(String source, java.util.function.Predicate<SearchItem> remove, Collection<SearchItem> add) {
+      sources.compute(source, (k, old) -> {
+         List<SearchItem> next = new ArrayList<>(old == null ? 0 : old.length + add.size());
+         if (old != null) for (SearchItem i : old) if (!remove.test(i)) next.add(i);
+         next.addAll(add);
+         return next.isEmpty() ? null : next.toArray(new SearchItem[0]);
+      });
+   }
+
+   /** Merge: items with the same key are replaced, everything else stays (the index grows from use, it is not rebuilt). */
+   public void merge(String source, Collection<SearchItem> add) {
+      java.util.Set<String> keys = new java.util.HashSet<>();
+      for (SearchItem i : add) keys.add(i.key());
+      patch(source, i -> keys.contains(i.key()), add);
+   }
+
+   public List<SearchItem> items(String source) {
+      SearchItem[] a = sources.get(source);
+      return a == null ? List.of() : List.of(a);
+   }
+
    public void remove(String source) {
       sources.remove(source);
    }

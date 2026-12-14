@@ -47,7 +47,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SEARCH, true);
       STORE.setDefault(SEARCH_SHIFT, true);
-      STORE.setDefault(SEARCH_DEEP, true);
+      STORE.setDefault(SEARCH_DEEP, false);
       STORE.setDefault(SEARCH_COLUMNS, false);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -144,7 +144,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
          + "right after a restart, without connecting.");
       addField(new BooleanFieldEditor(SEARCH, "Enable Search Everywhere", search));
       addField(new BooleanFieldEditor(SEARCH_SHIFT, "Open with double Shift", search));
-      addField(new BooleanFieldEditor(SEARCH_DEEP, "Load schemas, tables and views of connected databases in the background", search));
+      addField(new BooleanFieldEditor(SEARCH_DEEP, "Preload schemas, tables and views of connected databases in the background (off: only what you open, expand or run is remembered)", search));
       addField(new BooleanFieldEditor(SEARCH_COLUMNS, "Also load the columns of every table (extra metadata queries)", search));
 
       Group experimental = group("Persistent metadata index");
