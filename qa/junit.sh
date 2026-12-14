@@ -9,7 +9,7 @@ console=
 while read -r digest coordinate; do
   file="build/qa-dependencies/${coordinate##*/}"
   if [[ ! -f "$file" ]]; then
-    curl --fail --location --silent --show-error "https://repo.maven.apache.org/maven2/$coordinate" -o "$file.part"
+    curl --fail --location --silent --show-error --retry 5 "https://repo.maven.apache.org/maven2/$coordinate" -o "$file.part"
     mv "$file.part" "$file"
   fi
   printf '%s  %s\n' "$digest" "$file" | shasum -a 256 --check --status

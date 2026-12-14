@@ -21,7 +21,7 @@ while read -r checksum artifact; do
       echo "Offline dependency missing: $destination. Run bash packaging/fetch-dependencies.sh while online." >&2
       exit 1
     fi
-    curl -fsSL --connect-timeout 10 --max-time 90 "https://repo.maven.apache.org/maven2/$artifact" -o "$destination.part"
+    curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors --connect-timeout 10 --max-time 90 "https://repo.maven.apache.org/maven2/$artifact" -o "$destination.part"
     printf '%s  %s\n' "$checksum" "$destination.part" | sum256 >/dev/null
     mv "$destination.part" "$destination"
   fi
