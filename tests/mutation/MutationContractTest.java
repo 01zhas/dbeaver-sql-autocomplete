@@ -38,6 +38,7 @@ public class MutationContractTest {
          case "isolated-function-cache" -> validateFunctionCacheIsolation();
          case "bounded-function-cache" -> validateFunctionCacheBounds();
          case "replay-scope" -> validateReplayScope();
+         case "replay-unverified" -> validateUnverifiedColumn();
          default -> throw new IllegalArgumentException(args[0]);
       }
    }
@@ -73,6 +74,32 @@ public class MutationContractTest {
          throw new AssertionError("Known template must replay when the default schema is confirmed");
       if (!engine.predictTemplate(context, offered, Long.MAX_VALUE, "db", "target").insertionText().isEmpty())
          throw new AssertionError("A same-name relation in a different default schema must not inherit a template");
+      // Keywords need no metadata, so only the index's scope keeps another schema's exact statement out.
+      var ordered = new HistoryIndex();
+      ordered.observe(new PredictionHistoryFile.Entry("same", "sqlite", "run", "SELECT * FROM Album ORDER BY Title", 0,
+         HistoryIndex.ObservationType.EXECUTION, "db", "source"), true);
+      String partial = "SELECT * FROM Album ORD";
+      var typed = PredictionEngine.context("same", "sqlite", "target", partial, partial.length(), "editor");
+      var scoped = new PredictionEngine(ordered);
+      if (scoped.latestExact(typed, offered, Long.MAX_VALUE, true, "db", "source").insertionText().isEmpty())
+         throw new AssertionError("The statement must replay in its own schema");
+      if (!scoped.latestExact(typed, offered, Long.MAX_VALUE, true, "db", "target").insertionText().isEmpty())
+         throw new AssertionError("A statement from a different default schema must not replay");
+   }
+
+   private static void validateUnverifiedColumn() {
+      var history = new HistoryIndex();
+      history.observe(new PredictionHistoryFile.Entry("same", "sqlite", "run", "SELECT * FROM Album WHERE Title = 'a'", 0,
+         HistoryIndex.ObservationType.EXECUTION, "db", "source"), true);
+      String sql = "SELECT * FROM Album WHERE ";
+      var context = PredictionEngine.context("same", "sqlite", "source", sql, sql.length(), "editor");
+      for (boolean verified : new boolean[] {true, false}) {
+         String offer = new PredictionEngine(history).latestExact(context, (state, token) -> state.parser().target() == null
+            ? List.of() : List.of(new PredictionEngine.Candidate("Title", "tle", PredictionEngine.TokenType.COLUMN,
+               "Album.Title", "metadata", false, verified)), Long.MAX_VALUE, true, "db", "source").insertionText();
+         if (offer.startsWith("Title") != verified)
+            throw new AssertionError("Only a verified column may replay: verified=" + verified + " offered '" + offer + "'");
+      }
    }
 
    private static void validateFunctionCacheIsolation() throws Exception {
