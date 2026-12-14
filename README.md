@@ -22,6 +22,11 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
+
+> [!NOTE]
+> **4.0.1 is the stable release.** It replaces the recommendation engine: one ranked list from metadata, your executed SQL, templates and SQL dialect knowledge, reused while you type. Known limitations are in the [release notes](RELEASE-NOTES.md#400).
+
 ## Install
 
 **Download** (latest stable, 4.0.1):
@@ -116,6 +121,12 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 <p align="center"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows the signature and an overload counter" width="800"></p>
 
 **Dialects:** PostgreSQL, MySQL, StarRocks and SQLite have dedicated SQL knowledge; Oracle knowledge is checked against documentation only, and SQL Server by unit tests only. Any other JDBC connection DBeaver supports works with metadata and history.
+
+### Column names in INSERT values
+
+`INSERT INTO t (a, b) VALUES (1, 'x')` shows `a:` and `b:` in grey in front of the values, so long value lists stay readable. The names come from the statement itself (no database access); rows whose value count differs get no hints. Turn it off in Preferences > SQL Ghost Text.
+
+<p align="center"><img src="docs/media/insert-hints.png" alt="INSERT INTO customers (id, name, email) VALUES shows id:, name: and email: in front of 1, 'Ann' and 'ann@x.io'" width="620"></p>
 
 ## Keyboard
 

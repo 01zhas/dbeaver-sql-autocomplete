@@ -3,6 +3,13 @@
     <extension point="org.jkiss.dbeaver.sql.editorAddIns">
         <addIn id="dev.sqlghost.dbeaver.inline" class="dev.sqlghost.GhostTextAddIn"/>
     </extension>
+    <extension point="org.eclipse.ui.workbench.texteditor.codeMiningProviders">
+        <codeMiningProvider id="dev.sqlghost.insertValueHints" label="SQL Ghost Text: INSERT column names" class="dev.sqlghost.InsertValueHintsProvider">
+            <enabledWhen>
+                <with variable="editor"><instanceof value="org.jkiss.dbeaver.ui.editors.sql.SQLEditor"/></with>
+            </enabledWhen>
+        </codeMiningProvider>
+    </extension>
     <extension point="org.eclipse.ui.preferencePages">
         <page id="dev.sqlghost.preferences" name="SQL Ghost Text" class="dev.sqlghost.GhostPreferences"/>
     </extension>

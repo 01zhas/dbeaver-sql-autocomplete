@@ -31,6 +31,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String MULTILINE = "multilineSuggestions";
    /** Search Everywhere (double Shift / Ctrl+Shift+A) and its background catalog index. */
    static final String SEARCH = "searchEverywhere", SEARCH_SHIFT = "searchDoubleShift", SEARCH_DEEP = "searchLoadTables", SEARCH_COLUMNS = "searchLoadColumns";
+   static final String INSERT_HINTS = "insertValueHints";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -44,6 +45,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(LEARN_VALUES, true);
       STORE.setDefault(REPLAY_VALUES, true);
       STORE.setDefault(MULTILINE, true);
+      STORE.setDefault(INSERT_HINTS, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SEARCH, true);
       STORE.setDefault(SEARCH_SHIFT, true);
@@ -121,6 +123,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
          {"Automatic", "auto"}, {"UPPERCASE", "upper"}, {"lowercase", "lower"}
       }, suggestions));
       addField(new BooleanFieldEditor(MULTILINE, "Show suggestions that continue over several lines (not with word wrap)", suggestions));
+      addField(new BooleanFieldEditor(INSERT_HINTS, "Show column names in front of INSERT ... VALUES values", suggestions));
       note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
       Button keys = new Button(suggestions, SWT.PUSH); keys.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
@@ -169,11 +172,14 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Group project = group("Project");
       WelcomeDialog.projectLinks(project);
       Composite buttons = row(new Composite(project, SWT.NONE));
-      buttons.setLayout(new GridLayout(2, false));
+      buttons.setLayout(new GridLayout(3, false));
       Button welcome = new Button(buttons, SWT.PUSH); welcome.setText("Welcome…");
       welcome.addListener(SWT.Selection, e -> new WelcomeDialog(getShell()).open());
       Button diagnostics = new Button(buttons, SWT.PUSH); diagnostics.setText("Installation diagnostics…");
       diagnostics.addListener(SWT.Selection, e -> Diagnostics.show(getShell()));
+      Button report = new Button(buttons, SWT.PUSH); report.setText("Report issue…");
+      report.setToolTipText("Copy a short report (plug-in, versions, platform) for a bug report");
+      report.addListener(SWT.Selection, e -> ReportIssue.open(getShell()));
    }
 
    private void showProvider(String chosen) {
