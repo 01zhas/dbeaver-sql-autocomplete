@@ -96,6 +96,12 @@ The signature of the function you are typing appears above the call, with the re
 
 Also: context-aware completion by clause and scope (CTEs, subqueries, set operations), alias learning per connection and schema, and history kept per connection, catalog and schema.
 
+### Column names in INSERT values
+
+`INSERT INTO t (a, b) VALUES (1, 'x')` shows `a:` and `b:` in grey in front of the values, so long value lists stay readable. The names come from the statement itself (no database access); rows whose value count differs get no hints. Turn it off in Preferences > SQL Ghost Text.
+
+<p align="center"><img src="docs/media/insert-hints.png" alt="INSERT INTO customers (id, name, email) VALUES shows id:, name: and email: in front of 1, 'Ann' and 'ann@x.io'" width="620"></p>
+
 ## Keyboard
 
 | Shortcut | Context | Action |
