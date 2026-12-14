@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Inlay hints: `INSERT INTO t (a, b) VALUES (1, 2)` shows `a:` and `b:` in front of the values, taken from the statement's own column list (no database access). Rows with a different number of values get no hints. Setting: *Show column names in front of INSERT ... VALUES values* (on by default). Uses the platform's code-mining extension point, SQL editors only.
+
 ## 4.0.1 — 2026-12-11
 
 Plug-in version `4.0.1.v202612111540`.
