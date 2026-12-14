@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/sql-ghost-mark.svg" width="72" height="72" alt=""></p>
+<p align="center"><img src="docs/media/sql-ghost-tile.svg" width="88" height="88" alt=""></p>
 
 <h1 align="center">SQL Ghost Text</h1>
 
@@ -180,6 +180,21 @@ export SQLITE_JAR=/path/to/sqlite-jdbc.jar           # only for non-editor tests
 | `qa/` | Gates, benchmarks and evidence |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md) and [RELEASING.md](RELEASING.md).
+
+## The DBeaver plug-in suite
+
+Six plug-ins by the same author. Each installs and updates on its own; [Platypus](https://github.com/01zhas/dbeaver-platypus) installs them together.
+
+<p align="center"><img src="docs/media/suite.png" alt="Marks of the six plug-ins: SQL Ghost Text, Data Profiler, Workspace Tabs, Multi-Caret, JSON Tools, Platypus" width="900"></p>
+
+| Plug-in | What it adds |
+|---|---|
+| **SQL Ghost Text** (this plug-in) | Finishes the SQL statement you were about to write |
+| **[Data Profiler](https://github.com/01zhas/dbeaver-data-profiler)** | Profile columns and chart results |
+| **[Workspace Tabs](https://github.com/01zhas/dbeaver-workspace-tabs)** | Folders, search and preview for open editors |
+| **[Multi-Caret](https://github.com/01zhas/dbeaver-multi-caret)** | Many carets and one-step SQL wrapping |
+| **[JSON Tools](https://github.com/01zhas/dbeaver-json-tools)** | JSON tree, search and copy path as SQL |
+| **[Platypus](https://github.com/01zhas/dbeaver-platypus)** | One install for the whole suite |
 
 ## Documentation
 
