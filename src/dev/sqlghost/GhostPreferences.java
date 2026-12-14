@@ -29,6 +29,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String REPLAY_VALUES = "replayLearnedValues";
    /** #44: let a suggestion span the line breaks of a remembered statement. */
    static final String MULTILINE = "multilineSuggestions";
+   static final String INSERT_HINTS = "insertValueHints";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
    /** Outside a running platform (the lightweight SWT fixture, #21) there is no instance location; keep settings in memory there. */
@@ -42,6 +43,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(LEARN_VALUES, true);
       STORE.setDefault(REPLAY_VALUES, true);
       STORE.setDefault(MULTILINE, true);
+      STORE.setDefault(INSERT_HINTS, true);
       STORE.setDefault(SAMPLES, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
@@ -115,6 +117,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
          {"Automatic", "auto"}, {"UPPERCASE", "upper"}, {"lowercase", "lower"}
       }, suggestions));
       addField(new BooleanFieldEditor(MULTILINE, "Show suggestions that continue over several lines (not with word wrap)", suggestions));
+      addField(new BooleanFieldEditor(INSERT_HINTS, "Show column names in front of INSERT ... VALUES values", suggestions));
       note(suggestions, "Show the list: " + WelcomeDialog.shortcut() + " · Ghost Text: Tab accepts all, Right Arrow accepts one SQL token, Esc dismisses.");
       Button keys = new Button(suggestions, SWT.PUSH); keys.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1)); keys.setText("Change keyboard shortcuts…");
       keys.addListener(SWT.Selection, e -> PreferencesUtil.createPreferenceDialogOn(getShell(), "org.eclipse.ui.preferencePages.Keys", null, null).open());
