@@ -46,9 +46,30 @@ final class SearchScriptIndexer {
       JOB.setSystem(true);
       JOB.setPriority(Job.DECORATE);
       ResourcesPlugin.getWorkspace().addResourceChangeListener(e -> {
-         if (e.getType() == IResourceChangeEvent.POST_CHANGE && e.getDelta() != null) JOB.schedule(2000);
+         if (e.getType() == IResourceChangeEvent.POST_CHANGE && e.getDelta() != null) apply(e.getDelta());
       }, IResourceChangeEvent.POST_CHANGE);
       JOB.schedule(1500);
+   }
+
+   /** Resource delta: only the changed *.sql files are added or dropped (rename = drop + add); no rescan. */
+   private static void apply(org.eclipse.core.resources.IResourceDelta delta) {
+      List<SearchItem> add = new ArrayList<>();
+      java.util.Set<String> drop = new java.util.HashSet<>();
+      try {
+         delta.accept(d -> {
+            IResource r = d.getResource();
+            if (r.getType() != IResource.FILE || !"sql".equalsIgnoreCase(r.getFileExtension())) return true;
+            int k = d.getKind();
+            if (k == org.eclipse.core.resources.IResourceDelta.REMOVED) drop.add(r.getFullPath().toString());
+            else if (k == org.eclipse.core.resources.IResourceDelta.ADDED)
+               add.add(new SearchItem(SearchItem.Kind.SCRIPT, r.getName(), r.getParent().getFullPath().toString(), r.getFullPath().toString()));
+            return false;
+         });
+      } catch (Exception e) {
+         JOB.schedule(2000); // fall back to a full scan
+         return;
+      }
+      if (!add.isEmpty() || !drop.isEmpty()) SearchState.INDEX.patch(SOURCE, i -> drop.contains(i.key()), add);
    }
 
    static IFile file(String path) {

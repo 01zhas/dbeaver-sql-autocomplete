@@ -53,6 +53,20 @@ public class SearchEverywhereTest {
       assertEquals(1, ix.search("editors", 10, Map.of(), null).size());
    }
 
+   static void sourceIsBoundedAndStaleKeysAreRemoved() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      List<SearchItem> many = new java.util.ArrayList<>();
+      for (int i = 0; i < SearchIndex.MAX_PER_SOURCE + 10; i++) many.add(obj("t" + i, "db"));
+      ix.replace("db:a", many);
+      assertEquals(SearchIndex.MAX_PER_SOURCE, ix.size("db:a"));
+      assertTrue("oldest dropped", ix.search("t0", 5, Map.of(), null).stream().noneMatch(h -> h.item().name().equals("t0")));
+      ix.patch("db:a", i -> false, List.of(obj("fresh", "db")));
+      assertEquals(SearchIndex.MAX_PER_SOURCE, ix.size("db:a"));
+      assertEquals("db:a", ix.removeKey("db/fresh"));
+      assertEquals(SearchIndex.MAX_PER_SOURCE - 1, ix.size("db:a"));
+      assertTrue(ix.removeKey("db/fresh") == null);
+   }
+
    static void kindPrefixAndLimit() throws Exception {
       SearchIndex ix = new SearchIndex();
       ix.replace("x", List.of(obj("save", "db"), new SearchItem(SearchItem.Kind.COMMAND, "Save", "", "org.save"),
@@ -139,6 +153,7 @@ public class SearchEverywhereTest {
       ordersByScoreAndMatchesDetail();
       looseMatchesAreDroppedWhenSomethingMatchesWell();
       detailMatchesOnlyAsSubstring();
+      sourceIsBoundedAndStaleKeysAreRemoved();
       kindPrefixAndLimit();
       recentsComeFirstAndShowOnEmptyQuery();
       replaceIsPerSourceAndEmptyRemoves();

@@ -14,11 +14,28 @@ import java.util.concurrent.ConcurrentHashMap;
  * never block them. Search is a linear scan: measured well under 20 ms for 200k names, no I/O.
  */
 public final class SearchIndex {
+   /** Upper bound per source; when exceeded the oldest entries (front of the array) are dropped, newest use stays. */
+   public static final int MAX_PER_SOURCE = 50_000;
    private final Map<String, SearchItem[]> sources = new ConcurrentHashMap<>();
+
+   private static SearchItem[] capped(List<SearchItem> l) {
+      int from = Math.max(0, l.size() - MAX_PER_SOURCE);
+      return (from == 0 ? l : l.subList(from, l.size())).toArray(new SearchItem[0]);
+   }
+
+   /** Drops the item with this key from whichever source holds it (stale entry found at open time); returns that source id. */
+   public String removeKey(String key) {
+      for (String src : sourceIds()) {
+         boolean[] hit = {false};
+         patch(src, i -> hit[0] |= i.key().equals(key), List.of());
+         if (hit[0]) return src;
+      }
+      return null;
+   }
 
    public void replace(String source, Collection<SearchItem> items) {
       if (items.isEmpty()) sources.remove(source);
-      else sources.put(source, items.toArray(new SearchItem[0]));
+      else sources.put(source, capped(new ArrayList<>(items)));
    }
 
    /**
@@ -30,7 +47,7 @@ public final class SearchIndex {
          List<SearchItem> next = new ArrayList<>(old == null ? 0 : old.length + add.size());
          if (old != null) for (SearchItem i : old) if (!remove.test(i)) next.add(i);
          next.addAll(add);
-         return next.isEmpty() ? null : next.toArray(new SearchItem[0]);
+         return next.isEmpty() ? null : capped(next);
       });
    }
 

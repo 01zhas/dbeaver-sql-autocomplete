@@ -128,6 +128,14 @@ final class SearchDbIndexer {
       JOB.schedule(200);
    }
 
+   /** A stale entry was removed from this source: save the snapshot soon so it does not come back after a restart. */
+   static void forgot(String source) {
+      if (source != null && source.startsWith("db:")) {
+         dirtySaves.add(source.substring(3));
+         JOB.schedule(500);
+      }
+   }
+
    static String source(DBPDataSourceContainer c) {
       return "db:" + c.getId();
    }

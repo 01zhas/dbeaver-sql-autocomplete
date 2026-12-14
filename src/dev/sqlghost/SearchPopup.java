@@ -187,7 +187,11 @@ final class SearchPopup {
       try {
          switch (item.kind()) {
             case EDITOR -> { var ref = editors.get(item.key()); if (ref != null) window.getActivePage().activate(ref.getEditor(true)); }
-            case SCRIPT -> { var f = SearchScriptIndexer.file(item.key()); if (f != null) IDE.openEditor(window.getActivePage(), f); }
+            case SCRIPT -> {
+               var f = SearchScriptIndexer.file(item.key());
+               if (f != null) IDE.openEditor(window.getActivePage(), f); // the ordinary SQL editor window of that script
+               else { SearchState.INDEX.removeKey(item.key()); gone(item); }
+            }
             case COMMAND -> window.getService(IHandlerService.class).executeCommand(item.key(), null);
             case SETTING -> PreferencesUtil.createPreferenceDialogOn(window.getShell(), item.key(), null, null).open();
             case OBJECT -> openObject(item);
@@ -204,7 +208,8 @@ final class SearchPopup {
          @Override
          protected IStatus run(IProgressMonitor monitor) {
             try {
-               DBNNode node = DBWorkbench.getPlatform().getNavigatorModel().getNodeByPath(new DefaultProgressMonitor(monitor), item.key());
+               DBNNode node = item.key().startsWith("used\t") ? null
+                     : DBWorkbench.getPlatform().getNavigatorModel().getNodeByPath(new DefaultProgressMonitor(monitor), item.key());
                if (node instanceof DBNDatabaseNode dn && isInsideEntity(dn)) { // a column etc.: open its table
                   DBNNode up = dn;
                   while (up instanceof DBNDatabaseNode u && !(u.getObject() instanceof DBSEntity)) up = u.getParentNode();
@@ -212,8 +217,14 @@ final class SearchPopup {
                }
                final DBNNode target = node;
                if (target == null) {
-                  Display.getDefault().asyncExec(() -> org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
-                        "\"" + item.name() + "\" no longer exists or its connection is not available.", SWT.ICON_INFORMATION));
+                  // Stale (dropped or renamed since it was saved) or never loaded: forget it so it is not offered again.
+                  if (item.key().startsWith("used\t")) {
+                     Display.getDefault().asyncExec(() -> org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
+                           "\"" + item.name() + "\" was used in a query but is not loaded in the navigator yet. Expand its schema once.", SWT.ICON_INFORMATION));
+                  } else {
+                     SearchDbIndexer.forgot(SearchState.INDEX.removeKey(item.key()));
+                     Display.getDefault().asyncExec(() -> gone(item));
+                  }
                } else {
                   Display.getDefault().asyncExec(() -> NavigatorHandlerObjectOpen.openEntityEditor(target, null, window));
                }
@@ -225,6 +236,11 @@ final class SearchPopup {
       };
       job.setUser(true);
       job.schedule();
+   }
+
+   private void gone(SearchItem item) {
+      org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
+            "\"" + item.name() + "\" no longer exists (or its connection is unavailable). Removed from the search index.", SWT.ICON_INFORMATION);
    }
 
    /** A column or other child of a table: open the table instead. */
