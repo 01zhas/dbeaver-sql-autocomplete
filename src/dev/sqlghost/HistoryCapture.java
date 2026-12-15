@@ -130,6 +130,8 @@ public final class HistoryCapture implements BundleActivator {
          METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
             MetadataBudget.production(), System::currentTimeMillis);
          METADATA_INDEX.livePagesChanged = METADATA::clear;
+         METADATA.store = new LookupStore(state.resolve("lookups"));
+         MetadataSuggestions.trace = this.log::info;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
          PredictionEngine.multiline = () -> PredictionEngine.MULTILINE_SPIKE || GhostPreferences.STORE.getBoolean(GhostPreferences.MULTILINE);
@@ -173,7 +175,10 @@ public final class HistoryCapture implements BundleActivator {
          } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
          }
+         MetadataSuggestions.trace = null;
+         var store = METADATA.store;
          METADATA.close();
+         if (store != null) store.close();
          MetadataIndex index = METADATA_INDEX;
          METADATA_INDEX = null;
          if (index != null) index.close();

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A new SQL script of a datasource that is already in use starts with the names loaded for it before: table lookups, column details and type labels are shared by all editors of the datasource (the editor's own connection no longer splits them) and a list's table rows are labelled with one request instead of two per row (#214, #215).
+- Table and schema names a datasource answered are kept on disk (`lookups/` in the plug-in's state folder, names only) and shown at once after a restart or in a new script, then checked against the server again. They are forgotten when the datasource's structure changes.
+- Lines `SQL Ghost cache hit|stale|miss|seeded datasource=… source=… schema=… bucket=…` in DBeaver's log (Help → Show Log) say why a list started empty.
+
 ## 4.0.1 — 2026-12-11
 
 - **Search Everywhere** (`Shift Shift` or `Ctrl+Shift+Alt+A`): one popup for tables, views, columns, routines of all connections, scripts, open editors, commands and settings. Fuzzy match, recents first, prefixes `@` `/` `>` `?` (#209).

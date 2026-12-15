@@ -65,6 +65,7 @@ public class MetadataEngineTest {
    public static void main(String[] args) throws Exception {
       releaseDropsColumns();
       newScriptSharesMetadata();
+      savedBetweenSessions();
       localFirst();
       queue();
       superseded();
@@ -239,6 +240,40 @@ public class MetadataEngineTest {
             case "equals" -> proxy == args[0];
             default -> null;
          });
+   }
+
+   /** Names a datasource answered are saved, come back as stale entries in a new session, and are forgotten on a structure change. */
+   private static void savedBetweenSessions() throws Exception {
+      var dir = java.nio.file.Files.createTempDirectory("sqlghost-lookups");
+      var scope = new MetadataSuggestions.Scope("ds", 7, null, null);
+      try (var first = new MetadataSuggestions()) {
+         first.store = new LookupStore(dir);
+         var done = new CountDownLatch(1);
+         first.cache.requestResult(new MetadataSuggestions.Lookup("ds", 7, null, null, null, null, "pa", false),
+            () -> JdbcNames.load(server(0, "payment", "pay_item"), null, null, tables("pa"), "pa"), done::countDown);
+         await(done);
+         first.store.close();
+      }
+      try (var second = new MetadataSuggestions()) {
+         second.store = new LookupStore(dir);
+         check(second.cached(scope, tables("pa")).names().isEmpty(), "nothing before the saved names are read");
+         second.seed(new MetadataSuggestions.Scope("other", 9, null, null));
+         check(second.cached(scope, tables("pa")).names().isEmpty(), "another datasource's seed filled this one");
+         second.seed(scope);
+         var names = second.cached(scope, tables("pa")).names();
+         check(names.contains("payment") && names.contains("pay_item"), "saved names after a restart: " + names);
+         check(!second.cached(scope, tables("pa")).complete(), "saved names must not read as complete");
+         second.seed(new MetadataSuggestions.Scope("ds", 8, null, "s2"));
+         check(second.cached(new MetadataSuggestions.Scope("ds", 8, null, "s2"), tables("pa")).names().isEmpty(), "names crossed a schema");
+         second.clear("ds");
+         second.store.close();
+      }
+      try (var third = new MetadataSuggestions()) {
+         third.store = new LookupStore(dir);
+         third.seed(scope);
+         check(third.cached(scope, tables("pa")).names().isEmpty(), "names kept after the datasource changed");
+         third.store.close();
+      }
    }
 
    /** A new script opens its own context; its metadata lookups run on the datasource's default one, so they share its cache. */
