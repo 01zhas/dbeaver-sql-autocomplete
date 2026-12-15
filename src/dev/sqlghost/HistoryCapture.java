@@ -289,6 +289,7 @@ public final class HistoryCapture implements BundleActivator {
       if (var2 == DBCExecutionPurpose.USER || var2 == DBCExecutionPurpose.USER_SCRIPT) {
          DBPDataSourceContainer var3 = var1.getDataSource().getContainer();
          String sql = var0.getQueryString();
+         SearchUsage.executed(var3.getId(), var3.getName(), sql); // Search Everywhere: tables the user works with
          var execution = var1.getExecutionContext();
          boolean changed = Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
          CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
