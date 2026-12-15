@@ -228,7 +228,7 @@ final class DatabaseCapabilities {
       var driver = source.getContainer() == null ? null : source.getContainer().getDriver();
       String driverId = driver == null ? "" : driver.getId();
       String product = product(info.getDatabaseProductName(), info.getDatabaseProductVersion(), driverId, dialect);
-      var defaults = context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var defaults = MetadataSuggestions.cachedDefault(context);
       var id = new DatabaseIdentity(connection, product, info.getDatabaseProductVersion(), dialect, driverId,
          defaults == null ? null : defaults.catalogName(), defaults == null ? null : defaults.schemaName());
       if (prefix.length() < 2 || !NAME.matcher(prefix).matches())

@@ -76,8 +76,7 @@ final class MetadataSuggestions implements AutoCloseable {
    Result findJoin(String connection, DBCExecutionContext context, List<JoinSuggestions.Site> sites, Runnable ready) {
       if (!(context instanceof JDBCExecutionContext) || !context.isConnected())
          return new Result(List.of(), List.of(), null);
-      var defaults = context.getContextDefaults();
-      var cachedDefaults = defaults == null ? null : defaults.getCachedDefault();
+      var cachedDefaults = cachedDefault(context);
       String catalog = cachedDefaults == null ? null : cachedDefaults.catalogName();
       String schema = cachedDefaults == null ? null : cachedDefaults.schemaName();
       JoinLookup lookup = new JoinLookup(connection, sourceId(context), catalog, schema, sites);
@@ -156,23 +155,33 @@ final class MetadataSuggestions implements AutoCloseable {
    static DBCExecutionContext shared(DBCExecutionContext context) {
       try {
          var owner = context.getOwnerInstance();
-         var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), true);
-         if (shared != null && shared.isConnected()) return shared;
+         var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), false);
+         if (shared != null) return shared;
       } catch (RuntimeException | LinkageError ignored) {
          // fall back to the editor's own context
       }
       return context;
    }
 
+   /**
+    * The context's catalog and schema; a new editor's own are read lazily, and until then it is the datasource's main
+    * context that says (one key for every editor, never a miss only because an editor is young).
+    */
+   static org.jkiss.dbeaver.model.exec.DBCCachedContextDefaults cachedDefault(DBCExecutionContext context) {
+      if (context == null) return null;
+      var defaults = context.getContextDefaults();
+      var own = defaults == null ? null : defaults.getCachedDefault();
+      if (own != null) return own;
+      var source = shared(context);
+      if (source == context) return null;
+      var sourceDefaults = source.getContextDefaults();
+      return sourceDefaults == null ? null : sourceDefaults.getCachedDefault();
+   }
+
    static Scope scope(String connection, DBCExecutionContext context) {
       if (!(context instanceof JDBCExecutionContext) || !context.isConnected()) return null;
-      var defaults = context.getContextDefaults();
-      var cached = defaults == null ? null : defaults.getCachedDefault();
+      var cached = cachedDefault(context);
       var source = shared(context);
-      if (cached == null && source != context) { // a new editor's own defaults are read lazily; lookups run on the shared context
-         var sourceDefaults = source.getContextDefaults();
-         cached = sourceDefaults == null ? null : sourceDefaults.getCachedDefault();
-      }
       return new Scope(connection, source.getContextId(), cached == null ? null : cached.catalogName(),
          cached == null ? null : cached.schemaName());
    }

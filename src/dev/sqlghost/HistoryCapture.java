@@ -227,7 +227,7 @@ public final class HistoryCapture implements BundleActivator {
    }
 
    static String activeSchema(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
-      var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var defaults = MetadataSuggestions.cachedDefault(context);
       return defaults == null || defaults.schemaName() == null ? "" : defaults.schemaName();
    }
 
@@ -259,7 +259,7 @@ public final class HistoryCapture implements BundleActivator {
 
    /** The catalog alone, for work off the editor's thread: it must not change the editors' principal (#170). */
    static String catalogOf(org.jkiss.dbeaver.model.exec.DBCExecutionContext context) {
-      var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var defaults = MetadataSuggestions.cachedDefault(context);
       return defaults == null || defaults.catalogName() == null ? "" : defaults.catalogName();
    }
 
