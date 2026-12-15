@@ -162,8 +162,20 @@ final class DatabaseCapabilities {
          return grouped.values().stream().limit(24)
             .map(overloads -> {
                var function = overloads.getFirst();
-               return new CompletionChoices.Choice(insertion(context, function.name()), function.signature() + "  ·  Function",
-                  null, false, null, 0, new FunctionInfo(List.copyOf(overloads)));
+               String tail = insertion(context, function.name());
+               int replace = 0;
+               if (!tail.isEmpty()) {
+                  // The "SQL keyword case" setting also styles function names: replace the typed part with the styled name.
+                  String mode = GhostPreferences.STORE.getString(GhostPreferences.KEYWORD_CASE), typed = context.partialToken();
+                  boolean styled = "upper".equals(mode) || "lower".equals(mode);
+                  if (styled && function.name().length() >= typed.length() && tail.length() >= function.name().length() - typed.length()) {
+                     String name = "upper".equals(mode) ? function.name().toUpperCase(Locale.ROOT) : function.name().toLowerCase(Locale.ROOT);
+                     tail = name + tail.substring(function.name().length() - typed.length());
+                     replace = typed.length();
+                  }
+               }
+               return new CompletionChoices.Choice(tail, function.signature() + "  ·  Function",
+                  null, false, null, 0, new FunctionInfo(List.copyOf(overloads)), null, replace);
             })
             .filter(choice -> !choice.suffix().isEmpty()).toList();
       }
@@ -222,7 +234,7 @@ final class DatabaseCapabilities {
       if (prefix.length() < 2 || !NAME.matcher(prefix).matches())
          return new Snapshot(product, id.databaseVersion(), "", List.of(), dialectFunctions, false);
       String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
-      var key = new Lookup(id, context.getContextId(), bucket);
+      var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
       if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
          CACHE.requestResult(key, () -> load(context, key), ready);

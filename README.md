@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/sql-ghost-mark.svg" width="72" height="72" alt=""></p>
+<p align="center"><img src="docs/media/sql-ghost-tile.svg" width="88" height="88" alt=""></p>
 
 <h1 align="center">SQL Ghost Text</h1>
 
@@ -21,11 +21,6 @@
   <a href="#build-from-source">Build</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
-
-The likely rest of your statement appears as grey text at the caret, built from the active connection's metadata, the SQL dialect and queries you have run before. Press **Tab** to take it all, **→** to take one token, or keep typing. Everything runs locally; there is no language model and no network service.
-
-> [!NOTE]
-> **4.0.1 is the stable release.** It replaces the recommendation engine: one ranked list from metadata, your executed SQL, templates and SQL dialect knowledge, reused while you type. Known limitations are in the [release notes](RELEASE-NOTES.md#400).
 
 ## Install
 
@@ -89,7 +84,6 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 | **Learned values** | After `column =`, values you used for that column before are offered. Stored locally. |
 | **Foreign key JOINs** | Predicates from declared, virtual and observed keys come first after `JOIN … ON`. |
 | **Templates** | CTEs (also recursive), grouped and joined queries, running totals, `CAST`, `EXTRACT`, dates and JSON, gated by dialect and server version. |
-| **Search Everywhere** | `Shift Shift` or `Ctrl+Shift+Alt+A`: find tables, views, columns, scripts, open editors, commands and settings by a few letters. Names are indexed locally in the background, saved across restarts for any database, and a connection is never connected just to index it. |
 | **Parameter Info** | Function signature, return type and overloads above the call. |
 | **Column details** | `F2` shows column metadata; `Shift+Tab` loads up to five example values, only when you ask. |
 | **Context** | Clause and scope aware: CTEs, subqueries, set operations, temporary tables of the session, schema-qualified paths. |
@@ -121,12 +115,6 @@ Numbers below are measured in installed DBeaver instances or on the same recorde
 <p align="center"><img src="docs/media/parameter-info.gif" alt="Typing substr( shows the signature and an overload counter" width="800"></p>
 
 **Dialects:** PostgreSQL, MySQL, StarRocks and SQLite have dedicated SQL knowledge; Oracle knowledge is checked against documentation only, and SQL Server by unit tests only. Any other JDBC connection DBeaver supports works with metadata and history.
-
-### Column names in INSERT values
-
-`INSERT INTO t (a, b) VALUES (1, 'x')` shows `a:` and `b:` in grey in front of the values, so long value lists stay readable. The names come from the statement itself (no database access); rows whose value count differs get no hints. Turn it off in Preferences > SQL Ghost Text.
-
-<p align="center"><img src="docs/media/insert-hints.png" alt="INSERT INTO customers (id, name, email) VALUES shows id:, name: and email: in front of 1, 'Ann' and 'ann@x.io'" width="620"></p>
 
 ## Keyboard
 
@@ -192,6 +180,21 @@ export SQLITE_JAR=/path/to/sqlite-jdbc.jar           # only for non-editor tests
 | `qa/` | Gates, benchmarks and evidence |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [DESIGN.md](DESIGN.md) and [RELEASING.md](RELEASING.md).
+
+## The DBeaver plug-in suite
+
+Six plug-ins by the same author. Each installs and updates on its own; [Platypus](https://github.com/01zhas/dbeaver-platypus) installs them together.
+
+<p align="center"><img src="docs/media/suite.png" alt="Marks of the six plug-ins: SQL Ghost Text, Data Profiler, Workspace Tabs, Multi-Caret, JSON Tools, Platypus" width="900"></p>
+
+| Plug-in | What it adds |
+|---|---|
+| **SQL Ghost Text** (this plug-in) | Finishes the SQL statement you were about to write |
+| **[Data Profiler](https://github.com/01zhas/dbeaver-data-profiler)** | Profile columns and chart results |
+| **[Workspace Tabs](https://github.com/01zhas/dbeaver-workspace-tabs)** | Folders, search and preview for open editors |
+| **[Multi-Caret](https://github.com/01zhas/dbeaver-multi-caret)** | Many carets and one-step SQL wrapping |
+| **[JSON Tools](https://github.com/01zhas/dbeaver-json-tools)** | JSON tree, search and copy path as SQL |
+| **[Platypus](https://github.com/01zhas/dbeaver-platypus)** | One install for the whole suite |
 
 ## Documentation
 
