@@ -662,7 +662,7 @@ final class SuggestionPicker extends PopupDialog {
       details.setRedraw(true);
    }
    private String scope() {
-      var defaults = context == null || context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var defaults = MetadataSuggestions.cachedDefault(context);
       return defaults == null ? "" : String.valueOf(defaults.catalogName()) + "\0" + String.valueOf(defaults.schemaName());
    }
    /** Whether the examples action applies to {@code choice}; the editor passes Shift+Tab on to DBeaver otherwise. */

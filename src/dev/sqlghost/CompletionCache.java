@@ -34,6 +34,8 @@ final class CompletionCache<K> implements AutoCloseable {
    private final int maxEntries;
    private final LongSupplier clock;
    private boolean closed;
+   /** Told, outside the lock, of every answer a server gave (never of a seed); null: nobody listens. */
+   volatile java.util.function.BiConsumer<K, List<String>> loadedListener;
 
    CompletionCache(int maxEntries, int queueSize, LongSupplier clock) {
       this(maxEntries, queueSize, clock, key -> "", name -> null);
@@ -109,6 +111,18 @@ final class CompletionCache<K> implements AutoCloseable {
             if (matches.test(name) && names.add(name) && names.size() == MAX_NAMES) return List.copyOf(names);
       }
       return List.copyOf(names);
+   }
+
+   /**
+    * Names saved by an earlier session: usable at once, never complete, and asked for again by the next caller.
+    * An entry that already exists (a real answer) is kept.
+    */
+   synchronized boolean seed(K key, List<String> names) {
+      if (closed || names.isEmpty() || cached.containsKey(key)) return false;
+      long now = clock.getAsLong();
+      cached.put(key, new Entry(List.copyOf(names), now, false, SUCCESS_TTL, now));
+      if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
+      return true;
    }
 
    synchronized Snapshot snapshot(K key) {
@@ -206,6 +220,7 @@ final class CompletionCache<K> implements AutoCloseable {
       }
 
       List<Runnable> waiters;
+      List<String> loadedNames;
       synchronized (this) {
          Pending waiting = pending.get(key);
          if (closed || waiting == null || waiting.waiters() != expected) return;
@@ -219,10 +234,15 @@ final class CompletionCache<K> implements AutoCloseable {
          long ttl = names == null ? FAILURE_TTL : partial ? 0 : soft;
          long now = clock.getAsLong();
          long loadedAt = names != null || previous == null ? now : previous.loadedAt();
+         loadedNames = names;
          if (names == null) names = previous == null ? List.of() : previous.names();
          cached.put(key, new Entry(names, now + ttl, complete, soft, loadedAt));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
          waiters = new ArrayList<>(waiting.waiters());
+      }
+      var listener = loadedListener;
+      if (listener != null && remote && !partial && loadedNames != null) {
+         try { listener.accept(key, loadedNames); } catch (RuntimeException ignored) { /* persistence is optional */ }
       }
       for (Runnable waiter : waiters) waiter.run();
    }

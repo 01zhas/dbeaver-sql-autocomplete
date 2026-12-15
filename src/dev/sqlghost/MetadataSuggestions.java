@@ -26,6 +26,49 @@ final class MetadataSuggestions implements AutoCloseable {
    private final CompletionCache<JoinLookup> joins = new CompletionCache<>(128, 6, System::nanoTime,
       key -> String.valueOf(key.connection()), this::profile);
 
+   /** Where answers are saved between sessions, or null (tests, no state folder). */
+   volatile LookupStore store;
+   /** A line for DBeaver's log (cache hit or miss and its key), or null. */
+   static volatile java.util.function.Consumer<String> trace;
+   private final java.util.Set<String> traced = java.util.concurrent.ConcurrentHashMap.newKeySet();
+   private final java.util.Set<Scope> seeded = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   MetadataSuggestions() {
+      cache.loadedListener = (key, names) -> {
+         var saved = store;
+         if (saved == null || key.relation() != null || key.quoted() || key.bucket().startsWith(JdbcNames.CONTAINS)) return;
+         saved.put(key.connection(), new LookupStore.Entry(key.catalog(), key.schema(),
+            key.explicitSchema() == null ? null : key.explicitSchema().text(), key.explicitSchema() != null && key.explicitSchema().quoted(),
+            key.bucket(), names));
+      };
+   }
+
+   /** One line per distinct key and outcome and session: enough to see in the log why a list started empty. */
+   private void trace(String outcome, Lookup key, int names) {
+      var sink = trace;
+      if (sink == null || traced.size() > 400) return;
+      String line = "SQL Ghost cache " + outcome + " datasource=" + key.connection() + " source=" + key.context() + " catalog=" + key.catalog()
+         + " schema=" + key.schema() + " explicit=" + (key.explicitSchema() == null ? null : key.explicitSchema().text())
+         + " bucket=" + key.bucket().replace("\u0001", "<contains>").replace("\u0002", "<schemas>") + " names=" + names;
+      if (traced.add(line)) sink.accept(line);
+   }
+
+   /** Saved answers of an earlier session fill an empty cache once per scope: stale, so they are asked for again. */
+   void seed(Scope scope) {
+      var saved = store;
+      if (saved == null || !seeded.add(scope)) return;
+      int count = 0;
+      for (var entry : saved.read(scope.connection())) {
+         if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
+         var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
+         var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, explicit, entry.bucket(), false);
+         if (cache.seed(key, entry.names())) count++;
+      }
+      var sink = trace;
+      if (sink != null) sink.accept("SQL Ghost cache seeded datasource=" + scope.connection() + " source=" + scope.context()
+         + " catalog=" + scope.catalog() + " schema=" + scope.schema() + " entries=" + count);
+   }
+
    DatasourceProfile profile(String connection) {
       return profiles.computeIfAbsent(String.valueOf(connection), ignored -> new DatasourceProfile(System::nanoTime));
    }
@@ -33,8 +76,7 @@ final class MetadataSuggestions implements AutoCloseable {
    Result findJoin(String connection, DBCExecutionContext context, List<JoinSuggestions.Site> sites, Runnable ready) {
       if (!(context instanceof JDBCExecutionContext) || !context.isConnected())
          return new Result(List.of(), List.of(), null);
-      var defaults = context.getContextDefaults();
-      var cachedDefaults = defaults == null ? null : defaults.getCachedDefault();
+      var cachedDefaults = cachedDefault(context);
       String catalog = cachedDefaults == null ? null : cachedDefaults.catalogName();
       String schema = cachedDefaults == null ? null : cachedDefaults.schemaName();
       JoinLookup lookup = new JoinLookup(connection, sourceId(context), catalog, schema, sites);
@@ -113,24 +155,40 @@ final class MetadataSuggestions implements AutoCloseable {
    static DBCExecutionContext shared(DBCExecutionContext context) {
       try {
          var owner = context.getOwnerInstance();
-         var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), true);
-         if (shared != null && shared.isConnected()) return shared;
+         var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), false);
+         if (shared != null) return shared;
       } catch (RuntimeException | LinkageError ignored) {
          // fall back to the editor's own context
       }
       return context;
    }
 
+   /**
+    * The context's catalog and schema; a new editor's own are read lazily, and until then it is the datasource's main
+    * context that says (one key for every editor, never a miss only because an editor is young).
+    */
+   static org.jkiss.dbeaver.model.exec.DBCCachedContextDefaults cachedDefault(DBCExecutionContext context) {
+      if (context == null) return null;
+      var defaults = context.getContextDefaults();
+      var own = defaults == null ? null : defaults.getCachedDefault();
+      if (own != null) return own;
+      var source = shared(context);
+      if (source == context) return null;
+      var sourceDefaults = source.getContextDefaults();
+      return sourceDefaults == null ? null : sourceDefaults.getCachedDefault();
+   }
+
    static Scope scope(String connection, DBCExecutionContext context) {
       if (!(context instanceof JDBCExecutionContext) || !context.isConnected()) return null;
-      var defaults = context.getContextDefaults();
-      var cached = defaults == null ? null : defaults.getCachedDefault();
-      return new Scope(connection, sourceId(context), cached == null ? null : cached.catalogName(),
+      var cached = cachedDefault(context);
+      var source = shared(context);
+      return new Scope(connection, source.getContextId(), cached == null ? null : cached.catalogName(),
          cached == null ? null : cached.schemaName());
    }
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       var scope = scope(var1, var2);
+      if (scope != null) seed(scope);
       if (scope != null && var3.tableSearch() && var3.localColumns() == null) fillNativeCache(scope, var2, var3.schema());
       return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope, var2, var3, var4, var5),
          scope == null ? null : scope.schema(), System.currentTimeMillis());
@@ -283,6 +341,7 @@ final class MetadataSuggestions implements AutoCloseable {
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
    Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready, boolean discover) {
       var scope = scope(connection, context);
+      if (scope != null) seed(scope);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
       String typed = SqlCompletionContext.unquoted(target.prefix());
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
@@ -346,6 +405,7 @@ final class MetadataSuggestions implements AutoCloseable {
                scope.schema(), var3.relation(), var3.schema(), var17, quoted);
             var snapshot = this.cache.snapshot(var18);
             List var19 = snapshot.names();
+            if (var3.tableSearch()) trace(var19 == null ? "miss" : snapshot.refresh() ? "stale" : "hit", var18, var19 == null ? 0 : var19.size());
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (var19 == null) {
@@ -745,6 +805,9 @@ final class MetadataSuggestions implements AutoCloseable {
       clearSaved(connection);
       warmed.keySet().removeIf(key -> java.util.Objects.equals(key.connection(), connection));
       cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
+      var saved = store;
+      if (saved != null) saved.forget(connection);
+      seeded.removeIf(scope -> java.util.Objects.equals(scope.connection(), connection));
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }
 

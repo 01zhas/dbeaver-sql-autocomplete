@@ -225,15 +225,13 @@ final class ColumnInspector implements AutoCloseable {
    void clearExamples(DBCExecutionContext context, Ref ref) { if (context != null) examples.remove(key(context, ref)); }
    private static Key key(DBCExecutionContext context, Ref ref) { return key(context, ref, false); }
    private static Key key(DBCExecutionContext context, Ref ref, boolean label) {
-      var defaults = context.getContextDefaults();
-      return new Key(MetadataSuggestions.shared(context), defaults == null ? null : defaults.getCachedDefault(), ref, label);
+      return new Key(MetadataSuggestions.shared(context), MetadataSuggestions.cachedDefault(context), ref, label);
    }
    private static DBCSession open(DBCExecutionContext context) throws Exception {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
    }
    private ColumnSource cachedColumns(DBCExecutionContext context) {
-      var defaults = context.getContextDefaults();
-      Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
+      Object cachedDefault = MetadataSuggestions.cachedDefault(context);
       return (md, catalog, schema, table, column) ->
          sharedColumns(columns, new FactsKey(MetadataSuggestions.shared(context), cachedDefault, catalog, schema, table, null), System::nanoTime, md, column);
    }
@@ -269,8 +267,7 @@ final class ColumnInspector implements AutoCloseable {
       return value == null ? 0 : Integer.parseInt(value);
    }
    private FactsSource cachedFacts(DBCExecutionContext context) {
-      var defaults = context.getContextDefaults();
-      Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
+      Object cachedDefault = MetadataSuggestions.cachedDefault(context);
       return (md, catalog, schema, table, foundTable) ->
          sharedFacts(facts, new FactsKey(MetadataSuggestions.shared(context), cachedDefault, catalog, schema, table, foundTable), System::nanoTime,
             () -> tableFacts(md, catalog, schema, table, foundTable));
