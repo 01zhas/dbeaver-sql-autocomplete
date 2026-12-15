@@ -34,6 +34,11 @@ final class SearchState {
       return GhostPreferences.STORE.getBoolean(GhostPreferences.SEARCH_DEEP);
    }
 
+   /** Remember the words of the code of routines, views and tables the user opens. Default on. */
+   static boolean indexCode() {
+      return GhostPreferences.STORE.getBoolean(GhostPreferences.SEARCH_CODE);
+   }
+
    /** Days after which an unused item is forgotten (multiplied by 1 + uses); 0 = never. */
    static int retentionDays() {
       return GhostPreferences.STORE.getInt(GhostPreferences.SEARCH_DAYS);
