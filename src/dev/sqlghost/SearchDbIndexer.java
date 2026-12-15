@@ -90,7 +90,7 @@ final class SearchDbIndexer {
    private static void watchUserWork() {
       try {
          org.eclipse.swt.widgets.Display.getDefault().addFilter(org.eclipse.swt.SWT.Expand, e -> {
-            if (e.item != null && e.item.getData() instanceof DBNDatabaseNode dn) touchLater(dn);
+            if (e.item != null && e.item.getData() instanceof DBNDatabaseNode dn) { touchLater(dn); readFolderCodeLater(dn); }
          });
          var window = org.eclipse.ui.PlatformUI.getWorkbench().getActiveWorkbenchWindow();
          if (window == null) return;
@@ -125,15 +125,9 @@ final class SearchDbIndexer {
       Job job = new Job("Search Everywhere: remember code") {
          @Override
          protected IStatus run(IProgressMonitor monitor) {
-            try {
-               String text = script.getObjectDefinitionText(new DefaultProgressMonitor(monitor), java.util.Map.of());
-               if (text != null && !text.isBlank()) {
-                  SearchCode.store(container.getId(), node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), text);
-                  dirtySaves.add(container.getId());
-                  JOB.schedule(1000);
-               }
-            } catch (Exception | LinkageError e) {
-               // no definition available for this object: nothing to remember
+            if (readCode(node, container.getId(), new DefaultProgressMonitor(monitor))) {
+               dirtySaves.add(container.getId());
+               JOB.schedule(1000);
             }
             return Status.OK_STATUS;
          }
@@ -141,6 +135,77 @@ final class SearchDbIndexer {
       job.setSystem(true);
       job.setPriority(Job.DECORATE);
       job.schedule(2500);
+   }
+
+   /**
+    * The user expanded a folder of routines or views: remember the words of their code too, a few at a time in the
+    * background (at most {@value #FOLDER_CODE_MAX} objects per expansion, only those not read yet; tables give their column names).
+    */
+   private static final int FOLDER_CODE_MAX = 300;
+
+   private static void readFolderCodeLater(DBNDatabaseNode folder) {
+      if (!SearchState.indexCode() || !(folder instanceof DBNDatabaseFolder) || folder.getDataSourceContainer() == null) return;
+      var container = folder.getDataSourceContainer();
+      if (!container.isConnected()) return;
+      Job job = new Job("Search Everywhere: remember routine code") {
+         @Override
+         protected IStatus run(IProgressMonitor monitor) {
+            try {
+               DefaultProgressMonitor mon = new DefaultProgressMonitor(monitor);
+               java.util.Set<String> known = new java.util.HashSet<>();
+               for (SearchItem i : SearchState.INDEX.items(SearchCode.source(container.getId()))) known.add(SearchCode.objectUri(i.key()));
+               DBNNode[] kids = folder.getChildren(mon); // already loaded when the user expanded it
+               int done = 0;
+               for (DBNNode kid : kids == null ? new DBNNode[0] : kids) {
+                  if (monitor.isCanceled() || done >= FOLDER_CODE_MAX) break;
+                  if (!(kid instanceof DBNDatabaseNode dn) || known.contains(dn.getNodeUri())) continue;
+                  if (codeBearing(dn) ? readCode(dn, container.getId(), mon) : readColumns(dn, container.getId(), mon)) done++;
+               }
+               if (done > 0) { dirtySaves.add(container.getId()); JOB.schedule(1000); }
+            } catch (Exception | LinkageError e) {
+               // folder not readable now: the next expansion retries
+            }
+            return Status.OK_STATUS;
+         }
+      };
+      job.setSystem(true);
+      job.setPriority(Job.DECORATE);
+      job.schedule(2000);
+   }
+
+   /** Routines and views have a body worth searching (tables: columns only, or the DDL when their editor is opened). */
+   private static boolean codeBearing(DBNDatabaseNode n) {
+      DBSObject o = n.getObject();
+      if (o instanceof DBSProcedure) return true;
+      return o instanceof DBSEntity e && e.getEntityType() != null && e.getEntityType().toString().toUpperCase(java.util.Locale.ROOT).contains("VIEW");
+   }
+
+   /** A table's column names (one batched metadata read per schema in DBeaver), stored like words of code. */
+   private static boolean readColumns(DBNDatabaseNode node, String datasource, DefaultProgressMonitor mon) {
+      if (!(node.getObject() instanceof DBSEntity entity) || codeBearing(node)) return false;
+      try {
+         var attrs = entity.getAttributes(mon);
+         if (attrs == null) return false;
+         StringBuilder sb = new StringBuilder();
+         for (DBSEntityAttribute a : attrs) sb.append(a.getName()).append(' ');
+         if (sb.length() == 0) return false;
+         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), sb.toString());
+         return true;
+      } catch (Exception | LinkageError e) {
+         return false;
+      }
+   }
+
+   private static boolean readCode(DBNDatabaseNode node, String datasource, DefaultProgressMonitor mon) {
+      if (!(node.getObject() instanceof org.jkiss.dbeaver.model.DBPScriptObject script)) return false;
+      try {
+         String text = script.getObjectDefinitionText(mon, java.util.Map.of());
+         if (text == null || text.isBlank()) return false;
+         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), text);
+         return true;
+      } catch (Exception | LinkageError e) {
+         return false;
+      }
    }
 
    private static void touchLater(DBNDatabaseNode node) {

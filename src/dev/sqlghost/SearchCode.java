@@ -39,7 +39,7 @@ final class SearchCode {
    /** Distinct words of a definition, in order of first appearance, without SQL keywords and the object's own name. */
    static List<String> words(String text, String ownName) {
       java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-      String own = ownName == null ? "" : ownName.toLowerCase(Locale.ROOT);
+      String own = ownName == null ? "" : ownName.replaceAll("\\(.*", "").toLowerCase(Locale.ROOT);
       Matcher m = WORD.matcher(stripComments(text));
       while (m.find() && out.size() < MAX_WORDS_PER_OBJECT) {
          String w = m.group();
@@ -53,7 +53,9 @@ final class SearchCode {
    }
 
    private static String stripComments(String s) {
-      return s.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*", " ");
+      // comments, string literals ('text', not words of the code) and dollar-quote tags ($body$)
+      return s.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*", " ")
+            .replaceAll("'(?:[^']|'')*'", " ").replaceAll("\\$[A-Za-z_]*\\$", " ");
    }
 
    /** Replaces everything known about one object by the words of its current definition. */
