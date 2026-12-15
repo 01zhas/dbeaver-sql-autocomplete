@@ -222,7 +222,7 @@ final class DatabaseCapabilities {
       if (prefix.length() < 2 || !NAME.matcher(prefix).matches())
          return new Snapshot(product, id.databaseVersion(), "", List.of(), dialectFunctions, false);
       String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
-      var key = new Lookup(id, context.getContextId(), bucket);
+      var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
       if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
          CACHE.requestResult(key, () -> load(context, key), ready);
