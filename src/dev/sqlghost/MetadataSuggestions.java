@@ -37,7 +37,7 @@ final class MetadataSuggestions implements AutoCloseable {
       var cachedDefaults = defaults == null ? null : defaults.getCachedDefault();
       String catalog = cachedDefaults == null ? null : cachedDefaults.catalogName();
       String schema = cachedDefaults == null ? null : cachedDefaults.schemaName();
-      JoinLookup lookup = new JoinLookup(connection, context.getContextId(), catalog, schema, sites);
+      JoinLookup lookup = new JoinLookup(connection, sourceId(context), catalog, schema, sites);
       var snapshot = joins.snapshot(lookup);
       List<String> names = snapshot.names();
       Runnable refresh = snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> joins.request(lookup, () -> loadJoin(context, lookup), ready) : null;
@@ -102,11 +102,30 @@ final class MetadataSuggestions implements AutoCloseable {
 
    record Scope(String connection, long context, String catalog, String schema) {}
 
+   /**
+    * The id metadata is cached under. Lookups read through the datasource's default metadata context (see loadOnce),
+    * not the editor's own connection, so every script of a datasource shares it: a new script starts warm instead of
+    * repeating the first, slow lookups. A context without such an owner keeps its own id.
+    */
+   static long sourceId(DBCExecutionContext context) { return shared(context).getContextId(); }
+
+   /** The datasource's default metadata context when it is connected, else {@code context} itself. */
+   static DBCExecutionContext shared(DBCExecutionContext context) {
+      try {
+         var owner = context.getOwnerInstance();
+         var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), true);
+         if (shared != null && shared.isConnected()) return shared;
+      } catch (RuntimeException | LinkageError ignored) {
+         // fall back to the editor's own context
+      }
+      return context;
+   }
+
    static Scope scope(String connection, DBCExecutionContext context) {
       if (!(context instanceof JDBCExecutionContext) || !context.isConnected()) return null;
       var defaults = context.getContextDefaults();
       var cached = defaults == null ? null : defaults.getCachedDefault();
-      return new Scope(connection, context.getContextId(), cached == null ? null : cached.catalogName(),
+      return new Scope(connection, sourceId(context), cached == null ? null : cached.catalogName(),
          cached == null ? null : cached.schemaName());
    }
 

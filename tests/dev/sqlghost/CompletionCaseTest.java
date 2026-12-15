@@ -40,6 +40,20 @@ public final class CompletionCaseTest {
       equal(column, CompletionCase.display(column, "", "lower", false));
       var literal = choice("'ADMIN'", "'ADMIN'  ·  Value");
       equal(literal, CompletionCase.display(literal, "WHERE login = ", "lower", false));
+      // DBeaver "Insert case" for names: the list replaces what is typed, the inline tail follows the setting.
+      var client = new CompletionChoices.Choice("ient_id", "client_id  ·  Column", null, true);
+      var upper = CompletionCase.display(client, "SELECT cl", "auto", false, "upper");
+      equal("CLIENT_ID", upper.suffix()); equal(2, upper.replace()); equal("CLIENT_ID  ·  Column", upper.label());
+      equal("IENT_ID", CompletionCase.display(client, "SELECT cl", "auto", true, "upper").suffix());
+      var oracle = new CompletionChoices.Choice("IENT_ID", "CLIENT_ID  ·  Column", null, true);
+      equal("client_id", CompletionCase.display(oracle, "SELECT CL", "auto", false, "lower").suffix());
+      equal(oracle, CompletionCase.display(oracle, "SELECT CL", "auto", false, "auto"));
+      var mixed = new CompletionChoices.Choice("ient", "Client  ·  Column", null, true);
+      equal(mixed, CompletionCase.display(mixed, "SELECT Cl", "auto", false, "upper"));
+      var quoted = new CompletionChoices.Choice("\"ab\"", "\"ab\"  ·  Column", null, true);
+      equal(quoted, CompletionCase.display(quoted, "SELECT ", "auto", false, "upper"));
+      var table = new CompletionChoices.Choice("EMP", "emp  ·  Table", null, true, null, 0, null, null, 2);
+      equal("EMP", CompletionCase.display(table, "em", "auto", false, "upper").suffix());
       System.out.println("Completion keyword case passed");
    }
 }

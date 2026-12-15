@@ -64,6 +64,7 @@ public class MetadataEngineTest {
 
    public static void main(String[] args) throws Exception {
       releaseDropsColumns();
+      newScriptSharesMetadata();
       localFirst();
       queue();
       superseded();
@@ -226,6 +227,30 @@ public class MetadataEngineTest {
       check(asked.equals(java.util.Collections.singletonList(null)), "column requests: " + asked);
       ColumnInspector.sharedColumns(cache, key, () -> 0, md, "added");
       check(asked.size() == 2 && "added".equals(asked.get(1)), "a column added later is asked for: " + asked);
+   }
+
+   private static org.jkiss.dbeaver.model.exec.DBCExecutionContext context(long id, Object[] owner) {
+      return (org.jkiss.dbeaver.model.exec.DBCExecutionContext) Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(),
+         new Class<?>[] {org.jkiss.dbeaver.model.exec.DBCExecutionContext.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getContextId" -> id;
+            case "isConnected" -> true;
+            case "getOwnerInstance" -> owner[0];
+            case "hashCode" -> (int) id;
+            case "equals" -> proxy == args[0];
+            default -> null;
+         });
+   }
+
+   /** A new script opens its own context; its metadata lookups run on the datasource's default one, so they share its cache. */
+   private static void newScriptSharesMetadata() {
+      var owner = new Object[1];
+      var main = context(1, owner);
+      owner[0] = Proxy.newProxyInstance(MetadataEngineTest.class.getClassLoader(),
+         new Class<?>[] {org.jkiss.dbeaver.model.struct.DBSInstance.class},
+         (proxy, method, args) -> "getDefaultContext".equals(method.getName()) ? main : null);
+      check(MetadataSuggestions.sourceId(main) == 1 && MetadataSuggestions.sourceId(context(2, owner)) == 1
+            && MetadataSuggestions.sourceId(context(3, owner)) == 1, "scripts of a datasource must share metadata");
+      check(MetadataSuggestions.sourceId(context(4, new Object[1])) == 4, "a context without an owner keeps its own id");
    }
 
    /** #175 review: a closed context keeps no cached columns, like its other cached metadata. */

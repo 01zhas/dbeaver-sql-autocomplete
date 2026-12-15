@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.0.1 — 2026-12-11
 
 - **Search Everywhere** (`Shift Shift` or `Ctrl+Shift+Alt+A`): one popup for tables, views, columns, routines of all connections, scripts, open editors, commands and settings. Fuzzy match, recents first, prefixes `@` `/` `>` `?` (#209).
 - Search Everywhere keeps itself current and small: names are forgotten by disuse, not by a size limit: an item unused for the set number of days (default 90, times 1 + how often you used it) is dropped, and frequently or recently used items rank higher (200,000 per source stays as an emergency fuse), scripts are updated from file changes (add, delete, rename) instead of rescans, and an entry whose object or script no longer exists is dropped when you open it (the snapshot is rewritten). Objects open in DBeaver's own editor, scripts in the normal SQL editor.
@@ -9,8 +9,6 @@
 - Catalog names (schemas, tables, views, routines, optionally columns) of every connection, for any database, are saved as a names-only snapshot and loaded at startup, so search works after a restart without connecting (#208). Completion still uses the PostgreSQL-only saved names (#158).
 - Inlay hints: `INSERT INTO t (a, b) VALUES (1, 2)` shows `a:` and `b:` in front of the values, taken from the statement's own column list (no database access). Rows with a different number of values get no hints. Setting: *Show column names in front of INSERT ... VALUES values* (on by default). Uses the platform's code-mining extension point, SQL editors only.
 - New **Report issue…** button in the preferences (Project group): a short editable report (plug-in, its version, DBeaver version, platform) copied to the clipboard. Nothing else is collected or sent.
-
-## 4.0.1 — 2026-12-11
 
 Plug-in version `4.0.1.v202612111540`.
 
