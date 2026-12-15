@@ -211,8 +211,9 @@ final class ColumnInspector implements AutoCloseable {
          infos.remove(key);
          infos.remove(key(context, ref, true));
          pendingInfo.remove(key);
-         facts.keySet().removeIf(cached -> cached.context() == context); // "Refresh details" re-reads the table's keys too
-         columns.keySet().removeIf(cached -> cached.context() == context);
+         var shared = MetadataSuggestions.shared(context);
+         facts.keySet().removeIf(cached -> cached.context() == shared); // "Refresh details" re-reads the table's keys too
+         columns.keySet().removeIf(cached -> cached.context() == shared);
       }
    }
    /** True when an examples result is a status message rather than database values. */
@@ -225,7 +226,7 @@ final class ColumnInspector implements AutoCloseable {
    private static Key key(DBCExecutionContext context, Ref ref) { return key(context, ref, false); }
    private static Key key(DBCExecutionContext context, Ref ref, boolean label) {
       var defaults = context.getContextDefaults();
-      return new Key(context, defaults == null ? null : defaults.getCachedDefault(), ref, label);
+      return new Key(MetadataSuggestions.shared(context), defaults == null ? null : defaults.getCachedDefault(), ref, label);
    }
    private static DBCSession open(DBCExecutionContext context) throws Exception {
       return context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost column details");
@@ -234,7 +235,7 @@ final class ColumnInspector implements AutoCloseable {
       var defaults = context.getContextDefaults();
       Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
       return (md, catalog, schema, table, column) ->
-         sharedColumns(columns, new FactsKey(context, cachedDefault, catalog, schema, table, null), System::nanoTime, md, column);
+         sharedColumns(columns, new FactsKey(MetadataSuggestions.shared(context), cachedDefault, catalog, schema, table, null), System::nanoTime, md, column);
    }
    /**
     * The table's columns from the cache (10 minutes), filled by one read of the whole table. A column that is not among
@@ -271,7 +272,7 @@ final class ColumnInspector implements AutoCloseable {
       var defaults = context.getContextDefaults();
       Object cachedDefault = defaults == null ? null : defaults.getCachedDefault();
       return (md, catalog, schema, table, foundTable) ->
-         sharedFacts(facts, new FactsKey(context, cachedDefault, catalog, schema, table, foundTable), System::nanoTime,
+         sharedFacts(facts, new FactsKey(MetadataSuggestions.shared(context), cachedDefault, catalog, schema, table, foundTable), System::nanoTime,
             () -> tableFacts(md, catalog, schema, table, foundTable));
    }
    /** A complete record lives 10 minutes; one with a failed section only 30 seconds, so a transient failure recovers (#103). */
