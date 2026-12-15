@@ -93,6 +93,8 @@ public class SearchEverywhereTest {
       assertTrue("kept " + w, w.contains("price_with_123") && w.contains("Sales") && w.contains("Qty"));
       assertEquals(1L, w.stream().filter(x -> x.equalsIgnoreCase("qty")).count());
       assertFalse(w.contains("SELECT") || w.contains("Etlt_Sales") || w.contains("hidden_in_comment") || w.contains("skip_me"));
+      var pg = SearchCode.words("CREATE PROCEDURE public.etlt_sales(p_limit integer) LANGUAGE plpgsql AS $procedure$ DECLARE v_rate numeric; BEGIN RAISE NOTICE 'loading price_in_text'; END $procedure$", "etlt_sales");
+      assertTrue("pg " + pg, pg.contains("v_rate") && pg.contains("p_limit") && !pg.contains("procedure$") && !pg.contains("price_in_text"));
       SearchIndex ix = new SearchIndex();
       ix.replace("code:x", List.of(new SearchItem(SearchItem.Kind.OBJECT, "price_with_123", "Etlt_Sales · Procedure · code", "node://p/etlt" + SearchCode.SEP + "price_with_123")));
       var hits = ix.search("price_with", 5, Map.of(), null);

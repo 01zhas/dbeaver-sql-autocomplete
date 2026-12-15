@@ -29,7 +29,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    static final String REPLAY_VALUES = "replayLearnedValues";
    /** #44: let a suggestion span the line breaks of a remembered statement. */
    static final String MULTILINE = "multilineSuggestions";
-   /** Search Everywhere (double Shift / Ctrl+Shift+A) and its background catalog index. */
+   /** Search Everywhere (double Shift / Ctrl+Shift+Alt+A) and its background catalog index. */
    static final String SEARCH = "searchEverywhere", SEARCH_SHIFT = "searchDoubleShift", SEARCH_DEEP = "searchLoadTables", SEARCH_COLUMNS = "searchLoadColumns", SEARCH_DAYS = "searchForgetAfterDays", SEARCH_CODE = "searchCode";
    static final String INSERT_HINTS = "insertValueHints";
    static final String SAMPLE_ROWS = "exampleRows";
@@ -144,7 +144,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       timeout = new IntegerFieldEditor(SAMPLE_TIMEOUT, "Example query timeout in seconds (1–15)", exampleGroup); timeout.setValidRange(1, 15); addField(timeout);
 
       Group search = group("Search Everywhere");
-      note(search, "Press Shift twice or Ctrl+Shift+A to find tables, views, columns, scripts, open editors, commands and settings. "
+      note(search, "Press Shift twice or Ctrl+Shift+Alt+A to find tables, views, columns, scripts, open editors, commands and settings. "
          + "Names of all connections are kept in a local snapshot (names only, never data or credentials), so they are searchable "
          + "right after a restart, without connecting.");
       addField(new BooleanFieldEditor(SEARCH, "Enable Search Everywhere", search));
