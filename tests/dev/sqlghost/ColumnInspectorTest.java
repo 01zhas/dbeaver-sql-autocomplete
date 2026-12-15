@@ -51,6 +51,28 @@ public class ColumnInspectorTest {
          });
          var label = ColumnInspector.readTable(counted, new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("sg_child_demo", false)), false);
          check(calls.equals(java.util.List.of("getTables")) && label.typeName().equalsIgnoreCase("TABLE"), "Row label lookup: " + calls + " " + label.typeName());
+         // A list's table rows are labelled by one getTables, each from its own row (type included).
+         calls.clear();
+         var labelContext = proxy(org.jkiss.dbeaver.model.exec.DBCExecutionContext.class, m -> m.equals("isConnected") ? true : null);
+         var rowRefs = java.util.List.of("sg_child_demo", "sg_parent_demo", "sg_view_demo", "sg_missing_demo").stream()
+            .map(name -> new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name(name, false)), null)).toList();
+         try (var batch = new ColumnInspector()) {
+            batch.readLabels(labelContext, counted, rowRefs, 0);
+            check(calls.equals(java.util.List.of("getTables")), "One request for the list's labels: " + calls);
+         }
+         try (var batch = new ColumnInspector()) {
+            batch.readLabels(labelContext, counted, rowRefs, 0);
+            var infos = new java.util.ArrayList<ColumnInspector.Info>();
+            for (var rr : rowRefs) {
+               var field = ColumnInspector.class.getDeclaredField("infos");
+               field.setAccessible(true);
+               ((java.util.Map<?, ?>) field.get(batch)).forEach((key, cached) -> {
+                  if (key.toString().contains(rr.relation().table().text())) infos.add(((ColumnInspector.CachedInfo) cached).info());
+               });
+            }
+            check(infos.size() == 3 && infos.get(0).typeName().equalsIgnoreCase("TABLE") && infos.get(2).typeName().equalsIgnoreCase("VIEW"),
+               "Row labels: " + infos);
+         }
          // #103: one table's keys and indexes are read once and rendered per column, exactly as a direct read does.
          s.execute("CREATE INDEX sg_child_note_demo ON sg_child_demo (note, parent_id)");
          var loads = new java.util.HashMap<String, Integer>();
