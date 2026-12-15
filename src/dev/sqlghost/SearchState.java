@@ -7,7 +7,12 @@ import org.eclipse.core.runtime.Platform;
 final class SearchState {
    static final SearchIndex INDEX = new SearchIndex();
    static final SearchRecents RECENTS = new SearchRecents();
+   static final SearchUseStats STATS = new SearchUseStats();
    private static volatile boolean loaded;
+
+   static {
+      INDEX.setBoost(STATS::boost);
+   }
 
    private SearchState() {}
 
@@ -29,6 +34,11 @@ final class SearchState {
       return GhostPreferences.STORE.getBoolean(GhostPreferences.SEARCH_DEEP);
    }
 
+   /** Days after which an unused item is forgotten (multiplied by 1 + uses); 0 = never. */
+   static int retentionDays() {
+      return GhostPreferences.STORE.getInt(GhostPreferences.SEARCH_DAYS);
+   }
+
    /** The catalog snapshots live next to the other SQL Ghost state, in the workspace. */
    static Path stateDir() {
       return Platform.getStateLocation(Platform.getBundle("dev.sqlghost.dbeaver")).toFile().toPath().resolve("catalog");
@@ -38,11 +48,13 @@ final class SearchState {
       if (loaded) return;
       loaded = true;
       RECENTS.load(stateDir().resolve("recents.txt"));
+      STATS.load(stateDir().resolve("usage.tsv"));
    }
 
    static void saveRecents() {
       try {
          RECENTS.save(stateDir().resolve("recents.txt"));
+         STATS.save(stateDir().resolve("usage.tsv"));
       } catch (Exception ignored) {
          // recents are a convenience; losing a write is harmless
       }

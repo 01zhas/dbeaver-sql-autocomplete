@@ -14,8 +14,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * never block them. Search is a linear scan: measured well under 20 ms for 200k names, no I/O.
  */
 public final class SearchIndex {
-   /** Upper bound per source; when exceeded the oldest entries (front of the array) are dropped, newest use stays. */
-   public static final int MAX_PER_SOURCE = 50_000;
+   /** Hard upper bound per source; when exceeded the oldest entries (front of the array) are dropped. */
+   public static final int MAX_PER_SOURCE = 200_000; // emergency fuse only; normal size control is expiry by disuse (SearchUseStats)
+   private volatile java.util.function.ToIntFunction<String> boost = id -> 0;
    private final Map<String, SearchItem[]> sources = new ConcurrentHashMap<>();
 
    private static SearchItem[] capped(List<SearchItem> l) {
@@ -32,6 +33,9 @@ public final class SearchIndex {
       }
       return null;
    }
+
+   /** Extra score by item id (frequency and recency of use). */
+   public void setBoost(java.util.function.ToIntFunction<String> boost) { this.boost = boost; }
 
    public void replace(String source, Collection<SearchItem> items) {
       if (items.isEmpty()) sources.remove(source);
@@ -98,8 +102,8 @@ public final class SearchIndex {
       String[] words = q.isEmpty() ? new String[0] : q.split("\\s+");
       Top top = new Top(limit);
       SearchItem.Kind scope = only;
-      for (SearchItem[] arr : sources.values()) scan(arr, words, scope, recents, top);
-      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top);
+      for (SearchItem[] arr : sources.values()) scan(arr, words, scope, recents, top, boost);
+      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top, boost);
       List<Hit> all = top.sorted();
       // Noise cut: when something matches well (substring class, about 1000+), loose subsequence matches (under 1/5) are dropped.
       if (!all.isEmpty() && words.length > 0) {
@@ -109,7 +113,8 @@ public final class SearchIndex {
       return all;
    }
 
-   private static void scan(SearchItem[] arr, String[] words, SearchItem.Kind only, Map<String, Integer> recents, Top top) {
+   private static void scan(SearchItem[] arr, String[] words, SearchItem.Kind only, Map<String, Integer> recents, Top top,
+         java.util.function.ToIntFunction<String> boost) {
       for (SearchItem it : arr) {
          if (only != null && !(it.kind() == only || (only == SearchItem.Kind.SCRIPT && it.kind() == SearchItem.Kind.EDITOR))) continue;
          int rank = recents.getOrDefault(it.id(), 0);
@@ -127,7 +132,7 @@ public final class SearchIndex {
             }
             if (score < 0) continue;
          }
-         top.offer(new Hit(it, score + rank * 6 + (rank > 0 ? 300 : 0) + weight(it.kind())));
+         top.offer(new Hit(it, score + rank * 6 + (rank > 0 ? 300 : 0) + weight(it.kind()) + (words.length == 0 ? 0 : boost.applyAsInt(it.id()))));
       }
    }
 
