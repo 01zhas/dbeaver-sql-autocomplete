@@ -177,6 +177,7 @@ final class SearchPopup {
       close();
       if (item.kind() != SearchItem.Kind.EDITOR) {
          SearchState.RECENTS.used(item);
+         SearchState.STATS.picked(item.id());
          Job.createSystem("Search Everywhere: save recents", (IProgressMonitor m) -> SearchState.saveRecents()).schedule();
       }
       // Run after the popup is gone so focus has returned to the previous part.

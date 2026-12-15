@@ -67,6 +67,27 @@ public class SearchEverywhereTest {
       assertTrue(ix.removeKey("db/fresh") == null);
    }
 
+   static void unusedExpiresFrequentUseStaysLonger() throws Exception {
+      long[] now = {1_000_000_000_000L};
+      SearchUseStats st = new SearchUseStats(() -> now[0]);
+      st.touch("seen"); st.touch("often");
+      for (int i = 0; i < 5; i++) st.picked("often");
+      now[0] += 100L * 86_400_000L;
+      assertTrue("never used, 90 days: expired", st.expired("seen", 90));
+      assertFalse(st.expired("often", 90));
+      assertFalse(st.expired("seen", 0));
+      assertTrue("boost only for used", st.boost("often") > 0 && st.boost("seen") == 0);
+      now[0] += 600L * 86_400_000L;
+      assertTrue(st.expired("often", 90));
+      java.nio.file.Path f = java.nio.file.Files.createTempFile("usage", ".tsv");
+      st.picked("OBJECT\tnode://a/b");
+      st.save(f);
+      SearchUseStats back = new SearchUseStats(() -> now[0]);
+      back.load(f);
+      assertEquals(st.size(), back.size());
+      assertTrue(back.boost("OBJECT\tnode://a/b") > 0);
+   }
+
    static void kindPrefixAndLimit() throws Exception {
       SearchIndex ix = new SearchIndex();
       ix.replace("x", List.of(obj("save", "db"), new SearchItem(SearchItem.Kind.COMMAND, "Save", "", "org.save"),
@@ -154,6 +175,7 @@ public class SearchEverywhereTest {
       looseMatchesAreDroppedWhenSomethingMatchesWell();
       detailMatchesOnlyAsSubstring();
       sourceIsBoundedAndStaleKeysAreRemoved();
+      unusedExpiresFrequentUseStaysLonger();
       kindPrefixAndLimit();
       recentsComeFirstAndShowOnEmptyQuery();
       replaceIsPerSourceAndEmptyRemoves();

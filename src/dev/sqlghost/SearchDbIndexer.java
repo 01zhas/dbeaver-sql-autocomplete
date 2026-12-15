@@ -156,6 +156,15 @@ final class SearchDbIndexer {
          java.util.Set<String> listed = new java.util.HashSet<>();
          for (SearchItem i : SearchState.INDEX.items("db:" + id)) listed.add(i.name().toLowerCase(java.util.Locale.ROOT));
          SearchUsage.resolved(id, CONNECTION_NAMES.getOrDefault(id, ""), listed);
+         // Forget by disuse (days x (1 + uses)); new items start their clock now.
+         int days = SearchState.retentionDays();
+         List<SearchItem> current = SearchState.INDEX.items("db:" + id);
+         for (SearchItem i : current) SearchState.STATS.touch(i.id());
+         java.util.Set<String> expired = new java.util.HashSet<>();
+         for (SearchItem i : current) if (SearchState.STATS.expired(i.id(), days)) expired.add(i.key());
+         if (!expired.isEmpty()) SearchState.INDEX.patch("db:" + id, i -> expired.contains(i.key()), List.of());
+         SearchState.STATS.prune(days);
+         SearchState.saveRecents();
          try {
             SearchSnapshot.save(snapshotFile(id), SearchState.INDEX.items("db:" + id));
          } catch (Exception ignored) {
