@@ -571,7 +571,13 @@ final class SuggestionPicker extends PopupDialog {
       List<ColumnInspector.Ref> refs = visible.stream().limit(PRELOAD_ROWS).map(CompletionChoices.Choice::column)
          .filter(java.util.Objects::nonNull).distinct().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList();
       preloading = refs;
-      preloadNext(refs, 0, revision, requestedScope);
+      var display = rows.getDisplay();
+      // One request for the table rows first; whatever it did not fill is read row by row.
+      HistoryCapture.INSPECTOR.inspectLabels(context, refs, () -> asyncExec(display, () -> {
+         if (rows.isDisposed() || revision != preloadRevision || !java.util.Objects.equals(requestedScope, scope())) return;
+         refresh();
+         preloadNext(refs.stream().filter(ref -> HistoryCapture.INSPECTOR.cachedInfo(context, ref) == null).toList(), 0, revision, requestedScope);
+      }), () -> !rows.isDisposed() && revision == preloadRevision);
    }
 
    private void preloadNext(List<ColumnInspector.Ref> refs, int index, int revision, String requestedScope) {

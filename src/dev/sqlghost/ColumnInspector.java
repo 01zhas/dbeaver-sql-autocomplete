@@ -345,6 +345,103 @@ final class ColumnInspector implements AutoCloseable {
     * Verified relation metadata: qualified name, type and description; with {@code details} also column count, primary
     * key and referenced tables. A list row skips those: the driver's getColumns repeats the getTables statement (#178).
     */
+   /** The "Table: ..." text of a getTables row; shared by the single lookup and the list-wide one. */
+   private static StringBuilder tableText(String found, String foundSchema, String foundCatalog, String type, String remarks,
+         String catalog, String schema) {
+      StringBuilder qualified = new StringBuilder();
+      String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
+      String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
+      if (displayCatalog != null && !displayCatalog.isBlank()) qualified.append(displayCatalog).append('.');
+      if (displaySchema != null && !displaySchema.isBlank()) qualified.append(displaySchema).append('.');
+      qualified.append(found);
+      StringBuilder text = new StringBuilder("Table: ").append(qualified);
+      if (type != null && !type.isBlank()) text.append("\nType: ").append(type);
+      if (remarks != null && !remarks.isBlank()) text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
+      return text;
+   }
+
+   private static final int LABEL_BATCH_ROWS = 500;
+
+   /**
+    * The labels of a list's table rows in one getTables per schema: over a slow link the one-by-one lookups of
+    * {@link #inspectLabel} cost two round trips per row. Rows it does not find stay for the single lookups. Calls
+    * {@code done} on the worker when finished, whether or not anything was read.
+    */
+   void inspectLabels(DBCExecutionContext context, List<Ref> refs, Runnable done, java.util.function.BooleanSupplier stillWanted) {
+      if (context == null || !context.isConnected() || refs.size() < 2) { done.run(); return; }
+      try {
+         worker.execute(() -> {
+            try {
+               if (stillWanted.getAsBoolean()) {
+                  long started = ddl;
+                  try (DBCSession session = open(context)) {
+                     if (session instanceof JDBCSession jdbc) readLabels(context, jdbc.getMetaData(), refs, started);
+                  }
+               }
+            } catch (Exception | LinkageError ignored) {
+               // Optional: the single lookups follow.
+            }
+            done.run();
+         });
+      } catch (RejectedExecutionException busy) {
+         done.run();
+      }
+   }
+
+   void readLabels(DBCExecutionContext context, DatabaseMetaData md, List<Ref> refs, long started) throws SQLException {
+      var groups = new LinkedHashMap<List<SqlCompletionContext.Name>, List<Ref>>();
+      for (Ref ref : refs) {
+         if (!ref.table()) continue;
+         var rel = ref.relation();
+         groups.computeIfAbsent(Arrays.asList(rel.catalog(), rel.schema()), key -> new ArrayList<>()).add(ref);
+      }
+      String escape = md.getSearchStringEscape();
+      for (var group : groups.values()) {
+         var first = group.getFirst().relation();
+         String catalog = first.catalog() == null ? safeCatalog(md) : identifier(md, first.catalog());
+         String schema = first.schema() == null ? safeSchema(md) : identifier(md, first.schema());
+         if (!md.supportsSchemasInTableDefinitions() && md.supportsCatalogsInTableDefinitions() && first.schema() != null && first.catalog() == null) {
+            catalog = schema;
+            schema = null;
+         }
+         String prefix = null;
+         for (Ref ref : group) {
+            String name = identifier(md, ref.relation().table());
+            prefix = prefix == null ? name : prefix.substring(0, commonPrefix(prefix, name));
+         }
+         if (prefix == null || prefix.isEmpty()) continue; // a bare % would list the whole schema
+         String pattern = JdbcNames.literalPattern(prefix, escape);
+         if (pattern == null) continue;
+         var found = new HashMap<String, String[]>();
+         try (ResultSet rows = md.getTables(catalog, schema == null ? null : JdbcNames.literalPattern(schema, escape), pattern + "%", null)) {
+            while (rows.next() && found.size() < LABEL_BATCH_ROWS) {
+               String name = rows.getString("TABLE_NAME"), foundSchema = rows.getString("TABLE_SCHEM"), foundCatalog = rows.getString("TABLE_CAT");
+               if (name == null || schema != null && foundSchema != null && !schema.equals(foundSchema)
+                     || catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
+               found.putIfAbsent(name, new String[] {foundSchema, foundCatalog, rows.getString("TABLE_TYPE"), rows.getString("REMARKS")});
+            }
+         }
+         for (Ref ref : group) {
+            String table = identifier(md, ref.relation().table());
+            String[] row = found.get(table);
+            if (row == null && !ref.relation().table().quoted())
+               for (var entry : found.entrySet()) if (entry.getKey().equalsIgnoreCase(table)) { row = entry.getValue(); table = entry.getKey(); break; }
+            if (row == null) continue;
+            String type = row[2];
+            var info = new Info(tableText(table, row[0], row[1], type, row[3], catalog, schema).toString(), Types.OTHER, type == null ? "" : type);
+            synchronized (pendingInfo) {
+               if (started == ddl) infos.put(key(context, ref, true), new CachedInfo(System.nanoTime(), info, true));
+            }
+         }
+      }
+   }
+
+   private static int commonPrefix(String a, String b) {
+      int n = Math.min(a.length(), b.length()), i = 0;
+      while (i < n && a.charAt(i) == b.charAt(i)) i++;
+      return i;
+   }
+
    static Info readTable(DatabaseMetaData md, SqlCompletionContext.Relation rel, boolean details) throws SQLException {
       String catalog = rel.catalog() == null ? safeCatalog(md) : identifier(md, rel.catalog());
       String schema = rel.schema() == null ? safeSchema(md) : identifier(md, rel.schema());
@@ -365,15 +462,7 @@ final class ColumnInspector implements AutoCloseable {
             if (schema != null && foundSchema != null && !schema.equals(foundSchema)) continue;
             if (catalog != null && foundCatalog != null && !catalog.equals(foundCatalog)) continue;
             String type = rows.getString("TABLE_TYPE"), remarks = rows.getString("REMARKS");
-            StringBuilder qualified = new StringBuilder();
-            String displayCatalog = foundCatalog == null || foundCatalog.isBlank() ? catalog : foundCatalog;
-            String displaySchema = foundSchema == null || foundSchema.isBlank() ? schema : foundSchema;
-            if (displayCatalog != null && !displayCatalog.isBlank()) qualified.append(displayCatalog).append('.');
-            if (displaySchema != null && !displaySchema.isBlank()) qualified.append(displaySchema).append('.');
-            qualified.append(found);
-            StringBuilder text = new StringBuilder("Table: ").append(qualified);
-            if (type != null && !type.isBlank()) text.append("\nType: ").append(type);
-            if (remarks != null && !remarks.isBlank()) text.append("\nDescription: ").append(String.join(" ", remarks.lines().toList()));
+            StringBuilder text = tableText(found, foundSchema, foundCatalog, type, remarks, catalog, schema);
             if (!details) return new Info(text.toString(), Types.OTHER, type == null ? "" : type);
             String lookupCatalog = foundCatalog == null ? catalog : foundCatalog, lookupSchema = foundSchema == null ? schema : foundSchema;
             try (ResultSet columns = md.getColumns(lookupCatalog, lookupSchema == null ? null : JdbcNames.literalPattern(lookupSchema, escape),
