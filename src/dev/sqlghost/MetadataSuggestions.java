@@ -107,15 +107,18 @@ final class MetadataSuggestions implements AutoCloseable {
     * not the editor's own connection, so every script of a datasource shares it: a new script starts warm instead of
     * repeating the first, slow lookups. A context without such an owner keeps its own id.
     */
-   static long sourceId(DBCExecutionContext context) {
+   static long sourceId(DBCExecutionContext context) { return shared(context).getContextId(); }
+
+   /** The datasource's default metadata context when it is connected, else {@code context} itself. */
+   static DBCExecutionContext shared(DBCExecutionContext context) {
       try {
          var owner = context.getOwnerInstance();
          var shared = owner == null ? null : owner.getDefaultContext(new VoidProgressMonitor(), true);
-         if (shared != null && shared.isConnected()) return shared.getContextId();
+         if (shared != null && shared.isConnected()) return shared;
       } catch (RuntimeException | LinkageError ignored) {
          // fall back to the editor's own context
       }
-      return context.getContextId();
+      return context;
    }
 
    static Scope scope(String connection, DBCExecutionContext context) {
