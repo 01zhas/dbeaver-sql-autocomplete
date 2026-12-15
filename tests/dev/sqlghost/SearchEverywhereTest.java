@@ -88,6 +88,18 @@ public class SearchEverywhereTest {
       assertTrue(back.boost("OBJECT\tnode://a/b") > 0);
    }
 
+   static void codeWordsAreFoundByPartOfAName() throws Exception {
+      var w = SearchCode.words("CREATE PROCEDURE Etlt_Sales AS BEGIN -- note hidden_in_comment\n SELECT price_with_123, Qty FROM Sales WHERE Qty > 1 /* skip_me */ ; END", "Etlt_Sales");
+      assertTrue("kept " + w, w.contains("price_with_123") && w.contains("Sales") && w.contains("Qty"));
+      assertEquals(1L, w.stream().filter(x -> x.equalsIgnoreCase("qty")).count());
+      assertFalse(w.contains("SELECT") || w.contains("Etlt_Sales") || w.contains("hidden_in_comment") || w.contains("skip_me"));
+      SearchIndex ix = new SearchIndex();
+      ix.replace("code:x", List.of(new SearchItem(SearchItem.Kind.OBJECT, "price_with_123", "Etlt_Sales · Procedure · code", "node://p/etlt" + SearchCode.SEP + "price_with_123")));
+      var hits = ix.search("price_with", 5, Map.of(), null);
+      assertEquals(1, hits.size());
+      assertEquals("node://p/etlt", SearchCode.objectUri(hits.get(0).item().key()));
+   }
+
    static void kindPrefixAndLimit() throws Exception {
       SearchIndex ix = new SearchIndex();
       ix.replace("x", List.of(obj("save", "db"), new SearchItem(SearchItem.Kind.COMMAND, "Save", "", "org.save"),
@@ -175,6 +187,7 @@ public class SearchEverywhereTest {
       looseMatchesAreDroppedWhenSomethingMatchesWell();
       detailMatchesOnlyAsSubstring();
       sourceIsBoundedAndStaleKeysAreRemoved();
+      codeWordsAreFoundByPartOfAName();
       unusedExpiresFrequentUseStaysLonger();
       kindPrefixAndLimit();
       recentsComeFirstAndShowOnEmptyQuery();

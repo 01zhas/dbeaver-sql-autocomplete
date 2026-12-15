@@ -30,7 +30,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
    /** #44: let a suggestion span the line breaks of a remembered statement. */
    static final String MULTILINE = "multilineSuggestions";
    /** Search Everywhere (double Shift / Ctrl+Shift+A) and its background catalog index. */
-   static final String SEARCH = "searchEverywhere", SEARCH_SHIFT = "searchDoubleShift", SEARCH_DEEP = "searchLoadTables", SEARCH_COLUMNS = "searchLoadColumns", SEARCH_DAYS = "searchForgetAfterDays";
+   static final String SEARCH = "searchEverywhere", SEARCH_SHIFT = "searchDoubleShift", SEARCH_DEEP = "searchLoadTables", SEARCH_COLUMNS = "searchLoadColumns", SEARCH_DAYS = "searchForgetAfterDays", SEARCH_CODE = "searchCode";
    static final String INSERT_HINTS = "insertValueHints";
    static final String SAMPLE_ROWS = "exampleRows";
    static final String SAMPLE_TIMEOUT = "exampleTimeout";
@@ -52,6 +52,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       STORE.setDefault(SEARCH_DEEP, false);
       STORE.setDefault(SEARCH_COLUMNS, false);
       STORE.setDefault(SEARCH_DAYS, 90);
+      STORE.setDefault(SEARCH_CODE, true);
       STORE.setDefault(SAMPLE_ROWS, 5);
       STORE.setDefault(SAMPLE_TIMEOUT, 3);
    }
@@ -149,6 +150,7 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       addField(new BooleanFieldEditor(SEARCH, "Enable Search Everywhere", search));
       addField(new BooleanFieldEditor(SEARCH_SHIFT, "Open with double Shift", search));
       addField(new BooleanFieldEditor(SEARCH_DEEP, "Preload schemas, tables and views of connected databases in the background (off: only what you open, expand or run is remembered)", search));
+      addField(new BooleanFieldEditor(SEARCH_CODE, "Find words inside the code of routines, views and tables you open (column names, variables)", search));
       addField(new org.eclipse.jface.preference.IntegerFieldEditor(SEARCH_DAYS, "Forget names unused for this many days (0 = never; items you use often are kept several times longer)", search, 4));
       addField(new BooleanFieldEditor(SEARCH_COLUMNS, "Also load the columns of every table (extra metadata queries)", search));
 

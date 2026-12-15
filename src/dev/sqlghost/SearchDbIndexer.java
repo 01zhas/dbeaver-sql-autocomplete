@@ -100,9 +100,10 @@ final class SearchDbIndexer {
                if (!(ref instanceof org.eclipse.ui.IEditorReference er)) return;
                try {
                   var input = er.getEditorInput();
-                  DBNDatabaseNode node = input == null ? null : input.getAdapter(DBNDatabaseNode.class);
+                  DBNDatabaseNode node = input instanceof org.jkiss.dbeaver.ui.editors.IDatabaseEditorInput die ? die.getNavigatorNode()
+                     : input == null ? null : input.getAdapter(DBNDatabaseNode.class);
                   if (node == null && input != null) node = input.getAdapter(org.jkiss.dbeaver.model.navigator.DBNNode.class) instanceof DBNDatabaseNode n ? n : null;
-                  if (node != null) touchLater(node);
+                  if (node != null) { touchLater(node); readCodeLater(node); }
                } catch (Exception | LinkageError ignored) {
                   // not an object editor
                }
@@ -111,6 +112,35 @@ final class SearchDbIndexer {
       } catch (RuntimeException | LinkageError ignored) {
          // best effort
       }
+   }
+
+   /**
+    * An editor was opened on a routine, view or table: read its definition (DBeaver's DDL text, the same the DDL tab
+    * shows) in the background and remember its words. Never for a bulk of objects; only what the user opens.
+    */
+   private static void readCodeLater(DBNDatabaseNode node) {
+      if (!SearchState.indexCode() || !(node.getObject() instanceof org.jkiss.dbeaver.model.DBPScriptObject script)) return;
+      var container = node.getDataSourceContainer();
+      if (container == null || !container.isConnected()) return;
+      Job job = new Job("Search Everywhere: remember code") {
+         @Override
+         protected IStatus run(IProgressMonitor monitor) {
+            try {
+               String text = script.getObjectDefinitionText(new DefaultProgressMonitor(monitor), java.util.Map.of());
+               if (text != null && !text.isBlank()) {
+                  SearchCode.store(container.getId(), node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), text);
+                  dirtySaves.add(container.getId());
+                  JOB.schedule(1000);
+               }
+            } catch (Exception | LinkageError e) {
+               // no definition available for this object: nothing to remember
+            }
+            return Status.OK_STATUS;
+         }
+      };
+      job.setSystem(true);
+      job.setPriority(Job.DECORATE);
+      job.schedule(2500);
    }
 
    private static void touchLater(DBNDatabaseNode node) {
@@ -130,8 +160,8 @@ final class SearchDbIndexer {
 
    /** A stale entry was removed from this source: save the snapshot soon so it does not come back after a restart. */
    static void forgot(String source) {
-      if (source != null && source.startsWith("db:")) {
-         dirtySaves.add(source.substring(3));
+      if (source != null && (source.startsWith("db:") || source.startsWith("code:"))) {
+         dirtySaves.add(source.substring(source.indexOf(':') + 1));
          JOB.schedule(500);
       }
    }
@@ -163,6 +193,7 @@ final class SearchDbIndexer {
          java.util.Set<String> expired = new java.util.HashSet<>();
          for (SearchItem i : current) if (SearchState.STATS.expired(i.id(), days)) expired.add(i.key());
          if (!expired.isEmpty()) SearchState.INDEX.patch("db:" + id, i -> expired.contains(i.key()), List.of());
+         SearchCode.save(id, days);
          SearchState.STATS.prune(days);
          SearchState.saveRecents();
          try {
@@ -188,6 +219,7 @@ final class SearchDbIndexer {
             }
             walk(n, pathOf(n), 0, false, SearchState.indexColumns(), new int[] {0}, add, mon, ipm);
          }
+         if (c.node() == null) SearchCode.drop(c.datasource(), uri);
          if (c.node() == null) SearchState.INDEX.patch(src, i -> i.key().equals(uri) || i.key().startsWith(uri + "/"), add);
          else SearchState.INDEX.merge(src, add);
          touched.add(c.datasource());
@@ -229,6 +261,7 @@ final class SearchDbIndexer {
                List<SearchItem> snap = SearchSnapshot.load(snapshotFile(c));
                if (!snap.isEmpty() && SearchState.INDEX.size(src) == 0) SearchState.INDEX.replace(src, snap);
                SearchUsage.restore(c.getId(), c.getName());
+               SearchCode.restore(c.getId());
             }
             boolean touched = dirty.remove(c.getId()) || all;
             if (!touched) continue;

@@ -210,7 +210,7 @@ final class SearchPopup {
          protected IStatus run(IProgressMonitor monitor) {
             try {
                DBNNode node = item.key().startsWith("used\t") ? null
-                     : DBWorkbench.getPlatform().getNavigatorModel().getNodeByPath(new DefaultProgressMonitor(monitor), item.key());
+                     : DBWorkbench.getPlatform().getNavigatorModel().getNodeByPath(new DefaultProgressMonitor(monitor), SearchCode.objectUri(item.key()));
                if (node instanceof DBNDatabaseNode dn && isInsideEntity(dn)) { // a column etc.: open its table
                   DBNNode up = dn;
                   while (up instanceof DBNDatabaseNode u && !(u.getObject() instanceof DBSEntity)) up = u.getParentNode();
@@ -223,7 +223,9 @@ final class SearchPopup {
                      Display.getDefault().asyncExec(() -> org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
                            "\"" + item.name() + "\" was used in a query but is not loaded in the navigator yet. Expand its schema once.", SWT.ICON_INFORMATION));
                   } else {
-                     SearchDbIndexer.forgot(SearchState.INDEX.removeKey(item.key()));
+                     String src = SearchState.INDEX.removeKey(item.key());
+                     if (src != null && src.startsWith("code:")) SearchCode.drop(src.substring(5), SearchCode.objectUri(item.key()));
+                     SearchDbIndexer.forgot(src);
                      Display.getDefault().asyncExec(() -> gone(item));
                   }
                } else {
