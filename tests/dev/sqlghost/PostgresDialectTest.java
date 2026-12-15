@@ -104,6 +104,21 @@ public final class PostgresDialectTest {
       var context = PredictionEngine.context("c", "postgresql", "s", "SELECT regexp_r", 15, "");
       check(PostgresDialectEval.snapshot(overloads, context.leftText()).popup(context, Long.MAX_VALUE).size() == 1,
          "overloads must not crowd out another name");
+      // The "SQL keyword case" setting styles function names too: the typed part is replaced by the styled name.
+      var cased = PredictionEngine.context("c", "postgresql", "s", "SELECT String_", 14, "");
+      var catalog = PostgresDialectEval.snapshot(CATALOG, cased.leftText());
+      String old = GhostPreferences.STORE.getString(GhostPreferences.KEYWORD_CASE);
+      try {
+         GhostPreferences.STORE.setValue(GhostPreferences.KEYWORD_CASE, "upper");
+         var up = catalog.popup(cased, Long.MAX_VALUE).getFirst();
+         check(up.suffix().equals("STRING_AGG(") && up.replace() == 7, "upper: " + up);
+         GhostPreferences.STORE.setValue(GhostPreferences.KEYWORD_CASE, "lower");
+         var low = PostgresDialectEval.snapshot(CATALOG, "SELECT STRING_").popup(
+            PredictionEngine.context("c", "postgresql", "s", "SELECT STRING_", 14, ""), Long.MAX_VALUE).getFirst();
+         check(low.suffix().equals("string_agg(") && low.replace() == 7, "lower: " + low);
+      } finally {
+         GhostPreferences.STORE.setValue(GhostPreferences.KEYWORD_CASE, old);
+      }
       System.out.println("PostgreSQL dialect knowledge passed");
    }
 }
