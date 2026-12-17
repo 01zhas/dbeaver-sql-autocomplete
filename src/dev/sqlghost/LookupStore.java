@@ -11,7 +11,9 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -21,76 +23,157 @@ import java.util.concurrent.TimeUnit;
  * proof: they are loaded as stale, incomplete entries that the next lookup revalidates. A damaged file is ignored.
  */
 final class LookupStore implements AutoCloseable {
+   // A real identifier "null" must never collide with an unspecified catalog or schema.
+   record Key(String catalog, String schema, String explicitText, boolean explicitQuoted, String bucket) {}
    record Entry(String catalog, String schema, String explicitText, boolean explicitQuoted, String bucket, List<String> names) {
-      String id() {
-         return catalog + "\u0000" + schema + "\u0000" + explicitText + "\u0000" + explicitQuoted + "\u0000" + bucket;
-      }
+      Entry { names = List.copyOf(names); }
+      Key id() { return new Key(catalog, schema, explicitText, explicitQuoted, bucket); }
    }
 
    private static final int MAX_ENTRIES = 256, FLUSH_SECONDS = 3;
    private final Path directory;
-   private final Map<String, Map<String, Entry>> byConnection = new java.util.HashMap<>();
-   private final Map<String, Boolean> dirty = new java.util.HashMap<>();
+   private final Map<String, Page> byConnection = new java.util.HashMap<>();
+   private final java.util.Set<String> dirty = new java.util.HashSet<>();
    private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor(task -> {
       Thread thread = new Thread(task, "SQL Ghost lookup store");
       thread.setDaemon(true);
       return thread;
    });
-   private boolean flushScheduled, closed;
+   private ScheduledFuture<?> scheduled;
+   private boolean closed;
+   private final java.util.function.BiConsumer<String, Throwable> warn;
+
+   /** Guarded by the store monitor. Only the writer touches the filesystem. */
+   private static final class Page {
+      final Map<Key, Entry> entries = new LinkedHashMap<>();
+      final java.util.Set<Runnable> waiters = new java.util.LinkedHashSet<>();
+      final CountDownLatch loaded = new CountDownLatch(1);
+      List<Entry> snapshot;
+
+      void trim() {
+         while (entries.size() > MAX_ENTRIES) entries.remove(entries.keySet().iterator().next());
+      }
+
+      List<Entry> snapshot() {
+         if (snapshot == null) snapshot = List.copyOf(entries.values());
+         return snapshot;
+      }
+   }
 
    LookupStore(Path directory) {
+      this(directory, (message, error) -> System.getLogger("SQL Ghost").log(System.Logger.Level.WARNING, message, error));
+   }
+
+   LookupStore(Path directory, java.util.function.BiConsumer<String, Throwable> warn) {
+      this.warn = warn;
       this.directory = directory;
+   }
+
+   private Page page(String connection) {
+      return byConnection.computeIfAbsent(connection, name -> {
+         Page page = new Page();
+         writer.execute(() -> restore(name, page));
+         return page;
+      });
+   }
+
+   private void restore(String connection, Page page) {
+      long started = System.nanoTime();
+      var disk = new LinkedHashMap<Key, Entry>();
+      try {
+         for (Entry entry : load(file(connection), connection)) disk.put(entry.id(), entry);
+      } catch (java.nio.file.NoSuchFileException absent) {
+         // First use of this datasource.
+      } catch (IOException | RuntimeException error) {
+         warn.accept("SQL Ghost cache read failed", error);
+      }
+      List<Runnable> callbacks;
+      synchronized (this) {
+         if (page != byConnection.get(connection)) return; // invalidated while reading
+         // A response received during the read always wins, including a successful empty answer.
+         for (var change : page.entries.entrySet()) {
+            disk.remove(change.getKey());
+            if (!change.getValue().names().isEmpty()) disk.put(change.getKey(), change.getValue());
+         }
+         page.entries.clear();
+         page.entries.putAll(disk);
+         page.trim();
+         page.snapshot = null;
+         page.loaded.countDown();
+         callbacks = closed || page.entries.isEmpty() ? List.of() : List.copyOf(page.waiters);
+         page.waiters.clear();
+      }
+      long elapsed = System.nanoTime() - started;
+      if (LatencyLog.slow(elapsed)) LatencyLog.event("disk-read", 0, connection, elapsed,
+         "entries=" + disk.size() + " waiters=" + callbacks.size());
+      for (var callback : callbacks) {
+         try { callback.run(); }
+         catch (RuntimeException error) { warn.accept("SQL Ghost cache notification failed", error); }
+      }
    }
 
    synchronized void put(String connection, Entry entry) {
       if (closed || connection == null) return;
-      var entries = entries(connection);
-      entries.remove(entry.id());
-      entries.put(entry.id(), entry);
-      while (entries.size() > MAX_ENTRIES) entries.remove(entries.keySet().iterator().next());
-      dirty.put(connection, true);
-      if (!flushScheduled) {
-         flushScheduled = true;
-         writer.schedule(this::flush, FLUSH_SECONDS, TimeUnit.SECONDS);
+      var page = page(connection);
+      var id = entry.id();
+      var previous = page.entries.get(id);
+      boolean loading = page.loaded.getCount() != 0;
+      if (entry.equals(previous) || !loading && previous == null && entry.names().isEmpty()) return;
+      page.entries.remove(id);
+      // While restoring, keep an empty answer as a tombstone until the merge.
+      if (loading || !entry.names().isEmpty()) page.entries.put(id, entry);
+      page.trim();
+      page.snapshot = null;
+      changed(connection);
+   }
+
+   private void changed(String connection) {
+      dirty.add(connection);
+      if (scheduled == null) scheduled = writer.schedule(this::flush, FLUSH_SECONDS, TimeUnit.SECONDS);
+   }
+
+   /** Blocking barrier for tests. Editor and metadata workers use the nonblocking methods below. */
+   List<Entry> read(String connection) {
+      Page page;
+      synchronized (this) {
+         if (closed || connection == null) return List.of();
+         page = page(connection);
       }
+      try { page.loaded.await(); }
+      catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return List.of(); }
+      synchronized (this) { return byConnection.get(connection).snapshot(); }
    }
 
-   synchronized List<Entry> read(String connection) {
-      return connection == null ? List.of() : List.copyOf(entries(connection).values());
+   synchronized void preload(String connection) {
+      if (!closed && connection != null) page(connection);
    }
 
-   /** Never touches the disk on the caller's thread: null while the file is still being read in the background. */
-   synchronized List<Entry> readLoaded(String connection) {
-      if (connection == null) return List.of();
-      var loaded = byConnection.get(connection);
-      if (loaded != null) return List.copyOf(loaded.values());
-      if (!closed) {
-         try {
-            writer.execute(() -> read(connection));
-         } catch (java.util.concurrent.RejectedExecutionException closing) {
-            // Shutting down: nothing to seed.
-         }
-      }
-      return null;
+   private Page current(String connection, Runnable ready) {
+      if (closed || connection == null) return null;
+      var page = page(connection);
+      if (page.loaded.getCount() != 0 && ready != null && page.waiters.size() < 128) page.waiters.add(ready);
+      return page;
    }
 
-   /** The datasource's structure changed (DDL, refresh, a new login): what was saved may be wrong. */
+   synchronized List<Entry> readLoaded(String connection, Runnable ready) {
+      var page = current(connection, ready);
+      if (page == null) return List.of();
+      return page.loaded.getCount() == 0 ? page.snapshot() : null;
+   }
+
+   synchronized Entry find(String connection, Key key, Runnable ready) {
+      var page = current(connection, ready);
+      return page == null ? null : page.entries.get(key);
+   }
+
+   /** DDL, refresh or a login change wins over a pending read. */
    synchronized void forget(String connection) {
-      if (connection == null) return;
-      byConnection.put(connection, new LinkedHashMap<>());
-      dirty.put(connection, true);
-      if (!flushScheduled && !closed) {
-         flushScheduled = true;
-         writer.schedule(this::flush, FLUSH_SECONDS, TimeUnit.SECONDS);
-      }
-   }
-
-   private Map<String, Entry> entries(String connection) {
-      return byConnection.computeIfAbsent(connection, name -> {
-         var loaded = new LinkedHashMap<String, Entry>();
-         for (Entry entry : load(file(name), name)) loaded.put(entry.id(), entry);
-         return loaded;
-      });
+      if (closed || connection == null) return;
+      Page empty = new Page();
+      empty.loaded.countDown();
+      var old = byConnection.put(connection, empty);
+      if (old != null) old.loaded.countDown();
+      changed(connection);
    }
 
    private Path file(String connection) {
@@ -103,17 +186,37 @@ final class LookupStore implements AutoCloseable {
    }
 
    private void flush() {
+      try {
+         flushDirty();
+      } catch (RuntimeException failure) {
+         warn.accept("SQL Ghost cache flush failed", failure);
+      }
+   }
+
+   private void flushDirty() {
       Map<String, List<Entry>> writes = new LinkedHashMap<>();
       synchronized (this) {
-         flushScheduled = false;
-         for (String connection : dirty.keySet()) writes.put(connection, List.copyOf(entries(connection).values()));
-         dirty.clear();
+         scheduled = null;
+         for (String connection : dirty) {
+            var page = byConnection.get(connection);
+            // A flush scheduled for A may be ahead of B's restore in the writer queue.
+            if (page.loaded.getCount() == 0) writes.put(connection, page.snapshot());
+         }
+         dirty.removeAll(writes.keySet());
+         if (!closed && !dirty.isEmpty()) scheduled = writer.schedule(this::flush, FLUSH_SECONDS, TimeUnit.SECONDS);
       }
       for (var write : writes.entrySet()) {
          try {
+            long started = System.nanoTime();
             save(file(write.getKey()), write.getKey(), write.getValue());
-         } catch (IOException | RuntimeException ignored) {
-            // Optional: the lists are asked for again.
+            long elapsed = System.nanoTime() - started;
+            if (LatencyLog.slow(elapsed)) LatencyLog.event("disk-save", 0, write.getKey(), elapsed,
+               "entries=" + write.getValue().size());
+         } catch (IOException | RuntimeException failure) {
+            synchronized (this) {
+               dirty.add(write.getKey()); // retry with the next batch or on close
+            }
+            warn.accept("SQL Ghost cache save failed datasource=" + write.getKey(), failure);
          }
       }
    }
@@ -133,26 +236,31 @@ final class LookupStore implements AutoCloseable {
       }
       Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
       Files.write(tmp, out.toString().getBytes(StandardCharsets.UTF_8));
-      Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      try {
+         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
    }
 
-   static List<Entry> load(Path file, String connection) {
+   static List<Entry> load(Path file, String connection) throws IOException {
       var out = new ArrayList<Entry>();
-      try {
-         List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-         if (lines.isEmpty()) return List.of();
-         String[] head = lines.get(0).split("\t", -1);
-         if (head.length != 2 || !head[0].equals("v1") || !unesc(head[1]).equals(connection)) return List.of();
-         for (int i = 1; i < lines.size() && out.size() < MAX_ENTRIES; i++) {
-            String[] f = lines.get(i).split("\t", -1);
-            if (f.length < 6) return List.of();
+      try (var lines = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+         String header = lines.readLine();
+         if (header == null) return List.of();
+         String[] head = header.split("\t", -1);
+         if (head.length != 2 || !head[0].equals("v1") || !unesc(head[1]).equals(connection))
+            throw new IOException("Invalid SQL Ghost cache header");
+         String line;
+         while (out.size() < MAX_ENTRIES && (line = lines.readLine()) != null) {
+            String[] f = line.split("\t", -1);
+            if (f.length == 5) continue; // old empty answer: preserve other buckets
+            if (f.length < 6) throw new IOException("Invalid SQL Ghost cache row");
             var names = new ArrayList<String>();
             for (int n = 5; n < f.length && names.size() < CompletionCache.MAX_NAMES; n++) names.add(unesc(f[n]));
             out.add(new Entry(unescNull(f[0]), unescNull(f[1]), unescNull(f[2]), f[3].equals("1"), unesc(f[4]), List.copyOf(names)));
          }
          return out;
-      } catch (IOException | RuntimeException unreadable) {
-         return List.of();
       }
    }
 
@@ -161,14 +269,17 @@ final class LookupStore implements AutoCloseable {
       synchronized (this) {
          if (closed) return;
          closed = true;
+         if (scheduled != null) scheduled.cancel(false);
+         // Serialize the final save behind any in-flight restore/flush. Never race a second .tmp writer.
+         writer.execute(this::flush);
+         writer.shutdown();
       }
-      writer.shutdown();
       try {
-         writer.awaitTermination(2, TimeUnit.SECONDS);
+         if (!writer.awaitTermination(2, TimeUnit.SECONDS))
+            warn.accept("SQL Ghost cache final save still pending", new java.util.concurrent.TimeoutException());
       } catch (InterruptedException interrupted) {
          Thread.currentThread().interrupt();
       }
-      flush();
    }
 
    /** Null is saved as a single NUL so it stays apart from an empty string. */

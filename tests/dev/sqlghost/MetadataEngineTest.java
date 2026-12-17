@@ -65,6 +65,7 @@ public class MetadataEngineTest {
    public static void main(String[] args) throws Exception {
       releaseDropsColumns();
       newScriptSharesMetadata();
+      mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
       queue();
@@ -73,6 +74,24 @@ public class MetadataEngineTest {
       columnReads();
       profile();
       System.out.println("Local-first metadata engine scenarios passed; requests " + JdbcNames.requests());
+   }
+
+   private static void mixedCasePrefix() throws Exception {
+      try (var metadata = new MetadataSuggestions()) {
+         var scope = new MetadataSuggestions.Scope("ds", 1, null, null);
+         var driver = server(0, "payment", "PAYROLL");
+         var first = new CountDownLatch(1);
+         load(metadata, "ds", "p", driver, first);
+         await(first);
+         var hints = metadata.cached(scope, tables("PA"));
+         check(!hints.complete() && hints.names().contains("payment"), "p cannot prove all PA spellings: " + hints);
+         var next = new CountDownLatch(1);
+         metadata.cache.requestResult(new MetadataSuggestions.Lookup("ds", 1, null, null, null, null, "pa", false),
+            () -> JdbcNames.load(driver, null, null, tables("PA"), "pa"), next::countDown);
+         await(next);
+         check(metadata.cached(scope, tables("PA")).names().stream().anyMatch(n -> n.contains("PAYROLL")),
+            "upper-case match hidden by a shorter prefix");
+      }
    }
 
    private static void localFirst() throws Exception {
@@ -252,18 +271,21 @@ public class MetadataEngineTest {
          first.cache.requestResult(new MetadataSuggestions.Lookup("ds", 7, null, null, null, null, "pa", false),
             () -> JdbcNames.load(server(0, "payment", "pay_item"), null, null, tables("pa"), "pa"), done::countDown);
          await(done);
+         first.contextClosed("ds", 42);
+         check(first.cached(scope, tables("pa")).names().contains("payment"), "closing a script evicted the shared lookup");
+         first.contextClosed("ds", 7);
+         var anotherScript = new MetadataSuggestions.Scope("ds", 81, null, null);
+         check(first.cached(anotherScript, tables("pa")).names().contains("payment"), "another script started empty");
+         first.store.put("ds", new LookupStore.Entry(null, null, null, false, "zz", List.of()));
          first.store.close();
       }
       try (var second = new MetadataSuggestions()) {
          second.store = new LookupStore(dir);
-         check(second.cached(scope, tables("pa")).names().isEmpty(), "nothing before the saved names are read");
-         second.seed(new MetadataSuggestions.Scope("other", 9, null, null));
-         check(second.cached(scope, tables("pa")).names().isEmpty(), "another datasource's seed filled this one");
-         second.seed(scope); // first call only starts the background read
-         for (int wait = 0; wait < 200 && second.cached(scope, tables("pa")).names().isEmpty(); wait++) {
-            Thread.sleep(25);
-            second.seed(scope);
-         }
+         scope = new MetadataSuggestions.Scope("ds", 903, null, null);
+         second.preload("ds");
+         check(second.cached(new MetadataSuggestions.Scope("other", 9, null, null), tables("pa")).names().isEmpty(),
+            "names crossed a datasource");
+         for (int wait = 0; wait < 200 && second.cached(scope, tables("pa")).names().isEmpty(); wait++) Thread.sleep(25);
          var names = second.cached(scope, tables("pa")).names();
          check(names.contains("payment") && names.contains("pay_item"), "saved names after a restart: " + names);
          check(!second.cached(scope, tables("pa")).complete(), "saved names must not read as complete");
@@ -274,6 +296,7 @@ public class MetadataEngineTest {
       }
       try (var third = new MetadataSuggestions()) {
          third.store = new LookupStore(dir);
+         check(third.store.read("ds").isEmpty(), "structure change must delete disk cache");
          third.seed(scope);
          check(third.cached(scope, tables("pa")).names().isEmpty(), "names kept after the datasource changed");
          third.store.close();

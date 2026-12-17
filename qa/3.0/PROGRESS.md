@@ -602,3 +602,14 @@ The owner manually tested candidate `accept1` and authorized the stable release.
 - **Issues:** 11 closed; 19 moved to `post-3.0.0`.
 
 **Lesson:** the acceptance candidate's qualifier `v202612041500-accept1` used a non-UTC time, so it sorts above the honest 3.0.0 qualifier. It was never published. INSTALL.md says to uninstall it before installing 3.0.0. Future candidates must use the UTC build time, as RELEASING.md requires.
+
+### 2026-12-17 Lookup persistence
+
+MetadataEngineTest reproduced shared eviction on script close before the fix and passed afterward. Verified the installed JAR across two JVMs with a forced save failure, retry on close and stale seed under a new source ID. Full Platypus and standalone installs have matching bundle SHA-256 b729434f0ea9086375716370175f86a7261c43f9d81df8e3632ce0f02833feee. No stable release.
+
+Follow-up 4.0.1.v202612170901. Warm lookup hints on editor and context open, including cached-only consumers. Installed from the full archive and upgraded from Platypus v1.0.3 using the standalone site on disposable CE 26.2.4. Both JARs match f50186cfb6fa0e2d91b507433d55f5bef8987198a17241540f41d389c20d3df1. Loaded a real SQLite table via JdbcNames, closed JDBC, and retrieved the table from context 81 and from context 903 in a fresh JVM after preload. The synthetic contexts test the installed classes, not editor lifecycle events in a running workbench.
+
+### 2026-12-17 Lookup latency and diagnostics
+
+- 4.0.1.v202612170928 on fix/214-lookup-persistence. New LookupCacheTest covers overlapping preloads, replacement, deletion, invalidation, delayed hints, separate capacity for live answers, partial results and redacted timings. FAST and STANDARD passed including 494 JUnit, 52 Python, the editor and picker. Same known WIN-004 expression-column gap as the preceding run. Live server tiers outside SQLite not exercised.
+- Standalone update from v202612170901 and fresh Platypus Portable install on isolated DBeaver CE 26.2.4 Linux x86-64 both registered SHA-256 e72938e4c667d73bd38aa0aa33ce9891c8ab00257ec1c5e0ca93c9417b3234d2. In an actual SQLite editor with verbose timing, second and third scripts returned the same three tables without additional metadata loads in their respective measurement windows. Full workbench restart logged a 3 ms disk read and stale table hints before the 24 ms validation. Shutdown logged QM and SearchDbIndexer listener teardown warnings. Windows and owner data sources not verified. No release published.

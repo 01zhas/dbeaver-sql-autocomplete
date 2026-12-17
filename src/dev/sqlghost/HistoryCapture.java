@@ -49,8 +49,8 @@ public final class HistoryCapture implements BundleActivator {
             var source = context.getDataSource();
             if (source != null) {
                String connection = source.getContainer().getId();
-               METADATA.clear(connection);
-               DatabaseCapabilities.invalidate(connection);
+               METADATA.contextClosed(connection, context.getContextId());
+               DatabaseCapabilities.contextClosed(connection, context.getContextId());
                GRAPH.invalidate(connection);
             }
             CompletionSession.knowledgeChanged();
@@ -60,6 +60,8 @@ public final class HistoryCapture implements BundleActivator {
             yield null;
          }
          case "handleContextOpen" -> {
+            var source = ((org.jkiss.dbeaver.model.exec.DBCExecutionContext) args[0]).getDataSource();
+            if (source != null && source.getContainer() != null) METADATA.preload(source.getContainer().getId());
             CompletionSession.knowledgeChanged();
             TEMP.reset(args[0]);
             Principals.reset(args[0]);
@@ -130,9 +132,8 @@ public final class HistoryCapture implements BundleActivator {
          METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
             MetadataBudget.production(), System::currentTimeMillis);
          METADATA_INDEX.livePagesChanged = METADATA::clear;
-         METADATA.store = new LookupStore(state.resolve("lookups"));
+         METADATA.store = new LookupStore(state.resolve("lookups"), this.log::warn);
          DatabaseCapabilities.store = METADATA.store;
-         MetadataSuggestions.trace = this.log::info;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
          PredictionEngine.multiline = () -> PredictionEngine.MULTILINE_SPIKE || GhostPreferences.STORE.getBoolean(GhostPreferences.MULTILINE);
@@ -152,6 +153,11 @@ public final class HistoryCapture implements BundleActivator {
             return var1x;
          });
          this.writer.scheduleWithFixedDelay(this::saveHistory, 5L, 5L, TimeUnit.SECONDS);
+         // Eclipse log listeners may do synchronous file I/O. Keep it off the typing path.
+         LatencyLog.sink = MetadataSuggestions.trace = line -> {
+            try { writer.execute(() -> log.info(line)); }
+            catch (java.util.concurrent.RejectedExecutionException closing) { /* bundle stopped */ }
+         };
       }
    }
 
@@ -176,7 +182,7 @@ public final class HistoryCapture implements BundleActivator {
          } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
          }
-         MetadataSuggestions.trace = null;
+         LatencyLog.sink = MetadataSuggestions.trace = null;
          DatabaseCapabilities.store = null;
          var store = METADATA.store;
          METADATA.close();
