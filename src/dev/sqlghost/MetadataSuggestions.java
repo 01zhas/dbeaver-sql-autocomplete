@@ -34,7 +34,8 @@ final class MetadataSuggestions implements AutoCloseable {
    private final java.util.Set<Scope> seeded = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
    MetadataSuggestions() {
-      cache.loadedListener = (key, names) -> {
+      cache.loadedListener = (key, names, millis) -> {
+         trace("loaded in " + millis + " ms", key, names.size());
          var saved = store;
          if (saved == null || key.relation() != null || key.quoted() || key.bucket().startsWith(JdbcNames.CONTAINS)) return;
          saved.put(key.connection(), new LookupStore.Entry(key.catalog(), key.schema(),
@@ -43,12 +44,18 @@ final class MetadataSuggestions implements AutoCloseable {
       };
    }
 
+   /** A line from another cache of the plug-in (function catalog), same sink and limit. */
+   static void say(String line) {
+      var sink = trace;
+      if (sink != null) sink.accept(line);
+   }
+
    /** One line per distinct key and outcome and session: enough to see in the log why a list started empty. */
    private void trace(String outcome, Lookup key, int names) {
       var sink = trace;
       if (sink == null || traced.size() > 400) return;
       String line = "SQL Ghost cache " + outcome + " datasource=" + key.connection() + " source=" + key.context() + " catalog=" + key.catalog()
-         + " schema=" + key.schema() + " explicit=" + (key.explicitSchema() == null ? null : key.explicitSchema().text())
+         + " schema=" + key.schema() + " relation=" + (key.relation() == null ? null : key.relation().table().text()) + " explicit=" + (key.explicitSchema() == null ? null : key.explicitSchema().text())
          + " bucket=" + key.bucket().replace("\u0001", "<contains>").replace("\u0002", "<schemas>") + " names=" + names;
       if (traced.add(line)) sink.accept(line);
    }
@@ -347,6 +354,7 @@ final class MetadataSuggestions implements AutoCloseable {
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
       var snapshot = cache.snapshot(lookup);
       List<String> names = snapshot.names();
+      trace((names == null ? "miss" : snapshot.refresh() ? "stale" : "hit") + " (schemas)", lookup, names == null ? 0 : names.size());
       Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
       if (names == null) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
