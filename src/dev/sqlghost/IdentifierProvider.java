@@ -70,7 +70,7 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          if (tables) {
             var live = new ArrayList<>(names);
             live.addAll(fragments);
-            for (var row : CompletionChoices.savedNames(saved, live, typed, target.schema(), 8))
+            for (var row : CompletionChoices.savedNames(saved, live, typed, target.schema(), 8, context.dialect()))
                result.add(identifier(context, row, type, scope, Source.SAVED_METADATA, Verification.UNKNOWN, Freshness.SAVED));
          }
          return result;
