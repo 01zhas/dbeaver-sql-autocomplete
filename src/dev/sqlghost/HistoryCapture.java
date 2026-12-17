@@ -131,6 +131,7 @@ public final class HistoryCapture implements BundleActivator {
             MetadataBudget.production(), System::currentTimeMillis);
          METADATA_INDEX.livePagesChanged = METADATA::clear;
          METADATA.store = new LookupStore(state.resolve("lookups"));
+         DatabaseCapabilities.store = METADATA.store;
          MetadataSuggestions.trace = this.log::info;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
          FEEDBACK.learnValues = GhostPreferences.STORE.getBoolean(GhostPreferences.LEARN_VALUES);
@@ -176,6 +177,7 @@ public final class HistoryCapture implements BundleActivator {
             Thread.currentThread().interrupt();
          }
          MetadataSuggestions.trace = null;
+         DatabaseCapabilities.store = null;
          var store = METADATA.store;
          METADATA.close();
          if (store != null) store.close();
