@@ -29,7 +29,9 @@ final class SearchUsage {
 
    /** Dotted relation names a statement refers to, as typed (quotes stripped), without CTE names. Pure. */
    static List<String> relations(String sql) {
-      if (sql == null) return List.of();
+      // Escape rules differ across drivers. Skip ambiguous statements rather than recording literal text.
+      if (sql == null || sql.indexOf('\\') >= 0 || sql.contains("q'") || sql.contains("Q'")
+            || sql.indexOf('#') >= 0 || sql.indexOf("/*") != sql.lastIndexOf("/*")) return List.of();
       // Use the editor lexer to exclude comments, strings and dollar-quoted bodies.
       var tokens = SqlCompletionContext.TOKEN.matcher(sql);
       var masked = new StringBuilder(sql);

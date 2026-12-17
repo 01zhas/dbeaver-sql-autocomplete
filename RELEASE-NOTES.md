@@ -2,7 +2,7 @@
 
 ## 4.0.2
 
-Stable update for 4.0.1. Plug-in version `4.0.2.v202612171950`.
+Stable update for 4.0.1. Plug-in version `4.0.2.v202612171954`.
 
 - Open another script on the same datasource to reuse cached metadata. Table, schema and function hints reload from disk after a restart while the server verifies them.
 - Search Everywhere, INSERT column hints and the Report issue action are included. Generated function names follow the keyword case setting.

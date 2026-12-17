@@ -184,6 +184,8 @@ public class SearchEverywhereTest {
       assertEquals(java.util.List.of("db.sch.t2"), SearchUsage.relations("update db.sch.t2 set a=1"));
       assertTrue(SearchUsage.relations("select * from (select 1) q").isEmpty());
       assertTrue(SearchUsage.relations(null).isEmpty());
+      assertTrue(SearchUsage.relations("SELECT '\\', 'from confidential_value'").isEmpty());
+      assertTrue(SearchUsage.relations("SELECT q'[it's from confidential_value]' FROM dual").isEmpty());
       assertEquals(List.of("orders"), SearchUsage.relations("SELECT 'from secret', 'x'' join secret', $tag$from hidden$tag$ FROM orders"));
       assertTrue(SearchUsage.relations("SELECT 'from confidential_value'").isEmpty());
    }
@@ -201,7 +203,7 @@ public class SearchEverywhereTest {
       replaceIsPerSourceAndEmptyRemoves();
       snapshotRoundTripAndCorruption();
       recentsPersistAndCap();
-      searchIsFastOn200kNames();
+      if (args.length == 0 || !"regression".equals(args[0])) searchIsFastOn200kNames();
       relationsFromExecutedSql();
       if (failures > 0) { System.out.println(failures + " failure(s)"); System.exit(1); }
       System.out.println("OK SearchEverywhereTest");

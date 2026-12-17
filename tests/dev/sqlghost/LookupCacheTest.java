@@ -81,6 +81,9 @@ public final class LookupCacheTest {
          var target = new SqlCompletionContext.Target(null, null, "pa", null);
          store.read("multi");
          check(m.cached(scope, target).names().isEmpty(), "new store not empty");
+         store.put("multi", row(null, "or", "\"Order \"\"Notes\"\"\""));
+         var orders = new SqlCompletionContext.Target(null, null, "ord", null);
+         check(m.cached(scope, orders).saved().equals(List.of("Order \"Notes\"")), "quoted hint was not decoded");
          store.put("multi", row(null, "pa", "payment"));
          check(m.cached(scope, target).saved().equals(List.of("payment")), "missed another editor's later answer");
          var done = new CountDownLatch(1);

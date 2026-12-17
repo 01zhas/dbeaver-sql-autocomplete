@@ -417,6 +417,12 @@ final class MetadataSuggestions implements AutoCloseable {
          }).toList(), refresh, complete);
    }
 
+   // JdbcNames.spelling wraps non-plain identifiers. The saved-name verifier expects the original JDBC name.
+   static String rawLookupName(String name) {
+      return name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")
+         ? name.substring(1, name.length() - 1).replace("\"\"", "\"") : name;
+   }
+
    Result cached(Scope scope, SqlCompletionContext.Target target) {
       if (scope != null) seed(scope);
       return find(scope, null, target, null, null);
@@ -456,6 +462,7 @@ final class MetadataSuggestions implements AutoCloseable {
             if (snapshot.saved()) {
                var live = quoted ? List.<String>of() : known(scope, var3.relation(), var3.schema(), typed, false, var18);
                var hints = !quoted && var3.tableSearch() ? var19.stream()
+                  .map(MetadataSuggestions::rawLookupName)
                   .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(typed)).toList() : List.<String>of();
                return new Result(var2 == null ? List.of() : JdbcNames.suffixes(live, var10, var4), live, refresh, false, hints);
             }
