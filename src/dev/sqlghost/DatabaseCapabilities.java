@@ -219,6 +219,30 @@ final class DatabaseCapabilities {
 
    private static final java.util.Set<String> TRACED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+   /** Function lists of the last session (names only, stale): set by HistoryCapture, null in tests. */
+   static volatile LookupStore store;
+   private static final String SAVED = "\u0003";
+
+   static {
+      CACHE.loadedListener = (key, rows, millis) -> {
+         var saved = store;
+         if (saved == null || key.bucket().isEmpty()) return;
+         var id = key.identity();
+         saved.put(id.connectionId(), new LookupStore.Entry(id.catalog(), id.schema(), id.databaseProduct() + "|" + id.databaseVersion(),
+            false, SAVED + key.bucket(), rows));
+      };
+   }
+
+   private static void seed(Lookup key) {
+      var saved = store;
+      if (saved == null) return;
+      var id = key.identity();
+      for (var entry : saved.read(id.connectionId()))
+         if (entry.bucket().equals(SAVED + key.bucket()) && java.util.Objects.equals(entry.catalog(), id.catalog())
+               && java.util.Objects.equals(entry.schema(), id.schema())
+               && (id.databaseProduct() + "|" + id.databaseVersion()).equals(entry.explicitText())) CACHE.seed(key, entry.names());
+   }
+
    private DatabaseCapabilities() {}
 
    static Snapshot snapshot(String connection, DBCExecutionContext context, String dialect, List<String> dialectFunctions,
@@ -238,6 +262,10 @@ final class DatabaseCapabilities {
       String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
       var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
+      if (saved.names() == null) {
+         seed(key);
+         saved = CACHE.snapshot(key);
+      }
       String outcome = saved.names() == null ? "miss" : saved.refresh() ? "stale" : "hit";
       if (TRACED.size() < 200 && TRACED.add(outcome + id.connectionId() + key.contextId() + bucket))
          MetadataSuggestions.say("SQL Ghost cache " + outcome + " (functions) datasource=" + id.connectionId() + " source=" + key.contextId()

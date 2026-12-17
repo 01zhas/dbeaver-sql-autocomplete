@@ -66,6 +66,7 @@ final class MetadataSuggestions implements AutoCloseable {
       if (saved == null || !seeded.add(scope)) return;
       int count = 0;
       for (var entry : saved.read(scope.connection())) {
+         if (entry.bucket().startsWith("\u0003")) continue; // function catalog, see DatabaseCapabilities
          if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
          var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
          var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, explicit, entry.bucket(), false);
