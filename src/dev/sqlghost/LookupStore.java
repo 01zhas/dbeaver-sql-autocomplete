@@ -67,18 +67,20 @@ final class LookupStore implements AutoCloseable {
       return connection == null ? List.of() : List.copyOf(entries(connection).values());
    }
 
+   void preload(String connection) {
+      try {
+         writer.execute(() -> read(connection));
+      } catch (java.util.concurrent.RejectedExecutionException closing) {
+         // Shutting down: nothing to seed.
+      }
+   }
+
    /** Never touches the disk on the caller's thread: null while the file is still being read in the background. */
    synchronized List<Entry> readLoaded(String connection) {
       if (connection == null) return List.of();
       var loaded = byConnection.get(connection);
       if (loaded != null) return List.copyOf(loaded.values());
-      if (!closed) {
-         try {
-            writer.execute(() -> read(connection));
-         } catch (java.util.concurrent.RejectedExecutionException closing) {
-            // Shutting down: nothing to seed.
-         }
-      }
+      if (!closed) preload(connection);
       return null;
    }
 

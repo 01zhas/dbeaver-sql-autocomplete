@@ -606,3 +606,5 @@ The owner manually tested candidate `accept1` and authorized the stable release.
 ### 2026-12-17 Lookup persistence
 
 MetadataEngineTest reproduced shared eviction on script close before the fix and passed afterward. Verified the installed JAR across two JVMs with a forced save failure, retry on close and stale seed under a new source ID. Full Platypus and standalone installs have matching bundle SHA-256 b729434f0ea9086375716370175f86a7261c43f9d81df8e3632ce0f02833feee. No stable release.
+
+Follow-up 4.0.1.v202612170901. Warm lookup hints on editor and context open, including cached-only consumers. Installed from the full archive and upgraded from Platypus v1.0.3 using the standalone site on disposable CE 26.2.4. Both JARs match f50186cfb6fa0e2d91b507433d55f5bef8987198a17241540f41d389c20d3df1. Loaded a real SQLite table via JdbcNames, closed JDBC, and retrieved the table from context 81 and from context 903 in a fresh JVM after preload. The synthetic contexts test the installed classes, not editor lifecycle events in a running workbench.

@@ -320,6 +320,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
 
    private void attach() {
       if (this.enabled) {
+         var datasource = editor.getDataSourceContainer();
+         if (datasource != null) HistoryCapture.METADATA.preload(datasource.getId());
          this.viewer = this.editor.getTextViewer();
          if (this.viewer != null) {
             this.widget = this.viewer.getTextWidget();

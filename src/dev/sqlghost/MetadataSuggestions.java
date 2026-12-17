@@ -61,6 +61,12 @@ final class MetadataSuggestions implements AutoCloseable {
       if (traced.add(line)) sink.accept(line);
    }
 
+   /** Start reading as soon as an editor or connection opens, before the first completion request. */
+   void preload(String connection) {
+      var saved = store;
+      if (saved != null && connection != null) saved.preload(connection);
+   }
+
    /** Saved answers of an earlier session fill an empty cache once per scope: stale, so they are asked for again. */
    void seed(Scope scope) {
       var saved = store;
@@ -386,6 +392,7 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    Result cached(Scope scope, SqlCompletionContext.Target target) {
+      if (scope != null) seed(scope);
       return find(scope, null, target, null, null);
    }
 
