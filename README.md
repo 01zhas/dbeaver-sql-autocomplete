@@ -24,12 +24,12 @@
 
 ## Install
 
-**Download** (latest stable, 4.0.1):
+**Download** (latest stable, 4.0.2):
 
 | File | Use it when |
 |---|---|
-| **[Standard ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1.zip)** (recommended) | Normal install; also adds the update site for later updates. |
-| **[Portable ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.1/sql-ghost-text-4.0.1-portable.zip)** | Offline: needs no network, adds no update site. |
+| **[Standard ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.2/sql-ghost-text-4.0.2.zip)** (recommended) | Normal install; also adds the update site for later updates. |
+| **[Portable ZIP](https://github.com/01zhas/dbeaver-sql-autocomplete/releases/download/v4.0.2/sql-ghost-text-4.0.2-portable.zip)** | Offline: needs no network, adds no update site. |
 
 In DBeaver choose **Help → Install New Software… → Add… → Archive…**, select the ZIP without extracting it, tick **SQL Ghost Text for DBeaver**, click **Next** and **Finish**, trust the unsigned content, and restart DBeaver. For the Portable ZIP, also clear **Contact all update sites during install to find required software**.
 
