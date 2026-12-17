@@ -178,6 +178,12 @@ final class CompletionChoices {
     * Names that need quoting in PostgreSQL are inserted quoted.
     */
    static List<Choice> savedNames(List<String> saved, List<String> live, String fragment, SqlCompletionContext.Name schema, int limit) {
+      return savedNames(saved, live, fragment, schema, limit, null);
+   }
+
+   static List<Choice> savedNames(List<String> saved, List<String> live, String fragment, SqlCompletionContext.Name schema, int limit,
+         String dialect) {
+      String quote = SqlCompletionContext.quotesNames("\"", dialect) ? "\"" : "`";
       if (SqlCompletionContext.openQuote(fragment) != 0) return List.of();
       var shown = new java.util.HashSet<String>();
       for (String name : live) shown.add(name.replace("\"", "").toLowerCase(java.util.Locale.ROOT));
@@ -186,7 +192,7 @@ final class CompletionChoices {
          .limit(limit)
          .map(name -> {
             boolean plain = name.matches("[a-z_][a-z0-9_$]*");
-            String text = plain ? name : "\"" + name.replace("\"", "\"\"") + "\"";
+            String text = plain ? name : quote + name.replace(quote, quote + quote) + quote;
             return new Choice(text, name + "  ·  " + SAVED, null, true,
                new ColumnInspector.Ref(new SqlCompletionContext.Relation(null, schema, new SqlCompletionContext.Name(name, !plain)), null),
                0, null, null, fragment.length());

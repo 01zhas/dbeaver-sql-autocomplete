@@ -2,21 +2,21 @@
 
 ## 4.0.2 — 2026-12-17
 
-Plug-in version `4.0.2.v202612170945`.
+Plug-in version `4.0.2.v202612172000`.
 
 - Closing an editor no longer deletes the datasource's saved lookups. Background reads preserve newer answers and respect invalidation. Empty answers no longer corrupt the file. Stored suggestions remain provisional until checked.
 - Explicit completion skips the typing delay. Prefix searches skip unrelated pages. Slow operations appear under `SQL Ghost latency` in the workspace log. See [diagnostics](DIAGNOSTICS-WINDOWS.md).
 - Generated function names respect the SQL keyword case preference (#216).
 
 - A new SQL script of a datasource that is already in use starts with the names loaded for it before: table lookups, column details and type labels are shared by all editors of the datasource (the editor's own connection no longer splits them) and a list's table rows are labelled with one request instead of two per row (#214, #215).
-- Table and schema names a datasource answered are kept on disk (`lookups/` in the plug-in's state folder, names only) and shown at once after a restart or in a new script, then checked against the server again. They are forgotten when the datasource's structure changes.
-- Lines `SQL Ghost cache hit|stale|miss|seeded datasource=… source=… schema=… bucket=…` in DBeaver's log (Help → Show Log) say why a list started empty.
+- Table and schema names a datasource answered are kept on disk (`lookups/` in the plug-in's state folder, names only) and restored after a restart. Saved table suggestions require live confirmation. They are forgotten when the datasource's structure changes.
+- Lines `SQL Ghost cache hit|stale|miss|seeded db=… key=…` in DBeaver's log (Help → Show Log) say why a list started empty.
 
 - **Search Everywhere** (`Shift Shift` or `Ctrl+Shift+Alt+A`): one popup for tables, views, columns, routines of all connections, scripts, open editors, commands and settings. Fuzzy match, recents first, prefixes `@` `/` `>` `?` (#209).
 - Search Everywhere keeps itself current and small: names are forgotten by disuse, not by a size limit: an item unused for the set number of days (default 90, times 1 + how often you used it) is dropped, and frequently or recently used items rank higher (200,000 per source stays as an emergency fuse), scripts are updated from file changes (add, delete, rename) instead of rescans, and an entry whose object or script no longer exists is dropped when you open it (the snapshot is rewritten). Objects open in DBeaver's own editor, scripts in the normal SQL editor.
 - Search Everywhere also finds words inside the code of routines, views and tables you open (column names, variables, called objects): the definition is read once in the background and only its distinct words are kept (setting "Find words inside the code…"). The result shows where the word occurs and opens that object.
 - Search Everywhere fixes found on a real PostgreSQL: the shortcut is now `Ctrl+Shift+Alt+A` (`Ctrl+Shift+A` clashed with DBeaver's "Set as default" and was ignored in object editors; double Shift is unchanged); expanding a Functions, Views or Tables folder now also remembers the code words of its routines and views and the column names of its tables (up to 300 objects per expansion, in the background); `$body$` tags and string literals no longer produce noise words.
-- Catalog names (schemas, tables, views, routines, optionally columns) of every connection, for any database, are saved as a names-only snapshot and loaded at startup, so search works after a restart without connecting (#208). Completion still uses the PostgreSQL-only saved names (#158).
+- Catalog names (schemas, tables, views, routines, optionally columns) of every connection, for any database, are saved as a names-only snapshot and loaded at startup, so search works after a restart without connecting (#208). Saved lookup hints require live validation before insertion.
 - Inlay hints: `INSERT INTO t (a, b) VALUES (1, 2)` shows `a:` and `b:` in front of the values, taken from the statement's own column list (no database access). Rows with a different number of values get no hints. Setting: *Show column names in front of INSERT ... VALUES values* (on by default). Uses the platform's code-mining extension point, SQL editors only.
 - New **Report issue…** button in the preferences (Project group): a short editable report (plug-in, its version, DBeaver version, platform) copied to the clipboard. Nothing else is collected or sent.
 

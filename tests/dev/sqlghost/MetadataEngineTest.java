@@ -275,7 +275,7 @@ public class MetadataEngineTest {
          check(first.cached(scope, tables("pa")).names().contains("payment"), "closing a script evicted the shared lookup");
          first.contextClosed("ds", 7);
          var anotherScript = new MetadataSuggestions.Scope("ds", 81, null, null);
-         check(first.cached(anotherScript, tables("pa")).names().contains("payment"), "another script started empty");
+         check(first.cached(anotherScript, tables("pa")).saved().contains("payment"), "another script started empty");
          first.store.put("ds", new LookupStore.Entry(null, null, null, false, "zz", List.of()));
          first.store.close();
       }
@@ -285,9 +285,10 @@ public class MetadataEngineTest {
          second.preload("ds");
          check(second.cached(new MetadataSuggestions.Scope("other", 9, null, null), tables("pa")).names().isEmpty(),
             "names crossed a datasource");
-         for (int wait = 0; wait < 200 && second.cached(scope, tables("pa")).names().isEmpty(); wait++) Thread.sleep(25);
-         var names = second.cached(scope, tables("pa")).names();
+         for (int wait = 0; wait < 200 && second.cached(scope, tables("pa")).saved().isEmpty(); wait++) Thread.sleep(25);
+         var names = second.cached(scope, tables("pa")).saved();
          check(names.contains("payment") && names.contains("pay_item"), "saved names after a restart: " + names);
+         check(second.cached(scope, tables("pa")).names().isEmpty(), "unverified name promoted");
          check(!second.cached(scope, tables("pa")).complete(), "saved names must not read as complete");
          second.seed(new MetadataSuggestions.Scope("ds", 8, null, "s2"));
          check(second.cached(new MetadataSuggestions.Scope("ds", 8, null, "s2"), tables("pa")).names().isEmpty(), "names crossed a schema");

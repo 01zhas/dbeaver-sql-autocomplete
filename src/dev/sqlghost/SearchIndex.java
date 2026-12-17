@@ -28,7 +28,11 @@ public final class SearchIndex {
    public String removeKey(String key) {
       for (String src : sourceIds()) {
          boolean[] hit = {false};
-         patch(src, i -> hit[0] |= i.key().equals(key), List.of());
+         patch(src, i -> {
+            if (!i.key().equals(key)) return false;
+            hit[0] = true;
+            return true;
+         }, List.of());
          if (hit[0]) return src;
       }
       return null;

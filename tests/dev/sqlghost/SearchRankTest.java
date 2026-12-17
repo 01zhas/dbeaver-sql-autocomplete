@@ -14,6 +14,10 @@ public class SearchRankTest {
       check(fragments.stream().allMatch(choice -> choice.replace() == "invoice".length() && choice.column() != null && choice.column().table()),
          "fragments replace the typed fragment and carry table metadata");
       // #86: saved names not already shown live, as replacing rows labelled for checking; names needing quotes are quoted.
+      var mysql = CompletionChoices.savedNames(List.of("Orders", "O`rders"), List.of(), "ord",
+         new SqlCompletionContext.Name("sales", false), 8, "mysql");
+      check(mysql.get(0).suffix().equals("`Orders`") && mysql.get(1).suffix().equals("`O``rders`")
+         && mysql.get(0).column().relation().table().key().equals("Orders"), "saved MySQL spellings");
       var saved = CompletionChoices.savedNames(List.of("orders", "order_archive", "Order Notes", "Orders"), List.of("orders", "\"order_items\""),
          "ord", null, 8);
       check(saved.stream().map(CompletionChoices.Choice::suffix).toList().equals(List.of("order_archive", "\"Order Notes\"")),

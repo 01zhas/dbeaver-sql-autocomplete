@@ -114,7 +114,7 @@ final class CompletionCache<K> implements AutoCloseable {
    }
 
    synchronized List<String> lookup(K key) {
-      Entry entry = entry(key);
+      Entry entry = cached.get(key);
       return entry == null ? null : entry.names();
    }
 
@@ -123,7 +123,7 @@ final class CompletionCache<K> implements AutoCloseable {
       var names = new LinkedHashSet<String>();
       long now = clock.getAsLong();
       collect(cached, sameScope, matches, names, now);
-      if (names.size() < MAX_NAMES) collect(hints, sameScope, matches, names, now);
+      // Disk hints have no live proof. Never mix them into verified prefix matches.
       return List.copyOf(names);
    }
 
@@ -151,7 +151,7 @@ final class CompletionCache<K> implements AutoCloseable {
    synchronized Snapshot snapshot(K key) {
       Entry entry = entry(key);
       boolean refresh = !closed && (entry == null || clock.getAsLong() - entry.refreshAfter() >= 0);
-      return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh);
+      return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh, hints.containsKey(key));
    }
 
    synchronized boolean needsRefresh(K key) {
@@ -259,7 +259,7 @@ final class CompletionCache<K> implements AutoCloseable {
          if (closed || waiting == null || waiting.waiters() != expected) return;
          pending.remove(key);
 
-         Entry previous = entry(key);
+         Entry previous = cached.get(key);
          hints.remove(key);
          long soft = previous == null ? SUCCESS_TTL : previous.softTtl();
          if (names != null && !partial && previous != null && previous.complete() == complete && !previous.names().isEmpty())
@@ -344,7 +344,7 @@ final class CompletionCache<K> implements AutoCloseable {
    record Stats(int entries, int pending, int queued, int threads) {}
    private record Pending(FutureTask<Void> task, Set<Runnable> waiters, AtomicLong queuedAt) {}
    private record Lane(ThreadPoolExecutor worker, AtomicLong foreground) {}
-   record Snapshot(List<String> names, boolean refresh, boolean complete) {}
+   record Snapshot(List<String> names, boolean refresh, boolean complete, boolean saved) {}
    /** {@code partial}: cut short for a newer lookup. {@code remote}: the server was asked. */
    record Loaded(List<String> names, boolean complete, boolean partial, boolean remote) {
       Loaded(List<String> names, boolean complete) {
