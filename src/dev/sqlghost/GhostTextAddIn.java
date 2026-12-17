@@ -86,6 +86,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private GhostTextAddIn.Context answered;
    private boolean rebased;
    private long diagnosticId, diagnosticStart, paintedDiagnosticId;
+   private long latencyId, resolvedAt;
    private long partitionRetryRevision = -1;
    private PostgresPartitions postgresPartitions;
    private ContentAssistantFacade nativeAssistant;
@@ -413,8 +414,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private void scheduleRefresh() {
       if (!this.refreshScheduled) {
          this.refreshScheduled = true;
+         long posted = System.nanoTime();
          this.display.asyncExec(() -> {
             this.refreshScheduled = false;
+            long wait = System.nanoTime() - posted;
+            if (LatencyLog.slow(wait)) LatencyLog.event("ui-dispatch", 0, null, wait, "task=refresh");
             if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
                this.refresh();
             }
@@ -514,6 +518,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          answered = null;
 
          cancelPrediction();
+         latencyId = LatencyLog.next();
          diagnosticId = PredictionDiagnostics.nextId();
          diagnosticStart = System.nanoTime();
          trace(PredictionDiagnostics.Outcome.START, 0);
@@ -591,6 +596,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
     * snapshot. {@link RecommendationOrchestrator#route} decides what is shown; the editor applies it to its widgets.
     */
    private void refreshResolved(RequestContext request) {
+      resolvedAt = System.nanoTime();
+      LatencyLog.within(latencyId, () -> resolveSurfaces(request));
+   }
+
+   private void resolveSurfaces(RequestContext request) {
       var context = request.caret();
       var statement = request.statement();
       updateParameterInfo(context, statement);
@@ -781,16 +791,25 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
 
       var loads = new java.util.ArrayList<Runnable>();
+      // On an idle lane the first submission starts immediately. Don't let a fragment scan
+      // occupy it before the caret lookup. Schema/fragment discovery is queued behind that lookup.
+      if (names != null && names.loadIfNeeded() != null) loads.add(names.loadIfNeeded());
       for (var result : java.util.Arrays.asList(fragments, schemas, joins, aliasMetadata))
          if (result != null && result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
       for (var result : sourceMetadata) if (result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
-      // The queue is newest-first: the caret target's lookup is submitted last so that it is sent first.
-      if (names != null && names.loadIfNeeded() != null) loads.add(names.loadIfNeeded());
       if (!loads.isEmpty()) {
+         // Explicit completion already expresses intent. Debounce only automatic requests.
+         int delay = request.requested() && !automaticPicker ? 0 : METADATA_DELAY_MS;
+         long scheduled = System.nanoTime(), id = latencyId;
          loadMetadata = () -> {
-            if (context.equals(currentContext())) loads.forEach(Runnable::run);
+            if (!context.equals(currentContext())) return;
+            long wait = System.nanoTime() - scheduled;
+            if (LatencyLog.slow(wait))
+               LatencyLog.event("timer", id, context.connection(), wait, "delayMs=" + delay
+                  + " overrunMs=" + Math.max(0, LatencyLog.ms(wait) - delay) + " loads=" + loads.size());
+            LatencyLog.within(id, () -> loads.forEach(Runnable::run));
          };
-         display.timerExec(METADATA_DELAY_MS, metadataTimer);
+         display.timerExec(delay, metadataTimer);
       }
 
       if (names != null) {
@@ -900,7 +919,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var inPrincipal = Principals.use(editor.getExecutionContext());
       var stamp = stamp(context.connection());
       CompletionSession.GENERATIONS.incrementAndGet();
+      long id = latencyId, resolved = resolvedAt, submitted = System.nanoTime();
       prediction = predictor.submit(inPrincipal.apply(() -> {
+         long ranking = System.nanoTime();
          // A list is complete; replay and the model always work within the time budget.
          long limit = deadline == Long.MAX_VALUE
             ? System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS) : deadline;
@@ -920,7 +941,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             EditorPredictionEligibility.continuesName(typed), function);
          var offer = new RecommendationOrchestrator(RecommendationOrchestrator.providers(in)).offer(request, rules);
          if (Thread.currentThread().isInterrupted() || ui.isDisposed()) return;
+         long posted = System.nanoTime();
          ui.asyncExec(() -> {
+            long rendering = System.nanoTime();
             if (!currentPrediction(context, generation)) {
                PredictionDiagnostics.record(traceId, context.revision(), PredictionDiagnostics.Outcome.STALE_CONTEXT,
                   PredictionDiagnostics.Source.NONE, 0, 0, traceStart);
@@ -947,6 +970,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             boolean spent = rows != null && SurfaceSelector.spent(rows, live);
             // #148: a list left with the name already typed closes now, also while lookups are pending.
             render(context, modelOffset, ghost, live, loading && !spent);
+            long end = System.nanoTime();
+            if (LatencyLog.slow(end - traceStart))
+               LatencyLog.event("editor", id, context.connection(), end - traceStart,
+                  "analysisMs=" + LatencyLog.ms(resolved - traceStart) + " gatherMs=" + LatencyLog.ms(submitted - resolved)
+                  + " workerWaitMs=" + LatencyLog.ms(ranking - submitted) + " rankMs=" + LatencyLog.ms(posted - ranking)
+                  + " uiWaitMs=" + LatencyLog.ms(rendering - posted) + " renderMs=" + LatencyLog.ms(end - rendering)
+                  + " pending=" + loading + " rows=" + (live == null ? 0 : live.size()));
             if (spent) spentList = context;
             rebased = false;
             // Only opening keywords and verified names can be known to be complete.

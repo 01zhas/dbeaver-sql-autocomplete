@@ -30,18 +30,24 @@ final class MetadataSuggestions implements AutoCloseable {
    volatile LookupStore store;
    /** A line for DBeaver's log (cache hit or miss and its key), or null. */
    static volatile java.util.function.Consumer<String> trace;
-   private final java.util.Set<String> traced = java.util.concurrent.ConcurrentHashMap.newKeySet();
+   private record TraceEvent(String outcome, Lookup key, int names) {}
+   private final java.util.Set<TraceEvent> traced = java.util.concurrent.ConcurrentHashMap.newKeySet();
    private final java.util.Set<Scope> seeded = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
    MetadataSuggestions() {
-      cache.loadedListener = (key, names, millis) -> {
-         trace("loaded in " + millis + " ms", key, names.size());
+      cache.operation = key -> key.relation() != null ? "columns" : key.bucket().startsWith(JdbcNames.SCHEMAS)
+         ? "schemas" : key.bucket().startsWith(JdbcNames.CONTAINS) ? "fragments" : "tables";
+      joins.operation = key -> "joins";
+      cache.publish = (key, names) -> {
          var saved = store;
-         if (saved == null || key.relation() != null || key.quoted() || key.bucket().startsWith(JdbcNames.CONTAINS)) return;
+         if (saved == null || !key.persistable()) return;
          saved.put(key.connection(), new LookupStore.Entry(key.catalog(), key.schema(),
             key.explicitSchema() == null ? null : key.explicitSchema().text(), key.explicitSchema() != null && key.explicitSchema().quoted(),
             key.bucket(), names));
-         trace("put", key, names.size());
+      };
+      cache.loadedListener = (key, names, millis) -> {
+         trace("loaded in " + millis + " ms", key, names.size());
+         if (store != null && key.persistable()) trace("put", key, names.size());
       };
    }
 
@@ -54,11 +60,11 @@ final class MetadataSuggestions implements AutoCloseable {
    /** One line per distinct key and outcome and session: enough to see in the log why a list started empty. */
    private void trace(String outcome, Lookup key, int names) {
       var sink = trace;
-      if (sink == null || traced.size() > 400) return;
+      if (sink == null || traced.size() >= 400 || !traced.add(new TraceEvent(outcome, key, names))) return;
       String line = "SQL Ghost cache " + outcome + " datasource=" + key.connection() + " source=" + key.context() + " catalog=" + key.catalog()
          + " schema=" + key.schema() + " relation=" + (key.relation() == null ? null : key.relation().table().text()) + " explicit=" + (key.explicitSchema() == null ? null : key.explicitSchema().text())
          + " bucket=" + key.bucket().replace("\u0001", "<contains>").replace("\u0002", "<schemas>") + " names=" + names;
-      if (traced.add(line)) sink.accept(line);
+      sink.accept(line);
    }
 
    /** Start reading as soon as an editor or connection opens, before the first completion request. */
@@ -68,22 +74,40 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    /** Saved answers of an earlier session fill an empty cache once per scope: stale, so they are asked for again. */
-   void seed(Scope scope) {
+   void seed(Scope scope) { seed(scope, null); }
+
+   private void seed(Scope scope, Runnable ready) {
       var saved = store;
       if (saved == null || seeded.contains(scope)) return;
-      var entries = saved.readLoaded(scope.connection());
-      if (entries == null || !seeded.add(scope)) return; // being read in the background; tried again on the next lookup
       int count = 0;
-      for (var entry : entries) {
-         if (entry.bucket().startsWith("\u0003")) continue; // function catalog, see DatabaseCapabilities
-         if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
-         var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
-         var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, explicit, entry.bucket(), false);
-         if (cache.seed(key, entry.names())) count++;
+      synchronized (cache) {
+         var entries = saved.readLoaded(scope.connection(), ready);
+         if (entries == null || !seeded.add(scope)) return;
+         for (var entry : entries) {
+            if (entry.bucket().startsWith("\u0003")) continue; // function catalog, see DatabaseCapabilities
+            if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
+            var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
+            var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, explicit, entry.bucket(), false);
+            if (cache.seed(key, entry.names())) count++;
+         }
       }
       var sink = trace;
       if (sink != null) sink.accept("SQL Ghost cache seeded datasource=" + scope.connection() + " source=" + scope.context()
          + " catalog=" + scope.catalog() + " schema=" + scope.schema() + " entries=" + count);
+   }
+
+   /** A different editor may have warmed a bucket since this scope was seeded, or the LRU evicted it. */
+   private CompletionCache.Snapshot snapshot(Lookup key, Runnable ready) {
+      synchronized (cache) {
+         var result = cache.snapshot(key);
+         var saved = store;
+         if (result.names() != null || saved == null || !key.persistable()) return result;
+         var schema = key.explicitSchema();
+         var entry = saved.find(key.connection(), new LookupStore.Key(key.catalog(), key.schema(),
+            schema == null ? null : schema.text(), schema != null && schema.quoted(), key.bucket()), ready);
+         if (entry != null && cache.seed(key, entry.names())) return cache.snapshot(key);
+         return result;
+      }
    }
 
    DatasourceProfile profile(String connection) {
@@ -205,7 +229,7 @@ final class MetadataSuggestions implements AutoCloseable {
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       var scope = scope(var1, var2);
-      if (scope != null) seed(scope);
+      if (scope != null) seed(scope, var5);
       if (scope != null && var3.tableSearch() && var3.localColumns() == null) fillNativeCache(scope, var2, var3.schema());
       return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope, var2, var3, var4, var5),
          scope == null ? null : scope.schema(), System.currentTimeMillis());
@@ -316,7 +340,7 @@ final class MetadataSuggestions implements AutoCloseable {
             JdbcNames.CONTAINS + fragment, false);
          var snapshot = cache.snapshot(lookup);
          // A complete answer to this very fragment stands alone.
-         List<String> known = snapshot.complete() ? List.of() : known(scope, null, target.schema(), name -> name.contains(typed));
+         List<String> known = snapshot.complete() ? List.of() : known(scope, null, target.schema(), typed, true, null);
          Runnable refresh = snapshot.refresh() && profile(connection).permits(!known.isEmpty() || snapshot.names() != null && !snapshot.names().isEmpty())
             ? () -> cache.requestResult(lookup, () -> fromListing(new Request(lookup, context, target)), ready, true) : null;
          if (snapshot.names() == null) return new Result(List.of(), known, refresh);
@@ -344,12 +368,15 @@ final class MetadataSuggestions implements AutoCloseable {
     * complete.
     */
    private List<String> known(Scope scope, SqlCompletionContext.Relation relation, SqlCompletionContext.Name schema,
-         java.util.function.Predicate<String> matches) {
-      java.util.function.Predicate<String> lower = name -> matches.test(plain(name));
+         String typed, boolean fragment, Lookup alreadyIncluded) {
+      java.util.function.Predicate<String> lower = fragment ? name -> plain(name).contains(typed) : name -> plain(name).startsWith(typed);
       // A current complete listing is the truth: older partial results must not bring a name back.
       var all = listing(scope, relation, schema);
       if (all.complete()) return all.names().stream().filter(lower).toList();
-      return cache.known(key -> java.util.Objects.equals(key.relation(), relation) && !key.quoted() && !key.bucket().startsWith(JdbcNames.SCHEMAS)
+      // Prefix pages with disjoint prefixes cannot match. Do not fold every name of every page per keypress.
+      return cache.known(key -> (fragment || key.bucket().startsWith(JdbcNames.CONTAINS)
+            || typed.startsWith(key.bucket()) || key.bucket().startsWith(typed))
+         && !key.equals(alreadyIncluded) && java.util.Objects.equals(key.relation(), relation) && !key.quoted() && !key.bucket().startsWith(JdbcNames.SCHEMAS)
          && key.context() == scope.context() && java.util.Objects.equals(key.connection(), scope.connection())
          && java.util.Objects.equals(key.catalog(), scope.catalog()) && java.util.Objects.equals(key.schema(), scope.schema())
          && java.util.Objects.equals(key.explicitSchema(), schema), lower);
@@ -358,14 +385,14 @@ final class MetadataSuggestions implements AutoCloseable {
    /** Browse cached schemas, refining an incomplete PostgreSQL page at three or more typed characters. */
    Result schemas(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String dialect, Runnable ready, boolean discover) {
       var scope = scope(connection, context);
-      if (scope != null) seed(scope);
+      if (scope != null) seed(scope, ready);
       if (scope == null || !target.tableSearch() || target.schema() != null) return new Result(List.of(), List.of(), null);
       String typed = SqlCompletionContext.unquoted(target.prefix());
       var lookup = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, JdbcNames.SCHEMAS, false);
-      var snapshot = cache.snapshot(lookup);
+      var snapshot = snapshot(lookup, ready);
       List<String> names = snapshot.names();
       trace((names == null ? "miss" : snapshot.refresh() ? "stale" : "hit") + " (schemas)", lookup, names == null ? 0 : names.size());
-      Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready) : null;
+      Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready, true) : null;
       if (names == null) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
       if (!complete && typed.length() >= 3) {
@@ -373,14 +400,14 @@ final class MetadataSuggestions implements AutoCloseable {
          for (String bucket : new String[]{fragment.substring(0, 3), fragment}) {
             var refined = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(),
                null, null, JdbcNames.SCHEMAS + bucket, false);
-            var page = cache.snapshot(refined);
+            var page = snapshot(refined, ready);
             if (page.names() != null) {
                var merged = new java.util.LinkedHashSet<>(page.names());
                merged.addAll(snapshot.names());
                names = List.copyOf(merged);
             }
             complete = page.complete();
-            refresh = discover && page.refresh() && profile(connection).permits(page.names() != null && !page.names().isEmpty()) ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready) : null;
+            refresh = discover && page.refresh() && profile(connection).permits(page.names() != null && !page.names().isEmpty()) ? () -> cache.requestResult(refined, () -> load(new Request(refined, context, target)), ready, true) : null;
             if (complete || page.names() == null || bucket.equals(fragment)) break;
          }
       }
@@ -422,25 +449,33 @@ final class MetadataSuggestions implements AutoCloseable {
             String var17 = quoted ? var10.substring(0, var16) : var10.substring(0, var16).toLowerCase(Locale.ROOT);
             MetadataSuggestions.Lookup var18 = new MetadataSuggestions.Lookup(scope.connection(), scope.context(), scope.catalog(),
                scope.schema(), var3.relation(), var3.schema(), var17, quoted);
-            var snapshot = this.cache.snapshot(var18);
-            List var19 = snapshot.names();
+            var snapshot = snapshot(var18, var5);
+            List<String> var19 = snapshot.names();
+            if (var19 == null && var3.tableSearch() && !quoted && var16 == 2) {
+               var matching = shorterPrefix(var18);
+               if (!matching.isEmpty())
+                  return new Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, true);
+            }
             if (var3.tableSearch()) trace(var19 == null ? "miss" : snapshot.refresh() ? "stale" : "hit", var18, var19 == null ? 0 : var19.size());
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (var19 == null) {
                List<String> known = quoted ? List.of()
-                  : known(scope, var3.relation(), var3.schema(), name -> name.startsWith(typed));
+                  : known(scope, var3.relation(), var3.schema(), typed, false, null);
                return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(known, var10, var4), known, refresh);
             }
 
             if (quoted) {
-               var19 = quoted((List<String>) var19, quote);
+               var19 = quoted(var19, quote);
             }
             // Unknown is not absent: an incomplete page does not hide names other lookups verified.
             if (!snapshot.complete() && !quoted && var16 == var12) {
-               var merged = new java.util.LinkedHashSet<String>(var19);
-               merged.addAll(known(scope, var3.relation(), var3.schema(), name -> name.startsWith(typed)));
-               var19 = List.copyOf(merged);
+               var additional = known(scope, var3.relation(), var3.schema(), typed, false, var18);
+               if (!additional.isEmpty()) {
+                  var merged = new java.util.LinkedHashSet<>(var19);
+                  merged.addAll(additional);
+                  var19 = List.copyOf(merged);
+               }
             }
             List var20 = var2 == null ? List.of() : JdbcNames.suffixes(var19, quoted ? requestedPrefix : var10, var4);
             if (snapshot.complete() || var16 == var12 || var19.size() < CompletionCache.MAX_NAMES && var10.isEmpty()) {
@@ -452,6 +487,14 @@ final class MetadataSuggestions implements AutoCloseable {
       } else {
          return new MetadataSuggestions.Result(List.of(), List.of(), null);
       }
+   }
+
+   /** Reuse a complete one-character page. A miss may still match a different case on the server. */
+   private List<String> shorterPrefix(Lookup key) {
+      var page = cache.snapshot(new Lookup(key.connection(), key.context(), key.catalog(), key.schema(), null,
+         key.explicitSchema(), key.bucket().substring(0, 1), false));
+      return !page.complete() ? List.of()
+         : page.names().stream().filter(name -> plain(name).startsWith(key.bucket())).toList();
    }
 
    /** Names spelled in the identifier quote being typed; unchanged when none is. */
@@ -468,8 +511,12 @@ final class MetadataSuggestions implements AutoCloseable {
       if (!key.quoted() && !key.bucket().isEmpty()) {
          var all = cache.snapshot(new Lookup(key.connection(), key.context(), key.catalog(), key.schema(), key.relation(),
             key.explicitSchema(), "", false));
+         boolean contains = key.bucket().startsWith(JdbcNames.CONTAINS);
+         if (!all.complete() && !contains && key.relation() == null && key.bucket().length() == 2) {
+            var matching = shorterPrefix(key);
+            if (!matching.isEmpty()) return new CompletionCache.Loaded(matching, true, false, false);
+         }
          if (all.complete()) {
-            boolean contains = key.bucket().startsWith(JdbcNames.CONTAINS);
             String typed = contains ? key.bucket().substring(JdbcNames.CONTAINS.length()) : key.bucket();
             return new CompletionCache.Loaded(all.names().stream()
                .filter(name -> contains ? plain(name).contains(typed) : plain(name).startsWith(typed)).toList(), true, false, false);
@@ -508,6 +555,7 @@ final class MetadataSuggestions implements AutoCloseable {
       if (!var1.isConnected()) {
          throw new java.sql.SQLException("not connected"); // unknown, not an empty answer: retried, profiled
       } else {
+         long opening = System.nanoTime();
          VoidProgressMonitor var2 = new VoidProgressMonitor();
          DBSInstance var3 = var1.getOwnerInstance();
          DBCExecutionContext var4 = var3 == null ? null : var3.getDefaultContext(var2, true);
@@ -535,7 +583,14 @@ final class MetadataSuggestions implements AutoCloseable {
                   }
 
                   var epoch = indexEpoch(var1); // before the load: an invalidation during it voids the proof
-                  var11 = JdbcNames.load(var8, var9, var10, var0.target(), var14.bucket());
+                  var timing = CompletionCache.timing();
+                  long querying = System.nanoTime();
+                  if (timing != null) timing.sessionNanos += querying - opening;
+                  try {
+                     var11 = JdbcNames.load(var8, var9, var10, var0.target(), var14.bucket());
+                  } finally {
+                     if (timing != null) timing.queryNanos += System.nanoTime() - querying;
+                  }
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
                      var names = var11.names();
@@ -810,6 +865,9 @@ final class MetadataSuggestions implements AutoCloseable {
       String bucket,
       boolean quoted
    ) {
+      boolean persistable() {
+         return relation == null && !quoted && !bucket.startsWith(JdbcNames.CONTAINS);
+      }
    }
 
    private record Request(MetadataSuggestions.Lookup lookup, DBCExecutionContext context, SqlCompletionContext.Target target) {
@@ -831,10 +889,12 @@ final class MetadataSuggestions implements AutoCloseable {
    void clear(String connection) {
       clearSaved(connection);
       warmed.keySet().removeIf(key -> java.util.Objects.equals(key.connection(), connection));
-      cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
-      var saved = store;
-      if (saved != null) saved.forget(connection);
-      seeded.removeIf(scope -> java.util.Objects.equals(scope.connection(), connection));
+      synchronized (cache) {
+         cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
+         var saved = store;
+         if (saved != null) saved.forget(connection);
+         seeded.removeIf(scope -> java.util.Objects.equals(scope.connection(), connection));
+      }
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }
 

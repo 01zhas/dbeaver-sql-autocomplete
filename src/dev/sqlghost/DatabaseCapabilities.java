@@ -31,7 +31,8 @@ final class DatabaseCapabilities {
    private static final Set<String> WINDOW_ONLY = Set.of("row_number", "rank", "dense_rank", "ntile", "lag", "lead",
       "first_value", "last_value", "cume_dist", "percent_rank");
    private static final Set<String> UNCALLABLE_RESULTS = Set.of("internal", "trigger", "event_trigger");
-   private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
+   private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime,
+      key -> key.identity().connectionId(), ignored -> null);
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
    private static final String ORACLE_DOCS = "https://docs.oracle.com/en/database/oracle/oracle-database/";
@@ -224,7 +225,8 @@ final class DatabaseCapabilities {
    private static final String SAVED = "\u0003";
 
    static {
-      CACHE.loadedListener = (key, rows, millis) -> {
+      CACHE.operation = key -> "functions";
+      CACHE.publish = (key, rows) -> {
          var saved = store;
          if (saved == null || key.bucket().isEmpty()) return;
          var id = key.identity();
@@ -233,16 +235,16 @@ final class DatabaseCapabilities {
       };
    }
 
-   private static void seed(Lookup key) {
+   private static void seed(Lookup key, Runnable ready) {
       var saved = store;
       if (saved == null) return;
       var id = key.identity();
-      var entries = saved.readLoaded(id.connectionId());
-      if (entries == null) return; // being read in the background; asked again on the next lookup
-      for (var entry : entries)
-         if (entry.bucket().equals(SAVED + key.bucket()) && java.util.Objects.equals(entry.catalog(), id.catalog())
-               && java.util.Objects.equals(entry.schema(), id.schema())
-               && (id.databaseProduct() + "|" + id.databaseVersion()).equals(entry.explicitText())) CACHE.seed(key, entry.names());
+      var storedKey = new LookupStore.Key(id.catalog(), id.schema(), id.databaseProduct() + "|" + id.databaseVersion(),
+         false, SAVED + key.bucket());
+      synchronized (CACHE) {
+         var entry = saved.find(id.connectionId(), storedKey, ready);
+         if (entry != null) CACHE.seed(key, entry.names());
+      }
    }
 
    private DatabaseCapabilities() {}
@@ -265,7 +267,7 @@ final class DatabaseCapabilities {
       var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
       if (saved.names() == null) {
-         seed(key);
+         seed(key, ready);
          saved = CACHE.snapshot(key);
       }
       String outcome = saved.names() == null ? "miss" : saved.refresh() ? "stale" : "hit";
@@ -462,10 +464,14 @@ final class DatabaseCapabilities {
    }
 
    private static CompletionCache.Loaded loadOnce(DBCExecutionContext context, Lookup key) throws Exception {
-      if (!context.isConnected()) return new CompletionCache.Loaded(List.of(), false);
+      if (!context.isConnected()) throw new SQLException("not connected");
       var id = key.identity();
+      long opening = System.nanoTime();
       try (var session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost function catalog")) {
          if (!(session instanceof JDBCSession jdbc)) return new CompletionCache.Loaded(List.of(), false);
+         var timing = CompletionCache.timing();
+         long querying = System.nanoTime();
+         if (timing != null) timing.sessionNanos += querying - opening;
          var rows = new LinkedHashSet<String>();
          boolean visible = false;
          try {
@@ -484,6 +490,7 @@ final class DatabaseCapabilities {
                // Driver-provided lists are optional.
             }
          }
+         if (timing != null) timing.queryNanos += System.nanoTime() - querying;
          return new CompletionCache.Loaded(List.copyOf(rows), visible && rows.size() < CompletionCache.MAX_NAMES);
       }
    }
