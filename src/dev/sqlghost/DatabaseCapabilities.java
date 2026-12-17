@@ -217,6 +217,8 @@ final class DatabaseCapabilities {
       }
    }
 
+   private static final java.util.Set<String> TRACED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
    private DatabaseCapabilities() {}
 
    static Snapshot snapshot(String connection, DBCExecutionContext context, String dialect, List<String> dialectFunctions,
@@ -236,6 +238,11 @@ final class DatabaseCapabilities {
       String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
       var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
+      String outcome = saved.names() == null ? "miss" : saved.refresh() ? "stale" : "hit";
+      if (TRACED.size() < 200 && TRACED.add(outcome + id.connectionId() + key.contextId() + bucket))
+         MetadataSuggestions.say("SQL Ghost cache " + outcome + " (functions) datasource=" + id.connectionId() + " source=" + key.contextId()
+            + " product=" + product + " catalog=" + id.catalog() + " schema=" + id.schema() + " bucket=" + bucket
+            + " names=" + (saved.names() == null ? 0 : saved.names().size()));
       if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
          CACHE.requestResult(key, () -> load(context, key), ready);
       return new Snapshot(product, id.databaseVersion(), bucket, saved.names() == null ? List.of() : saved.names(),

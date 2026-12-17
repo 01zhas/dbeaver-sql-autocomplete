@@ -35,7 +35,9 @@ final class CompletionCache<K> implements AutoCloseable {
    private final LongSupplier clock;
    private boolean closed;
    /** Told, outside the lock, of every answer a server gave (never of a seed); null: nobody listens. */
-   volatile java.util.function.BiConsumer<K, List<String>> loadedListener;
+   volatile Loaded3<K> loadedListener;
+
+   interface Loaded3<K> { void accept(K key, List<String> names, long millis); }
 
    CompletionCache(int maxEntries, int queueSize, LongSupplier clock) {
       this(maxEntries, queueSize, clock, key -> "", name -> null);
@@ -242,7 +244,7 @@ final class CompletionCache<K> implements AutoCloseable {
       }
       var listener = loadedListener;
       if (listener != null && remote && !partial && loadedNames != null) {
-         try { listener.accept(key, loadedNames); } catch (RuntimeException ignored) { /* persistence is optional */ }
+         try { listener.accept(key, loadedNames, TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - start)); } catch (RuntimeException ignored) { /* persistence is optional */ }
       }
       for (Runnable waiter : waiters) waiter.run();
    }
