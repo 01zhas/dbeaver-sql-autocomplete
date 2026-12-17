@@ -89,7 +89,7 @@ public final class LookupCacheTest {
          await(done);
          var longer = new SqlCompletionContext.Target(null, null, "po", null);
          var result = m.cached(scope, longer);
-         check(result.complete() && result.names().equals(List.of("post")), "complete prefix not reused");
+         check(!result.complete() && result.names().equals(List.of("post")), "short-prefix hints must allow case discovery");
          check(!m.cached(scope, new SqlCompletionContext.Target(null, null, "pz", null)).complete(), "case-sensitive miss treated as proof");
          m.clear("multi");
          check(m.cached(scope, target).names().isEmpty(), "DDL did not clear hints and live pages");

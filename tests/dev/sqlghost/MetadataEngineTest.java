@@ -65,6 +65,7 @@ public class MetadataEngineTest {
    public static void main(String[] args) throws Exception {
       releaseDropsColumns();
       newScriptSharesMetadata();
+      mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
       queue();
@@ -73,6 +74,24 @@ public class MetadataEngineTest {
       columnReads();
       profile();
       System.out.println("Local-first metadata engine scenarios passed; requests " + JdbcNames.requests());
+   }
+
+   private static void mixedCasePrefix() throws Exception {
+      try (var metadata = new MetadataSuggestions()) {
+         var scope = new MetadataSuggestions.Scope("ds", 1, null, null);
+         var driver = server(0, "payment", "PAYROLL");
+         var first = new CountDownLatch(1);
+         load(metadata, "ds", "p", driver, first);
+         await(first);
+         var hints = metadata.cached(scope, tables("PA"));
+         check(!hints.complete() && hints.names().contains("payment"), "p cannot prove all PA spellings: " + hints);
+         var next = new CountDownLatch(1);
+         metadata.cache.requestResult(new MetadataSuggestions.Lookup("ds", 1, null, null, null, null, "pa", false),
+            () -> JdbcNames.load(driver, null, null, tables("PA"), "pa"), next::countDown);
+         await(next);
+         check(metadata.cached(scope, tables("PA")).names().stream().anyMatch(n -> n.contains("PAYROLL")),
+            "upper-case match hidden by a shorter prefix");
+      }
    }
 
    private static void localFirst() throws Exception {

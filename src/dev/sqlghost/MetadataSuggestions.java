@@ -451,15 +451,11 @@ final class MetadataSuggestions implements AutoCloseable {
                scope.schema(), var3.relation(), var3.schema(), var17, quoted);
             var snapshot = snapshot(var18, var5);
             List<String> var19 = snapshot.names();
-            if (var19 == null && var3.tableSearch() && !quoted && var16 == 2) {
-               var matching = shorterPrefix(var18);
-               if (!matching.isEmpty())
-                  return new Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, true);
-            }
             if (var3.tableSearch()) trace(var19 == null ? "miss" : snapshot.refresh() ? "stale" : "hit", var18, var19 == null ? 0 : var19.size());
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (var19 == null) {
+               // A shorter prefix can miss other case patterns on case-sensitive drivers. Keep the live refresh.
                List<String> known = quoted ? List.of()
                   : known(scope, var3.relation(), var3.schema(), typed, false, null);
                return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(known, var10, var4), known, refresh);
@@ -489,14 +485,6 @@ final class MetadataSuggestions implements AutoCloseable {
       }
    }
 
-   /** Reuse a complete one-character page. A miss may still match a different case on the server. */
-   private List<String> shorterPrefix(Lookup key) {
-      var page = cache.snapshot(new Lookup(key.connection(), key.context(), key.catalog(), key.schema(), null,
-         key.explicitSchema(), key.bucket().substring(0, 1), false));
-      return !page.complete() ? List.of()
-         : page.names().stream().filter(name -> plain(name).startsWith(key.bucket())).toList();
-   }
-
    /** Names spelled in the identifier quote being typed; unchanged when none is. */
    private static List<String> quoted(List<String> names, char quote) {
       return quote == 0 ? names : names.stream().map(name -> SqlCompletionContext.quote(name, quote)).toList();
@@ -512,10 +500,6 @@ final class MetadataSuggestions implements AutoCloseable {
          var all = cache.snapshot(new Lookup(key.connection(), key.context(), key.catalog(), key.schema(), key.relation(),
             key.explicitSchema(), "", false));
          boolean contains = key.bucket().startsWith(JdbcNames.CONTAINS);
-         if (!all.complete() && !contains && key.relation() == null && key.bucket().length() == 2) {
-            var matching = shorterPrefix(key);
-            if (!matching.isEmpty()) return new CompletionCache.Loaded(matching, true, false, false);
-         }
          if (all.complete()) {
             String typed = contains ? key.bucket().substring(JdbcNames.CONTAINS.length()) : key.bucket();
             return new CompletionCache.Loaded(all.names().stream()

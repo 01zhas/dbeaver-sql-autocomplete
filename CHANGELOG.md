@@ -2,7 +2,7 @@
 
 ## 4.0.2 — 2026-12-17
 
-Plug-in version `4.0.2.v202612170940`.
+Plug-in version `4.0.2.v202612170945`.
 
 - Closing an editor no longer deletes the datasource's saved lookups. Background reads preserve newer answers and respect invalidation. Empty answers no longer corrupt the file. Stored suggestions remain provisional until checked.
 - Explicit completion skips the typing delay. Prefix searches skip unrelated pages. Slow operations appear under `SQL Ghost latency` in the workspace log. See [diagnostics](DIAGNOSTICS-WINDOWS.md).
