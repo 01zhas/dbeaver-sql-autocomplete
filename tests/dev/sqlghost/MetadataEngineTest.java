@@ -259,7 +259,11 @@ public class MetadataEngineTest {
          check(second.cached(scope, tables("pa")).names().isEmpty(), "nothing before the saved names are read");
          second.seed(new MetadataSuggestions.Scope("other", 9, null, null));
          check(second.cached(scope, tables("pa")).names().isEmpty(), "another datasource's seed filled this one");
-         second.seed(scope);
+         second.seed(scope); // first call only starts the background read
+         for (int wait = 0; wait < 200 && second.cached(scope, tables("pa")).names().isEmpty(); wait++) {
+            Thread.sleep(25);
+            second.seed(scope);
+         }
          var names = second.cached(scope, tables("pa")).names();
          check(names.contains("payment") && names.contains("pay_item"), "saved names after a restart: " + names);
          check(!second.cached(scope, tables("pa")).complete(), "saved names must not read as complete");

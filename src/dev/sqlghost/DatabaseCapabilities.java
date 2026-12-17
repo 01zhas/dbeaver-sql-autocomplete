@@ -237,7 +237,9 @@ final class DatabaseCapabilities {
       var saved = store;
       if (saved == null) return;
       var id = key.identity();
-      for (var entry : saved.read(id.connectionId()))
+      var entries = saved.readLoaded(id.connectionId());
+      if (entries == null) return; // being read in the background; asked again on the next lookup
+      for (var entry : entries)
          if (entry.bucket().equals(SAVED + key.bucket()) && java.util.Objects.equals(entry.catalog(), id.catalog())
                && java.util.Objects.equals(entry.schema(), id.schema())
                && (id.databaseProduct() + "|" + id.databaseVersion()).equals(entry.explicitText())) CACHE.seed(key, entry.names());

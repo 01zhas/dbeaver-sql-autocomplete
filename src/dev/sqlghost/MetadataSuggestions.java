@@ -63,9 +63,11 @@ final class MetadataSuggestions implements AutoCloseable {
    /** Saved answers of an earlier session fill an empty cache once per scope: stale, so they are asked for again. */
    void seed(Scope scope) {
       var saved = store;
-      if (saved == null || !seeded.add(scope)) return;
+      if (saved == null || seeded.contains(scope)) return;
+      var entries = saved.readLoaded(scope.connection());
+      if (entries == null || !seeded.add(scope)) return; // being read in the background; tried again on the next lookup
       int count = 0;
-      for (var entry : saved.read(scope.connection())) {
+      for (var entry : entries) {
          if (entry.bucket().startsWith("\u0003")) continue; // function catalog, see DatabaseCapabilities
          if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
          var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
