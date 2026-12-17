@@ -252,6 +252,10 @@ public class MetadataEngineTest {
          first.cache.requestResult(new MetadataSuggestions.Lookup("ds", 7, null, null, null, null, "pa", false),
             () -> JdbcNames.load(server(0, "payment", "pay_item"), null, null, tables("pa"), "pa"), done::countDown);
          await(done);
+         first.contextClosed("ds", 42);
+         check(first.cached(scope, tables("pa")).names().contains("payment"), "closing a script evicted the shared lookup");
+         first.contextClosed("ds", 7);
+         first.store.put("ds", new LookupStore.Entry(null, null, null, false, "zz", List.of()));
          first.store.close();
       }
       try (var second = new MetadataSuggestions()) {
@@ -274,6 +278,7 @@ public class MetadataEngineTest {
       }
       try (var third = new MetadataSuggestions()) {
          third.store = new LookupStore(dir);
+         check(third.store.read("ds").isEmpty(), "structure change must delete disk cache");
          third.seed(scope);
          check(third.cached(scope, tables("pa")).names().isEmpty(), "names kept after the datasource changed");
          third.store.close();

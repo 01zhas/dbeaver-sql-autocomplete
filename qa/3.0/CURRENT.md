@@ -1,5 +1,6 @@
 # Current checkpoint (2026-12-07)
 
+- 2026-12-17 lookup persistence (#214 follow-up). Closing a context keeps shared and disk hints. MetadataEngineTest passed on 4.0.1.v202612170900. Both standalone and Platypus P2 installed on disposable CE 26.2.4. Windows field verification pending.
 - Branches: `main` (stable), `develop` (renamed from `dev/3.0.0` on 2026-12-05), `gh-pages`; temporary issue branches only (AGENTS.md "Branches"). Verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/develop`.
 - **Stable: SQL Ghost Text 4.0.0** (2026-12-11, tag on `main` 10b5f42, owner one-time exception from Codex review, [evidence](evidence/release-4.0.0.md)). Not included: PR #198 (shipped only in 4.0.0-beta.6.1; needed before the next stable to avoid losing the keyword case setting). Older entries below are history.
 - **2026-12-14 Search Everywhere (#209) + catalog snapshot (#208):** inside SGT, flat classes `Search*.java`, snapshots in `<state>/catalog/`. Root cause of "metadata not kept across restarts": persistence only for PostgreSQL, table names admitted by use (see #208). Completion on the snapshot for other dialects is open under #158. Checked in DBeaver 26.2.4/SQLite under Xvfb; STANDARD not run yet.

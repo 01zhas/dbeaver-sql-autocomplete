@@ -38,7 +38,14 @@ final class LookupStore implements AutoCloseable {
    });
    private boolean flushScheduled, closed;
 
+   private final java.util.function.BiConsumer<String, Throwable> warn;
+
    LookupStore(Path directory) {
+      this(directory, (message, error) -> System.getLogger("SQL Ghost").log(System.Logger.Level.WARNING, message, error));
+   }
+
+   LookupStore(Path directory, java.util.function.BiConsumer<String, Throwable> warn) {
+      this.warn = warn;
       this.directory = directory;
    }
 
@@ -46,7 +53,8 @@ final class LookupStore implements AutoCloseable {
       if (closed || connection == null) return;
       var entries = entries(connection);
       entries.remove(entry.id());
-      entries.put(entry.id(), entry);
+      // A successful empty result retires its prior hint. A row without names is invalid in v1.
+      if (!entry.names().isEmpty()) entries.put(entry.id(), entry);
       while (entries.size() > MAX_ENTRIES) entries.remove(entries.keySet().iterator().next());
       dirty.put(connection, true);
       if (!flushScheduled) {
@@ -103,6 +111,14 @@ final class LookupStore implements AutoCloseable {
    }
 
    private void flush() {
+      try {
+         flushDirty();
+      } catch (RuntimeException failure) {
+         warn.accept("SQL Ghost cache flush failed", failure);
+      }
+   }
+
+   private void flushDirty() {
       Map<String, List<Entry>> writes = new LinkedHashMap<>();
       synchronized (this) {
          flushScheduled = false;
@@ -112,8 +128,11 @@ final class LookupStore implements AutoCloseable {
       for (var write : writes.entrySet()) {
          try {
             save(file(write.getKey()), write.getKey(), write.getValue());
-         } catch (IOException | RuntimeException ignored) {
-            // Optional: the lists are asked for again.
+         } catch (IOException | RuntimeException failure) {
+            synchronized (this) {
+               dirty.put(write.getKey(), true); // retry with the next batch or on close
+            }
+            warn.accept("SQL Ghost cache save failed datasource=" + write.getKey(), failure);
          }
       }
    }
@@ -133,7 +152,11 @@ final class LookupStore implements AutoCloseable {
       }
       Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
       Files.write(tmp, out.toString().getBytes(StandardCharsets.UTF_8));
-      Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      try {
+         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
    }
 
    static List<Entry> load(Path file, String connection) {
@@ -145,6 +168,7 @@ final class LookupStore implements AutoCloseable {
          if (head.length != 2 || !head[0].equals("v1") || !unesc(head[1]).equals(connection)) return List.of();
          for (int i = 1; i < lines.size() && out.size() < MAX_ENTRIES; i++) {
             String[] f = lines.get(i).split("\t", -1);
+            if (f.length == 5) continue; // old empty answer: preserve other buckets
             if (f.length < 6) return List.of();
             var names = new ArrayList<String>();
             for (int n = 5; n < f.length && names.size() < CompletionCache.MAX_NAMES; n++) names.add(unesc(f[n]));

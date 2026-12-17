@@ -49,8 +49,8 @@ public final class HistoryCapture implements BundleActivator {
             var source = context.getDataSource();
             if (source != null) {
                String connection = source.getContainer().getId();
-               METADATA.clear(connection);
-               DatabaseCapabilities.invalidate(connection);
+               METADATA.contextClosed(connection, context.getContextId());
+               DatabaseCapabilities.contextClosed(connection, context.getContextId());
                GRAPH.invalidate(connection);
             }
             CompletionSession.knowledgeChanged();
@@ -130,7 +130,7 @@ public final class HistoryCapture implements BundleActivator {
          METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
             MetadataBudget.production(), System::currentTimeMillis);
          METADATA_INDEX.livePagesChanged = METADATA::clear;
-         METADATA.store = new LookupStore(state.resolve("lookups"));
+         METADATA.store = new LookupStore(state.resolve("lookups"), this.log::warn);
          DatabaseCapabilities.store = METADATA.store;
          MetadataSuggestions.trace = this.log::info;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));

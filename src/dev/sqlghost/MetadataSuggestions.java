@@ -41,6 +41,7 @@ final class MetadataSuggestions implements AutoCloseable {
          saved.put(key.connection(), new LookupStore.Entry(key.catalog(), key.schema(),
             key.explicitSchema() == null ? null : key.explicitSchema().text(), key.explicitSchema() != null && key.explicitSchema().quoted(),
             key.bucket(), names));
+         trace("put", key, names.size());
       };
    }
 
@@ -810,6 +811,14 @@ final class MetadataSuggestions implements AutoCloseable {
    /** Saved-name results of one datasource are stale (an admission, opt-in change or reset). */
    void clearSaved(String datasource) {
       savedNames.keySet().removeIf(key -> key.datasource().equals(datasource));
+   }
+
+   void contextClosed(String connection, long context) {
+      // Closing a script or shutting down is not a catalog change. Keep the shared source and disk hints.
+      warmed.keySet().removeIf(key -> key.context() == context && java.util.Objects.equals(key.connection(), connection));
+      cache.invalidate(key -> key.context() == context && java.util.Objects.equals(key.connection(), connection));
+      seeded.removeIf(key -> key.context() == context && java.util.Objects.equals(key.connection(), connection));
+      joins.invalidate(key -> key.context() == context && java.util.Objects.equals(key.connection(), connection));
    }
 
    void clear(String connection) {

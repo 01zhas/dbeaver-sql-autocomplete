@@ -279,6 +279,10 @@ final class DatabaseCapabilities {
          dialectFunctions, saved.complete());
    }
 
+   static void contextClosed(String connection, long context) {
+      CACHE.invalidate(key -> key.contextId() == context && key.identity().connectionId().equals(connection));
+   }
+
    static void invalidate(String connection) { CACHE.invalidate(key -> key.identity().connectionId().equals(connection)); }
    static void close() { CACHE.close(); }
 

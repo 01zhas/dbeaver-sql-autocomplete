@@ -602,3 +602,7 @@ The owner manually tested candidate `accept1` and authorized the stable release.
 - **Issues:** 11 closed; 19 moved to `post-3.0.0`.
 
 **Lesson:** the acceptance candidate's qualifier `v202612041500-accept1` used a non-UTC time, so it sorts above the honest 3.0.0 qualifier. It was never published. INSTALL.md says to uninstall it before installing 3.0.0. Future candidates must use the UTC build time, as RELEASING.md requires.
+
+### 2026-12-17 Lookup persistence
+
+MetadataEngineTest reproduced shared eviction on script close before the fix and passed afterward. Verified the installed JAR across two JVMs with a forced save failure, retry on close and stale seed under a new source ID. Full Platypus and standalone installs have matching bundle SHA-256 b729434f0ea9086375716370175f86a7261c43f9d81df8e3632ce0f02833feee. No stable release.
