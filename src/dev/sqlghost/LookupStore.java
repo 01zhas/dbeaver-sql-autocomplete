@@ -216,7 +216,7 @@ final class LookupStore implements AutoCloseable {
             synchronized (this) {
                dirty.add(write.getKey()); // retry with the next batch or on close
             }
-            warn.accept("SQL Ghost cache save failed datasource=" + write.getKey(), failure);
+            warn.accept("SQL Ghost cache save failed db=" + Integer.toHexString(write.getKey().hashCode()), failure);
          }
       }
    }

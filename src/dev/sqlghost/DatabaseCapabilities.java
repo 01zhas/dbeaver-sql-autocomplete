@@ -272,12 +272,11 @@ final class DatabaseCapabilities {
       }
       String outcome = saved.names() == null ? "miss" : saved.refresh() ? "stale" : "hit";
       if (TRACED.size() < 200 && TRACED.add(outcome + id.connectionId() + key.contextId() + bucket))
-         MetadataSuggestions.say("SQL Ghost cache " + outcome + " (functions) datasource=" + id.connectionId() + " source=" + key.contextId()
-            + " product=" + product + " catalog=" + id.catalog() + " schema=" + id.schema() + " bucket=" + bucket
-            + " names=" + (saved.names() == null ? 0 : saved.names().size()));
+         MetadataSuggestions.say("SQL Ghost cache " + outcome + " (functions) db=" + Integer.toHexString(connection.hashCode())
+            + " key=" + Integer.toHexString(key.hashCode()) + " names=" + (saved.names() == null ? 0 : saved.names().size()));
       if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
          CACHE.requestResult(key, () -> load(context, key), ready);
-      return new Snapshot(product, id.databaseVersion(), bucket, saved.names() == null ? List.of() : saved.names(),
+      return new Snapshot(product, id.databaseVersion(), bucket, saved.saved() || saved.names() == null ? List.of() : saved.names(),
          dialectFunctions, saved.complete());
    }
 

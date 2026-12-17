@@ -30,13 +30,23 @@ final class SearchUsage {
    /** Dotted relation names a statement refers to, as typed (quotes stripped), without CTE names. Pure. */
    static List<String> relations(String sql) {
       if (sql == null) return List.of();
-      String text = sql.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*", " ");
+      // Use the editor lexer to exclude comments, strings and dollar-quoted bodies.
+      var tokens = SqlCompletionContext.TOKEN.matcher(sql);
+      var masked = new StringBuilder(sql);
+      var words = new java.util.BitSet();
+      while (tokens.find()) {
+         if (tokens.group("ignored") != null)
+            for (int i = tokens.start(); i < tokens.end(); i++) masked.setCharAt(i, ' ');
+         else if (tokens.group("word") != null) words.set(tokens.start());
+      }
+      String text = masked.toString();
       Set<String> ctes = new LinkedHashSet<>();
       Matcher c = CTE.matcher(text);
       while (c.find()) ctes.add(unquote(c.group(1)).toLowerCase(Locale.ROOT));
       Set<String> out = new LinkedHashSet<>();
       Matcher m = RELATION.matcher(text);
       while (m.find()) {
+         if (!words.get(m.start())) continue;
          String dotted = m.group(1).replaceAll("\\s*\\.\\s*", ".");
          List<String> parts = new ArrayList<>();
          Matcher p = Pattern.compile(ID).matcher(dotted);

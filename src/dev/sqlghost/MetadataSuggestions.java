@@ -61,9 +61,8 @@ final class MetadataSuggestions implements AutoCloseable {
    private void trace(String outcome, Lookup key, int names) {
       var sink = trace;
       if (sink == null || traced.size() >= 400 || !traced.add(new TraceEvent(outcome, key, names))) return;
-      String line = "SQL Ghost cache " + outcome + " datasource=" + key.connection() + " source=" + key.context() + " catalog=" + key.catalog()
-         + " schema=" + key.schema() + " relation=" + (key.relation() == null ? null : key.relation().table().text()) + " explicit=" + (key.explicitSchema() == null ? null : key.explicitSchema().text())
-         + " bucket=" + key.bucket().replace("\u0001", "<contains>").replace("\u0002", "<schemas>") + " names=" + names;
+      String line = "SQL Ghost cache " + outcome + " db=" + Integer.toHexString(key.connection().hashCode())
+         + " key=" + Integer.toHexString(key.hashCode()) + " names=" + names;
       sink.accept(line);
    }
 
@@ -92,8 +91,8 @@ final class MetadataSuggestions implements AutoCloseable {
          }
       }
       var sink = trace;
-      if (sink != null) sink.accept("SQL Ghost cache seeded datasource=" + scope.connection() + " source=" + scope.context()
-         + " catalog=" + scope.catalog() + " schema=" + scope.schema() + " entries=" + count);
+      if (sink != null) sink.accept("SQL Ghost cache seeded db=" + Integer.toHexString(scope.connection().hashCode())
+         + " scope=" + Integer.toHexString(scope.hashCode()) + " entries=" + count);
    }
 
    /** A different editor may have warmed a bucket since this scope was seeded, or the LRU evicted it. */
@@ -305,7 +304,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (names.isEmpty()) return catalog;
          List<String> merged = new java.util.ArrayList<>(names);
          for (String name : catalog.names()) if (merged.stream().noneMatch(name::equalsIgnoreCase)) merged.add(name);
-         return new Result(JdbcNames.suffixes(merged, target.prefix(), exact), merged, catalog.loadIfNeeded(), catalog.complete());
+         return new Result(JdbcNames.suffixes(merged, target.prefix(), exact), merged, catalog.loadIfNeeded(), catalog.complete(), catalog.saved());
       }
       var relation = target.relation();
       if (relation.catalog() != null) return catalog;
@@ -343,7 +342,7 @@ final class MetadataSuggestions implements AutoCloseable {
          List<String> known = snapshot.complete() ? List.of() : known(scope, null, target.schema(), typed, true, null);
          Runnable refresh = snapshot.refresh() && profile(connection).permits(!known.isEmpty() || snapshot.names() != null && !snapshot.names().isEmpty())
             ? () -> cache.requestResult(lookup, () -> fromListing(new Request(lookup, context, target)), ready, true) : null;
-         if (snapshot.names() == null) return new Result(List.of(), known, refresh);
+         if (snapshot.names() == null || snapshot.saved()) return new Result(List.of(), known, refresh);
          if (snapshot.complete() || fragment.length() == Math.min(typed.length(), 32))
             return new Result(List.of(), java.util.stream.Stream.concat(
                   snapshot.names().stream().filter(name -> name.toLowerCase(java.util.Locale.ROOT).contains(typed)), known.stream())
@@ -393,7 +392,7 @@ final class MetadataSuggestions implements AutoCloseable {
       List<String> names = snapshot.names();
       trace((names == null ? "miss" : snapshot.refresh() ? "stale" : "hit") + " (schemas)", lookup, names == null ? 0 : names.size());
       Runnable refresh = discover && snapshot.refresh() && profile(connection).permits(names != null && !names.isEmpty()) ? () -> cache.requestResult(lookup, () -> load(new Request(lookup, context, target)), ready, true) : null;
-      if (names == null) return new Result(List.of(), List.of(), refresh);
+      if (names == null || snapshot.saved()) return new Result(List.of(), List.of(), refresh);
       boolean complete = snapshot.complete();
       if (!complete && typed.length() >= 3) {
          String fragment = typed.substring(0, Math.min(typed.length(), 32)).toLowerCase(Locale.ROOT);
@@ -401,7 +400,7 @@ final class MetadataSuggestions implements AutoCloseable {
             var refined = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(),
                null, null, JdbcNames.SCHEMAS + bucket, false);
             var page = snapshot(refined, ready);
-            if (page.names() != null) {
+            if (!page.saved() && page.names() != null) {
                var merged = new java.util.LinkedHashSet<>(page.names());
                merged.addAll(snapshot.names());
                names = List.copyOf(merged);
@@ -454,6 +453,12 @@ final class MetadataSuggestions implements AutoCloseable {
             if (var3.tableSearch()) trace(var19 == null ? "miss" : snapshot.refresh() ? "stale" : "hit", var18, var19 == null ? 0 : var19.size());
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
+            if (snapshot.saved()) {
+               var live = quoted ? List.<String>of() : known(scope, var3.relation(), var3.schema(), typed, false, var18);
+               var hints = !quoted && var3.tableSearch() ? var19.stream()
+                  .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(typed)).toList() : List.<String>of();
+               return new Result(var2 == null ? List.of() : JdbcNames.suffixes(live, var10, var4), live, refresh, false, hints);
+            }
             if (var19 == null) {
                // A shorter prefix can miss other case patterns on case-sensitive drivers. Keep the live refresh.
                List<String> known = quoted ? List.of()
@@ -882,7 +887,10 @@ final class MetadataSuggestions implements AutoCloseable {
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
    }
 
-   record Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded, boolean complete) {
+   record Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded, boolean complete, List<String> saved) {
+      Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded, boolean complete) {
+         this(suffixes, names, loadIfNeeded, complete, List.of());
+      }
       Result(List<String> suffixes, List<String> names, Runnable loadIfNeeded) {
          this(suffixes, names, loadIfNeeded, false);
       }

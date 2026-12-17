@@ -65,6 +65,9 @@ public class SearchEverywhereTest {
       assertEquals("db:a", ix.removeKey("db/fresh"));
       assertEquals(SearchIndex.MAX_PER_SOURCE - 1, ix.size("db:a"));
       assertTrue(ix.removeKey("db/fresh") == null);
+      ix.replace("db:a", List.of(obj("a", "db"), obj("b", "db"), obj("c", "db")));
+      assertEquals("db:a", ix.removeKey("db/b"));
+      assertEquals(2, ix.size("db:a"));
    }
 
    static void unusedExpiresFrequentUseStaysLonger() throws Exception {
@@ -181,6 +184,8 @@ public class SearchEverywhereTest {
       assertEquals(java.util.List.of("db.sch.t2"), SearchUsage.relations("update db.sch.t2 set a=1"));
       assertTrue(SearchUsage.relations("select * from (select 1) q").isEmpty());
       assertTrue(SearchUsage.relations(null).isEmpty());
+      assertEquals(List.of("orders"), SearchUsage.relations("SELECT 'from secret', 'x'' join secret', $tag$from hidden$tag$ FROM orders"));
+      assertTrue(SearchUsage.relations("SELECT 'from confidential_value'").isEmpty());
    }
 
    public static void main(String[] args) throws Exception {

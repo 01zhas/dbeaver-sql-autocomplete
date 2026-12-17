@@ -830,8 +830,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          in.schemasPending = schemas.loadIfNeeded() != null;
       }
       // #86 (ADR-001): saved table names of an opted-in connection; each is checked live before it is inserted.
-      if (list && target != null && target.tableSearch())
+      if (list && target != null && target.tableSearch()) {
          in.saved = HistoryCapture.METADATA.saved(context.connection(), execution, target, metadataReady);
+         if (names != null && !names.saved().isEmpty())
+            in.saved = java.util.stream.Stream.concat(names.saved().stream(), in.saved.stream()).distinct().toList();
+      }
       in.sources = columnSources;
       in.sourceNames = sourceMetadata.stream().map(MetadataSuggestions.Result::names).toList();
       in.sourcesPending = sourceMetadata.stream().anyMatch(result -> result.loadIfNeeded() != null);
