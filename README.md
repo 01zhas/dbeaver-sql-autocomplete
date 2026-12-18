@@ -210,3 +210,9 @@ No license is declared yet; see [LICENSE.md](LICENSE.md).
     <img src="https://api.star-history.com/svg?repos=01zhas/dbeaver-sql-autocomplete&amp;type=Date&amp;theme=light" alt="GitHub stars over time" width="560">
   </picture>
 </a>
+
+### SQL templates in Search Everywhere
+
+In an SQL editor press Ctrl+Shift+Alt+A or double Shift. Type `:` to list DBeaver SQL templates for that editor, including matching driver and provider templates. Type `:scount` and press Enter to insert the row-count template. Edit template definitions in DBeaver's SQL Templates preferences. Insertion uses DBeaver's own template editor support and does not run the statement.
+
+Type `@orders` to search objects. Matches from the active connection and schema receive extra weight. With code search enabled, opening a routine or expanding a table folder indexes names such as columns, parameters and local variables. No full DDL is saved by this index. Ambiguous escape syntax can skip indexing. Older code snapshots are ignored. Reopen definitions to populate the new index.

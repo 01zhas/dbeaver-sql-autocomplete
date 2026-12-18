@@ -57,6 +57,28 @@ final class SearchPopup {
    private final Map<String, IEditorReference> editors;
    private List<SearchIndex.Hit> hits = List.of();
    private boolean closing;
+   private final org.jkiss.dbeaver.ui.editors.sql.SQLEditor sql;
+   private final String datasource, schema;
+   private final Map<String, org.eclipse.jface.text.templates.Template> templates = new HashMap<>();
+   private String lastQuery;
+   private int generation;
+
+   private void addTemplates() {
+      var source = sql.getDataSourceContainer();
+      var driver = source == null ? null : source.getDriver();
+      var contexts = new java.util.HashSet<String>();
+      contexts.add(org.jkiss.dbeaver.ui.editors.sql.templates.SQLContextTypeBase.ID_SQL);
+      if (driver != null) {
+         contexts.add(org.jkiss.dbeaver.ui.editors.sql.templates.SQLContextTypeDriver.getTypeId(driver));
+         contexts.add(org.jkiss.dbeaver.ui.editors.sql.templates.SQLContextTypeProvider.getTypeId(driver.getProviderDescriptor().getId()));
+      }
+      for (var t : sql.getTemplatesPage().getTemplateStore().getTemplates()) {
+         if (!contexts.contains(t.getContextTypeId())) continue;
+         String key = t.getContextTypeId() + "/" + t.getName();
+         if (templates.putIfAbsent(key, t) == null)
+            live.add(new SearchItem(SearchItem.Kind.TEMPLATE, t.getName(), t.getDescription(), key));
+      }
+   }
 
    static boolean isOpen() {
       return current != null;
@@ -75,6 +97,16 @@ final class SearchPopup {
       // Live sources are read before the popup takes the focus: command handlers depend on the active part.
       this.editors = new HashMap<>();
       this.live = collectLive(win, editors);
+      var part = win.getActivePage() == null ? null : win.getActivePage().getActiveEditor();
+      sql = part instanceof org.jkiss.dbeaver.ui.editors.sql.SQLEditor editor ? editor : null;
+      datasource = sql == null || sql.getDataSourceContainer() == null ? null : sql.getDataSourceContainer().getId();
+      schema = sql == null ? "" : HistoryCapture.activeSchema(sql.getExecutionContext());
+      if (sql != null) {
+         try { addTemplates(); }
+         catch (RuntimeException | LinkageError unavailable) {
+            System.getLogger("SQL Ghost").log(System.Logger.Level.WARNING, "SQL template registry unavailable");
+         }
+      }
       Shell parent = win.getShell();
       shell = new Shell(parent, SWT.NO_TRIM | SWT.ON_TOP);
       Display d = shell.getDisplay();
@@ -89,7 +121,7 @@ final class SearchPopup {
       gl.verticalSpacing = 4;
       body.setLayout(gl);
       input = new Text(body, SWT.SEARCH | SWT.ICON_SEARCH);
-      input.setMessage("Search databases, scripts, editors, commands, settings   (@ db  / files  > commands  ? settings)");
+      input.setMessage("Search Everywhere   (: templates  @ database  / files  > commands  ? settings)");
       input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
       table = new Table(body, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL);
       GridData td = new GridData(SWT.FILL, SWT.FILL, true, true);
@@ -139,12 +171,14 @@ final class SearchPopup {
    }
 
    private void scheduleSearch() {
-      shell.getDisplay().timerExec(40, () -> { if (!shell.isDisposed()) search(); });
+      int tick = ++generation;
+      shell.getDisplay().timerExec(40, () -> { if (!shell.isDisposed() && tick == generation) search(); });
    }
 
    private void search() {
       long t = System.nanoTime();
-      hits = SearchState.INDEX.search(input.getText(), ROWS, SearchState.RECENTS.ranks(), live);
+      lastQuery = input.getText();
+      hits = SearchState.INDEX.search(lastQuery, ROWS, SearchState.RECENTS.ranks(), live, datasource, schema);
       table.setRedraw(false);
       table.removeAll();
       var dim = shell.getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
@@ -161,7 +195,7 @@ final class SearchPopup {
       int total = SearchState.INDEX.size() + live.size();
       status.setText(input.getText().isBlank() && hits.isEmpty()
             ? "Type to search · " + total + " names indexed · recent picks appear here"
-            : hits.size() + " shown of " + total + " names · " + ms + " ms · Enter open · Esc close");
+            : hits.size() + " shown of " + total + " names · " + ms + " ms · Enter open or insert · Esc close");
    }
 
    private void select(int i) {
@@ -171,6 +205,7 @@ final class SearchPopup {
    }
 
    private void activate() {
+      if (!input.getText().equals(lastQuery)) search();
       int i = table.getSelectionIndex();
       if (i < 0 || i >= hits.size()) return;
       SearchItem item = hits.get(i).item();
@@ -187,6 +222,15 @@ final class SearchPopup {
    private void run(SearchItem item) {
       try {
          switch (item.kind()) {
+            case TEMPLATE -> {
+               if (sql == null || window.getActivePage().getActiveEditor() != sql
+                     || !java.util.Objects.equals(datasource, sql.getDataSourceContainer() == null ? null : sql.getDataSourceContainer().getId())) return;
+               var viewer = sql.getTextViewer();
+               if (viewer == null || !viewer.isEditable() || viewer.getTextWidget().isDisposed()
+                     || !viewer.getTextWidget().getEditable() || viewer.getTextWidget().getBlockSelection()) return;
+               sql.setFocus();
+               sql.getTemplatesPage().insertTemplate(templates.get(item.key()), viewer.getDocument());
+            }
             case EDITOR -> { var ref = editors.get(item.key()); if (ref != null) window.getActivePage().activate(ref.getEditor(true)); }
             case SCRIPT -> {
                var f = SearchScriptIndexer.file(item.key());

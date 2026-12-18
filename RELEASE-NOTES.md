@@ -2,8 +2,9 @@
 
 ## 4.0.2
 
-Stable update for 4.0.1. Plug-in version `4.0.2.v202612172000`.
+Stable update for 4.0.1. Plug-in version `4.0.2.v202612180340`.
 
+- Search Everywhere supports `:` for SQL templates in the current editor and boosts active connection and schema matches. DDL indexing recognizes two-character fields and skips strings and comments. INSERT hints recognize bracketed identifiers.
 - Open another script on the same datasource to reuse cached metadata. Table, schema and function hints reload from disk after a restart while the server verifies them.
 - Search Everywhere, INSERT column hints and the Report issue action are included. Generated function names follow the keyword case setting.
 - Manual completion starts without waiting for the typing timer. For slow requests, look for `SQL Ghost latency` in the workspace log. See [diagnostics](DIAGNOSTICS-WINDOWS.md).

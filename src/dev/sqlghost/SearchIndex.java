@@ -92,6 +92,11 @@ public final class SearchIndex {
 
    /** Query syntax: an optional leading kind prefix (@ > / ?) narrows the kind; words are all required. */
    public List<Hit> search(String rawQuery, int limit, Map<String, Integer> recents, Collection<SearchItem> extra) {
+      return search(rawQuery, limit, recents, extra, null, "");
+   }
+
+   public List<Hit> search(String rawQuery, int limit, Map<String, Integer> recents, Collection<SearchItem> extra,
+         String datasource, String schema) {
       String q = rawQuery.strip();
       SearchItem.Kind only = null;
       if (!q.isEmpty()) {
@@ -106,8 +111,15 @@ public final class SearchIndex {
       String[] words = q.isEmpty() ? new String[0] : q.split("\\s+");
       Top top = new Top(limit);
       SearchItem.Kind scope = only;
-      for (SearchItem[] arr : sources.values()) scan(arr, words, scope, recents, top, boost);
-      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top, boost);
+      if (scope != SearchItem.Kind.TEMPLATE) {
+         for (var entry : sources.entrySet()) {
+            String id = entry.getKey();
+            boolean local = datasource != null && (id.equals("db:" + datasource) || id.equals("code:" + datasource)
+               || id.equals("used:" + datasource));
+            scan(entry.getValue(), words, scope, recents, top, boost, local, schema);
+         }
+      }
+      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top, boost, false, "");
       List<Hit> all = top.sorted();
       // Noise cut: when something matches well (substring class, about 1000+), loose subsequence matches (under 1/5) are dropped.
       if (!all.isEmpty() && words.length > 0) {
@@ -118,13 +130,13 @@ public final class SearchIndex {
    }
 
    private static void scan(SearchItem[] arr, String[] words, SearchItem.Kind only, Map<String, Integer> recents, Top top,
-         java.util.function.ToIntFunction<String> boost) {
+         java.util.function.ToIntFunction<String> boost, boolean local, String schema) {
       for (SearchItem it : arr) {
          if (only != null && !(it.kind() == only || (only == SearchItem.Kind.SCRIPT && it.kind() == SearchItem.Kind.EDITOR))) continue;
          int rank = recents.getOrDefault(it.id(), 0);
          int score = 0;
          if (words.length == 0) {
-            if (rank == 0) continue; // empty query: recents only
+            if (rank == 0 && only != SearchItem.Kind.TEMPLATE) continue; // empty query: recents only
          } else {
             for (String w : words) {
                int s = SearchFuzzy.score(w, it.name());
@@ -136,12 +148,16 @@ public final class SearchIndex {
             }
             if (score < 0) continue;
          }
+         if (local && words.length > 0 && score >= 900) {
+            score += 600;
+            if (schema != null && !schema.isBlank() && SearchFuzzy.substring(schema, it.detail()) >= 0) score += 180;
+         }
          top.offer(new Hit(it, score + rank * 6 + (rank > 0 ? 300 : 0) + weight(it.kind()) + (words.length == 0 ? 0 : boost.applyAsInt(it.id()))));
       }
    }
 
    private static int weight(SearchItem.Kind k) {
-      return switch (k) { case EDITOR -> 30; case SCRIPT -> 10; case COMMAND, SETTING -> 0; case OBJECT -> 5; };
+      return switch (k) { case EDITOR -> 30; case SCRIPT -> 10; case COMMAND, SETTING, TEMPLATE -> 0; case OBJECT -> 5; };
    }
 
    public record Hit(SearchItem item, int score) {}
