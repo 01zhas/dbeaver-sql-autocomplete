@@ -4,24 +4,24 @@
 <line x1="56" x2="704" y1="220.0" y2="220.0" stroke="#d0d7de" stroke-width="1"/>
 <text x="50" y="224.0" text-anchor="end" fill="#59636e">0</text>
 <line x1="56" x2="704" y1="173.5" y2="173.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="177.5" text-anchor="end" fill="#59636e">101</text>
+<text x="50" y="177.5" text-anchor="end" fill="#59636e">110</text>
 <line x1="56" x2="704" y1="127.0" y2="127.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="131.0" text-anchor="end" fill="#59636e">202</text>
+<text x="50" y="131.0" text-anchor="end" fill="#59636e">220</text>
 <line x1="56" x2="704" y1="80.5" y2="80.5" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="84.5" text-anchor="end" fill="#59636e">302</text>
+<text x="50" y="84.5" text-anchor="end" fill="#59636e">330</text>
 <line x1="56" x2="704" y1="34.0" y2="34.0" stroke="#d0d7de" stroke-width="1"/>
-<text x="50" y="38.0" text-anchor="end" fill="#59636e">403</text>
-<polyline points="56.0,187.7 177.5,155.4 233.4,120.3 291.8,75.1 348.5,60.3 405.1,43.2 455.4,40.5 507.7,38.6 564.5,36.3 626.7,34.9 660.7,34.9 704.0,34.0" fill="none" stroke="#0969da" stroke-width="2"/>
+<text x="50" y="38.0" text-anchor="end" fill="#59636e">440</text>
+<polyline points="56.0,190.4 168.3,160.8 220.0,128.7 273.9,87.3 326.4,73.7 378.7,58.1 425.2,55.6 473.5,53.9 526.0,51.8 583.6,50.5 615.0,50.5 655.0,49.6 704.0,34.0" fill="none" stroke="#0969da" stroke-width="2"/>
 <circle cx="704.0" cy="34.0" r="3" fill="#0969da"/>
-<polyline points="56.0,210.8 177.5,178.5 233.4,151.2 291.8,113.8 348.5,102.8 405.1,88.9 455.4,86.2 507.7,84.3 564.5,82.0 626.7,80.6 660.7,80.6 704.0,79.7" fill="none" stroke="#1a7f37" stroke-width="2"/>
-<circle cx="704.0" cy="79.7" r="3" fill="#1a7f37"/>
-<polyline points="56.0,196.9 177.5,196.9 233.4,189.1 291.8,181.2 348.5,177.5 405.1,174.3 455.4,174.3 507.7,174.3 564.5,174.3 626.7,174.3 660.7,174.3 704.0,174.3" fill="none" stroke="#9a6700" stroke-width="2"/>
-<circle cx="704.0" cy="174.3" r="3" fill="#9a6700"/>
+<polyline points="56.0,211.5 168.3,182.0 220.0,157.0 273.9,122.8 326.4,112.6 378.7,99.9 425.2,97.4 473.5,95.7 526.0,93.6 583.6,92.3 615.0,92.3 655.0,91.5 704.0,75.8" fill="none" stroke="#1a7f37" stroke-width="2"/>
+<circle cx="704.0" cy="75.8" r="3" fill="#1a7f37"/>
+<polyline points="56.0,198.9 168.3,198.9 220.0,191.7 273.9,184.5 326.4,181.1 378.7,178.2 425.2,178.2 473.5,178.2 526.0,178.2 583.6,178.2 615.0,178.2 655.0,178.2 704.0,178.2" fill="none" stroke="#9a6700" stroke-width="2"/>
+<circle cx="704.0" cy="178.2" r="3" fill="#9a6700"/>
 <rect x="404" y="10" width="10" height="10" fill="#0969da"/>
-<text x="418" y="19" fill="#1f2328">All 403</text>
+<text x="418" y="19" fill="#1f2328">All 440</text>
 <rect x="504" y="10" width="10" height="10" fill="#1a7f37"/>
-<text x="518" y="19" fill="#1f2328">Stable 304</text>
+<text x="518" y="19" fill="#1f2328">Stable 341</text>
 <rect x="604" y="10" width="10" height="10" fill="#9a6700"/>
 <text x="618" y="19" fill="#1f2328">Pre-release 99</text>
-<text x="56" y="248" fill="#59636e">Collected since 2026-12-05 · updated 2026-12-17 09:41 UTC</text>
+<text x="56" y="248" fill="#59636e">Collected since 2026-12-05 · updated 2026-12-18 09:29 UTC</text>
 </svg>
