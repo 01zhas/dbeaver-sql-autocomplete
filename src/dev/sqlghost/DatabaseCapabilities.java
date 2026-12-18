@@ -31,7 +31,8 @@ final class DatabaseCapabilities {
    private static final Set<String> WINDOW_ONLY = Set.of("row_number", "rank", "dense_rank", "ntile", "lag", "lead",
       "first_value", "last_value", "cume_dist", "percent_rank");
    private static final Set<String> UNCALLABLE_RESULTS = Set.of("internal", "trigger", "event_trigger");
-   private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime);
+   private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime,
+      key -> key.identity().connectionId(), ignored -> null);
    private static final String STARROCKS_DOCS = "https://docs.starrocks.io/docs/sql-reference/sql-functions/";
    private static final List<Descriptor> STARROCKS = starRocksPack();
    private static final String ORACLE_DOCS = "https://docs.oracle.com/en/database/oracle/oracle-database/";
@@ -217,6 +218,35 @@ final class DatabaseCapabilities {
       }
    }
 
+   private static final java.util.Set<String> TRACED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   /** Function lists of the last session (names only, stale): set by HistoryCapture, null in tests. */
+   static volatile LookupStore store;
+   private static final String SAVED = "\u0003";
+
+   static {
+      CACHE.operation = key -> "functions";
+      CACHE.publish = (key, rows) -> {
+         var saved = store;
+         if (saved == null || key.bucket().isEmpty()) return;
+         var id = key.identity();
+         saved.put(id.connectionId(), new LookupStore.Entry(id.catalog(), id.schema(), id.databaseProduct() + "|" + id.databaseVersion(),
+            false, SAVED + key.bucket(), rows));
+      };
+   }
+
+   private static void seed(Lookup key, Runnable ready) {
+      var saved = store;
+      if (saved == null) return;
+      var id = key.identity();
+      var storedKey = new LookupStore.Key(id.catalog(), id.schema(), id.databaseProduct() + "|" + id.databaseVersion(),
+         false, SAVED + key.bucket());
+      synchronized (CACHE) {
+         var entry = saved.find(id.connectionId(), storedKey, ready);
+         if (entry != null) CACHE.seed(key, entry.names());
+      }
+   }
+
    private DatabaseCapabilities() {}
 
    static Snapshot snapshot(String connection, DBCExecutionContext context, String dialect, List<String> dialectFunctions,
@@ -228,7 +258,7 @@ final class DatabaseCapabilities {
       var driver = source.getContainer() == null ? null : source.getContainer().getDriver();
       String driverId = driver == null ? "" : driver.getId();
       String product = product(info.getDatabaseProductName(), info.getDatabaseProductVersion(), driverId, dialect);
-      var defaults = context.getContextDefaults() == null ? null : context.getContextDefaults().getCachedDefault();
+      var defaults = MetadataSuggestions.cachedDefault(context);
       var id = new DatabaseIdentity(connection, product, info.getDatabaseProductVersion(), dialect, driverId,
          defaults == null ? null : defaults.catalogName(), defaults == null ? null : defaults.schemaName());
       if (prefix.length() < 2 || !NAME.matcher(prefix).matches())
@@ -236,10 +266,22 @@ final class DatabaseCapabilities {
       String bucket = prefix.substring(0, 2).toLowerCase(Locale.ROOT);
       var key = new Lookup(id, MetadataSuggestions.sourceId(context), bucket);
       var saved = CACHE.snapshot(key);
+      if (saved.names() == null) {
+         seed(key, ready);
+         saved = CACHE.snapshot(key);
+      }
+      String outcome = saved.names() == null ? "miss" : saved.refresh() ? "stale" : "hit";
+      if (TRACED.size() < 200 && TRACED.add(outcome + id.connectionId() + key.contextId() + bucket))
+         MetadataSuggestions.say("SQL Ghost cache " + outcome + " (functions) db=" + Integer.toHexString(connection.hashCode())
+            + " key=" + Integer.toHexString(key.hashCode()) + " names=" + (saved.names() == null ? 0 : saved.names().size()));
       if (saved.refresh() && List.of("starrocks", "postgresql", "mysql", "sqlite").contains(product))
          CACHE.requestResult(key, () -> load(context, key), ready);
-      return new Snapshot(product, id.databaseVersion(), bucket, saved.names() == null ? List.of() : saved.names(),
+      return new Snapshot(product, id.databaseVersion(), bucket, saved.saved() || saved.names() == null ? List.of() : saved.names(),
          dialectFunctions, saved.complete());
+   }
+
+   static void contextClosed(String connection, long context) {
+      CACHE.invalidate(key -> key.contextId() == context && key.identity().connectionId().equals(connection));
    }
 
    static void invalidate(String connection) { CACHE.invalidate(key -> key.identity().connectionId().equals(connection)); }
@@ -421,10 +463,14 @@ final class DatabaseCapabilities {
    }
 
    private static CompletionCache.Loaded loadOnce(DBCExecutionContext context, Lookup key) throws Exception {
-      if (!context.isConnected()) return new CompletionCache.Loaded(List.of(), false);
+      if (!context.isConnected()) throw new SQLException("not connected");
       var id = key.identity();
+      long opening = System.nanoTime();
       try (var session = context.openSession(new VoidProgressMonitor(), DBCExecutionPurpose.META, "SQL Ghost function catalog")) {
          if (!(session instanceof JDBCSession jdbc)) return new CompletionCache.Loaded(List.of(), false);
+         var timing = CompletionCache.timing();
+         long querying = System.nanoTime();
+         if (timing != null) timing.sessionNanos += querying - opening;
          var rows = new LinkedHashSet<String>();
          boolean visible = false;
          try {
@@ -443,6 +489,7 @@ final class DatabaseCapabilities {
                // Driver-provided lists are optional.
             }
          }
+         if (timing != null) timing.queryNanos += System.nanoTime() - querying;
          return new CompletionCache.Loaded(List.copyOf(rows), visible && rows.size() < CompletionCache.MAX_NAMES);
       }
    }

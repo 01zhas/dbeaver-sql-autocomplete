@@ -25,7 +25,15 @@ final class CompletionCache<K> implements AutoCloseable {
    /** A lookup still queued after this long is dropped, not sent: its caret is gone. */
    static final long QUEUE_DEADLINE = Duration.ofSeconds(10).toNanos();
    private static final ThreadLocal<java.util.function.BooleanSupplier> SUPERSEDED = new ThreadLocal<>();
+   private static final ThreadLocal<JdbcTiming> JDBC = new ThreadLocal<>();
+   static final class JdbcTiming {
+      long sessionNanos, queryNanos;
+   }
+   static JdbcTiming timing() { return JDBC.get(); }
+   Function<K, String> operation = key -> "lookup";
    private final Map<K, Entry> cached = new LinkedHashMap<>(16, 0.75F, true);
+   // Restoring another script's saved pages must never evict live answers from the active one.
+   private final Map<K, Entry> hints = new LinkedHashMap<>(16, 0.75F, true);
    private final Map<K, Pending> pending = new LinkedHashMap<>();
    private final Map<String, Lane> lanes = new java.util.HashMap<>();
    private final Function<K, String> lane;
@@ -34,6 +42,12 @@ final class CompletionCache<K> implements AutoCloseable {
    private final int maxEntries;
    private final LongSupplier clock;
    private boolean closed;
+   /** Memory-only write-through under the cache lock, so invalidation cannot race a late save. */
+   volatile java.util.function.BiConsumer<K, List<String>> publish;
+   /** Told, outside the lock, of every answer a server gave (never of a seed); null: nobody listens. */
+   volatile Loaded3<K> loadedListener;
+
+   interface Loaded3<K> { void accept(K key, List<String> names, long millis); }
 
    CompletionCache(int maxEntries, int queueSize, LongSupplier clock) {
       this(maxEntries, queueSize, clock, key -> "", name -> null);
@@ -94,6 +108,11 @@ final class CompletionCache<K> implements AutoCloseable {
       return check != null && check.getAsBoolean();
    }
 
+   private Entry entry(K key) {
+      Entry live = cached.get(key);
+      return live != null ? live : hints.get(key);
+   }
+
    synchronized List<String> lookup(K key) {
       Entry entry = cached.get(key);
       return entry == null ? null : entry.names();
@@ -103,18 +122,36 @@ final class CompletionCache<K> implements AutoCloseable {
    synchronized List<String> known(java.util.function.Predicate<K> sameScope, java.util.function.Predicate<String> matches) {
       var names = new LinkedHashSet<String>();
       long now = clock.getAsLong();
-      for (var entry : cached.entrySet()) { // entrySet, not get(): reading must not reorder the LRU
-         if (entry.getValue().names() == null || now - entry.getValue().loadedAt() >= MAX_TTL || !sameScope.test(entry.getKey())) continue;
-         for (String name : entry.getValue().names())
-            if (matches.test(name) && names.add(name) && names.size() == MAX_NAMES) return List.copyOf(names);
-      }
+      collect(cached, sameScope, matches, names, now);
+      // Disk hints have no live proof. Never mix them into verified prefix matches.
       return List.copyOf(names);
    }
 
+   private void collect(Map<K, Entry> pages, java.util.function.Predicate<K> sameScope,
+         java.util.function.Predicate<String> matches, Set<String> names, long now) {
+      for (var entry : pages.entrySet()) { // reading must not reorder the LRU
+         if (now - entry.getValue().loadedAt() >= MAX_TTL || !sameScope.test(entry.getKey())) continue;
+         for (String name : entry.getValue().names())
+            if (matches.test(name) && names.add(name) && names.size() == MAX_NAMES) return;
+      }
+   }
+
+   /**
+    * Names saved by an earlier session: usable at once, never complete, and asked for again by the next caller.
+    * An entry that already exists (a real answer) is kept.
+    */
+   synchronized boolean seed(K key, List<String> names) {
+      if (closed || names.isEmpty() || cached.containsKey(key) || hints.containsKey(key)) return false;
+      long now = clock.getAsLong();
+      hints.put(key, new Entry(List.copyOf(names), now, false, SUCCESS_TTL, now));
+      if (hints.size() > maxEntries) hints.remove(hints.keySet().iterator().next());
+      return true;
+   }
+
    synchronized Snapshot snapshot(K key) {
-      Entry entry = cached.get(key);
+      Entry entry = entry(key);
       boolean refresh = !closed && (entry == null || clock.getAsLong() - entry.refreshAfter() >= 0);
-      return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh);
+      return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh, hints.containsKey(key));
    }
 
    synchronized boolean needsRefresh(K key) {
@@ -161,10 +198,13 @@ final class CompletionCache<K> implements AutoCloseable {
                   // The oldest queued lookup makes room. Its waiters are not run: they would only ask again.
                   Runnable oldest = queue.pollLast();
                   pending.values().removeIf(other -> other.task() == oldest);
+                  if (oldest != null && LatencyLog.sink != null)
+                     LatencyLog.event("queue", LatencyLog.current(), name, 0, "outcome=displaced capacity=" + queueSize);
                }
                var expected = new LinkedHashSet<>(List.of(ready));
                var queuedAt = new AtomicLong(clock.getAsLong());
-               var task = new FutureTask<Void>(() -> load(key, load, expected, name, target, queuedAt), null);
+               long requestId = LatencyLog.current();
+               var task = new FutureTask<Void>(() -> load(key, load, expected, name, target, queuedAt, requestId), null);
                pending.put(key, new Pending(task, expected, queuedAt));
                if (!speculative) target.foreground().incrementAndGet();
                target.worker().execute(task);
@@ -175,9 +215,11 @@ final class CompletionCache<K> implements AutoCloseable {
       if (alreadyReady) ready.run();
    }
 
-   private void load(K key, LoadResult loader, Set<Runnable> expected, String name, Lane target, AtomicLong queuedAt) {
+   private void load(K key, LoadResult loader, Set<Runnable> expected, String name, Lane target, AtomicLong queuedAt, long requestId) {
       long start = clock.getAsLong();
-      if (start - queuedAt.get() >= QUEUE_DEADLINE) {
+      long queued = start - queuedAt.get();
+      if (queued >= QUEUE_DEADLINE) {
+         LatencyLog.event("queue", requestId, name, queued, "kind=" + operation.apply(key) + " outcome=expired");
          synchronized (this) {
             Pending waiting = pending.get(key);
             if (waiting != null && waiting.waiters() == expected) pending.remove(key);
@@ -190,6 +232,9 @@ final class CompletionCache<K> implements AutoCloseable {
       long seen = target.foreground().get();
       SUPERSEDED.set(() -> target.foreground().get() != seen);
       if (profile != null) profile.started();
+      var timing = new JdbcTiming();
+      JDBC.set(timing);
+      String failure = null;
       try {
          Loaded loaded = loader.get();
          List<String> result = loaded.names();
@@ -197,21 +242,25 @@ final class CompletionCache<K> implements AutoCloseable {
          complete = loaded.complete() && result.size() <= MAX_NAMES;
          partial = loaded.partial();
          remote = loaded.remote();
-      } catch (Exception ignored) {
-         // Keep the last successful result and retry later.
+      } catch (Exception error) {
+         failure = error.getClass().getSimpleName(); // no driver messages or SQL
       } finally {
+         JDBC.remove();
          SUPERSEDED.remove();
          // An answer from memory says nothing about the server.
          if (profile != null) profile.finished(remote ? clock.getAsLong() - start : 0, names != null, target.worker().getQueue().size());
       }
 
+      long loadedAtNanos = clock.getAsLong();
       List<Runnable> waiters;
+      List<String> loadedNames;
       synchronized (this) {
          Pending waiting = pending.get(key);
          if (closed || waiting == null || waiting.waiters() != expected) return;
          pending.remove(key);
 
          Entry previous = cached.get(key);
+         hints.remove(key);
          long soft = previous == null ? SUCCESS_TTL : previous.softTtl();
          if (names != null && !partial && previous != null && previous.complete() == complete && !previous.names().isEmpty())
             soft = adaptedTtl(soft, previous.names().equals(names));
@@ -219,12 +268,51 @@ final class CompletionCache<K> implements AutoCloseable {
          long ttl = names == null ? FAILURE_TTL : partial ? 0 : soft;
          long now = clock.getAsLong();
          long loadedAt = names != null || previous == null ? now : previous.loadedAt();
+         loadedNames = names;
+         if (partial) {
+            // A newer caret may interrupt a refresh before it finds any rows. Keep useful previous hints.
+            complete = false;
+            if (previous != null && !previous.names().isEmpty()) {
+               var merged = new LinkedHashSet<>(names);
+               for (var old : previous.names()) {
+                  if (merged.size() >= MAX_NAMES) break;
+                  merged.add(old);
+               }
+               names = List.copyOf(merged);
+            }
+         }
          if (names == null) names = previous == null ? List.of() : previous.names();
          cached.put(key, new Entry(names, now + ttl, complete, soft, loadedAt));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
          waiters = new ArrayList<>(waiting.waiters());
+         var sink = publish;
+         if (sink != null && remote && !partial && loadedNames != null) {
+            try { sink.accept(key, loadedNames); }
+            catch (RuntimeException error) {
+               System.getLogger("SQL Ghost").log(System.Logger.Level.WARNING, "SQL Ghost cache put failed", error);
+            }
+         }
       }
-      for (Runnable waiter : waiters) waiter.run();
+      long published = clock.getAsLong();
+      if (LatencyLog.slow(queued + published - start) || failure != null || partial) {
+         LatencyLog.event("metadata", requestId, name, queued + published - start,
+            "kind=" + operation.apply(key) + " key=" + Integer.toHexString(key.hashCode())
+            + " queueMs=" + LatencyLog.ms(queued) + " loadMs=" + LatencyLog.ms(loadedAtNanos - start)
+            + " sessionMs=" + LatencyLog.ms(timing.sessionNanos) + " jdbcMs=" + LatencyLog.ms(timing.queryNanos)
+            + " publishMs=" + LatencyLog.ms(published - loadedAtNanos)
+            + " waiters=" + waiters.size() + " names=" + names.size()
+            + " outcome=" + (failure != null ? failure : partial ? "partial" : remote ? "remote" : "memory"));
+      }
+      var listener = loadedListener;
+      if (listener != null && remote && !partial && loadedNames != null) {
+         try { listener.accept(key, loadedNames, TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - start)); } catch (RuntimeException ignored) { /* persistence is optional */ }
+      }
+      for (Runnable waiter : waiters) {
+         try { waiter.run(); }
+         catch (RuntimeException error) {
+            System.getLogger("SQL Ghost").log(System.Logger.Level.WARNING, "SQL Ghost metadata callback failed", error);
+         }
+      }
    }
 
    @Override
@@ -232,11 +320,13 @@ final class CompletionCache<K> implements AutoCloseable {
       closed = true;
       pending.clear();
       cached.clear();
+      hints.clear();
       lanes.values().forEach(each -> each.worker().shutdownNow());
    }
 
    synchronized void invalidate(java.util.function.Predicate<K> matches) {
       cached.keySet().removeIf(matches);
+      hints.keySet().removeIf(matches);
       pending.entrySet().removeIf(entry -> {
          if (!matches.test(entry.getKey())) return false;
          var task = entry.getValue().task();
@@ -247,14 +337,14 @@ final class CompletionCache<K> implements AutoCloseable {
    }
 
    synchronized Stats stats() {
-      return new Stats(cached.size(), pending.size(), lanes.values().stream().mapToInt(each -> each.worker().getQueue().size()).sum(),
+      return new Stats(cached.size() + hints.size(), pending.size(), lanes.values().stream().mapToInt(each -> each.worker().getQueue().size()).sum(),
          lanes.values().stream().mapToInt(each -> each.worker().getPoolSize()).sum());
    }
 
    record Stats(int entries, int pending, int queued, int threads) {}
    private record Pending(FutureTask<Void> task, Set<Runnable> waiters, AtomicLong queuedAt) {}
    private record Lane(ThreadPoolExecutor worker, AtomicLong foreground) {}
-   record Snapshot(List<String> names, boolean refresh, boolean complete) {}
+   record Snapshot(List<String> names, boolean refresh, boolean complete, boolean saved) {}
    /** {@code partial}: cut short for a newer lookup. {@code remote}: the server was asked. */
    record Loaded(List<String> names, boolean complete, boolean partial, boolean remote) {
       Loaded(List<String> names, boolean complete) {

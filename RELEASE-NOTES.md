@@ -1,5 +1,15 @@
 # Release Notes
 
+## 4.0.2
+
+Stable update for 4.0.1. Plug-in version `4.0.2.v202612180352`.
+
+- Search Everywhere supports `:` for SQL templates in the current editor and boosts active connection and schema matches. DDL indexing recognizes two-character fields and skips strings and comments. INSERT hints recognize bracketed identifiers.
+- Open another script on the same datasource to reuse cached metadata. Table, schema and function hints reload from disk after a restart while the server verifies them.
+- Search Everywhere, INSERT column hints and the Report issue action are included. Generated function names follow the keyword case setting.
+- Manual completion starts without waiting for the typing timer. For slow requests, look for `SQL Ghost latency` in the workspace log. See [diagnostics](DIAGNOSTICS-WINDOWS.md).
+- Cache diagnostics use opaque keys. Redact unrelated workspace messages before sharing logs. A live connection is still needed to validate saved results.
+
 ## 4.0.1
 
 Stable release. Plug-in version `4.0.1.v202612111540`. Updates 4.0.0, 3.3.0 and the 4.0.0 betas. Back up the DBeaver workspace first.
