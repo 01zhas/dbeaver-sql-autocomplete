@@ -1,11 +1,11 @@
 # SQL Ghost Text 4.0.2
 
-Stable package 4.0.2.v202612180345. The Standard and Portable profiles passed the asset checks in packaging/release.py. SHA-256 digests follow.
+Stable package 4.0.2.v202612180347. The Standard and Portable profiles passed the asset checks in packaging/release.py. SHA-256 digests follow.
 
 ```
-3b06a09cff40aecd1e1c0f93e10e8339f08415d43d754311ff8934730654448e  sql-ghost-text-4.0.2.zip
-ef192f064aba4386a2b875c83e9c5c2b32daa2f8067db85450a34c3efcfea9cd  sql-ghost-text-4.0.2-portable.zip
-f9fefb7a7996ec97798932f4406887ee6bf3ce64f011861ae95f844b3a85d823  dev.sqlghost.dbeaver_4.0.2.v202612180345.jar
+5f9e27d57fe9f6ecea9082200f9c49db6a094ecfd928600abd99d474772ba8f4  sql-ghost-text-4.0.2.zip
+b06bcbe54b9a93890ec6233cc67d1e7c3b16bde61359372ee2b10cf2cdfdba94  sql-ghost-text-4.0.2-portable.zip
+c2e45207bde51adc958e43e327eeb01f85e32616e210c71ee3c4a13480a79a92  dev.sqlghost.dbeaver_4.0.2.v202612180347.jar
 ```
 
 The release was built with JDK 21 and the pinned DBeaver CE 26.2.4 libraries. Review of the original 9216f49 implementation identified a case-sensitive lookup gap. The release removes both short-prefix shortcuts, leaving the fallback list provisional. A regression test using payment and PAYROLL failed before this correction and passed afterward. LookupCacheTest and MetadataEngineTest passed on the corrected Portable ZIP. The earlier build passed STANDARD, including 494 JUnit and 52 Python tests, the SWT editor and picker. With SQLite in the Linux workbench, the second script reused the first script's table results. A restart restored three names before live revalidation. The next script showed the three matches without another metadata load. Further verification belongs to the release PR and release notes.
@@ -21,3 +21,5 @@ Saved-name rows now take the SQL dialect from the active editor. SearchRankTest 
 The 0340 revision adds native DBeaver template insertion, active datasource ranking, short field names, and regressions for quoted comment markers and bracketed columns. The SearchEverywhereTest probe scanned 200,000 names in 54 ms on this machine.
 
 The 0340 Linux SQLite editor probe confirmed that double Shift and :scount insert the native template and offer actual table names. The 0345 follow-up limits double-quoted word extraction to PostgreSQL and Oracle DDL. Unknown dialects and SQLite skip ambiguous double-quoted values. Column names read directly from DBeaver remain searchable.
+
+0347 handles array literals independently of SQL Server bracket identifiers. Search assertion coverage passed in the first targeted run, whose 200k timing check failed at 610 ms during concurrent installation and packaging. Retest on the frozen JAR without competing local builds.

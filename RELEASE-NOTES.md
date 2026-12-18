@@ -2,7 +2,7 @@
 
 ## 4.0.2
 
-Stable update for 4.0.1. Plug-in version `4.0.2.v202612180345`.
+Stable update for 4.0.1. Plug-in version `4.0.2.v202612180347`.
 
 - Search Everywhere supports `:` for SQL templates in the current editor and boosts active connection and schema matches. DDL indexing recognizes two-character fields and skips strings and comments. INSERT hints recognize bracketed identifiers.
 - Open another script on the same datasource to reuse cached metadata. Table, schema and function hints reload from disk after a restart while the server verifies them.

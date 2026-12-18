@@ -34,6 +34,9 @@ public class SearchEverywhereTest {
          .contains("confidential_value"));
       assertTrue(SearchCode.words("CREATE VIEW v AS SELECT \"Customer Name\", \"payment-status\" FROM orders", "v", true)
          .containsAll(List.of("Customer", "Name", "payment", "status")));
+      String array = "CREATE VIEW sample AS SELECT ARRAY['confidential_value'] AS token";
+      assertFalse(SearchCode.words(array, "sample").contains("confidential_value"));
+      assertEquals(List.of("ARRAY", "token"), SearchCode.words(array, "sample", true));
       var names = SearchCode.words("CREATE VIEW sample AS SELECT '--' AS marker,\n 'confidential_value' AS token, id FROM orders", "sample");
       assertTrue(names.contains("id") && names.contains("token") && !names.contains("confidential_value"));
       assertFalse(SearchCode.words("SELECT $$secret_word$$, '/*' AS marker, 'secret_word' AS token", "").contains("secret_word"));

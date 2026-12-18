@@ -2,7 +2,7 @@
 
 ## 4.0.2 — 2026-12-17
 
-Plug-in version `4.0.2.v202612180345`.
+Plug-in version `4.0.2.v202612180347`.
 
 - Search Everywhere supports `:` for SQL templates in the current editor and boosts active connection and schema matches. DDL indexing recognizes two-character fields and skips strings and comments. INSERT hints recognize bracketed identifiers.
 - Closing an editor no longer deletes the datasource's saved lookups. Background reads preserve newer answers and respect invalidation. Empty answers no longer corrupt the file. Stored suggestions remain provisional until checked.

@@ -62,6 +62,12 @@ final class SearchCode {
    private static void collect(String sql, StringBuilder clean, boolean outer, boolean quotedIdentifiers) {
       if (sql == null || sql.indexOf((char) 92) >= 0 || sql.contains("q'") || sql.contains("Q'")
             || sql.indexOf('#') >= 0 || sql.indexOf("/*") != sql.lastIndexOf("/*")) return;
+      // In PostgreSQL brackets are array syntax. The shared lexer would otherwise consume
+      // the entire expression, including strings, as a single SQL Server identifier.
+      if (sql.indexOf('[') >= 0) {
+         if (!quotedIdentifiers) return;
+         sql = sql.replace('[', ' ').replace(']', ' ');
+      }
       Matcher tokens = SqlCompletionContext.TOKEN.matcher(sql);
       boolean routine = false;
       String previous = "";
@@ -80,7 +86,7 @@ final class SearchCode {
             if (token.equalsIgnoreCase("procedure") || token.equalsIgnoreCase("function")) routine = true;
             clean.append(token).append(' ');
          } else if (tokens.group("quoted") != null && token.length() > 2
-               && (quotedIdentifiers || token.charAt(0) != '"')) {
+               && (token.charAt(0) == '`' || quotedIdentifiers && token.charAt(0) == '"')) {
             // SQL strings can use double quotes in SQLite and MySQL. Only split known identifiers.
             clean.append(token, 1, token.length() - 1).append(' ');
          }
