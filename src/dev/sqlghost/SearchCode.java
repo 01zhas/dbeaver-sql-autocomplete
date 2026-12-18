@@ -38,10 +38,14 @@ final class SearchCode {
 
    /** Distinct words of a definition, in order of first appearance, without SQL keywords and the object's own name. */
    static List<String> words(String text, String ownName) {
+      return words(text, ownName, false);
+   }
+
+   static List<String> words(String text, String ownName, boolean quotedIdentifiers) {
       java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
       String own = ownName == null ? "" : ownName.replaceAll("\\(.*", "").toLowerCase(Locale.ROOT);
       StringBuilder clean = new StringBuilder();
-      collect(text, clean, true);
+      collect(text, clean, true, quotedIdentifiers);
       Matcher m = WORD.matcher(clean);
       var seen = new java.util.HashSet<String>();
       while (m.find() && out.size() < MAX_WORDS_PER_OBJECT) {
@@ -55,7 +59,7 @@ final class SearchCode {
 
    // Tokenize once, so a comment marker inside a string cannot expose the next literal.
    // Only enter a dollar-quoted body following AS in a routine, never a dollar-quoted value.
-   private static void collect(String sql, StringBuilder clean, boolean outer) {
+   private static void collect(String sql, StringBuilder clean, boolean outer, boolean quotedIdentifiers) {
       if (sql == null || sql.indexOf((char) 92) >= 0 || sql.contains("q'") || sql.contains("Q'")
             || sql.indexOf('#') >= 0 || sql.indexOf("/*") != sql.lastIndexOf("/*")) return;
       Matcher tokens = SqlCompletionContext.TOKEN.matcher(sql);
@@ -67,7 +71,7 @@ final class SearchCode {
             String tag = tokens.group("dollar");
             if (outer && routine && previous.equalsIgnoreCase("as") && tag != null
                   && token.length() >= 2 * tag.length() && token.endsWith(tag)) {
-               collect(token.substring(tag.length(), token.length() - tag.length()), clean, false);
+               collect(token.substring(tag.length(), token.length() - tag.length()), clean, false, quotedIdentifiers);
             }
             if (!token.startsWith("--") && !token.startsWith("/*")) previous = "";
             continue;
@@ -75,19 +79,20 @@ final class SearchCode {
          if (tokens.group("word") != null) {
             if (token.equalsIgnoreCase("procedure") || token.equalsIgnoreCase("function")) routine = true;
             clean.append(token).append(' ');
-         } else if (tokens.group("quoted") != null && token.length() > 2) {
-            String id = token.substring(1, token.length() - 1);
-            if (WORD.matcher(id).matches()) clean.append(id).append(' ');
+         } else if (tokens.group("quoted") != null && token.length() > 2
+               && (quotedIdentifiers || token.charAt(0) != '"')) {
+            // SQL strings can use double quotes in SQLite and MySQL. Only split known identifiers.
+            clean.append(token, 1, token.length() - 1).append(' ');
          }
          previous = token;
       }
    }
 
    /** Replaces everything known about one object by the words of its current definition. */
-   static void store(String datasource, String objectUri, String objectName, String typeLabel, String definition) {
+   static void store(String datasource, String objectUri, String objectName, String typeLabel, String definition, boolean quotedIdentifiers) {
       List<SearchItem> add = new ArrayList<>();
       String detail = objectName + (typeLabel == null || typeLabel.isEmpty() ? "" : " · " + typeLabel) + " · code";
-      for (String w : words(definition, objectName)) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
+      for (String w : words(definition, objectName, quotedIdentifiers)) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
       SearchState.INDEX.patch(source(datasource), i -> i.key().startsWith(objectUri + SEP), add);
    }
 

@@ -30,6 +30,10 @@ public class SearchEverywhereTest {
       assertTrue(index.search(":orders", 10, Map.of(), live).isEmpty());
       assertEquals(a, index.search("@orders", 10, Map.of(), live, "a", "").get(0).item());
       assertEquals(b, index.search("@orders", 10, Map.of(), live, "b", "").get(0).item());
+      assertFalse(SearchCode.words("CREATE VIEW sample AS SELECT \"confidential_value\" AS token", "sample")
+         .contains("confidential_value"));
+      assertTrue(SearchCode.words("CREATE VIEW v AS SELECT \"Customer Name\", \"payment-status\" FROM orders", "v", true)
+         .containsAll(List.of("Customer", "Name", "payment", "status")));
       var names = SearchCode.words("CREATE VIEW sample AS SELECT '--' AS marker,\n 'confidential_value' AS token, id FROM orders", "sample");
       assertTrue(names.contains("id") && names.contains("token") && !names.contains("confidential_value"));
       assertFalse(SearchCode.words("SELECT $$secret_word$$, '/*' AS marker, 'secret_word' AS token", "").contains("secret_word"));
