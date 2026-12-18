@@ -34,6 +34,7 @@ public class SearchEverywhereTest {
          .contains("confidential_value"));
       assertTrue(SearchCode.words("CREATE VIEW v AS SELECT \"Customer Name\", \"payment-status\" FROM orders", "v", true)
          .containsAll(List.of("Customer", "Name", "payment", "status")));
+      assertTrue(SearchCode.identifierWords("customer's_code ordinary_column", "t").containsAll(List.of("s_code", "ordinary_column")));
       String array = "CREATE VIEW sample AS SELECT ARRAY['confidential_value'] AS token";
       assertFalse(SearchCode.words(array, "sample").contains("confidential_value"));
       assertEquals(List.of("ARRAY", "token"), SearchCode.words(array, "sample", true));

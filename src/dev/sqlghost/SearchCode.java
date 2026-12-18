@@ -42,10 +42,14 @@ final class SearchCode {
    }
 
    static List<String> words(String text, String ownName, boolean quotedIdentifiers) {
-      java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-      String own = ownName == null ? "" : ownName.replaceAll("\\(.*", "").toLowerCase(Locale.ROOT);
       StringBuilder clean = new StringBuilder();
       collect(text, clean, true, quotedIdentifiers);
+      return identifierWords(clean, ownName);
+   }
+
+   static List<String> identifierWords(CharSequence clean, String ownName) {
+      java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+      String own = ownName == null ? "" : ownName.replaceAll("\\(.*", "").toLowerCase(Locale.ROOT);
       Matcher m = WORD.matcher(clean);
       var seen = new java.util.HashSet<String>();
       while (m.find() && out.size() < MAX_WORDS_PER_OBJECT) {
@@ -95,10 +99,10 @@ final class SearchCode {
    }
 
    /** Replaces everything known about one object by the words of its current definition. */
-   static void store(String datasource, String objectUri, String objectName, String typeLabel, String definition, boolean quotedIdentifiers) {
+   static void store(String datasource, String objectUri, String objectName, String typeLabel, List<String> identifiers) {
       List<SearchItem> add = new ArrayList<>();
       String detail = objectName + (typeLabel == null || typeLabel.isEmpty() ? "" : " · " + typeLabel) + " · code";
-      for (String w : words(definition, objectName, quotedIdentifiers)) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
+      for (String w : identifiers) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
       SearchState.INDEX.patch(source(datasource), i -> i.key().startsWith(objectUri + SEP), add);
    }
 
