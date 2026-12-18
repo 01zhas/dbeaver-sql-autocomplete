@@ -18,6 +18,8 @@ public final class InsertValueHintsTest {
    }
 
    public static void main(String[] args) {
+      expect("SELECT ARRAY[[1]]; INSERT INTO t(a,b) VALUES (1, 2)", "a:@1", "b:@2");
+      expect("INSERT INTO t([first],[se]]cond]) VALUES (1, 2)", "first:@1", "se]cond:@2");
       expect("INSERT INTO t (a, b) VALUES (1, 'x')", "a:@1", "b:@'x'");
       expect("insert into public.t(id,name) values(7, upper('q'))", "id:@7", "name:@upp");
       expect("INSERT INTO t (\"A b\", `c`) VALUES (NULL, now())", "A b:@NUL", "c:@now");

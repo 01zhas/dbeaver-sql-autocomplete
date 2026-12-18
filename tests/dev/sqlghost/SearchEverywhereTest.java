@@ -17,6 +17,32 @@ public class SearchEverywhereTest {
 
    private static SearchItem obj(String name, String detail) { return new SearchItem(SearchItem.Kind.OBJECT, name, detail, detail + "/" + name); }
 
+   static void contextualTemplates() {
+      SearchIndex index = new SearchIndex();
+      var a = obj("orders", "sales");
+      var b = obj("orders", "archive");
+      index.replace("db:a", List.of(a));
+      index.replace("db:b", List.of(b));
+      var template = new SearchItem(SearchItem.Kind.TEMPLATE, "scount", "select count", "sql/scount");
+      var live = List.of(template);
+      assertEquals(template, index.search(":", 10, Map.of(), live).get(0).item());
+      assertEquals(1, index.search(":count", 10, Map.of(), live).size());
+      assertTrue(index.search(":orders", 10, Map.of(), live).isEmpty());
+      assertEquals(a, index.search("@orders", 10, Map.of(), live, "a", "").get(0).item());
+      assertEquals(b, index.search("@orders", 10, Map.of(), live, "b", "").get(0).item());
+      assertFalse(SearchCode.words("CREATE VIEW sample AS SELECT \"confidential_value\" AS token", "sample")
+         .contains("confidential_value"));
+      assertTrue(SearchCode.words("CREATE VIEW v AS SELECT \"Customer Name\", \"payment-status\" FROM orders", "v", true)
+         .containsAll(List.of("Customer", "Name", "payment", "status")));
+      assertTrue(SearchCode.identifierWords("customer's_code ordinary_column", "t").containsAll(List.of("s_code", "ordinary_column")));
+      String array = "CREATE VIEW sample AS SELECT ARRAY['confidential_value'] AS token";
+      assertFalse(SearchCode.words(array, "sample").contains("confidential_value"));
+      assertEquals(List.of("ARRAY", "token"), SearchCode.words(array, "sample", true));
+      var names = SearchCode.words("CREATE VIEW sample AS SELECT '--' AS marker,\n 'confidential_value' AS token, id FROM orders", "sample");
+      assertTrue(names.contains("id") && names.contains("token") && !names.contains("confidential_value"));
+      assertFalse(SearchCode.words("SELECT $$secret_word$$, '/*' AS marker, 'secret_word' AS token", "").contains("secret_word"));
+   }
+
    static void fuzzyBasics() throws Exception {
       assertTrue(SearchFuzzy.score("usr", "users") > 0);
       assertEquals(-1, SearchFuzzy.score("xyz", "users"));
@@ -191,6 +217,7 @@ public class SearchEverywhereTest {
    }
 
    public static void main(String[] args) throws Exception {
+      contextualTemplates();
       fuzzyBasics();
       ordersByScoreAndMatchesDetail();
       looseMatchesAreDroppedWhenSomethingMatchesWell();

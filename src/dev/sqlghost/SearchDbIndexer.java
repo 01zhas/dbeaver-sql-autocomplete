@@ -189,7 +189,7 @@ final class SearchDbIndexer {
          StringBuilder sb = new StringBuilder();
          for (DBSEntityAttribute a : attrs) sb.append(a.getName()).append(' ');
          if (sb.length() == 0) return false;
-         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), sb.toString());
+         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), SearchCode.identifierWords(sb, node.getNodeDisplayName()));
          return true;
       } catch (Exception | LinkageError e) {
          return false;
@@ -201,7 +201,10 @@ final class SearchDbIndexer {
       try {
          String text = script.getObjectDefinitionText(mon, java.util.Map.of());
          if (text == null || text.isBlank()) return false;
-         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), text);
+         var db = node.getDataSourceContainer().getDataSource();
+         String dialect = db == null ? "" : db.getSQLDialect().getDialectId().toLowerCase(java.util.Locale.ROOT);
+         boolean quotedIdentifiers = dialect.contains("postgres") || dialect.contains("oracle");
+         SearchCode.store(datasource, node.getNodeUri(), node.getNodeDisplayName(), node.getNodeTypeLabel(), SearchCode.words(text, node.getNodeDisplayName(), quotedIdentifiers));
          return true;
       } catch (Exception | LinkageError e) {
          return false;

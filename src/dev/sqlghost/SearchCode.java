@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  */
 final class SearchCode {
    static final char SEP = '\u0001';
-   static final int MAX_WORDS_PER_OBJECT = 400, MIN = 3, MAX = 64;
+   static final int MAX_WORDS_PER_OBJECT = 400, MIN = 2, MAX = 64;
    private static final Pattern WORD = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_$]*");
    private static final Set<String> KEYWORDS = Set.of("create", "or", "replace", "procedure", "function", "view", "table", "as", "begin", "end",
       "declare", "select", "from", "where", "and", "not", "null", "insert", "into", "values", "update", "set", "delete", "join", "left",
@@ -29,7 +29,7 @@ final class SearchCode {
    private SearchCode() {}
 
    static Path file(String datasource) {
-      return SearchState.stateDir().resolve("code-" + datasource + ".tsv");
+      return SearchState.stateDir().resolve("symbols-v2-" + datasource + ".tsv");
    }
 
    static String source(String datasource) {
@@ -38,31 +38,71 @@ final class SearchCode {
 
    /** Distinct words of a definition, in order of first appearance, without SQL keywords and the object's own name. */
    static List<String> words(String text, String ownName) {
+      return words(text, ownName, false);
+   }
+
+   static List<String> words(String text, String ownName, boolean quotedIdentifiers) {
+      StringBuilder clean = new StringBuilder();
+      collect(text, clean, true, quotedIdentifiers);
+      return identifierWords(clean, ownName);
+   }
+
+   static List<String> identifierWords(CharSequence clean, String ownName) {
       java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
       String own = ownName == null ? "" : ownName.replaceAll("\\(.*", "").toLowerCase(Locale.ROOT);
-      Matcher m = WORD.matcher(stripComments(text));
+      Matcher m = WORD.matcher(clean);
+      var seen = new java.util.HashSet<String>();
       while (m.find() && out.size() < MAX_WORDS_PER_OBJECT) {
          String w = m.group();
          String lower = w.toLowerCase(Locale.ROOT);
          if (w.length() < MIN || w.length() > MAX || KEYWORDS.contains(lower) || lower.equals(own)) continue;
-         boolean seen = false;
-         for (String o : out) if (o.equalsIgnoreCase(w)) { seen = true; break; }
-         if (!seen) out.add(w);
+         if (seen.add(lower)) out.add(w);
       }
       return new ArrayList<>(out);
    }
 
-   private static String stripComments(String s) {
-      // comments, string literals ('text', not words of the code) and dollar-quote tags ($body$)
-      return s.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*", " ")
-            .replaceAll("'(?:[^']|'')*'", " ").replaceAll("\\$[A-Za-z_]*\\$", " ");
+   // Tokenize once, so a comment marker inside a string cannot expose the next literal.
+   // Only enter a dollar-quoted body following AS in a routine, never a dollar-quoted value.
+   private static void collect(String sql, StringBuilder clean, boolean outer, boolean quotedIdentifiers) {
+      if (sql == null || sql.indexOf((char) 92) >= 0 || sql.contains("q'") || sql.contains("Q'")
+            || sql.indexOf('#') >= 0 || sql.indexOf("/*") != sql.lastIndexOf("/*")) return;
+      // In PostgreSQL brackets are array syntax. The shared lexer would otherwise consume
+      // the entire expression, including strings, as a single SQL Server identifier.
+      if (sql.indexOf('[') >= 0) {
+         if (!quotedIdentifiers) return;
+         sql = sql.replace('[', ' ').replace(']', ' ');
+      }
+      Matcher tokens = SqlCompletionContext.TOKEN.matcher(sql);
+      boolean routine = false;
+      String previous = "";
+      while (tokens.find()) {
+         String token = tokens.group();
+         if (tokens.group("ignored") != null) {
+            String tag = tokens.group("dollar");
+            if (outer && routine && previous.equalsIgnoreCase("as") && tag != null
+                  && token.length() >= 2 * tag.length() && token.endsWith(tag)) {
+               collect(token.substring(tag.length(), token.length() - tag.length()), clean, false, quotedIdentifiers);
+            }
+            if (!token.startsWith("--") && !token.startsWith("/*")) previous = "";
+            continue;
+         }
+         if (tokens.group("word") != null) {
+            if (token.equalsIgnoreCase("procedure") || token.equalsIgnoreCase("function")) routine = true;
+            clean.append(token).append(' ');
+         } else if (tokens.group("quoted") != null && token.length() > 2
+               && (token.charAt(0) == '`' || quotedIdentifiers && token.charAt(0) == '"')) {
+            // SQL strings can use double quotes in SQLite and MySQL. Only split known identifiers.
+            clean.append(token, 1, token.length() - 1).append(' ');
+         }
+         previous = token;
+      }
    }
 
    /** Replaces everything known about one object by the words of its current definition. */
-   static void store(String datasource, String objectUri, String objectName, String typeLabel, String definition) {
+   static void store(String datasource, String objectUri, String objectName, String typeLabel, List<String> identifiers) {
       List<SearchItem> add = new ArrayList<>();
       String detail = objectName + (typeLabel == null || typeLabel.isEmpty() ? "" : " · " + typeLabel) + " · code";
-      for (String w : words(definition, objectName)) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
+      for (String w : identifiers) add.add(new SearchItem(SearchItem.Kind.OBJECT, w, detail, objectUri + SEP + w));
       SearchState.INDEX.patch(source(datasource), i -> i.key().startsWith(objectUri + SEP), add);
    }
 

@@ -96,7 +96,8 @@ final class InsertValueHints {
    private static String unquote(String name) {
       if (name.length() >= 2) {
          char first = name.charAt(0), last = name.charAt(name.length() - 1);
-         if (first == '"' && last == '"' || first == '`' && last == '`' || first == '[' && last == ']') return name.substring(1, name.length() - 1);
+         if (first == '[' && last == ']') return name.substring(1, name.length() - 1).replace("]]", "]");
+         if (first == '"' && last == '"' || first == '`' && last == '`') return name.substring(1, name.length() - 1);
       }
       return name;
    }
@@ -114,10 +115,27 @@ final class InsertValueHints {
             i = end < 0 ? n : end + 2;
             continue;
          }
-         if (c == '\'' || c == '"' || c == '`') {
+         if (c == '[' && !out.isEmpty() && out.get(out.size() - 1).is("ARRAY")) {
+            // Keep nested brackets and commas inside one VALUES expression.
+            int depth = 1, j = i + 1;
+            char quote = 0;
+            while (j < n && depth > 0) {
+               char ch = s.charAt(j++);
+               if (quote != 0) {
+                  if (ch == quote) quote = 0;
+               } else if (ch == (char) 39 || ch == '"') quote = ch;
+               else if (ch == '[') depth++;
+               else if (ch == ']') depth--;
+            }
+            out.add(new Token(i, j, s.substring(i, j), false));
+            i = j;
+            continue;
+         }
+         if (c == '\'' || c == '"' || c == '`' || c == '[') {
+            char close = c == '[' ? ']' : c;
             int j = i + 1;
             while (j < n) {
-               if (s.charAt(j) == c) { if (j + 1 < n && s.charAt(j + 1) == c) { j += 2; continue; } break; }
+               if (s.charAt(j) == close) { if (j + 1 < n && s.charAt(j + 1) == close) { j += 2; continue; } break; }
                j++;
             }
             int end = Math.min(j + 1, n);

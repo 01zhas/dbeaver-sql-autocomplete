@@ -2,8 +2,9 @@
 
 ## 4.0.2 — 2026-12-17
 
-Plug-in version `4.0.2.v202612172000`.
+Plug-in version `4.0.2.v202612180352`.
 
+- Search Everywhere supports `:` for SQL templates in the current editor and boosts active connection and schema matches. DDL indexing recognizes two-character fields and skips strings and comments. INSERT hints recognize bracketed identifiers.
 - Closing an editor no longer deletes the datasource's saved lookups. Background reads preserve newer answers and respect invalidation. Empty answers no longer corrupt the file. Stored suggestions remain provisional until checked.
 - Explicit completion skips the typing delay. Prefix searches skip unrelated pages. Slow operations appear under `SQL Ghost latency` in the workspace log. See [diagnostics](DIAGNOSTICS-WINDOWS.md).
 - Generated function names respect the SQL keyword case preference (#216).

@@ -47,3 +47,5 @@
 - Toolchain: CLAUDE.md. `./build.sh`; `QA_JAR=build/sql-ghost-text-experimental.jar rtk test ./test.sh fast X`. Gates: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md); queue: [QUEUE.md](QUEUE.md).
 
 - Release review #222 follow-up on fix/208-release-validation. See qa/3.0/evidence/release-4.0.2.md for the replacement candidate and regression scope.
+
+- Search Everywhere update for #208 and #222. Native templates, active datasource ranking, lexical DDL indexing and bracket labels. See release-4.0.2.md.
