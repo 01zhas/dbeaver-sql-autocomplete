@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- "Delete saved names" (Preferences) no longer fails silently: when a saved index file cannot be deleted (for example it is locked on Windows), the other files are still deleted and the page shows which error stopped it. Before, the first undeletable file ended the reset and the page said nothing.
+
 ## 4.0.2 — 2026-12-17
 
 Plug-in version `4.0.2.v202612180352`.
