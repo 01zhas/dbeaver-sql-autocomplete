@@ -133,12 +133,23 @@ final class MetadataIndexControl {
       return local.computeIfAbsent(datasource, ignored -> new AtomicLong());
    }
 
+   /** Deletes every match; one that cannot be deleted does not stop the rest, and the failure is reported to the caller. */
    private void delete(String glob) {
       if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return;
+      IOException failure = null;
       try (DirectoryStream<Path> files = Files.newDirectoryStream(root, glob)) {
-         for (Path file : files) Files.deleteIfExists(file);
-      } catch (IOException ignored) {
-         // a file still open by a reader goes on the next reset; its epoch is already stale
+         for (Path file : files) {
+            try {
+               Files.deleteIfExists(file);
+            } catch (IOException e) {
+               if (failure == null) failure = e; // a file still open by a reader; its epoch is already stale
+               else failure.addSuppressed(e);
+            }
+         }
+      } catch (IOException e) {
+         if (failure == null) failure = e;
+         else failure.addSuppressed(e);
       }
+      if (failure != null) throw new java.io.UncheckedIOException("Saved names could not be deleted", failure);
    }
 }

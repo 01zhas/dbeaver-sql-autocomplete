@@ -133,6 +133,19 @@ public class MetadataIndexControlTest {
          check(left.findAny().isEmpty(), "global reset left files");
       }
 
+      // A name that cannot be deleted (a non-empty directory stands in for a locked file) is reported, and the rest still goes.
+      Path stuck = Files.createDirectory(root.resolve("stuck.db"));
+      Files.writeString(stuck.resolve("inner"), "x");
+      Files.writeString(root.resolve("other.db"), "x");
+      boolean reported = false;
+      try {
+         control.resetAll();
+      } catch (java.io.UncheckedIOException expected) {
+         reported = true;
+      }
+      check(reported, "a failed global reset must be reported");
+      check(!Files.exists(root.resolve("other.db")), "one undeletable file stopped the rest of the reset");
+
       // A symbolic link instead of the directory disables the index instead of following it.
       Path target = Files.createDirectory(temp.resolve("elsewhere"));
       Path linked = temp.resolve("linked-index");

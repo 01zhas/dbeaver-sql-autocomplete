@@ -232,6 +232,10 @@ public final class GhostPreferences extends FieldEditorPreferencePage implements
       Display display = button.getDisplay();
       index.resetAll().whenComplete((ignored, error) -> display.asyncExec(() -> {
          if (!button.isDisposed()) button.setEnabled(true);
+         if (error == null) return;
+         Shell shell = button.isDisposed() ? display.getActiveShell() : getShell();
+         org.eclipse.jface.dialogs.MessageDialog.openError(shell, "Delete saved names",
+            "Some saved names could not be deleted: " + (error.getCause() == null ? error : error.getCause()).getMessage());
       }));
    }
 
