@@ -68,6 +68,46 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    /** Start reading as soon as an editor or connection opens, before the first completion request. */
+   private static final java.util.concurrent.ScheduledExecutorService WARM = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task -> {
+      Thread thread = new Thread(task, "SQL Ghost warm-up");
+      thread.setDaemon(true);
+      return thread;
+   });
+
+   /**
+    * The table list of the connection's current schema is loaded in the background as soon as a context opens, before any
+    * script is typed in. The defaults of a context arrive a moment after it opens, and they are part of the key, so it
+    * waits for them (up to five seconds), then asks once; a list that is already fresh costs nothing.
+    */
+   void warmListing(String connection, DBCExecutionContext context) {
+      warmListing(connection, context, 0);
+   }
+
+   private void warmListing(String connection, DBCExecutionContext context, int attempt) {
+      if (connection == null || context == null) return;
+      try {
+         WARM.schedule(() -> {
+            try {
+               var scope = scope(connection, context);
+               if (scope == null || scope.catalog() == null && scope.schema() == null && attempt < 5) {
+                  if (attempt < 5) warmListing(connection, context, attempt + 1);
+                  return;
+               }
+               var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, "", false);
+               var held = snapshot(key, () -> { });
+               if (held.refresh() && profile(connection).permits(held.names() != null && !held.names().isEmpty())) {
+                  var request = new Request(key, context, new SqlCompletionContext.Target(null, null, "", null));
+                  cache.requestResult(key, () -> load(request), () -> { }, true);
+               }
+            } catch (RuntimeException ignored) {
+               // Optional: the first lookup asks for the list itself.
+            }
+         }, 1 + attempt, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (java.util.concurrent.RejectedExecutionException closing) {
+         // Shutting down.
+      }
+   }
+
    void preload(String connection) {
       var saved = store;
       if (saved != null && connection != null) saved.preload(connection);

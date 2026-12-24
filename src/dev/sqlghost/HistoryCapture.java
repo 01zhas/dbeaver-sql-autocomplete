@@ -62,6 +62,7 @@ public final class HistoryCapture implements BundleActivator {
          case "handleContextOpen" -> {
             var source = ((org.jkiss.dbeaver.model.exec.DBCExecutionContext) args[0]).getDataSource();
             if (source != null && source.getContainer() != null) METADATA.preload(source.getContainer().getId());
+            if (source != null && source.getContainer() != null) METADATA.warmListing(source.getContainer().getId(), (org.jkiss.dbeaver.model.exec.DBCExecutionContext) args[0]);
             CompletionSession.knowledgeChanged();
             TEMP.reset(args[0]);
             Principals.reset(args[0]);

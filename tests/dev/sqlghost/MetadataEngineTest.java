@@ -66,6 +66,7 @@ public class MetadataEngineTest {
       releaseDropsColumns();
       newScriptSharesMetadata();
       wholeListing();
+      bigSchemaTyping();
       mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
@@ -339,6 +340,35 @@ public class MetadataEngineTest {
          check(saved.size() == 11 && saved.contains("tbl_2999"), "the saved table list after a restart: " + saved.size());
          check(second.cached(another, tables("tbl_299")).names().isEmpty(), "saved names read as verified");
          second.store.close();
+      }
+   }
+
+   /** Typing in a schema of 20 000 tables: every keystroke is answered from memory, worst case and 95th percentile measured. */
+   private static void bigSchemaTyping() throws Exception {
+      String[] all = java.util.stream.IntStream.rangeClosed(1, JdbcNames.LISTING).mapToObj(i -> "orders_" + i).toArray(String[]::new);
+      var scope = new MetadataSuggestions.Scope("big", 1, null, null);
+      try (var metadata = new MetadataSuggestions()) {
+         var done = new CountDownLatch(1);
+         load(metadata, "big", "", server(0, all), done);
+         await(done);
+         String text = "orders_12345";
+         long[] nanos = new long[text.length() * 50];
+         for (int round = 0; round < 50; round++) {
+            for (int length = 1; length <= text.length(); length++) {
+               long start = System.nanoTime();
+               var found = metadata.cached(scope, tables(text.substring(0, length)));
+               nanos[round * text.length() + length - 1] = System.nanoTime() - start;
+               check(!found.names().isEmpty(), "no names for '" + text.substring(0, length) + "'");
+            }
+         }
+         java.util.Arrays.sort(nanos);
+         long worst = nanos[nanos.length - 1], p95 = nanos[(int) (nanos.length * .95)];
+         check(worst < ms(250) && p95 < ms(25), "typing answers: worst " + worst / 1_000_000 + " ms, p95 " + p95 / 1_000_000 + " ms");
+         // Structure changes drop the list and the saved copy.
+         metadata.clear("big");
+         check(metadata.cached(scope, tables("orders_1")).names().isEmpty(), "the list survived a structure change");
+         // Another schema is its own list.
+         check(metadata.cached(new MetadataSuggestions.Scope("big", 1, null, "other"), tables("orders_1")).names().isEmpty(), "schemas share a list");
       }
    }
 
