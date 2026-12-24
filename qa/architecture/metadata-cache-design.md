@@ -66,3 +66,17 @@ Query text `select * from tbl_12`, new script after the first one in the same se
 The first start on a database never seen before cannot be fast: the names must come over the network (one round trip
 for the list plus the connection itself), so about 1 to 2 seconds at 200 ms and 4 seconds at 600 ms. The aim there is
 that the editor does not freeze and that everything after it is instant.
+
+### Round 2 (develop after #233; StarRocks 3.3 stand, round trip 600 ms, "Open separate connection for each editor" on)
+
+| scenario | result |
+|---|---|
+| typing 4 s after the script opened, `select * from ` | list at 0.2 s |
+| typing at once after the script opened | list at 9.6 s: DBeaver opens the editor's own connection first (the plug-in is not called before it is up, the first lookup is a cache hit); not fixable in the plug-in |
+| `select * from sales.sales_t12` (second database), first script | 9.0 s with the stand's driver wrapper (a request without a schema walked every database); 1.7 s after the wrapper was fixed; real driver not checked |
+| `select * from tbl_1 x where x.c`, develop | 8.9 s, 20 queries; after restart 8.8 s, 20 |
+| same, function list read once per connection | 7.0 to 7.6 s, 19 queries; after restart 7.0 s, 19 |
+
+What is left in the 7 s: about 15 requests one after another on the single connection (list verify, function dump,
+columns, then keys, DDL, indexes and partition key of the table), each one round trip. Next: columns of the caret's
+relation first, the rest after; the keys/DDL/index reads only when a join is being suggested.

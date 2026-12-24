@@ -44,8 +44,35 @@ public class GrammarFactTest {
       if (info == null || !info.summary().contains("get_json_string(VARCHAR,VARCHAR)")) throw new AssertionError("no signature: " + rows);
    }
 
+   /** StarRocks cannot filter its function list: one dump serves every two-letter bucket of a context. */
+   private static void oneDumpForEveryBucket() throws Exception {
+      int[] statements = {0};
+      var jdbc = stub(java.sql.Connection.class, (method, args) -> {
+         statements[0]++;
+         var data = List.of(List.of("min_by(INT,INT)", "INT", "Aggregate"), List.of("minutes_diff(DATETIME,DATETIME)", "BIGINT", "Scalar"),
+            List.of("sum(INT)", "BIGINT", "Aggregate"));
+         int[] row = {0};
+         var result = stub(java.sql.ResultSet.class, (name, column) -> switch (name) {
+            case "next" -> row[0]++ < data.size();
+            case "getString" -> data.get(row[0] - 1).get((int) column[0] - 1);
+            default -> null;
+         });
+         return stub(java.sql.PreparedStatement.class, (name, ignored) -> name.equals("executeQuery") ? result : null);
+      });
+      var mi = new java.util.ArrayList<String>();
+      var su = new java.util.ArrayList<String>();
+      boolean first = DatabaseCapabilities.nativeFunctions(jdbc, "starrocks", "3.3", 7, null, null, "mi", mi);
+      DatabaseCapabilities.nativeFunctions(jdbc, "starrocks", "3.3", 7, null, null, "su", su);
+      if (statements[0] != 1) throw new AssertionError("one request for both buckets, got " + statements[0]);
+      if (!first || mi.size() != 2 || su.size() != 1) throw new AssertionError("buckets: " + mi + " " + su);
+      DatabaseCapabilities.invalidate("jdbc-test");
+      DatabaseCapabilities.nativeFunctions(jdbc, "starrocks", "3.3", 7, null, null, "su", su);
+      if (statements[0] != 2) throw new AssertionError("a catalog change asks again, got " + statements[0]);
+   }
+
    public static void main(String[] args) throws Exception {
       mysqlProtocolSignatures();
+      oneDumpForEveryBucket();
       String where = "SELECT r.* FROM a.t r\nWHERE r.s$update_date > ";
       for (String dialect : List.of("starrocks", "mysql")) {
          expect(dialect, where + "cur", "date()");
