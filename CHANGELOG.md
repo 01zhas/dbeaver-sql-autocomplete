@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Search Everywhere: filter buttons in the popup (Objects, Code, Scripts, Open files, Commands, Active connection, Ask the database; `Alt+1`…`Alt+7`); text search inside open editors (Enter jumps to the line); objects of the active connection are searched first or only; when the saved names find nothing, the database itself is asked through the active connection (`information_schema`: table, column and routine names, routine code, view definitions; at most 60 rows, 8 s limit, nothing is stored). Enter on such a hit opens the object in DBeaver's own editor.
 - "Delete saved names" (Preferences) no longer fails silently: when a saved index file cannot be deleted (for example it is locked on Windows), the other files are still deleted and the page shows which error stopped it. Before, the first undeletable file ended the reset and the page said nothing.
 
 ## 4.0.2 — 2026-12-17

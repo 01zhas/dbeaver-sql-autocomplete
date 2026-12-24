@@ -6,7 +6,7 @@ package dev.sqlghost;
  */
 public record SearchItem(Kind kind, String name, String detail, String key) {
    public enum Kind {
-      TEMPLATE("Template", ':'), OBJECT("Database", '@'), SCRIPT("Script", '/'), EDITOR("Open", '/'), COMMAND("Command", '>'), SETTING("Setting", '?');
+      TEMPLATE("Template", ':'), OBJECT("Database", '@'), SCRIPT("Script", '/'), EDITOR("Open", '/'), COMMAND("Command", '>'), SETTING("Setting", '?'), TEXT("Text", '#');
       public final String label;
       public final char prefix;
       Kind(String label, char prefix) { this.label = label; this.prefix = prefix; }

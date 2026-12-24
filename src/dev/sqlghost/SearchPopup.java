@@ -59,6 +59,12 @@ final class SearchPopup {
    private boolean closing;
    private final org.jkiss.dbeaver.ui.editors.sql.SQLEditor sql;
    private final String datasource, schema;
+   private final org.jkiss.dbeaver.model.DBPDataSourceContainer container;
+   private final Map<String, org.eclipse.swt.widgets.Button> chips = new java.util.LinkedHashMap<>();
+   private List<SearchItem> liveResult = List.of();
+   private String liveQuery = "";
+   private boolean liveRunning;
+   private int liveTick;
    private final Map<String, org.eclipse.jface.text.templates.Template> templates = new HashMap<>();
    private String lastQuery;
    private int generation;
@@ -99,7 +105,15 @@ final class SearchPopup {
       this.live = collectLive(win, editors);
       var part = win.getActivePage() == null ? null : win.getActivePage().getActiveEditor();
       sql = part instanceof org.jkiss.dbeaver.ui.editors.sql.SQLEditor editor ? editor : null;
-      datasource = sql == null || sql.getDataSourceContainer() == null ? null : sql.getDataSourceContainer().getId();
+      org.jkiss.dbeaver.model.DBPDataSourceContainer active = sql == null ? null : sql.getDataSourceContainer();
+      try {
+         if (active == null && part != null && part.getEditorInput() instanceof org.jkiss.dbeaver.ui.editors.IDatabaseEditorInput di && di.getNavigatorNode() != null)
+            active = di.getNavigatorNode().getDataSourceContainer();
+      } catch (RuntimeException | LinkageError ignored) {
+         // not an object editor
+      }
+      container = active;
+      datasource = active == null ? null : active.getId();
       schema = sql == null ? "" : HistoryCapture.activeSchema(sql.getExecutionContext());
       if (sql != null) {
          try { addTemplates(); }
@@ -123,6 +137,23 @@ final class SearchPopup {
       input = new Text(body, SWT.SEARCH | SWT.ICON_SEARCH);
       input.setMessage("Search Everywhere   (: templates  @ database  / files  > commands  ? settings)");
       input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      Composite bar = new Composite(body, SWT.NONE);
+      bar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      org.eclipse.swt.layout.RowLayout rl = new org.eclipse.swt.layout.RowLayout(SWT.HORIZONTAL);
+      rl.marginLeft = rl.marginRight = rl.marginTop = rl.marginBottom = 0;
+      rl.spacing = 4;
+      rl.wrap = true;
+      bar.setLayout(rl);
+      addChip(bar, "objects", "Objects", "Alt+1: tables, views, columns, routines");
+      addChip(bar, "code", "Code", "Alt+2: words inside DDL, routine and view code");
+      addChip(bar, "scripts", "Scripts", "Alt+3: script files");
+      addChip(bar, "open", "Open files", "Alt+4: open editors and the text inside them");
+      addChip(bar, "commands", "Commands", "Alt+5: commands, settings, templates");
+      addChip(bar, "active", "Active connection", "Alt+6: only the connection of the current editor"
+            + (container == null ? " (no connection in the current editor)" : " (" + container.getName() + ")"));
+      addChip(bar, "live", "Ask the database", "Alt+7: always query the active connection, not only when nothing is saved");
+      if (container == null) { chips.get("active").setEnabled(false); chips.get("live").setEnabled(false); }
+      bar.setTabList(new org.eclipse.swt.widgets.Control[0]);
       table = new Table(body, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL);
       GridData td = new GridData(SWT.FILL, SWT.FILL, true, true);
       td.heightHint = table.getItemHeight() * 14;
@@ -135,7 +166,7 @@ final class SearchPopup {
 
       Rectangle pb = parent.getBounds();
       int w = Math.min(820, Math.max(520, pb.width - 80));
-      shell.setSize(w, 440);
+      shell.setSize(w, 470);
       shell.setLocation(pb.x + (pb.width - w) / 2, pb.y + Math.min(120, pb.height / 6));
       table.addListener(SWT.Resize, e -> {
          int tw = table.getClientArea().width;
@@ -150,6 +181,12 @@ final class SearchPopup {
          @Override
          public void keyPressed(KeyEvent e) {
             int n = table.getItemCount(), i = table.getSelectionIndex();
+            if ((e.stateMask & SWT.ALT) != 0 && e.keyCode >= '1' && e.keyCode <= '7') {
+               var b = new ArrayList<>(chips.values()).get(e.keyCode - '1');
+               if (b.isEnabled()) { b.setSelection(!b.getSelection()); mark(b, (String) b.getData("label")); search(); }
+               e.doit = false;
+               return;
+            }
             switch (e.keyCode) {
                case SWT.ARROW_DOWN -> { select(Math.min(n - 1, i + 1)); e.doit = false; }
                case SWT.ARROW_UP -> { select(Math.max(0, i - 1)); e.doit = false; }
@@ -175,17 +212,77 @@ final class SearchPopup {
       shell.getDisplay().timerExec(40, () -> { if (!shell.isDisposed() && tick == generation) search(); });
    }
 
+   private void addChip(Composite bar, String id, String label, String tip) {
+      var b = new org.eclipse.swt.widgets.Button(bar, SWT.TOGGLE);
+      b.setText(label);
+      b.setData("label", label);
+      b.setToolTipText(tip);
+      b.addListener(SWT.Selection, e -> { mark(b, label); search(); input.setFocus(); });
+      chips.put(id, b);
+   }
+
+   /** A pressed toggle button is hard to tell from an idle one in some themes: show a dot as well. */
+   private static void mark(org.eclipse.swt.widgets.Button b, String label) {
+      b.setText((b.getSelection() ? "● " : "") + label);
+      b.getParent().layout(true);
+   }
+
+   private SearchIndex.Filter filter() {
+      java.util.Set<String> groups = new java.util.HashSet<>();
+      for (String g : new String[] {"objects", "code", "scripts", "open", "commands"}) if (chips.get(g).getSelection()) groups.add(g);
+      return new SearchIndex.Filter(groups, chips.get("active").getSelection());
+   }
+
+   private static boolean hasKindPrefix(String q) {
+      if (q.isEmpty()) return false;
+      for (SearchItem.Kind k : SearchItem.Kind.values()) if (k.prefix == q.charAt(0)) return true;
+      return false;
+   }
+
    private void search() {
       long t = System.nanoTime();
       lastQuery = input.getText();
-      hits = SearchState.INDEX.search(lastQuery, ROWS, SearchState.RECENTS.ranks(), live, datasource, schema);
+      String raw = lastQuery.strip();
+      var filter = filter();
+      List<SearchIndex.Hit> found = new ArrayList<>(SearchState.INDEX.search(lastQuery, ROWS, SearchState.RECENTS.ranks(), live, datasource, schema, filter));
+      boolean textOnly = raw.startsWith("#");
+      String plain = textOnly ? raw.substring(1).strip() : raw;
+      boolean prefixed = hasKindPrefix(raw) && !textOnly;
+      boolean wantsOpen = filter.groups().isEmpty() || filter.groups().contains("open");
+      if ((textOnly || !prefixed) && wantsOpen && plain.length() >= 2) {
+         for (var item : textHits(plain)) found.add(new SearchIndex.Hit(item, 1));
+      }
+      int objectHits = (int) found.stream().filter(h -> h.item().kind() == SearchItem.Kind.OBJECT).count();
+      boolean dbAllowed = filter.groups().isEmpty() || filter.groups().contains("objects") || filter.groups().contains("code");
+      boolean askDb = container != null && !textOnly && dbAllowed && (!prefixed || raw.startsWith("@")) && plain.replaceFirst("^@", "").strip().length() >= 3;
+      String dbQuery = plain.startsWith("@") ? plain.substring(1).strip() : plain;
+      if (askDb && (objectHits < 3 || chips.get("live").getSelection())) {
+         if (dbQuery.equals(liveQuery)) {
+            java.util.Set<String> have = new java.util.HashSet<>();
+            for (var h : found) have.add(h.item().name().toLowerCase(java.util.Locale.ROOT) + '|' + h.item().detail().split(" ")[0]);
+            for (var item : liveResult) {
+               boolean byCode = item.detail().contains("code contains");
+               if (!filter.groups().isEmpty() && !filter.groups().contains(byCode ? "code" : "objects")) continue;
+               boolean saved = false; // the same routine or view already found from its saved code words
+               for (var h : found) {
+                  String d = h.item().detail();
+                  if (d.startsWith(item.name() + "(") || d.startsWith(item.name() + " ·")) { saved = true; break; }
+               }
+               if (saved) continue;
+               if (have.add(item.name().toLowerCase(java.util.Locale.ROOT) + '|' + item.detail().split(" ")[0])) found.add(new SearchIndex.Hit(item, 2));
+            }
+         } else {
+            startLive(dbQuery);
+         }
+      }
+      hits = found;
       table.setRedraw(false);
       table.removeAll();
       var dim = shell.getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
       for (var h : hits) {
          SearchItem it = h.item();
          TableItem ti = new TableItem(table, SWT.NONE);
-         ti.setText(new String[] {it.name(), it.detail(), it.kind().label});
+         ti.setText(new String[] {it.name(), it.detail(), it.kind() == SearchItem.Kind.OBJECT && SearchLive.isLive(it) ? "Database (live)" : it.kind().label});
          ti.setForeground(1, dim);
          ti.setForeground(2, dim);
       }
@@ -193,9 +290,66 @@ final class SearchPopup {
       select(0);
       long ms = (System.nanoTime() - t) / 1_000_000;
       int total = SearchState.INDEX.size() + live.size();
-      status.setText(input.getText().isBlank() && hits.isEmpty()
+      String base = input.getText().isBlank() && hits.isEmpty()
             ? "Type to search · " + total + " names indexed · recent picks appear here"
-            : hits.size() + " shown of " + total + " names · " + ms + " ms · Enter open or insert · Esc close");
+            : hits.size() + " shown of " + total + " names · " + ms + " ms · Enter open · Esc close";
+      status.setText(liveRunning ? base + " · asking the database…" : base);
+   }
+
+   /** Case-insensitive text search inside the open text editors (first lines only; large files skipped). */
+   private List<SearchItem> textHits(String q) {
+      List<SearchItem> out = new ArrayList<>();
+      String needle = q.toLowerCase(java.util.Locale.ROOT);
+      for (var e : editors.entrySet()) {
+         if (out.size() >= 20) break;
+         try {
+            var part = e.getValue().getEditor(false);
+            if (!(part instanceof org.eclipse.ui.texteditor.ITextEditor te) || te.getDocumentProvider() == null) continue;
+            var doc = te.getDocumentProvider().getDocument(te.getEditorInput());
+            if (doc == null || doc.getLength() > 2_000_000) continue;
+            String lower = doc.get().toLowerCase(java.util.Locale.ROOT);
+            int from = 0, perFile = 0;
+            while (perFile < 6 && out.size() < 20) {
+               int at = lower.indexOf(needle, from);
+               if (at < 0) break;
+               int line = doc.getLineOfOffset(at);
+               String text = doc.get(doc.getLineOffset(line), doc.getLineLength(line)).strip();
+               if (text.length() > 140) text = text.substring(0, 140) + "…";
+               out.add(new SearchItem(SearchItem.Kind.TEXT, text, e.getValue().getTitle() + " : line " + (line + 1), e.getKey() + '\t' + at + '\t' + q.length()));
+               perFile++;
+               from = doc.getLineOffset(line) + doc.getLineLength(line);
+            }
+         } catch (Exception | LinkageError ignored) {
+            // an editor that cannot be read is skipped
+         }
+      }
+      return out;
+   }
+
+   /** One debounced background query of the active connection's metadata; the answer re-runs the search. */
+   private void startLive(String q) {
+      int tick = ++liveTick;
+      liveRunning = true;
+      shell.getDisplay().timerExec(500, () -> {
+         if (shell.isDisposed() || tick != liveTick) return;
+         Job job = new Job("Search Everywhere: ask the database") {
+            @Override
+            protected IStatus run(IProgressMonitor monitor) {
+               List<SearchItem> res = SearchLive.search(container, q, monitor);
+               Display.getDefault().asyncExec(() -> {
+                  if (shell.isDisposed() || tick != liveTick) return;
+                  liveRunning = false;
+                  liveQuery = q;
+                  liveResult = res;
+                  search();
+               });
+               return Status.OK_STATUS;
+            }
+         };
+         job.setSystem(true);
+         job.setPriority(Job.DECORATE);
+         job.schedule();
+      });
    }
 
    private void select(int i) {
@@ -210,7 +364,7 @@ final class SearchPopup {
       if (i < 0 || i >= hits.size()) return;
       SearchItem item = hits.get(i).item();
       close();
-      if (item.kind() != SearchItem.Kind.EDITOR) {
+      if (item.kind() != SearchItem.Kind.EDITOR && item.kind() != SearchItem.Kind.TEXT) {
          SearchState.RECENTS.used(item);
          SearchState.STATS.picked(item.id());
          Job.createSystem("Search Everywhere: save recents", (IProgressMonitor m) -> SearchState.saveRecents()).schedule();
@@ -239,12 +393,44 @@ final class SearchPopup {
             }
             case COMMAND -> window.getService(IHandlerService.class).executeCommand(item.key(), null);
             case SETTING -> PreferencesUtil.createPreferenceDialogOn(window.getShell(), item.key(), null, null).open();
-            case OBJECT -> openObject(item);
+            case TEXT -> openText(item);
+            case OBJECT -> { if (SearchLive.isLive(item)) openLive(item); else openObject(item); }
          }
       } catch (Exception e) {
          org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
                "Cannot open \"" + item.name() + "\": " + e.getMessage(), org.eclipse.swt.SWT.ICON_WARNING);
       }
+   }
+
+   private void openText(SearchItem item) throws Exception {
+      String[] p = item.key().split("\t");
+      var ref = editors.get(p[0]);
+      if (ref == null) return;
+      var part = ref.getEditor(true);
+      window.getActivePage().activate(part);
+      if (part instanceof org.eclipse.ui.texteditor.ITextEditor te) te.selectAndReveal(Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+   }
+
+   /** A hit that came straight from the database: resolve the object through the connection's tree, then open it natively. */
+   private void openLive(SearchItem item) {
+      Job job = new Job("Open " + item.name()) {
+         @Override
+         protected IStatus run(IProgressMonitor monitor) {
+            try {
+               DBNDatabaseNode node = SearchLive.resolve(container, item.key(), new DefaultProgressMonitor(monitor));
+               Display.getDefault().asyncExec(() -> {
+                  if (node == null) org.jkiss.dbeaver.ui.UIUtils.showMessageBox(window.getShell(), "Search Everywhere",
+                        "\"" + item.name() + "\" was found in the database but could not be located in the navigator.", SWT.ICON_INFORMATION);
+                  else NavigatorHandlerObjectOpen.openEntityEditor(node, null, window);
+               });
+            } catch (Exception e) {
+               return Status.warning("Search Everywhere: cannot open " + item.name(), e);
+            }
+            return Status.OK_STATUS;
+         }
+      };
+      job.setUser(true);
+      job.schedule();
    }
 
    /** Resolving a stored node URI can load metadata (user asked for it), so it runs as a job, not on the UI thread. */
