@@ -60,7 +60,11 @@ final class SearchPopup {
    private final org.jkiss.dbeaver.ui.editors.sql.SQLEditor sql;
    private final String datasource, schema;
    private final org.jkiss.dbeaver.model.DBPDataSourceContainer container;
-   private final Map<String, org.eclipse.swt.widgets.Button> chips = new java.util.LinkedHashMap<>();
+   private SearchTabs tabs;
+   private final Map<String, org.eclipse.swt.graphics.Image> icons = new HashMap<>();
+   private org.eclipse.swt.graphics.Font bold;
+   private final List<org.eclipse.swt.graphics.Color> ownColors = new ArrayList<>();
+   private org.eclipse.swt.graphics.Color accent, dimColor, fgColor, bgColor, lineColor;
    private List<SearchItem> liveResult = List.of();
    private String liveQuery = "";
    private boolean liveRunning;
@@ -124,45 +128,61 @@ final class SearchPopup {
       Shell parent = win.getShell();
       shell = new Shell(parent, SWT.NO_TRIM | SWT.ON_TOP);
       Display d = shell.getDisplay();
-      shell.setBackground(d.getSystemColor(SWT.COLOR_WIDGET_BORDER));
+      boolean dark = false;
+      try { dark = org.jkiss.dbeaver.ui.UIStyles.isDarkTheme(); } catch (RuntimeException | LinkageError ignored) { /* light palette */ }
+      ownColors.add(bgColor = dark ? new org.eclipse.swt.graphics.Color(43, 45, 48) : new org.eclipse.swt.graphics.Color(255, 255, 255));
+      ownColors.add(fgColor = dark ? new org.eclipse.swt.graphics.Color(223, 225, 229) : new org.eclipse.swt.graphics.Color(30, 31, 34));
+      ownColors.add(accent = dark ? new org.eclipse.swt.graphics.Color(84, 150, 240) : new org.eclipse.swt.graphics.Color(35, 112, 214));
+      ownColors.add(dimColor = blend(fgColor, bgColor, 0.55f));
+      ownColors.add(lineColor = blend(fgColor, bgColor, 0.18f));
+      shell.setBackground(lineColor);
       GridLayout outer = new GridLayout(1, false);
       outer.marginWidth = outer.marginHeight = 1;
       shell.setLayout(outer);
       Composite body = new Composite(shell, SWT.NONE);
+      body.setBackground(bgColor);
       body.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
       GridLayout gl = new GridLayout(1, false);
-      gl.marginWidth = gl.marginHeight = 6;
-      gl.verticalSpacing = 4;
+      gl.marginWidth = 12;
+      gl.marginTop = 10;
+      gl.marginBottom = 6;
+      gl.verticalSpacing = 6;
       body.setLayout(gl);
       input = new Text(body, SWT.SEARCH | SWT.ICON_SEARCH);
-      input.setMessage("Search Everywhere   (: templates  @ database  / files  > commands  ? settings)");
-      input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-      Composite bar = new Composite(body, SWT.NONE);
-      bar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-      org.eclipse.swt.layout.RowLayout rl = new org.eclipse.swt.layout.RowLayout(SWT.HORIZONTAL);
-      rl.marginLeft = rl.marginRight = rl.marginTop = rl.marginBottom = 0;
-      rl.spacing = 4;
-      rl.wrap = true;
-      bar.setLayout(rl);
-      addChip(bar, "objects", "Objects", "Alt+1: tables, views, columns, routines");
-      addChip(bar, "code", "Code", "Alt+2: words inside DDL, routine and view code");
-      addChip(bar, "scripts", "Scripts", "Alt+3: script files");
-      addChip(bar, "open", "Open files", "Alt+4: open editors and the text inside them");
-      addChip(bar, "commands", "Commands", "Alt+5: commands, settings, templates");
-      addChip(bar, "active", "Active connection", "Alt+6: only the connection of the current editor"
-            + (container == null ? " (no connection in the current editor)" : " (" + container.getName() + ")"));
-      addChip(bar, "live", "Ask the database", "Alt+7: always query the active connection, and also search the DDL of the active schema's tables (up to 200, 20 s)");
-      if (container == null) { chips.get("active").setEnabled(false); chips.get("live").setEnabled(false); }
-      bar.setTabList(new org.eclipse.swt.widgets.Control[0]);
+      input.setMessage("Search everywhere   (: templates  @ database  / files  > commands  ? settings)");
+      var big = org.eclipse.jface.resource.JFaceResources.getFontRegistry().defaultFontDescriptor().increaseHeight(2).createFont(d);
+      input.setFont(big);
+      input.addListener(SWT.Dispose, e -> big.dispose());
+      input.setBackground(bgColor);
+      input.setForeground(fgColor);
+      GridData ig = new GridData(SWT.FILL, SWT.CENTER, true, false);
+      ig.heightHint = input.computeSize(SWT.DEFAULT, SWT.DEFAULT).y + 6;
+      input.setLayoutData(ig);
+      tabs = new SearchTabs(body, bgColor, fgColor, dimColor, accent, lineColor);
+      tabs.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      tabs.modes(container != null,
+            "Active connection only (Alt+6)" + (container == null ? ": no connection in the current editor" : ": " + container.getName()),
+            "Ask the database too, including the DDL of the active schema's tables (Alt+7; up to 200 objects, 20 s)");
+      tabs.onChange(() -> { search(); input.setFocus(); });
       table = new Table(body, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL);
+      table.setBackground(bgColor);
+      table.setForeground(fgColor);
       GridData td = new GridData(SWT.FILL, SWT.FILL, true, true);
       td.heightHint = table.getItemHeight() * 14;
       table.setLayoutData(td);
       table.setHeaderVisible(false);
-      for (int i = 0; i < 3; i++) new TableColumn(table, SWT.NONE);
+      table.setLinesVisible(false);
+      new TableColumn(table, SWT.NONE);
+      new TableColumn(table, SWT.NONE);
+      new TableColumn(table, SWT.RIGHT);
+      table.addListener(SWT.MeasureItem, e -> e.height = Math.max(e.height, 26));
+      table.addListener(SWT.EraseItem, this::eraseRow);
+      table.addListener(SWT.PaintItem, this::paintCell);
+      table.addListener(SWT.Dispose, e -> { icons.values().forEach(org.eclipse.swt.graphics.Image::dispose); if (bold != null) bold.dispose(); });
       status = new Label(body, SWT.NONE);
       status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-      status.setForeground(d.getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+      status.setBackground(bgColor);
+      status.setForeground(dimColor);
 
       Rectangle pb = parent.getBounds();
       int w = Math.min(820, Math.max(520, pb.width - 80));
@@ -170,8 +190,8 @@ final class SearchPopup {
       shell.setLocation(pb.x + (pb.width - w) / 2, pb.y + Math.min(120, pb.height / 6));
       table.addListener(SWT.Resize, e -> {
          int tw = table.getClientArea().width;
-         table.getColumn(0).setWidth(tw * 38 / 100);
-         table.getColumn(1).setWidth(tw * 48 / 100);
+         table.getColumn(0).setWidth(tw * 40 / 100);
+         table.getColumn(1).setWidth(tw * 44 / 100);
          table.getColumn(2).setWidth(tw - table.getColumn(0).getWidth() - table.getColumn(1).getWidth());
       });
       shell.layout(true, true);
@@ -181,9 +201,8 @@ final class SearchPopup {
          @Override
          public void keyPressed(KeyEvent e) {
             int n = table.getItemCount(), i = table.getSelectionIndex();
-            if ((e.stateMask & SWT.ALT) != 0 && e.keyCode >= '1' && e.keyCode <= '7') {
-               var b = new ArrayList<>(chips.values()).get(e.keyCode - '1');
-               if (b.isEnabled()) { b.setSelection(!b.getSelection()); mark(b, (String) b.getData("label")); search(); }
+            if ((e.stateMask & SWT.ALT) != 0 && e.keyCode >= '0' && e.keyCode <= '7') {
+               tabs.press(e.keyCode - '0');
                e.doit = false;
                return;
             }
@@ -201,8 +220,16 @@ final class SearchPopup {
       table.addListener(SWT.DefaultSelection, e -> activate());
       table.addListener(SWT.MouseUp, e -> { if (table.getItem(new Point(e.x, e.y)) != null) activate(); });
       shell.addListener(SWT.Deactivate, e -> d.asyncExec(() -> { if (!shell.isDisposed() && shell.getDisplay().getActiveShell() != shell) close(); }));
-      shell.addListener(SWT.Dispose, e -> current = null);
+      shell.addListener(SWT.Dispose, e -> { current = null; ownColors.forEach(org.eclipse.swt.graphics.Color::dispose); });
       shell.open();
+      // the theme styles widgets when the shell opens: put the popup's own palette back afterwards
+      d.asyncExec(() -> {
+         if (shell.isDisposed()) return;
+         for (var c : new org.eclipse.swt.widgets.Control[] {body, table, status, input, tabs}) { c.setBackground(bgColor); c.setForeground(fgColor); }
+         status.setForeground(dimColor);
+         shell.setBackground(lineColor);
+         shell.redraw();
+      });
       input.setFocus();
       search();
    }
@@ -212,25 +239,135 @@ final class SearchPopup {
       shell.getDisplay().timerExec(40, () -> { if (!shell.isDisposed() && tick == generation) search(); });
    }
 
-   private void addChip(Composite bar, String id, String label, String tip) {
-      var b = new org.eclipse.swt.widgets.Button(bar, SWT.TOGGLE);
-      b.setText(label);
-      b.setData("label", label);
-      b.setToolTipText(tip);
-      b.addListener(SWT.Selection, e -> { mark(b, label); search(); input.setFocus(); });
-      chips.put(id, b);
+
+   private static org.eclipse.swt.graphics.Color blend(org.eclipse.swt.graphics.Color a, org.eclipse.swt.graphics.Color b, float t) {
+      return new org.eclipse.swt.graphics.Color((int) (a.getRed() * t + b.getRed() * (1 - t)), (int) (a.getGreen() * t + b.getGreen() * (1 - t)),
+            (int) (a.getBlue() * t + b.getBlue() * (1 - t)));
    }
 
-   /** A pressed toggle button is hard to tell from an idle one in some themes: show a dot as well. */
-   private static void mark(org.eclipse.swt.widgets.Button b, String label) {
-      b.setText((b.getSelection() ? "● " : "") + label);
-      b.getParent().layout(true);
+   private void eraseRow(org.eclipse.swt.widgets.Event e) {
+      boolean sel = (e.detail & SWT.SELECTED) != 0;
+      e.detail &= ~(SWT.SELECTED | SWT.HOT | SWT.FOCUSED | SWT.FOREGROUND | SWT.BACKGROUND);
+      var gc = e.gc;
+      var cb = ((TableItem) e.item).getBounds(e.index);
+      org.eclipse.swt.graphics.Color rowColor = sel ? blend(accent, bgColor, 0.22f) : bgColor;
+      gc.setBackground(rowColor);
+      gc.fillRectangle(0, cb.y - 2, table.getClientArea().width, table.getItemHeight() + 4);
+      if (sel) rowColor.dispose();
+   }
+
+   private void paintCell(org.eclipse.swt.widgets.Event e) {
+      var gc = e.gc;
+      var item = (TableItem) e.item;
+      int row = table.indexOf(item);
+      if (row < 0 || row >= hits.size()) return;
+      SearchItem it = hits.get(row).item();
+      var cb = item.getBounds(e.index);
+      gc.setClipping(cb);
+      gc.setAntialias(SWT.ON);
+      int y = cb.y + (cb.height - gc.getFontMetrics().getHeight()) / 2;
+      switch (e.index) {
+         case 0 -> {
+            var img = badge(it);
+            gc.drawImage(img, cb.x + 4, cb.y + (cb.height - img.getBounds().height) / 2);
+            drawMatched(gc, it.name(), cb.x + 30, y);
+         }
+         case 1 -> {
+            gc.setForeground(dimColor);
+            gc.drawText(it.detail(), cb.x + 4, y, true);
+         }
+         default -> {
+            String t = it.kind() == SearchItem.Kind.OBJECT && SearchLive.isLive(it) ? "Database (live)" : it.kind().label;
+            gc.setForeground(dimColor);
+            gc.drawText(t, cb.x + cb.width - 8 - gc.textExtent(t).x, y, true);
+         }
+      }
+      gc.setClipping((org.eclipse.swt.graphics.Rectangle) null);
+   }
+
+   /** The name with the typed text in bold accent colour: a contiguous match if there is one, else the letters in order. */
+   private void drawMatched(org.eclipse.swt.graphics.GC gc, String name, int x, int y) {
+      String q = lastQuery.strip();
+      if (!q.isEmpty() && hasKindPrefix(q)) q = q.substring(1).strip();
+      if (q.startsWith("@")) q = q.substring(1);
+      q = q.toLowerCase(java.util.Locale.ROOT);
+      boolean[] on = new boolean[name.length()];
+      String low = name.toLowerCase(java.util.Locale.ROOT);
+      int at = q.isEmpty() ? -1 : low.indexOf(q);
+      if (at >= 0) java.util.Arrays.fill(on, at, at + q.length(), true);
+      else if (!q.isEmpty() && q.length() <= 40) {
+         int qi = 0;
+         for (int i = 0; i < low.length() && qi < q.length(); i++) if (low.charAt(i) == q.charAt(qi)) { on[i] = true; qi++; }
+         if (qi < q.length()) java.util.Arrays.fill(on, false);
+      }
+      if (bold == null) {
+         var fd = gc.getFont().getFontData();
+         for (var f : fd) f.setStyle(SWT.BOLD);
+         bold = new org.eclipse.swt.graphics.Font(gc.getDevice(), fd);
+      }
+      var normal = gc.getFont();
+      int i = 0;
+      while (i < name.length()) {
+         int j = i;
+         while (j < name.length() && on[j] == on[i]) j++;
+         String seg = name.substring(i, j);
+         gc.setFont(on[i] ? bold : normal);
+         gc.setForeground(on[i] ? accent : fgColor);
+         gc.drawText(seg, x, y, true);
+         x += gc.textExtent(seg).x;
+         i = j;
+      }
+      gc.setFont(normal);
+   }
+
+   /** A small coloured letter badge per kind of entry. */
+   private org.eclipse.swt.graphics.Image badge(SearchItem it) {
+      String first = it.detail().isEmpty() ? "" : it.detail().split("[ ·]")[0];
+      String letter;
+      int rgb;
+      switch (it.kind()) {
+         case OBJECT -> {
+            String d = it.detail();
+            if (first.equals("View") || d.contains(" View ")) { letter = "V"; rgb = 0x2A9D8F; }
+            else if (first.equals("Column") || d.contains(" Column ")) { letter = "C"; rgb = 0x5B9A3C; }
+            else if (first.equals("Procedure") || first.equals("Function") || first.equals("Routine") || d.contains(" Function ") || d.contains(" Procedure ")) { letter = "ƒ"; rgb = 0xD9822B; }
+            else { letter = "T"; rgb = 0x3B82C4; }
+         }
+         case SCRIPT -> { letter = "S"; rgb = 0x7C6BC4; }
+         case EDITOR -> { letter = "F"; rgb = 0x6B7C93; }
+         case TEXT -> { letter = "#"; rgb = 0xB0892B; }
+         case COMMAND -> { letter = ">"; rgb = 0x8A8F98; }
+         case SETTING -> { letter = "⚙"; rgb = 0x8A8F98; }
+         default -> { letter = ":"; rgb = 0xC25B8B; }
+      }
+      return icons.computeIfAbsent(letter + rgb, k -> {
+         var d = shell.getDisplay();
+         var img = new org.eclipse.swt.graphics.Image(d, 20, 20);
+         var gc = new org.eclipse.swt.graphics.GC(img);
+         gc.setAntialias(SWT.ON);
+         gc.setBackground(bgColor);
+         gc.fillRectangle(0, 0, 20, 20);
+         var c = new org.eclipse.swt.graphics.Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+         gc.setBackground(c);
+         gc.fillRoundRectangle(1, 1, 18, 18, 6, 6);
+         gc.setForeground(d.getSystemColor(SWT.COLOR_WHITE));
+         var f = gc.getFont().getFontData();
+         for (var fd : f) { fd.setStyle(SWT.BOLD); fd.setHeight(Math.max(7, fd.getHeight() - 1)); }
+         var font = new org.eclipse.swt.graphics.Font(d, f);
+         gc.setFont(font);
+         var ext = gc.textExtent(letter);
+         gc.drawText(letter, 1 + (18 - ext.x) / 2, 1 + (18 - ext.y) / 2, true);
+         font.dispose();
+         c.dispose();
+         gc.dispose();
+         return img;
+      });
    }
 
    private SearchIndex.Filter filter() {
       java.util.Set<String> groups = new java.util.HashSet<>();
-      for (String g : new String[] {"objects", "code", "scripts", "open", "commands"}) if (chips.get(g).getSelection()) groups.add(g);
-      return new SearchIndex.Filter(groups, chips.get("active").getSelection());
+      if (!tabs.group().isEmpty()) groups.add(tabs.group());
+      return new SearchIndex.Filter(groups, tabs.active());
    }
 
    private static boolean hasKindPrefix(String q) {
@@ -256,7 +393,7 @@ final class SearchPopup {
       boolean dbAllowed = filter.groups().isEmpty() || filter.groups().contains("objects") || filter.groups().contains("code");
       boolean askDb = container != null && !textOnly && dbAllowed && (!prefixed || raw.startsWith("@")) && plain.replaceFirst("^@", "").strip().length() >= 3;
       String dbQuery = plain.startsWith("@") ? plain.substring(1).strip() : plain;
-      if (askDb && (objectHits < 3 || chips.get("live").getSelection())) {
+      if (askDb && (objectHits < 3 || tabs.live())) {
          if (liveKey(dbQuery).equals(liveQuery)) {
             java.util.Set<String> have = new java.util.HashSet<>();
             for (var h : found) have.add(h.item().name().toLowerCase(java.util.Locale.ROOT) + '|' + h.item().detail().split(" ")[0]);
@@ -278,13 +415,10 @@ final class SearchPopup {
       hits = found;
       table.setRedraw(false);
       table.removeAll();
-      var dim = shell.getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
       for (var h : hits) {
          SearchItem it = h.item();
          TableItem ti = new TableItem(table, SWT.NONE);
          ti.setText(new String[] {it.name(), it.detail(), it.kind() == SearchItem.Kind.OBJECT && SearchLive.isLive(it) ? "Database (live)" : it.kind().label});
-         ti.setForeground(1, dim);
-         ti.setForeground(2, dim);
       }
       table.setRedraw(true);
       select(0);
@@ -328,7 +462,7 @@ final class SearchPopup {
 
    /** One debounced background query of the active connection's metadata; the answer re-runs the search. */
    private String liveKey(String q) {
-      return q + (chips.get("live").getSelection() ? "\tddl" : "");
+      return q + (tabs.live() ? "\tddl" : "");
    }
 
    private Job liveJob;
@@ -338,7 +472,7 @@ final class SearchPopup {
       int tick = ++liveTick;
       liveRunning = true;
       if (liveJob != null) liveJob.cancel();
-      boolean ddl = chips.get("live").getSelection();
+      boolean ddl = tabs.live();
       String key = liveKey(q);
       shell.getDisplay().timerExec(500, () -> {
          if (shell.isDisposed() || tick != liveTick) return;
