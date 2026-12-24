@@ -67,6 +67,7 @@ public class MetadataEngineTest {
       newScriptSharesMetadata();
       wholeListing();
       bigSchemaTyping();
+      failedRefreshKeepsList();
       mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
@@ -369,6 +370,26 @@ public class MetadataEngineTest {
          check(metadata.cached(scope, tables("orders_1")).names().isEmpty(), "the list survived a structure change");
          // Another schema is its own list.
          check(metadata.cached(new MetadataSuggestions.Scope("big", 1, null, "other"), tables("orders_1")).names().isEmpty(), "schemas share a list");
+      }
+   }
+
+   /** A refresh that fails (timeout, lost connection) must not wipe the saved or the verified list. */
+   private static void failedRefreshKeepsList() throws Exception {
+      try (var metadata = new MetadataSuggestions()) {
+         var key = new MetadataSuggestions.Lookup("ds", 1, null, null, null, null, "", false);
+         metadata.cache.seed(key, List.of("orders", "payments"));
+         var failed = new CountDownLatch(1);
+         metadata.cache.requestResult(key, () -> { throw new SQLException("timeout"); }, failed::countDown);
+         await(failed);
+         var held = metadata.cache.snapshot(key);
+         check(held.saved() && held.names() != null && held.names().contains("orders"), "a failed refresh wiped the saved list: " + held);
+         var live = new MetadataSuggestions.Lookup("ds", 1, null, null, null, null, "o", false);
+         var done = new CountDownLatch(1);
+         metadata.cache.requestResult(live, () -> new CompletionCache.Loaded(List.of("orders"), true), done::countDown);
+         await(done);
+         var again = new CountDownLatch(1);
+         metadata.cache.requestResult(live, () -> { throw new SQLException("timeout"); }, again::countDown, false);
+         check(metadata.cache.snapshot(live).complete(), "a fresh complete page stays complete");
       }
    }
 

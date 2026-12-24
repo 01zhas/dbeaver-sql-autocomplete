@@ -134,6 +134,7 @@ final class JdbcNames {
                      return List.of();
                   } else {
                      ArrayList var18 = new ArrayList(Math.min(cap, 96));
+                     var seen = new java.util.HashSet<String>();
                      int var19 = 0;
                      boolean full = false, caseIgnored = false;
                      // #154: a server that keeps identifier case may also match patterns case-sensitively (StarRocks), so a
@@ -171,7 +172,7 @@ final class JdbcNames {
                                  && (var9 == null || sameScope(var0, var9, var20.getString("TABLE_SCHEM")))
                                  && (var8 == null || sameScope(var0, var8, var20.getString("TABLE_CAT")))
                                  && (var10 == null || sameScope(var0, var10, var21))) {
-                                 if (!var18.contains(shown)) var18.add(shown);
+                                 if (seen.add(shown)) var18.add(shown);
                                  // A name matched in another case proves the server ignores case: one request is enough.
                                  caseIgnored |= pattern.equals(patterns.getFirst())
                                  && !var22.contains(pattern.equals(var17) ? var4 : var4.toUpperCase(Locale.ROOT));
