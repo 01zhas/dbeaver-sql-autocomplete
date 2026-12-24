@@ -46,7 +46,7 @@ final class SearchLive {
    }
 
    /** Runs the metadata queries; never throws, returns what the database could answer. */
-   static List<SearchItem> search(DBPDataSourceContainer container, String query, IProgressMonitor monitor) {
+   static List<SearchItem> search(DBPDataSourceContainer container, String query, boolean ddl, String[] note, IProgressMonitor monitor) {
       List<SearchItem> out = new ArrayList<>();
       DBPDataSource ds = container == null ? null : container.getDataSource();
       if (ds == null || !container.isConnected() || query.strip().length() < 3) return out;
@@ -78,7 +78,58 @@ final class SearchLive {
       } catch (Exception | LinkageError e) {
          // a database that refuses the metadata session gives no live results
       }
+      if (ddl && !monitor.isCanceled()) searchDdl(context, id, query.strip(), out, note, monitor);
       return out;
+   }
+
+   static final int MAX_DDL_TABLES = 200, DDL_SECONDS = 20;
+
+   /**
+    * Explicit deep search: DBeaver's own DDL text ({@code getObjectDefinitionText}) of the tables and views of the active
+    * schema only, at most {@link #MAX_DDL_TABLES} objects and {@link #DDL_SECONDS} seconds, cancellable. The DDL text is
+    * compared and dropped, never stored. {@code note[0]} says when the limit cut the search short.
+    */
+   private static void searchDdl(org.jkiss.dbeaver.model.exec.DBCExecutionContext context, String id, String query, List<SearchItem> out, String[] note, IProgressMonitor monitor) {
+      try {
+         var defaults = context.getContextDefaults();
+         Object scope = defaults == null ? null : defaults.getDefaultSchema();
+         if (scope == null && defaults != null) scope = defaults.getDefaultCatalog();
+         if (!(scope instanceof DBSObjectContainer schema)) {
+            note[0] = "DDL search needs an active schema";
+            return;
+         }
+         var dbm = new DefaultProgressMonitor(monitor);
+         var children = schema.getChildren(dbm);
+         if (children == null) return;
+         String q = query.toLowerCase(Locale.ROOT);
+         java.util.Set<String> have = new java.util.HashSet<>();
+         for (var o : out) have.add(o.name());
+         long end = System.nanoTime() + DDL_SECONDS * 1_000_000_000L;
+         int seen = 0, total = 0;
+         boolean cut = false;
+         for (DBSObject c : children) {
+            if (!(c instanceof org.jkiss.dbeaver.model.struct.DBSEntity) || !(c instanceof org.jkiss.dbeaver.model.DBPScriptObject so)) continue;
+            total++;
+            if (cut) continue;
+            if (monitor.isCanceled()) return;
+            if (seen >= MAX_DDL_TABLES || System.nanoTime() > end) { cut = true; continue; }
+            seen++;
+            if (have.contains(c.getName())) continue;
+            try {
+               String text = so.getObjectDefinitionText(dbm, java.util.Map.of());
+               if (text != null && text.toLowerCase(Locale.ROOT).contains(q)) {
+                  out.add(new SearchItem(SearchItem.Kind.OBJECT, c.getName(), "Table · " + schema.getName() + " · DDL contains \"" + query + "\"",
+                        key(id, schema.getName(), c.getName(), "table")));
+               }
+            } catch (Exception | LinkageError ignored) {
+               // one object without a readable DDL does not stop the others
+            }
+         }
+         if (cut) note[0] = "DDL search stopped at " + seen + " of " + total + " objects of " + schema.getName() + " (limit)";
+         else if (seen > 0) note[0] = "DDL of " + seen + " objects of " + schema.getName() + " searched";
+      } catch (Exception | LinkageError e) {
+         note[0] = "DDL search failed";
+      }
    }
 
    private interface Row { void read(ResultSet rs) throws Exception; }

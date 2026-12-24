@@ -151,7 +151,7 @@ final class SearchPopup {
       addChip(bar, "commands", "Commands", "Alt+5: commands, settings, templates");
       addChip(bar, "active", "Active connection", "Alt+6: only the connection of the current editor"
             + (container == null ? " (no connection in the current editor)" : " (" + container.getName() + ")"));
-      addChip(bar, "live", "Ask the database", "Alt+7: always query the active connection, not only when nothing is saved");
+      addChip(bar, "live", "Ask the database", "Alt+7: always query the active connection, and also search the DDL of the active schema's tables (up to 200, 20 s)");
       if (container == null) { chips.get("active").setEnabled(false); chips.get("live").setEnabled(false); }
       bar.setTabList(new org.eclipse.swt.widgets.Control[0]);
       table = new Table(body, SWT.SINGLE | SWT.FULL_SELECTION | SWT.V_SCROLL);
@@ -257,11 +257,11 @@ final class SearchPopup {
       boolean askDb = container != null && !textOnly && dbAllowed && (!prefixed || raw.startsWith("@")) && plain.replaceFirst("^@", "").strip().length() >= 3;
       String dbQuery = plain.startsWith("@") ? plain.substring(1).strip() : plain;
       if (askDb && (objectHits < 3 || chips.get("live").getSelection())) {
-         if (dbQuery.equals(liveQuery)) {
+         if (liveKey(dbQuery).equals(liveQuery)) {
             java.util.Set<String> have = new java.util.HashSet<>();
             for (var h : found) have.add(h.item().name().toLowerCase(java.util.Locale.ROOT) + '|' + h.item().detail().split(" ")[0]);
             for (var item : liveResult) {
-               boolean byCode = item.detail().contains("code contains");
+               boolean byCode = item.detail().contains(" contains \"");
                if (!filter.groups().isEmpty() && !filter.groups().contains(byCode ? "code" : "objects")) continue;
                boolean saved = false; // the same routine or view already found from its saved code words
                for (var h : found) {
@@ -293,7 +293,7 @@ final class SearchPopup {
       String base = input.getText().isBlank() && hits.isEmpty()
             ? "Type to search · " + total + " names indexed · recent picks appear here"
             : hits.size() + " shown of " + total + " names · " + ms + " ms · Enter open · Esc close";
-      status.setText(liveRunning ? base + " · asking the database…" : base);
+      status.setText(liveRunning ? base + " · asking the database…" : liveNote.isEmpty() || !liveKey(dbQuery).equals(liveQuery) ? base : base + " · " + liveNote);
    }
 
    /** Case-insensitive text search inside the open text editors (first lines only; large files skipped). */
@@ -327,20 +327,32 @@ final class SearchPopup {
    }
 
    /** One debounced background query of the active connection's metadata; the answer re-runs the search. */
+   private String liveKey(String q) {
+      return q + (chips.get("live").getSelection() ? "\tddl" : "");
+   }
+
+   private Job liveJob;
+   private String liveNote = "";
+
    private void startLive(String q) {
       int tick = ++liveTick;
       liveRunning = true;
+      if (liveJob != null) liveJob.cancel();
+      boolean ddl = chips.get("live").getSelection();
+      String key = liveKey(q);
       shell.getDisplay().timerExec(500, () -> {
          if (shell.isDisposed() || tick != liveTick) return;
          Job job = new Job("Search Everywhere: ask the database") {
             @Override
             protected IStatus run(IProgressMonitor monitor) {
-               List<SearchItem> res = SearchLive.search(container, q, monitor);
+               String[] note = {""};
+               List<SearchItem> res = SearchLive.search(container, q, ddl, note, monitor);
                Display.getDefault().asyncExec(() -> {
                   if (shell.isDisposed() || tick != liveTick) return;
                   liveRunning = false;
-                  liveQuery = q;
+                  liveQuery = key;
                   liveResult = res;
+                  liveNote = note[0];
                   search();
                });
                return Status.OK_STATUS;
@@ -348,6 +360,7 @@ final class SearchPopup {
          };
          job.setSystem(true);
          job.setPriority(Job.DECORATE);
+         liveJob = job;
          job.schedule();
       });
    }
@@ -487,6 +500,7 @@ final class SearchPopup {
    private void close() {
       if (closing) return;
       closing = true;
+      if (liveJob != null) liveJob.cancel();
       if (!shell.isDisposed()) shell.dispose();
       current = null;
    }
