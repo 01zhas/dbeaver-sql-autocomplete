@@ -55,10 +55,10 @@ final class SearchLive {
       if (context == null) return out;
       try (var session = context.openSession(new DefaultProgressMonitor(monitor), DBCExecutionPurpose.META, "Search Everywhere")) {
          if (!(session instanceof JDBCSession jdbc)) return out;
-         String tables = "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE LOWER(table_name) LIKE ? ESCAPE '\\' AND table_schema NOT IN " + SYSTEM_SCHEMAS;
-         String columns = "SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE LOWER(column_name) LIKE ? ESCAPE '\\' AND table_schema NOT IN " + SYSTEM_SCHEMAS;
-         String routines = "SELECT routine_schema, routine_name, routine_type, CASE WHEN LOWER(routine_name) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END FROM information_schema.routines WHERE (LOWER(routine_name) LIKE ? ESCAPE '\\' OR LOWER(routine_definition) LIKE ? ESCAPE '\\') AND routine_schema NOT IN " + SYSTEM_SCHEMAS;
-         String views = "SELECT table_schema, table_name FROM information_schema.views WHERE LOWER(view_definition) LIKE ? ESCAPE '\\' AND table_schema NOT IN " + SYSTEM_SCHEMAS;
+         String tables = "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE LOWER(table_name) LIKE ? AND table_schema NOT IN " + SYSTEM_SCHEMAS;
+         String columns = "SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE LOWER(column_name) LIKE ? AND table_schema NOT IN " + SYSTEM_SCHEMAS;
+         String routines = "SELECT routine_schema, routine_name, routine_type, CASE WHEN LOWER(routine_name) LIKE ? THEN 0 ELSE 1 END FROM information_schema.routines WHERE (LOWER(routine_name) LIKE ? OR LOWER(routine_definition) LIKE ?) AND routine_schema NOT IN " + SYSTEM_SCHEMAS;
+         String views = "SELECT table_schema, table_name FROM information_schema.views WHERE LOWER(view_definition) LIKE ? AND table_schema NOT IN " + SYSTEM_SCHEMAS;
          run(jdbc, tables, new String[] {pattern}, monitor, rs -> {
             String type = rs.getString(3);
             boolean view = type != null && type.toUpperCase(Locale.ROOT).contains("VIEW");
