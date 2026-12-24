@@ -45,6 +45,7 @@ final class MetadataSuggestions implements AutoCloseable {
             key.explicitSchema() == null ? null : key.explicitSchema().text(), key.explicitSchema() != null && key.explicitSchema().quoted(),
             key.bucket(), names));
       };
+      cache.limit = key -> key.relation() == null && !key.quoted() && key.bucket().isEmpty() ? JdbcNames.LISTING : CompletionCache.MAX_NAMES;
       cache.loadedListener = (key, names, millis) -> {
          trace("loaded in " + millis + " ms", key, names.size());
          if (store != null && key.persistable()) trace("put", key, names.size());
@@ -331,7 +332,7 @@ final class MetadataSuggestions implements AutoCloseable {
          return new Result(List.of(), List.of(), null);
       String typed = prefix.toLowerCase(java.util.Locale.ROOT);
       var listing = listing(scope, null, target.schema());
-      if (listing.complete()) return new Result(List.of(), listing.names().stream().filter(name -> plain(name).contains(typed)).toList(), null, true);
+      if (listing.complete()) return new Result(List.of(), listing.names().stream().filter(name -> plain(name).contains(typed)).limit(CompletionCache.MAX_NAMES).toList(), null, true);
       // Like prefix lookups: a short bucket filtered in memory while it is complete, so typing on needs no new request;
       // a truncated short bucket falls back to the typed fragment (at most 32 characters).
       for (String fragment : new String[] {typed.substring(0, 3), typed.substring(0, Math.min(typed.length(), 32))}) {
@@ -441,12 +442,26 @@ final class MetadataSuggestions implements AutoCloseable {
          int var11 = var3.tableSearch() ? Math.min(2, var10.length()) : 0;
          int var12 = Math.min(var10.length(), 32);
          String typed = var10.toLowerCase(Locale.ROOT);
+         // The whole table list of the scope is asked for once, in the background after the lookups the caret waits for;
+         // from then on (and from the saved copy after a restart) every prefix is answered in memory.
+         if (var3.tableSearch() && var3.relation() == null && !quoted && var2 != null && !var10.isEmpty()) {
+            var wanted = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, var3.schema(), "", false);
+            var held = snapshot(wanted, var5);
+            if (held.refresh() && profile(scope.connection()).permits(held.names() != null && !held.names().isEmpty())) {
+               var request = new Request(wanted, var2, var3);
+               cache.requestResult(wanted, () -> load(request), var5, true);
+            }
+         }
          // #152: a complete listing answers every search of its scope without another request.
          if (var3.tableSearch() && !quoted && !var10.isEmpty()) {
             var all = listing(scope, var3.relation(), var3.schema());
-            if (all.complete()) {
-               List<String> matching = all.names().stream().filter(name -> plain(name).startsWith(typed)).toList();
-               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, true);
+            var listed = all.complete() ? all.names() : cache.wholeList(new Lookup(scope.connection(), scope.context(), scope.catalog(),
+               scope.schema(), var3.relation(), var3.schema(), "", false));
+            if (listed != null) {
+               var all96 = listed.stream().filter(name -> plain(name).startsWith(typed)).limit(CompletionCache.MAX_NAMES + 1L).toList();
+               boolean whole = all96.size() <= CompletionCache.MAX_NAMES;
+               List<String> matching = whole ? all96 : all96.subList(0, CompletionCache.MAX_NAMES);
+               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, whole);
             }
          }
 
@@ -470,7 +485,12 @@ final class MetadataSuggestions implements AutoCloseable {
                // A shorter prefix can miss other case patterns on case-sensitive drivers. Keep the live refresh.
                List<String> known = quoted ? List.of()
                   : known(scope, var3.relation(), var3.schema(), typed, false, null);
-               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(known, var10, var4), known, refresh);
+               // After a restart the saved table list of the scope is shown at once, as hints, until the live answer arrives.
+               var saved = !quoted && var3.tableSearch() && var3.relation() == null ? listing(scope, null, var3.schema()) : null;
+               List<String> listHints = saved == null || saved.names() == null || !saved.saved() ? List.of() : saved.names().stream()
+                  .map(MetadataSuggestions::rawLookupName).filter(name -> name.toLowerCase(Locale.ROOT).startsWith(typed))
+                  .limit(CompletionCache.MAX_NAMES).toList();
+               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(known, var10, var4), known, refresh, false, listHints);
             }
 
             if (quoted) {
@@ -589,9 +609,9 @@ final class MetadataSuggestions implements AutoCloseable {
                   }
                   if (var0.target().tableSearch()) {
                      String schema = var0.target().schema() == null ? var10 : var0.target().schema().key();
-                     var names = var11.names();
+                     var names = var11.names().size() > CompletionCache.MAX_NAMES ? var11.names().subList(0, CompletionCache.MAX_NAMES) : var11.names();
                      Principals.as(var1, () -> HistoryCapture.GRAPH.verifyTables(graphScope(var14.connection(), var1), schema, names));
-                     indexLoaded(var14.connection(), var1, var4, var6, var8, var9, schema, var11.names(), epoch);
+                     indexLoaded(var14.connection(), var1, var4, var6, var8, var9, schema, names, epoch);
                   }
                   break label74;
                }

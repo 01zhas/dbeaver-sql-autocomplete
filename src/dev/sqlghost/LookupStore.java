@@ -257,7 +257,8 @@ final class LookupStore implements AutoCloseable {
             if (f.length == 5) continue; // old empty answer: preserve other buckets
             if (f.length < 6) throw new IOException("Invalid SQL Ghost cache row");
             var names = new ArrayList<String>();
-            for (int n = 5; n < f.length && names.size() < CompletionCache.MAX_NAMES; n++) names.add(unesc(f[n]));
+            int cap = f[4].isEmpty() ? JdbcNames.LISTING : CompletionCache.MAX_NAMES; // an empty bucket is a whole table list
+            for (int n = 5; n < f.length && names.size() < cap; n++) names.add(unesc(f[n]));
             out.add(new Entry(unescNull(f[0]), unescNull(f[1]), unescNull(f[2]), f[3].equals("1"), unesc(f[4]), List.copyOf(names)));
          }
          return out;

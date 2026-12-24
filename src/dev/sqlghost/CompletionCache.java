@@ -31,6 +31,8 @@ final class CompletionCache<K> implements AutoCloseable {
    }
    static JdbcTiming timing() { return JDBC.get(); }
    Function<K, String> operation = key -> "lookup";
+   /** How many names one key keeps: a whole table list may be far larger than a prefix page. */
+   java.util.function.ToIntFunction<K> limit = key -> MAX_NAMES;
    private final Map<K, Entry> cached = new LinkedHashMap<>(16, 0.75F, true);
    // Restoring another script's saved pages must never evict live answers from the active one.
    private final Map<K, Entry> hints = new LinkedHashMap<>(16, 0.75F, true);
@@ -154,6 +156,12 @@ final class CompletionCache<K> implements AutoCloseable {
       return new Snapshot(entry == null ? null : entry.names(), refresh, entry != null && entry.complete() && !refresh, hints.containsKey(key));
    }
 
+   /** A live answer that listed everything: still the best guess after its soft expiry, while it is asked for again. */
+   synchronized List<String> wholeList(K key) {
+      Entry entry = cached.get(key);
+      return entry != null && entry.complete() ? entry.names() : null;
+   }
+
    synchronized boolean needsRefresh(K key) {
       return snapshot(key).refresh();
    }
@@ -238,8 +246,9 @@ final class CompletionCache<K> implements AutoCloseable {
       try {
          Loaded loaded = loader.get();
          List<String> result = loaded.names();
-         names = List.copyOf(result.subList(0, Math.min(result.size(), MAX_NAMES)));
-         complete = loaded.complete() && result.size() <= MAX_NAMES;
+         int cap = limit.applyAsInt(key);
+         names = List.copyOf(result.subList(0, Math.min(result.size(), cap)));
+         complete = loaded.complete() && result.size() <= cap;
          partial = loaded.partial();
          remote = loaded.remote();
       } catch (Exception error) {
@@ -275,7 +284,7 @@ final class CompletionCache<K> implements AutoCloseable {
             if (previous != null && !previous.names().isEmpty()) {
                var merged = new LinkedHashSet<>(names);
                for (var old : previous.names()) {
-                  if (merged.size() >= MAX_NAMES) break;
+                  if (merged.size() >= limit.applyAsInt(key)) break;
                   merged.add(old);
                }
                names = List.copyOf(merged);

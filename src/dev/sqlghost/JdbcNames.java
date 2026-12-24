@@ -31,6 +31,9 @@ final class JdbcNames {
       return counts;
    }
 
+   /** The whole table list of a schema, kept so that every later prefix is answered in memory. */
+   static final int LISTING = 20_000;
+
    static List<String> read(DatabaseMetaData var0, String var1, String var2, SqlCompletionContext.Target var3, String var4) throws SQLException {
       return load(var0, var1, var2, var3, var4).names();
    }
@@ -68,6 +71,7 @@ final class JdbcNames {
       boolean contains = var4.startsWith(CONTAINS) && var5 == null;
       if (var4.startsWith(CONTAINS)) var4 = var4.substring(CONTAINS.length());
       String anywhere = contains ? "%" : "";
+      int cap = var5 == null && var4.isEmpty() && !contains && SqlCompletionContext.openQuote(var3.prefix()) == 0 ? LISTING : CompletionCache.MAX_NAMES;
       if ((var9 != null || !var0.supportsSchemasInTableDefinitions()) && (var8 != null || !var0.supportsCatalogsInTableDefinitions())) {
          String var10 = var5 == null ? null : identifier(var0, var5.table());
          String var11 = identifier(var0, new SqlCompletionContext.Name(var4, SqlCompletionContext.openQuote(var3.prefix()) != 0));
@@ -79,7 +83,7 @@ final class JdbcNames {
             try (PreparedStatement var36 = var0.getConnection().prepareStatement(var33)) {
                var36.setString(1, var9 != null ? var9 : (var8 != null ? var8 : "main"));
                var36.setString(2, anywhere + literalPattern(var11, "!") + "%");
-               var40 = boundedNames(var36, var0, 3, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
+               var40 = boundedNames(var36, var0, 3, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete, cap);
             }
 
             return var40;
@@ -110,7 +114,7 @@ final class JdbcNames {
                }
 
                var34.setString(var37++, (var10 == null ? anywhere : "") + literalPattern(var11, "!") + "%");
-               var41 = boundedNames(var34, var0, var37, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete);
+               var41 = boundedNames(var34, var0, var37, SqlCompletionContext.openQuote(var3.prefix()) != 0, complete, cap);
             }
 
             return var41;
@@ -129,7 +133,7 @@ final class JdbcNames {
                   if (var17 == null) {
                      return List.of();
                   } else {
-                     ArrayList var18 = new ArrayList(96);
+                     ArrayList var18 = new ArrayList(Math.min(cap, 96));
                      int var19 = 0;
                      boolean full = false, caseIgnored = false;
                      // #154: a server that keeps identifier case may also match patterns case-sensitively (StarRocks), so a
@@ -156,7 +160,7 @@ final class JdbcNames {
                         count(var5 == null ? "tables" : "columns");
                         if (!pattern.equals(patterns.getFirst())) count("otherCase");
                         try (ResultSet var20 = var5 == null ? var0.getTables(var8, var14, pattern, TABLE_TYPES) : var0.getColumns(var8, var14, var17, var16)) {
-                           while (var18.size() < 96 && var19 < 192 && var20.next()) {
+                           while (var18.size() < cap && var19 < (cap > CompletionCache.MAX_NAMES ? cap : 192) && var20.next()) {
                               var19++;
                               String var21 = var20.getString("TABLE_NAME");
                               String var22 = var5 == null ? var21 : var20.getString("COLUMN_NAME");
@@ -174,7 +178,7 @@ final class JdbcNames {
                               }
                            }
                         }
-                        full |= var18.size() >= 96 || var19 >= 192;
+                        full |= var18.size() >= cap || var19 >= (cap > CompletionCache.MAX_NAMES ? cap : 192);
                      }
 
                      complete[0] = !full && !partial[0];
@@ -197,13 +201,17 @@ final class JdbcNames {
    }
 
    private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete) throws SQLException {
+      return boundedNames(var0, var1, var2, quoted, complete, CompletionCache.MAX_NAMES);
+   }
+
+   private static List<String> boundedNames(PreparedStatement var0, DatabaseMetaData var1, int var2, boolean quoted, boolean[] complete, int cap) throws SQLException {
       count("query");
-      var0.setInt(var2, 96);
-      ArrayList var3 = new ArrayList(96);
+      var0.setInt(var2, cap);
+      ArrayList var3 = new ArrayList(Math.min(cap, 96));
       int visited = 0;
 
       try (ResultSet var4 = var0.executeQuery()) {
-         while (var3.size() < 96 && var4.next()) {
+         while (var3.size() < cap && var4.next()) {
             visited++;
             String var5 = var4.getString(1);
             String shown = spelling(var1, var5, quoted);
@@ -211,7 +219,7 @@ final class JdbcNames {
          }
       }
 
-      complete[0] = visited < 96;
+      complete[0] = visited < cap;
       return var3;
    }
 
