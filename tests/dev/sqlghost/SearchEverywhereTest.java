@@ -131,6 +131,23 @@ public class SearchEverywhereTest {
       assertEquals("node://p/etlt", SearchCode.objectUri(hits.get(0).item().key()));
    }
 
+   static void filtersNarrowByGroupAndActiveConnection() throws Exception {
+      SearchIndex ix = new SearchIndex();
+      ix.replace("db:a", List.of(new SearchItem(SearchItem.Kind.OBJECT, "sales", "Table · A", "node://a/sales")));
+      ix.replace("db:b", List.of(new SearchItem(SearchItem.Kind.OBJECT, "sales_b", "Table · B", "node://b/sales")));
+      ix.replace("code:a", List.of(new SearchItem(SearchItem.Kind.OBJECT, "sales_total", "etl · Function · code", "node://a/etl" + SearchCode.SEP + "sales_total")));
+      ix.replace("scripts", List.of(new SearchItem(SearchItem.Kind.SCRIPT, "sales.sql", "/p", "/p/sales.sql")));
+      assertEquals(4, ix.search("sales", 10, Map.of(), null, "a", "", SearchIndex.Filter.NONE).size());
+      var codeOnly = ix.search("sales", 10, Map.of(), null, "a", "", new SearchIndex.Filter(java.util.Set.of("code"), false));
+      assertEquals(1, codeOnly.size());
+      var objects = ix.search("sales", 10, Map.of(), null, "a", "", new SearchIndex.Filter(java.util.Set.of("objects"), false));
+      assertEquals(2, objects.size());
+      var active = ix.search("sales", 10, Map.of(), null, "a", "", new SearchIndex.Filter(java.util.Set.of(), true));
+      assertTrue("other connection hidden", active.stream().noneMatch(h -> h.item().key().startsWith("node://b")));
+      assertEquals(3, active.size());
+      assertEquals("%a\\_b\\%%", SearchLive.like("A_b%"));
+   }
+
    static void kindPrefixAndLimit() throws Exception {
       SearchIndex ix = new SearchIndex();
       ix.replace("x", List.of(obj("save", "db"), new SearchItem(SearchItem.Kind.COMMAND, "Save", "", "org.save"),
@@ -223,6 +240,7 @@ public class SearchEverywhereTest {
       looseMatchesAreDroppedWhenSomethingMatchesWell();
       detailMatchesOnlyAsSubstring();
       sourceIsBoundedAndStaleKeysAreRemoved();
+      filtersNarrowByGroupAndActiveConnection();
       codeWordsAreFoundByPartOfAName();
       unusedExpiresFrequentUseStaysLonger();
       kindPrefixAndLimit();

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Search Everywhere: redesigned popup: flat filter tabs (All, Objects, Code, Scripts, Files, Commands; `Alt+0`…`Alt+5`) with two small icon toggles for the active connection (`Alt+6`) and asking the database (`Alt+7`), coloured type badges, highlighted matches, muted secondary text, light and dark themes; text search inside open editors (Enter jumps to the line); objects of the active connection are searched first or only; when the saved names find nothing, the database itself is asked through the active connection (`information_schema`: table, column and routine names, routine code, view definitions; at most 60 rows, 8 s limit, nothing is stored). Enter on such a hit opens the object in DBeaver's own editor. On StarRocks, names, columns and view definitions are found; it has no stored procedures, so routine code is not searched there. With "Ask the database" pressed the search also reads DBeaver's own DDL text (on StarRocks `SHOW CREATE TABLE`) of the tables of the active schema only, at most 200 objects and 20 s, cancellable; the DDL is compared and dropped, never stored, and the status line says when the limit cut the search short.
 - "Delete saved names" (Preferences) no longer fails silently: when a saved index file cannot be deleted (for example it is locked on Windows), the other files are still deleted and the page shows which error stopped it. Before, the first undeletable file ended the reset and the page said nothing.
 
 ## 4.0.2 — 2026-12-17

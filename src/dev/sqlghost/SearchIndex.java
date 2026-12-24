@@ -95,8 +95,34 @@ public final class SearchIndex {
       return search(rawQuery, limit, recents, extra, null, "");
    }
 
+   /** Result filter of the popup: chosen groups (empty = all) and, optionally, only the active connection's names. */
+   public record Filter(java.util.Set<String> groups, boolean activeOnly) {
+      public static final Filter NONE = new Filter(java.util.Set.of(), false);
+
+      boolean allows(String source, SearchItem it) {
+         return groups.isEmpty() || groups.contains(group(source, it));
+      }
+   }
+
+   /** objects, code (words from definitions), scripts, open (editors), commands (commands, settings, templates), text. */
+   static String group(String source, SearchItem it) {
+      if (source != null && source.startsWith("code:")) return "code";
+      return switch (it.kind()) {
+         case OBJECT -> "objects";
+         case SCRIPT -> "scripts";
+         case EDITOR -> "open";
+         case TEXT -> "open";
+         default -> "commands";
+      };
+   }
+
    public List<Hit> search(String rawQuery, int limit, Map<String, Integer> recents, Collection<SearchItem> extra,
          String datasource, String schema) {
+      return search(rawQuery, limit, recents, extra, datasource, schema, Filter.NONE);
+   }
+
+   public List<Hit> search(String rawQuery, int limit, Map<String, Integer> recents, Collection<SearchItem> extra,
+         String datasource, String schema, Filter filter) {
       String q = rawQuery.strip();
       SearchItem.Kind only = null;
       if (!q.isEmpty()) {
@@ -116,10 +142,12 @@ public final class SearchIndex {
             String id = entry.getKey();
             boolean local = datasource != null && (id.equals("db:" + datasource) || id.equals("code:" + datasource)
                || id.equals("used:" + datasource));
-            scan(entry.getValue(), words, scope, recents, top, boost, local, schema);
+            boolean dbSource = id.startsWith("db:") || id.startsWith("code:") || id.startsWith("used:");
+            if (filter.activeOnly() && dbSource && !local) continue;
+            scan(entry.getValue(), words, scope, recents, top, boost, local, schema, id, filter);
          }
       }
-      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top, boost, false, "");
+      if (extra != null) scan(extra.toArray(new SearchItem[0]), words, scope, recents, top, boost, false, "", null, filter);
       List<Hit> all = top.sorted();
       // Noise cut: when something matches well (substring class, about 1000+), loose subsequence matches (under 1/5) are dropped.
       if (!all.isEmpty() && words.length > 0) {
@@ -130,8 +158,9 @@ public final class SearchIndex {
    }
 
    private static void scan(SearchItem[] arr, String[] words, SearchItem.Kind only, Map<String, Integer> recents, Top top,
-         java.util.function.ToIntFunction<String> boost, boolean local, String schema) {
+         java.util.function.ToIntFunction<String> boost, boolean local, String schema, String source, Filter filter) {
       for (SearchItem it : arr) {
+         if (!filter.allows(source, it)) continue;
          if (only != null && !(it.kind() == only || (only == SearchItem.Kind.SCRIPT && it.kind() == SearchItem.Kind.EDITOR))) continue;
          int rank = recents.getOrDefault(it.id(), 0);
          int score = 0;
@@ -157,7 +186,7 @@ public final class SearchIndex {
    }
 
    private static int weight(SearchItem.Kind k) {
-      return switch (k) { case EDITOR -> 30; case SCRIPT -> 10; case COMMAND, SETTING, TEMPLATE -> 0; case OBJECT -> 5; };
+      return switch (k) { case EDITOR -> 30; case SCRIPT -> 10; case COMMAND, SETTING, TEMPLATE, TEXT -> 0; case OBJECT -> 5; };
    }
 
    public record Hit(SearchItem item, int score) {}
