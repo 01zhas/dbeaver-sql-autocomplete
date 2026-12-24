@@ -269,7 +269,16 @@ final class CompletionCache<K> implements AutoCloseable {
          pending.remove(key);
 
          Entry previous = cached.get(key);
-         hints.remove(key);
+         Entry hinted = hints.get(key);
+         if (names == null && previous == null && hinted != null) {
+            // A failed refresh must not destroy what the last session saved: keep it as hints, ask again after a short pause.
+            hints.put(key, new Entry(hinted.names(), clock.getAsLong() + FAILURE_TTL, false, hinted.softTtl(), hinted.loadedAt()));
+            waiters = new ArrayList<>(waiting.waiters());
+            loadedNames = null;
+            for (Runnable waiter : waiters) { try { waiter.run(); } catch (RuntimeException ignored) { /* callbacks are optional */ } }
+            return;
+         }
+         if (names != null) hints.remove(key);
          long soft = previous == null ? SUCCESS_TTL : previous.softTtl();
          if (names != null && !partial && previous != null && previous.complete() == complete && !previous.names().isEmpty())
             soft = adaptedTtl(soft, previous.names().equals(names));
@@ -290,7 +299,7 @@ final class CompletionCache<K> implements AutoCloseable {
                names = List.copyOf(merged);
             }
          }
-         if (names == null) names = previous == null ? List.of() : previous.names();
+         if (names == null) { names = previous == null ? List.of() : previous.names(); complete = previous != null && previous.complete(); }
          cached.put(key, new Entry(names, now + ttl, complete, soft, loadedAt));
          if (cached.size() > maxEntries) cached.remove(cached.keySet().iterator().next());
          waiters = new ArrayList<>(waiting.waiters());

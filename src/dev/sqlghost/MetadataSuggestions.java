@@ -95,7 +95,7 @@ final class MetadataSuggestions implements AutoCloseable {
                }
                var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, null, "", false);
                var held = snapshot(key, () -> { });
-               if (held.refresh() && profile(connection).permits(held.names() != null && !held.names().isEmpty())) {
+               if (held.refresh() && listingAllowed(connection, held.names() != null && !held.names().isEmpty())) {
                   var request = new Request(key, context, new SqlCompletionContext.Target(null, null, "", null));
                   cache.requestResult(key, () -> load(request), () -> { }, true);
                }
@@ -106,6 +106,12 @@ final class MetadataSuggestions implements AutoCloseable {
       } catch (java.util.concurrent.RejectedExecutionException closing) {
          // Shutting down.
       }
+   }
+
+   /** A table list is one cheap request per soft expiry: asked also on a slow datasource, never on a dead one. */
+   private boolean listingAllowed(String connection, boolean refresh) {
+      var profile = profile(connection);
+      return !refresh || profile.level() != DatasourceProfile.Level.CRITICAL || profile.permits(true);
    }
 
    void preload(String connection) {
@@ -487,7 +493,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (var3.tableSearch() && var3.relation() == null && !quoted && var2 != null && !var10.isEmpty()) {
             var wanted = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, var3.schema(), "", false);
             var held = snapshot(wanted, var5);
-            if (held.refresh() && profile(scope.connection()).permits(held.names() != null && !held.names().isEmpty())) {
+            if (held.refresh() && listingAllowed(scope.connection(), held.names() != null && !held.names().isEmpty())) {
                var request = new Request(wanted, var2, var3);
                cache.requestResult(wanted, () -> load(request), var5, true);
             }
@@ -498,10 +504,15 @@ final class MetadataSuggestions implements AutoCloseable {
             var listed = all.complete() ? all.names() : cache.wholeList(new Lookup(scope.connection(), scope.context(), scope.catalog(),
                scope.schema(), var3.relation(), var3.schema(), "", false));
             if (listed != null) {
-               var all96 = listed.stream().filter(name -> plain(name).startsWith(typed)).limit(CompletionCache.MAX_NAMES + 1L).toList();
+               var all96 = listed.stream().filter(name -> plain(name).startsWith(typed)).collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+               // The exact name first: a long run of longer names must not hide it behind the cut.
+               for (int i = 1; i < all96.size(); i++)
+                  if (plain(all96.get(i)).equals(typed)) { all96.add(0, all96.remove(i)); break; }
                boolean whole = all96.size() <= CompletionCache.MAX_NAMES;
-               List<String> matching = whole ? all96 : all96.subList(0, CompletionCache.MAX_NAMES);
-               return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, whole);
+               List<String> matching = whole ? all96 : List.copyOf(all96.subList(0, CompletionCache.MAX_NAMES));
+               // A name the list does not know may be new (made by another tool since the list was read): ask the page lookups.
+               if (!matching.isEmpty())
+                  return new MetadataSuggestions.Result(var2 == null ? List.of() : JdbcNames.suffixes(matching, var10, var4), matching, null, whole);
             }
          }
 

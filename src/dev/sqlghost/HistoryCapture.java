@@ -293,7 +293,7 @@ public final class HistoryCapture implements BundleActivator {
    private static void catalogSettled(Object context) {
       if (!(context instanceof org.jkiss.dbeaver.model.exec.DBCExecutionContext execution) || execution.getDataSource() == null) return;
       String connection = execution.getDataSource().getContainer().getId();
-      if (UNSETTLED.remove(connection)) catalogChanged(connection);
+      if (UNSETTLED.remove(connection)) { catalogChanged(connection); METADATA.warmListing(connection, execution); }
       UNSETTLED.remove(connection);
    }
 
@@ -312,10 +312,10 @@ public final class HistoryCapture implements BundleActivator {
          boolean ended = false;
          for (String statement : sql == null ? java.util.List.<String>of() : Principals.statements(sql)) {
             String verb = firstWord(statement);
-            changed |= verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement);
+            changed |= verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement) && !keepsNames(verb, statement);
             ended |= verb.equals("COMMIT") || verb.equals("ROLLBACK") || verb.equals("END") || verb.equals("ABORT");
          }
-         if (changed) catalogChanged(var3.getId());
+         if (changed) { catalogChanged(var3.getId()); METADATA.warmListing(var3.getId(), execution); }
          if (ended) catalogSettled(execution); // typed, so no transaction event follows
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          // Under the principal of the session that ran it, whatever another editor of the datasource asks for meanwhile.
@@ -324,6 +324,20 @@ public final class HistoryCapture implements BundleActivator {
          CompletionSession.knowledgeChanged(); // and again once it is readable
          synchronized (HistoryCapture.class) { if (active != null) java.util.List.copyOf(active.editors).forEach(GhostTextAddIn::knowledgeChanged); }
       }
+   }
+
+   /** USE and a plain SET change nothing the saved table lists depend on (the schema is part of their key). */
+   private static boolean keepsNames(String verb, String statement) {
+      if (verb.equals("USE")) return true;
+      if (!verb.equals("SET")) return false;
+      var tokens = SqlCompletionContext.TOKEN.matcher(statement);
+      int seen = 0;
+      while (tokens.find()) {
+         if (tokens.group("ignored") != null) continue;
+         if (seen++ == 0) continue; // SET
+         return !java.util.Set.of("ROLE", "SESSION", "LOCAL", "AUTHORIZATION", "SEARCH_PATH", "PASSWORD", "CATALOG").contains(tokens.group().toUpperCase(java.util.Locale.ROOT));
+      }
+      return false;
    }
 
    private static String firstWord(String statement) {

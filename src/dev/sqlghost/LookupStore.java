@@ -118,7 +118,12 @@ final class LookupStore implements AutoCloseable {
       var id = entry.id();
       var previous = page.entries.get(id);
       boolean loading = page.loaded.getCount() != 0;
-      if (entry.equals(previous) || !loading && previous == null && entry.names().isEmpty()) return;
+      if (entry.equals(previous)) { // unchanged: only its recency, so a big list is not the first to go
+         page.entries.remove(id);
+         page.entries.put(id, previous);
+         return;
+      }
+      if (!loading && previous == null && entry.names().isEmpty()) return;
       page.entries.remove(id);
       // While restoring, keep an empty answer as a tombstone until the merge.
       if (loading || !entry.names().isEmpty()) page.entries.put(id, entry);
