@@ -284,7 +284,7 @@ final class DatabaseCapabilities {
       CACHE.invalidate(key -> key.contextId() == context && key.identity().connectionId().equals(connection));
    }
 
-   static void invalidate(String connection) { CACHE.invalidate(key -> key.identity().connectionId().equals(connection)); }
+   static void invalidate(String connection) { DUMPS.keySet().removeIf(id -> id.startsWith(connection + "|")); CACHE.invalidate(key -> key.identity().connectionId().equals(connection)); }
    static void close() { CACHE.close(); }
 
    static boolean changesCatalog(String sql) {
@@ -530,6 +530,7 @@ final class DatabaseCapabilities {
          default -> "";
       };
       if (sql.isEmpty()) return false;
+      if (key.identity().databaseProduct().equals("starrocks")) return starRocksBucket(jdbc, key, sql, rows);
       var jdbcArguments = "mysql".equals(key.identity().databaseProduct())
          ? jdbcArguments(jdbc, key.bucket()) : Map.<String, List<Argument>>of();
       try (var statement = jdbc.prepareStatement(sql)) {
@@ -548,6 +549,45 @@ final class DatabaseCapabilities {
             return everyName && scanned < 4096 && rows.size() < CompletionCache.MAX_NAMES;
          }
       }
+   }
+
+   /** One dump of every builtin function per connection context: the server cannot filter, so each two-letter bucket reuses it. */
+   private record Dump(long at, List<String> rows, boolean complete) {}
+   private static final java.util.Map<String, Dump> DUMPS = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final java.util.Map<String, Object> LOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final long DUMP_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(10);
+
+   private static boolean starRocksBucket(Connection jdbc, Lookup key, String sql, Collection<String> rows) throws SQLException {
+      String id = key.identity().connectionId() + "|" + key.contextId();
+      // Buckets are asked for in parallel (two words typed quickly): the second waits for the first dump, never asks again.
+      Dump dump;
+      synchronized (key.contextId() < 0 ? new Object() : LOCKS.computeIfAbsent(id, ignored -> new Object())) {
+         dump = key.contextId() < 0 ? null : DUMPS.get(id); // -1: a test without a context, nothing to share
+         if (dump == null || System.nanoTime() - dump.at() > DUMP_NANOS) {
+            var everything = new Lookup(key.identity(), key.contextId(), "");
+            var raw = new LinkedHashSet<String>();
+            int scanned = 0;
+            try (var statement = jdbc.prepareStatement(sql)) {
+               statement.setQueryTimeout(2);
+               statement.setMaxRows(4096);
+               try (var result = statement.executeQuery()) {
+                  while (scanned < 4096 && result.next()) {
+                     scanned++;
+                     readNative(result, everything, raw, Map.of());
+                  }
+               }
+            }
+            dump = new Dump(System.nanoTime(), List.copyOf(raw), scanned < 4096);
+            if (key.contextId() >= 0) {
+               if (DUMPS.size() > 16) DUMPS.clear();
+               DUMPS.put(id, dump);
+            }
+         }
+      }
+      var mine = new LinkedHashSet<String>();
+      for (String row : dump.rows()) if (matches(key.bucket(), row.substring(0, row.indexOf('\t')))) mine.add(row);
+      boolean everyName = spreadOverloads(mine, rows);
+      return everyName && dump.complete() && rows.size() < CompletionCache.MAX_NAMES;
    }
 
    private static boolean overloadRows(String product) {
@@ -577,8 +617,13 @@ final class DatabaseCapabilities {
 
    static boolean nativeFunctions(Connection jdbc, String product, String version, String catalog, String schema, String prefix,
          Collection<String> rows) throws SQLException {
+      return nativeFunctions(jdbc, product, version, -1, catalog, schema, prefix, rows);
+   }
+
+   static boolean nativeFunctions(Connection jdbc, String product, String version, long context, String catalog, String schema,
+         String prefix, Collection<String> rows) throws SQLException {
       var identity = new DatabaseIdentity("jdbc-test", product.toLowerCase(Locale.ROOT), version, "", "", catalog, schema);
-      return nativeFunctions(jdbc, new Lookup(identity, 0, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
+      return nativeFunctions(jdbc, new Lookup(identity, context, prefix.substring(0, Math.min(2, prefix.length())).toLowerCase(Locale.ROOT)), rows);
    }
 
    private static Map<String, List<Argument>> jdbcArguments(Connection jdbc, String bucket) {
