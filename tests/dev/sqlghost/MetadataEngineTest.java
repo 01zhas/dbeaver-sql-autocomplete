@@ -65,6 +65,7 @@ public class MetadataEngineTest {
    public static void main(String[] args) throws Exception {
       releaseDropsColumns();
       newScriptSharesMetadata();
+      wholeListing();
       mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
@@ -305,6 +306,42 @@ public class MetadataEngineTest {
    }
 
    /** A new script opens its own context; its metadata lookups run on the datasource's default one, so they share its cache. */
+   /** A schema with thousands of tables: one listing answers every typed prefix in memory, also after a restart. */
+   private static void wholeListing() throws Exception {
+      var dir = java.nio.file.Files.createTempDirectory("sqlghost-listing");
+      String[] all = java.util.stream.IntStream.rangeClosed(1, 3000).mapToObj(i -> "tbl_" + i).toArray(String[]::new);
+      var scope = new MetadataSuggestions.Scope("ds", 1, null, null);
+      try (var first = new MetadataSuggestions()) {
+         first.store = new LookupStore(dir);
+         var done = new CountDownLatch(1);
+         load(first, "ds", "", server(0, all), done);
+         await(done);
+         long before = JdbcNames.requests().getOrDefault("tables", 0L);
+         long start = System.nanoTime();
+         for (String typed : List.of("t", "tb", "tbl_", "tbl_1", "tbl_12", "tbl_123")) {
+            var found = first.cached(scope, tables(typed));
+            check(!found.names().isEmpty() && found.complete() == (found.names().size() < CompletionCache.MAX_NAMES),
+               "the table list must answer '" + typed + "' locally: " + found.names().size() + " " + found.complete());
+         }
+         check(first.cached(scope, tables("tbl_2999")).names().equals(List.of("tbl_2999")), "a name beyond the first page");
+         check(first.cached(scope, tables("tbl_")).names().size() == CompletionCache.MAX_NAMES
+            && !first.cached(scope, tables("tbl_")).complete(), "a list longer than one page is cut and not complete");
+         check(JdbcNames.requests().getOrDefault("tables", 0L) == before, "typing asked the server again");
+         check(System.nanoTime() - start < ms(200), "local answers took " + (System.nanoTime() - start) / 1_000_000 + " ms");
+         first.store.close();
+      }
+      try (var second = new MetadataSuggestions()) {
+         second.store = new LookupStore(dir);
+         var another = new MetadataSuggestions.Scope("ds", 99, null, null);
+         second.preload("ds");
+         for (int wait = 0; wait < 200 && second.cached(another, tables("tbl_299")).saved().isEmpty(); wait++) Thread.sleep(25);
+         var saved = second.cached(another, tables("tbl_299")).saved();
+         check(saved.size() == 11 && saved.contains("tbl_2999"), "the saved table list after a restart: " + saved.size());
+         check(second.cached(another, tables("tbl_299")).names().isEmpty(), "saved names read as verified");
+         second.store.close();
+      }
+   }
+
    private static void newScriptSharesMetadata() {
       var owner = new Object[1];
       var main = context(1, owner);
