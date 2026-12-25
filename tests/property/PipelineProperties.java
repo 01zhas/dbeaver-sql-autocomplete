@@ -200,16 +200,16 @@ class PipelineProperties {
    }
 
    @Property(tries = 1000, seed = "30005")
-   @Label("PROP-SCOPE-ISOLATION history of another connection or schema does not change the prediction")
+   @Label("PROP-SCOPE-ISOLATION history of another connection does not change the prediction")
    void otherScopesDoNotLeak(@ForAll long seed) {
       var random = new Random(seed);
       var generated = generate(random);
       String marked = cut(random, generated);
       var foreign = new ArrayList<GoldenScenarioAcceptanceTest.Event>();
       for (String query : generated.queries()) {
-         boolean otherConnection = random.nextBoolean();
+         // Another schema of the same connection is a weak fallback since 2026-12-25 (ScopeIsolationTest); another connection never leaks.
          foreign.add(new GoldenScenarioAcceptanceTest.Event(HistoryIndex.ObservationType.EXECUTION, 1 + random.nextInt(5),
-            otherConnection ? "b" : "a", otherConnection ? null : "other", otherConnection ? "main" : "archive", query));
+            "b", null, "main", query));
       }
       Assertions.assertEquals(predict(marked, List.of(), generated.schema()), predict(marked, foreign, generated.schema()),
          () -> "Foreign history leaked into " + marked);

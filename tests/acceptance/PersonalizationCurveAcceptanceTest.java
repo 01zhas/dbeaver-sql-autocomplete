@@ -139,9 +139,8 @@ final class PersonalizationCurveAcceptanceTest {
                      else if (!insertion.isEmpty()) wrong++;
                      assertEquals(predict(state, "b", probe, signal.values()), predict(EMPTY, "b", probe, signal.values()),
                         signal.name() + " n=" + n + " leaked into another connection");
-                     // #6: the same connection with another schema or dialect behaves as with no history.
-                     assertEquals(predict(EMPTY, "a", "sqlite", "archive", probe, signal.values()),
-                        predict(state, "a", "sqlite", "archive", probe, signal.values()), signal.name() + " n=" + n + " leaked into another schema");
+                     // #6: the same connection with another dialect behaves as with no history. Another schema is a weak
+                     // fallback by the owner's decision of 2026-12-25 (HistoryIndex.ANY), covered by ScopeIsolationTest.
                      assertEquals(predict(EMPTY, "a", "postgresql", "main", probe, signal.values()),
                         predict(state, "a", "postgresql", "main", probe, signal.values()), signal.name() + " n=" + n + " leaked into another dialect");
                      if (!signal.values()) assertFalse(insertion.contains("'x'") || insertion.contains("'n'") || insertion.contains("Norway"),

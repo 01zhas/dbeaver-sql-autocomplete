@@ -44,9 +44,16 @@ public class ScopeIsolationTest {
          "Same statement in another schema overwrote this schema's record: " + own);
       check(latest(index, "", "sales").getFirst().observations() == 1, "Other schema must keep its own count");
 
-      // Exact and template replay only use the active schema's statements.
+      // Exact and template replay use the active schema's statements; a schema with none of its own falls back to the
+      // connection's (weak fallback, owner decision 2026-12-25), but never over history it has itself.
       check(!exact(engine, "", "chinook").equals("|"), "Own schema must replay its exact history");
-      check(exact(engine, "", "empty").equals("|"), "Exact/template history from another schema replayed in an unrelated schema");
+      check(!exact(engine, "", "empty").equals("|"), "A schema with no history must fall back to the connection's");
+      check(exact(new PredictionEngine(new HistoryIndex()), "", "empty").equals("|"), "Nothing learned, nothing replayed");
+      var ownHabits = new HistoryIndex();
+      for (int i = 0; i < 3; i++) observe(ownHabits, "", "chinook", SQL, NOW);
+      for (int i = 0; i < 3; i++) observe(ownHabits, "", "sales", "SELECT * FROM Album ORDER BY ArtistId", NOW);
+      check(!latest(ownHabits, "", "sales").isEmpty() && latest(ownHabits, "", "sales").stream().noneMatch(r -> r.schema() != null && r.schema().equals("chinook")),
+         "A schema with history of its own must not be served another schema's statements");
 
       // Many recent statements in another schema must not push this schema out of the bounded candidate list.
       var crowded = new HistoryIndex();
@@ -60,7 +67,9 @@ public class ScopeIsolationTest {
       var tokens = List.of("SELECT", "*", "FROM", "ALBUM");
       long ownNgrams = index.lookup("db", "sqlite", "", "chinook", site, tokens, tokens, keys, keys, NOW).exact().raw()[0];
       long foreign = index.lookup("db", "sqlite", "", "empty", site, tokens, tokens, keys, keys, NOW).exact().raw()[0];
-      check(ownNgrams > 0 && foreign == 0, "Statistical prefix counts leaked across schemas: own=" + ownNgrams + " foreign=" + foreign);
+      check(ownNgrams > 0 && foreign > 0, "Own counts and the connection's fallback: own=" + ownNgrams + " foreign=" + foreign);
+      check(index.lookup("other-connection", "sqlite", "", "empty", site, tokens, tokens, keys, keys, NOW).exact().raw()[0] == 0,
+         "The fallback must stay inside one connection");
 
       // Unknown legacy scope (pre-2.0 journal rows) is kept but not attributed to a known schema.
       var legacy = new HistoryIndex();
@@ -73,7 +82,10 @@ public class ScopeIsolationTest {
       // Catalog participates in the scope too.
       var catalogs = new HistoryIndex();
       for (int i = 0; i < 3; i++) observe(catalogs, "north", "main", SQL, NOW);
-      check(latest(catalogs, "south", "main").isEmpty(), "History leaked across catalogs with the same schema name");
+      for (int i = 0; i < 3; i++) observe(catalogs, "south", "main", "SELECT * FROM Artist", NOW);
+      check(latest(catalogs, "south", "main").stream().allMatch(r -> "south".equals(r.catalog())), "History leaked across catalogs with the same schema name");
+      check(latest(catalogs, "east", "main").stream().allMatch(r -> HistoryIndex.ANY.equals(r.catalog())) && !latest(catalogs, "east", "main").isEmpty(),
+         "A catalog with no history falls back to the connection's");
 
       System.out.println("Catalog/schema history isolation passed");
    }

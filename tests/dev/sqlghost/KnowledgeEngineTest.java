@@ -33,7 +33,10 @@ public class KnowledgeEngineTest {
          check(!knowledge.recentContinuations(scope, "SELECT").isEmpty(), "line history missing");
          check(knowledge.familiarity(scope, null, 0).executed().contains("secret_col"), "familiarity missing");
          check(count(knowledge, new KnowledgeEngine.Scope("b", SQL_ID, "c", "s")) == 0, "other connection");
-         check(count(knowledge, new KnowledgeEngine.Scope("a", SQL_ID, "c", "other")) == 0, "other schema");
+         // Owner decision 2026-12-25: another schema of the same connection is a weak fallback for statements, only while
+         // it has none of its own; lines, statement starts and words stay scoped (below).
+         check(count(knowledge, new KnowledgeEngine.Scope("a", SQL_ID, "c", "other")) == 1, "other schema falls back");
+         check(count(knowledge, new KnowledgeEngine.Scope("a", "other", "c", "other")) == 0, "other dialect");
 
          // #166: line history never crosses dialect, catalog or schema.
          for (var elsewhere : List.of(new KnowledgeEngine.Scope("a", SQL_ID, "c", "other"),

@@ -72,11 +72,20 @@ public class PredictionEngineTest {
       var ownContext = PredictionEngine.scopedContext("sample", "sqlite", "catalog-a", "schema-a", PREFIX, PREFIX.length(), "editor");
       check(ConfidenceGate.confident(scopedEngine.distribution(ownContext, alternatives, Map.of(), NOW), .65),
          "Matching schema and catalog should retain the learned preference");
+      // Another schema or catalog is a weak fallback only while it has nothing of its own (owner decision 2026-12-25) ...
       for (var scope : List.of(List.of("catalog-a", "schema-b"), List.of("catalog-b", "schema-a"))) {
          var foreign = PredictionEngine.scopedContext("sample", "sqlite", scope.get(0), scope.get(1), PREFIX, PREFIX.length(), "editor");
-         check(!ConfidenceGate.confident(scopedEngine.distribution(foreign, alternatives, Map.of(), NOW), .65),
-            "History from another schema or catalog must not train this context: " + scope);
+         var fallback = scopedEngine.distribution(foreign, alternatives, Map.of(), NOW);
+         check(fallback.getFirst().origins().size() > 0 && fallback.getFirst().candidate().token().equals("NULL"), "fallback to the connection's habits: " + scope);
       }
+      // ... and never over habits the asked scope already has: five other executions in schema-b outvote schema-a's five.
+      var rivalQuery = QUERY.replace("NULL", "NOT NULL");
+      for (int i = 0; i < 12; i++) scopedIndex.observe(new PredictionHistoryFile.Entry("sample", "sqlite", "own-" + i,
+         rivalQuery, NOW, HistoryIndex.ObservationType.EXECUTION, "catalog-a", "schema-b"), true);
+      var own = PredictionEngine.scopedContext("sample", "sqlite", "catalog-a", "schema-b", PREFIX, PREFIX.length(), "editor");
+      check(!scopedEngine.distribution(own, alternatives, Map.of(), NOW).getFirst().candidate().token().equals("NULL")
+         || !ConfidenceGate.confident(scopedEngine.distribution(own, alternatives, Map.of(), NOW), .65),
+         "another schema's habit must not override the asked scope's own");
       var legacy = new HistoryIndex();
       for (int i = 0; i < 5; i++) legacy.restore("sample", "sqlite", "legacy-" + i, QUERY, NOW, HistoryIndex.ObservationType.EXECUTION);
       check(!ConfidenceGate.confident(new PredictionEngine(legacy).distribution(ownContext, alternatives, Map.of(), NOW), .65),
