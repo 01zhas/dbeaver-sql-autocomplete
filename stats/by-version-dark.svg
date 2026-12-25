@@ -4,8 +4,8 @@
 <rect x="470" y="10" width="10" height="10" fill="#3fb950"/><text x="484" y="19" fill="#f0f6fc">Stable</text>
 <rect x="550" y="10" width="10" height="10" fill="#d29922"/><text x="564" y="19" fill="#f0f6fc">Pre-release</text>
 <text x="142" y="46" text-anchor="end" fill="#f0f6fc">v4.0.2</text>
-<rect x="150" y="34" width="12.6" height="16" rx="2" fill="#3fb950"/>
-<text x="168.6" y="46" fill="#9198a1">7 (portable 3)</text>
+<rect x="150" y="34" width="16.2" height="16" rx="2" fill="#3fb950"/>
+<text x="172.2" y="46" fill="#9198a1">9 (portable 5)</text>
 <text x="142" y="68" text-anchor="end" fill="#f0f6fc">v4.0.1</text>
 <rect x="150" y="56" width="28.8" height="16" rx="2" fill="#3fb950"/>
 <text x="184.8" y="68" fill="#9198a1">16 (portable 12)</text>
@@ -93,5 +93,5 @@
 <text x="142" y="684" text-anchor="end" fill="#f0f6fc">v2.0.0.preview</text>
 <rect x="150" y="672" width="3.6" height="16" rx="2" fill="#d29922"/>
 <text x="159.6" y="684" fill="#9198a1">2</text>
-<text x="16" y="714" fill="#9198a1">Updated 2026-12-24 10:12 UTC · checksum files and other assets excluded</text>
+<text x="16" y="714" fill="#9198a1">Updated 2026-12-25 10:21 UTC · checksum files and other assets excluded</text>
 </svg>
