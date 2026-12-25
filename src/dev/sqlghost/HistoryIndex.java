@@ -34,6 +34,8 @@ final class HistoryIndex {
     * #43: the column written after {@code <word> <qualifier>.} for the relation the qualifier binds, over every source
     * set. Site n-grams are keyed by the exact source set and cannot see competing choices made in other queries.
     */
+   /** Scope marker for counts kept for the whole connection, whatever database or schema was the default. */
+   static final String ANY = "\u0001any";
    private record QualifiedSlot(String dialect, String catalog, String schema, String relation, String before) {}
    /** Exact and template statements are kept per dialect and default catalog/schema; null scope means unknown legacy data. */
    private record StatementKey(String dialect, String catalog, String schema) {}
@@ -388,6 +390,13 @@ final class HistoryIndex {
             index.templates.computeIfAbsent(scope, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
                timestamp, previous == 0, completed, sessionObservation, catalog, schema,
                spelling, templateAliases, lineBreaks, rebuilding);
+            if (catalog != null || schema != null) { // the connection's own counts, read only where the scope has none (lookup)
+               var any = new StatementKey(dialect, ANY, ANY);
+               index.exact.computeIfAbsent(any, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
+                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, Map.of(), lineBreaks, rebuilding);
+               index.templates.computeIfAbsent(any, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
+                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, templateAliases, lineBreaks, rebuilding);
+            }
             for (int i = 0; i < lexemes.size(); i++) {
                String left = sql.substring(0, lexemes.get(i).start());
                Site site = site(left, left.length());
@@ -396,13 +405,19 @@ final class HistoryIndex {
                String throughTarget = sql.substring(0, lexemes.get(i).end());
                var targetKey = SqlCompletionContext.normalizeAliases(throughTarget, lexemes.subList(i, i+1)).getFirst();
                int targetId = intern(index, List.of(targetKey)).getFirst();
-               for (int order = 0; order <= scopedPrefix.size(); order++) {
-                  var key = new NGram(dialect, catalog, schema, site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
-                  increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
-               }
                var slot = i < 2 ? null : qualifiedSlot(left, lexemes.subList(0, i));
-               if (slot != null) increment(index.qualified, new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)),
-                  targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
+               // Also counted for the whole connection (ANY): what was learned in another database, or before the default
+               // schema was known, still tells the next word until the asked scope has habits of its own (#166 stays for
+               // statements, lines and values).
+               boolean legacy = catalog == null && schema == null;
+               for (String[] where : legacy ? new String[][] {{catalog, schema}} : new String[][] {{catalog, schema}, {ANY, ANY}}) {
+                  for (int order = 0; order <= scopedPrefix.size(); order++) {
+                     var key = new NGram(dialect, where[0], where[1], site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
+                     increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
+                  }
+                  if (slot != null) increment(index.qualified, new QualifiedSlot(dialect, where[0], where[1], slot.get(0), slot.get(1)),
+                     targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
+               }
             }
          } finally {
             index.revision++;
@@ -449,7 +464,10 @@ final class HistoryIndex {
       dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.exact.get(new StatementKey(dialect, catalog, schema));
-      return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+      var found = statements == null ? List.<HistoryRecord>of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+      if (!found.isEmpty() || index == null || catalog == null && schema == null) return found;
+      var any = index.exact.get(new StatementKey(dialect, ANY, ANY));
+      return any == null ? found : any.latest(canonical(prefix) + escaped(key(partial)), deadline);
    }
 
    List<HistoryRecord> latestTemplates(String connection, String dialect, List<String> prefix, String partial, long deadline) {
@@ -461,7 +479,10 @@ final class HistoryIndex {
       dialect = Principals.tag(connection, dialect);
       var index = connection == null ? null : connections.get(connection);
       var statements = index == null ? null : index.templates.get(new StatementKey(dialect, catalog, schema));
-      return statements == null ? List.of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+      var found = statements == null ? List.<HistoryRecord>of() : statements.latest(canonical(prefix) + escaped(key(partial)), deadline);
+      if (!found.isEmpty() || index == null || catalog == null && schema == null) return found;
+      var any = index.templates.get(new StatementKey(dialect, ANY, ANY));
+      return any == null ? found : any.latest(canonical(prefix) + escaped(key(partial)), deadline);
    }
 
    Evidence lookup(String connection, String dialect, Site site, List<String> exact, List<String> template,
@@ -480,15 +501,27 @@ final class HistoryIndex {
       List<Integer> targets = ids(index, candidates), normalizedTargets = ids(index, normalizedCandidates);
       List<Counts> levels = new ArrayList<>();
       Int2ObjectOpenHashMap<Count> deepest = null;
-      for (int order = 0; order <= Math.min(MAX_CONTEXT_LENGTH, template.size()); order++) {
-         var prefix = templateIds.subList(templateIds.size()-order, templateIds.size());
-         var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, catalog, schema, site, prefix));
-         if (row != null && order > 0) deepest = row;
-         levels.add(read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now));
+      String gramCatalog = catalog, gramSchema = schema;
+      for (int attempt = 0; attempt < 2; attempt++) {
+         levels.clear();
+         deepest = null;
+         boolean seen = false;
+         for (int order = 0; order <= Math.min(MAX_CONTEXT_LENGTH, template.size()); order++) {
+            var prefix = templateIds.subList(templateIds.size()-order, templateIds.size());
+            var row = prefix.contains(-1) ? null : index.ngrams.get(new NGram(dialect, gramCatalog, gramSchema, site, prefix));
+            if (row != null && order > 0) deepest = row;
+            var counts = read(row == null ? id -> EMPTY : id -> row.getOrDefault(id, EMPTY), normalizedTargets, now);
+            if (java.util.Arrays.stream(counts.raw()).anyMatch(raw -> raw > 0)) seen = true;
+            levels.add(counts);
+         }
+         // Nothing known in this scope for these words: use what the whole connection learned, never over a scope's own habits.
+         if (seen || catalog == null && schema == null || ANY.equals(gramCatalog)) break;
+         gramCatalog = ANY;
+         gramSchema = ANY;
       }
       var result = new Evidence(List.copyOf(levels),
-         prefixCounts(index.templates.get(new StatementKey(dialect, catalog, schema)), template, normalizedTargets, now),
-         prefixCounts(index.exact.get(new StatementKey(dialect, catalog, schema)), exact, targets, now),
+         statementCounts(index.templates, dialect, catalog, schema, template, normalizedTargets, now),
+         statementCounts(index.exact, dialect, catalog, schema, exact, targets, now),
          aliasSlot(index, deepest, normalizedTargets), unsupported(deepest, normalizedTargets));
       return revision == index.revision ? result : emptyEvidence(candidates.size());
    }
@@ -514,7 +547,9 @@ final class HistoryIndex {
       dialect = Principals.tag(connection, dialect);
       var index = connection == null || slot == null ? null : connections.get(connection);
       if (index == null) return emptyEvidence(candidates.size()).template();
-      var row = index.qualified.get(new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)));
+      var own = index.qualified.get(new QualifiedSlot(dialect, catalog, schema, slot.get(0), slot.get(1)));
+      var row = own != null || catalog == null && schema == null ? own
+         : index.qualified.get(new QualifiedSlot(dialect, ANY, ANY, slot.get(0), slot.get(1)));
       return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), ids(index, candidates), now);
    }
 
@@ -544,6 +579,14 @@ final class HistoryIndex {
 
    private static List<Integer> ids(ConnectionIndex index, List<String> tokens) {
       return tokens.stream().map(token -> index.interned.getOrDefault(token, -1)).toList();
+   }
+
+   /** Counts of the asked scope; when it has none for these words, the connection's (weak fallback, see {@link #ANY}). */
+   private static Counts statementCounts(Map<StatementKey, StatementIndex> statements, String dialect, String catalog, String schema,
+         List<String> prefix, List<Integer> targets, long now) {
+      var own = prefixCounts(statements.get(new StatementKey(dialect, catalog, schema)), prefix, targets, now);
+      if (catalog == null && schema == null || java.util.Arrays.stream(own.raw()).anyMatch(raw -> raw > 0)) return own;
+      return prefixCounts(statements.get(new StatementKey(dialect, ANY, ANY)), prefix, targets, now);
    }
 
    private static Counts prefixCounts(StatementIndex index, List<String> prefix, List<Integer> targets, long now) {
