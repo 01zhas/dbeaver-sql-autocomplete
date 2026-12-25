@@ -68,6 +68,7 @@ public class MetadataEngineTest {
       wholeListing();
       bigSchemaTyping();
       failedRefreshKeepsList();
+      slowNetworkSessions();
       mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
@@ -370,6 +371,64 @@ public class MetadataEngineTest {
          check(metadata.cached(scope, tables("orders_1")).names().isEmpty(), "the list survived a structure change");
          // Another schema is its own list.
          check(metadata.cached(new MetadataSuggestions.Scope("big", 1, null, "other"), tables("orders_1")).names().isEmpty(), "schemas share a list");
+      }
+   }
+
+   /**
+    * A slow network (200 ms per request), seen as a user: typing, a new script, a second database, USE/SET/DDL and a
+    * restart. Every step after the first list is answered from memory (no request) and in milliseconds.
+    */
+   private static void slowNetworkSessions() throws Exception {
+      var dir = java.nio.file.Files.createTempDirectory("sqlghost-slow");
+      String[] first = java.util.stream.IntStream.rangeClosed(1, 3000).mapToObj(i -> "acc_t" + i).toArray(String[]::new);
+      String[] second = java.util.stream.IntStream.rangeClosed(1, 800).mapToObj(i -> "sales_t" + i).toArray(String[]::new);
+      var inA = new MetadataSuggestions.Scope("ds-acc", 1, null, null);
+      var inB = new MetadataSuggestions.Scope("ds-sales", 1, null, null);
+      try (var metadata = new MetadataSuggestions()) {
+         metadata.store = new LookupStore(dir);
+         for (var schema : List.of("acc", "sales")) { // two databases of one server, as two connections here
+            var done = new CountDownLatch(1);
+            long start = System.nanoTime();
+            var names = schema.equals("acc") ? first : second;
+            metadata.cache.requestResult(new MetadataSuggestions.Lookup("ds-" + schema, 1, null, null, null, null, "", false),
+               () -> JdbcNames.load(server(200, names), null, null, tables(""), ""), done::countDown);
+            await(done);
+            check(System.nanoTime() - start >= ms(200), "the stand's network delay is not applied");
+         }
+         long requests = JdbcNames.requests().getOrDefault("tables", 0L);
+         long worst = 0;
+         // Letter by letter, in both databases, as in two scripts of one connection.
+         for (var typed : List.of("acc_t1234", "sales_t12")) {
+            var scope = typed.startsWith("acc") ? inA : inB;
+            for (int length = 1; length <= typed.length(); length++) {
+               long start = System.nanoTime();
+               var found = metadata.cached(scope, tables(typed.substring(0, length)));
+               worst = Math.max(worst, System.nanoTime() - start);
+               check(!found.names().isEmpty(), "no names for '" + typed.substring(0, length) + "'");
+            }
+         }
+         check(JdbcNames.requests().getOrDefault("tables", 0L) == requests, "typing asked the server again");
+         check(worst < ms(50), "an answer took " + worst / 1_000_000 + " ms");
+         check(metadata.cached(inB, tables("acc")).names().isEmpty(), "a table of one database offered in the other");
+         // USE and a plain SET keep the lists; DDL, role and session changes drop them.
+         for (var kept : List.of("USE sales", "SET query_timeout = 30", "SET @x = 1"))
+            check(HistoryCapture.keepsNames(kept.split(" ")[0], kept), kept + " must keep the saved lists");
+         for (var dropped : List.of("SET ROLE admin", "SET SESSION AUTHORIZATION x", "SET search_path = a", "CREATE TABLE t (a int)"))
+            check(!HistoryCapture.keepsNames(dropped.split(" ")[0], dropped), dropped + " must drop the saved lists");
+         metadata.store.close();
+      }
+      // After a restart the saved lists answer at once, as hints, and nothing is asked until the user types.
+      try (var restarted = new MetadataSuggestions()) {
+         restarted.store = new LookupStore(dir);
+         long requests = JdbcNames.requests().getOrDefault("tables", 0L);
+         var another = new MetadataSuggestions.Scope("ds-acc", 77, null, null);
+         restarted.preload("ds-acc");
+         for (int wait = 0; wait < 200 && restarted.cached(another, tables("acc_t12")).saved().isEmpty(); wait++) Thread.sleep(25);
+         long start = System.nanoTime();
+         check(restarted.cached(another, tables("acc_t12")).saved().size() > 10, "no saved names after a restart");
+         check(System.nanoTime() - start < ms(50), "saved names took " + (System.nanoTime() - start) / 1_000_000 + " ms");
+         check(JdbcNames.requests().getOrDefault("tables", 0L) == requests, "the restart asked the server");
+         restarted.store.close();
       }
    }
 
