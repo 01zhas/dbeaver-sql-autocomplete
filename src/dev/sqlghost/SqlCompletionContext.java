@@ -283,6 +283,28 @@ final class SqlCompletionContext {
       return plain != null ? plain : quotedColumnSources(sql, cursor, dialect);
    }
 
+   private static final java.util.regex.Pattern WRITTEN_RELATION = java.util.regex.Pattern.compile(
+      "(?i)\\b(?:from|join)\\s+([\\w$]+(?:\\.[\\w$]+){0,2})(?=[\\s,)])");
+
+   /**
+    * Plain relations written before the caret (FROM/JOIN name, up to three parts), at most {@code limit}: their columns
+    * are read in the background while the user goes on typing, so "alias." finds them ready. A guess costs one cheap
+    * request at worst; common table expressions and keywords are skipped.
+    */
+   static List<Relation> writtenRelations(String sqlBeforeCaret, int limit) {
+      var found = new java.util.LinkedHashSet<Relation>();
+      var matcher = WRITTEN_RELATION.matcher(sqlBeforeCaret);
+      while (matcher.find() && found.size() < limit) {
+         String[] parts = matcher.group(1).split("\\.");
+         String table = parts[parts.length - 1];
+         if (Set.of("select", "lateral", "unnest", "only", "values", "table").contains(table.toLowerCase(Locale.ROOT))) continue;
+         if (java.util.regex.Pattern.compile("(?i)\\b" + java.util.regex.Pattern.quote(table) + "\\s+as\\s*\\(").matcher(sqlBeforeCaret).find()) continue;
+         found.add(new Relation(parts.length == 3 ? new Name(parts[0], false) : null,
+            parts.length >= 2 ? new Name(parts[parts.length - 2], false) : null, new Name(table, false)));
+      }
+      return List.copyOf(found);
+   }
+
    private static final int UNDECLARED_STATEMENTS = 16, UNDECLARED_RELATIONS = 4;
    private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", ",", "(", "+", "-", "/", "*", "=", "<", ">");
 

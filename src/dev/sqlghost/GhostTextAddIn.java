@@ -791,6 +791,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
 
       var loads = new java.util.ArrayList<Runnable>();
+      // The columns of the relations already written are read now, in the background, so that "alias." finds them ready.
+      for (var relation : SqlCompletionContext.writtenRelations(statement.sql().substring(0, statement.cursor()), 4)) {
+            var columns = HistoryCapture.METADATA.find(context.connection(), execution,
+               new SqlCompletionContext.Target(relation, null, "", null), null, metadataReady);
+         if (columns.loadIfNeeded() != null) loads.add(columns.loadIfNeeded());
+      }
       // On an idle lane the first submission starts immediately. Don't let a fragment scan
       // occupy it before the caret lookup. Schema/fragment discovery is queued behind that lookup.
       if (names != null && names.loadIfNeeded() != null) loads.add(names.loadIfNeeded());

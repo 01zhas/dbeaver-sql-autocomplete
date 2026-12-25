@@ -93,3 +93,22 @@ relation first, the rest after; the keys/DDL/index reads only when a join is bei
 
 The thresholds are guards against going back, set above what was measured, not targets. Typing in the model test
 (`bigSchemaTyping`, 20 000 tables): p95 below 25 ms, worst below 250 ms.
+
+### Round 4: first suggestion and the aim of 1 second (stand, round trip 600 ms)
+
+Frames of the editor show what the numbers mean. After a restart the right table list is on screen at 0.35 s (from the
+saved list); the 4.4 s the earlier run printed is the server check that only changes the row label "Table" to "table".
+Columns were the real gap: they are read when the caret reaches `alias.`, so after `from tbl_1 x` and a pause of 3 s the
+first column still took 2.4 s (3.05 s after a restart, with "Loading metadata..." shown meanwhile). Now the relations
+already written are read at once.
+
+| scenario | first suggestion before | after |
+|---|---|---|
+| new script 2 / 3 | 0.15 / 0.31 s | 0.14 / 0.16 s |
+| new script after a restart (saved list) | 0.30 s | 0.16 s |
+| second database, first script | 0.47 s | 0.46 s |
+| columns after `alias.`, first script, pause after `from tbl x` | 2.39 s | 0.47 s |
+| columns after `alias.`, after a restart | 3.05 s | 0.43 s |
+
+The first list of a table never read, typed without any pause, still waits for the network (2 to 3 round trips), and the
+editor's own connection opens before the plug-in is called at all (about 9 s when typing at once).

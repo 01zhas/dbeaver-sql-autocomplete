@@ -25,11 +25,19 @@ public class ContextTest {
          throw new AssertionError(sql + " expected " + expected + " got " + actual);
    }
 
+   private static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+
    public static void main(String[] args) {
       // #143: an explicit list before any FROM asks for column sources and must get "none", not an exception.
       for (String sql : new String[] {"select cas", "select a, cas", "select ", "select 1 where "})
          if (SqlCompletionContext.listSources(sql, sql.length(), null) != null) throw new AssertionError("no relation yet: " + sql);
       boundaryCases();
+      // Relations already written are read in the background; the one being typed and CTE names are not.
+      check(SqlCompletionContext.writtenRelations("select * from tbl_1 x where ", 4).stream().map(r -> r.table().text()).toList().equals(java.util.List.of("tbl_1")), "written relation");
+      check(SqlCompletionContext.writtenRelations("select * from tbl_1", 4).isEmpty(), "the relation being typed is not read yet");
+      check(SqlCompletionContext.writtenRelations("select * from sales.t a join dwh.x.u b on ", 4).size() == 2, "joined relations");
+      check(SqlCompletionContext.writtenRelations("with c as (select 1) select * from c where ", 4).isEmpty(), "common table expression");
+      check(SqlCompletionContext.writtenRelations("select * from (select 1) q join t2 on ", 4).size() == 1, "a subquery is not a relation");
       columnAlias("select L.id| from users L join orders R on L.id = R.id", "L");
       columnAlias("select R.id| from users L join orders R on L.id = R.id", "R");
       columnAlias("select id| from users \"User Alias\"", "\"User Alias\"");
