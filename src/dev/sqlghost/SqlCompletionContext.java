@@ -450,10 +450,10 @@ final class SqlCompletionContext {
                if (var15 != null) {
                   SqlCompletionContext.Relation var16 = var15.relation();
                   List var17 = var15.columns();
-                  if (var17 == null && var16.catalog() == null && var16.schema() == null) {
-                     for (SqlCompletionContext.Scope var18 = var13; var18 != null && var17 == null; var18 = var18.parent()) {
-                        var17 = ctes(var8, var18).get(var16.table().key());
-                     }
+                  if (var17 == null) {
+                     var resolved = resolveCte(var8, var13, var16, null);
+                     var16 = resolved.relation();
+                     var17 = resolved.columns();
                   }
 
                   return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17), var21,
@@ -469,10 +469,10 @@ final class SqlCompletionContext {
                         SqlCompletionContext.Binding binding = (SqlCompletionContext.Binding) value;
                         List<String> columns = binding.columns();
                         SqlCompletionContext.Relation relation = binding.relation();
-                        if (columns == null && relation.catalog() == null && relation.schema() == null) {
-                           for (SqlCompletionContext.Scope scope = var13; scope != null && columns == null; scope = scope.parent()) {
-                              columns = ctes(var8, scope).get(relation.table().key());
-                           }
+                        if (columns == null) {
+                           var resolved = resolveCte(var8, var13, relation, null);
+                           relation = resolved.relation();
+                           columns = resolved.columns();
                         }
                         sources.add(new Source(binding.qualifier(), relation, columns));
                      }
@@ -623,7 +623,7 @@ final class SqlCompletionContext {
          var binding = candidates.get(i);
          var relation = binding.relation();
          boolean last = i == candidates.size() - 1;
-         boolean physical = binding.columns() == null && relation.catalog() == null && !relation.table().quoted()
+         boolean physical = !binding.derived() && binding.columns() == null && relation.catalog() == null && !relation.table().quoted()
             && (relation.schema() == null ? !ctes.contains(relation.table().key()) : !relation.schema().quoted())
             && binding.qualifier().matches("[A-Za-z_][A-Za-z0-9_$]*");
          if (!physical) {
@@ -692,7 +692,7 @@ final class SqlCompletionContext {
                   if (uses != null && !shadowed) {
                      Binding binding = bindings.get(scope).get(name);
                      Integer declaration = positions.get(binding.aliasEnd());
-                     if (declaration != null && binding.columns() == null
+                     if (declaration != null && binding.columns() == null && !binding.derived()
                            && (binding.relation().schema() != null || !visibleCte(scoped.tokens(), scope, binding.relation().table().key())))
                         uses.put(i, new AliasUse(declaration, binding.aliasEnd(), binding.relation(), binding.qualifier()));
                   }
@@ -829,10 +829,21 @@ final class SqlCompletionContext {
                   SqlCompletionContext.Token var13 = var12 < 0 ? null : aliasAt(var0, var12 + 1, var1);
                   if (var13 != null) {
                      SqlCompletionContext.Name var14 = var13.name();
-                     var2.put(
-                        var14.key(),
-                        new SqlCompletionContext.Binding(new SqlCompletionContext.Relation(null, null, var14), projectedColumns(var0, var7, var12), var13.text(), var13.end(), var13.end())
-                     );
+                     List<String> projected = projectedColumns(var0, var7, var12);
+                     int aliasAt = var12 + 1 + (var0.get(var12 + 1).is("AS") ? 1 : 0);
+                     int aliasClose = aliasAt + 1 < var0.size() && var0.get(aliasAt + 1).is("(") ? closingParenthesis(var0, aliasAt + 1) : -1;
+                     Binding star = projected.isEmpty() ? starSource(var0, var7, var12) : null;
+                     if (aliasClose > 0) {
+                        // `(select ...) sub(a, b)`: the alias names the columns.
+                        var named = new ArrayList<String>();
+                        for (int at = aliasAt + 2; at < aliasClose; at++) if (var0.get(at).identifier()) named.add(var0.get(at).text());
+                        var2.put(var14.key(), new Binding(new Relation(null, null, var14), List.copyOf(named), var13.text(), var0.get(aliasClose).end(), var0.get(aliasClose).end()));
+                     } else if (star != null) {
+                        // `select * from t` or `select x.* from t x` exposes what t exposes: a table is looked up like any other.
+                        var2.put(var14.key(), new Binding(star.relation(), star.columns(), var13.text(), var13.end(), var13.end(), true));
+                     } else {
+                        var2.put(var14.key(), new Binding(new Relation(null, null, var14), projected, var13.text(), var13.end(), var13.end()));
+                     }
                   }
                } else {
                   ArrayList var8;
@@ -887,7 +898,52 @@ final class SqlCompletionContext {
       }
    }
 
-   private static Map<String, List<String>> ctes(List<SqlCompletionContext.Token> var0, SqlCompletionContext.Scope var1) {
+   private static Map<String, List<String>> ctes(List<SqlCompletionContext.Token> tokens, SqlCompletionContext.Scope scope) {
+      var columns = new HashMap<String, List<String>>();
+      cteDefs(tokens, scope).forEach((name, def) -> columns.put(name, def.columns()));
+      return columns;
+   }
+
+   /** A CTE's columns; when it is a bare `select *`/`select x.*` over one relation, {@code star} is that relation. */
+   private record Cte(List<String> columns, Binding star) {}
+
+   private record Resolved(Relation relation, List<String> columns) {}
+
+   /** Follows CTE names (also a CTE that is `select *` over another one) to the columns, or to the table they come from. */
+   private static Resolved resolveCte(List<Token> tokens, Scope from, Relation relation, List<String> columns) {
+      for (int hops = 0; hops < 8 && columns == null && relation.catalog() == null && relation.schema() == null; hops++) {
+         Cte def = null;
+         for (Scope scope = from; scope != null && def == null; scope = scope.parent()) def = cteDefs(tokens, scope).get(relation.table().key());
+         if (def == null) break;
+         if (def.columns().isEmpty() && def.star() != null) {
+            relation = def.star().relation();
+            columns = def.star().columns();
+         } else columns = def.columns();
+      }
+      return new Resolved(relation, columns);
+   }
+
+   /** The one relation behind a select list that is only `*` or `x.*`; null otherwise. */
+   private static Binding starSource(List<Token> tokens, int open, int close) {
+      if (open + 1 >= close) return null;
+      Scope inner = tokens.get(open + 1).scope();
+      int at = open + 1;
+      while (at < close && (tokens.get(at).scope() != inner || !tokens.get(at).is("SELECT"))) at++;
+      at++;
+      if (at < close && (tokens.get(at).is("DISTINCT") || tokens.get(at).is("ALL"))) at++;
+      Name qualifier = null;
+      if (at + 2 < close && tokens.get(at).identifier() && tokens.get(at + 1).is(".")) {
+         qualifier = tokens.get(at).name();
+         at += 2;
+      }
+      if (at >= close || !tokens.get(at).is("*")) return null;
+      if (at + 1 < close && tokens.get(at + 1).scope() == inner && !tokens.get(at + 1).is("FROM")) return null;
+      var sources = relations(tokens, inner);
+      if (qualifier != null) return sources.get(qualifier.key());
+      return sources.size() == 1 ? sources.values().iterator().next() : null;
+   }
+
+   private static Map<String, Cte> cteDefs(List<SqlCompletionContext.Token> var0, SqlCompletionContext.Scope var1) {
       HashMap var2 = new HashMap();
       int var3 = 0;
 
@@ -946,7 +1002,8 @@ final class SqlCompletionContext {
                break;
             }
 
-            var2.put(var5.name().key(), var7.isEmpty() ? projectedColumns(var0, var6, var13) : List.copyOf(var7));
+            List<String> projected = var7.isEmpty() ? projectedColumns(var0, var6, var13) : List.copyOf(var7);
+            var2.put(var5.name().key(), new Cte(projected, projected.isEmpty() ? starSource(var0, var6, var13) : null));
             var11 = var13 + 1;
             if (var11 >= var0.size() || !((SqlCompletionContext.Token)var0.get(var11++)).is(",")) {
                break;
@@ -1311,7 +1368,10 @@ final class SqlCompletionContext {
       return found;
    }
 
-   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd) {
+   private record Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd, boolean derived) {
+      Binding(SqlCompletionContext.Relation relation, List<String> columns, String qualifier, int aliasEnd, int relationEnd) {
+         this(relation, columns, qualifier, aliasEnd, relationEnd, false);
+      }
    }
 
    record Name(String text, boolean quoted) {

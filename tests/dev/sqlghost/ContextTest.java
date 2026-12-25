@@ -48,6 +48,16 @@ public class ContextTest {
          throw new AssertionError("Alias completion after whitespace");
       var cte = target("with a as (select id from users), b as (select id from a) select b.| from b");
       if (cte == null || !cte.localColumns().contains("id")) throw new AssertionError("CTE: " + cte);
+      // Derived tables and CTEs that only select `*` expose what their table exposes; a column list on the alias names them.
+      relation("select s.| from (select * from users) s", "users");
+      relation("select s.| from (select u.* from users u join orders o on o.id = u.id) s", "users");
+      relation("with c as (select * from users) select c.| from c", "users");
+      relation("with c as (select * from users), d as (select * from c) select d.| from d", "users");
+      relation("with c as (select * from (select * from users) i) select c.| from c", "users");
+      var named = target("select s.| from (select a, b from users) s(x, y)");
+      if (named == null || !named.localColumns().equals(java.util.List.of("x", "y"))) throw new AssertionError("alias column list: " + named);
+      var chained = target("with c as (select id from users), d as (select * from c) select d.| from d");
+      if (chained == null || !chained.localColumns().equals(java.util.List.of("id"))) throw new AssertionError("CTE over CTE: " + chained);
       if (target("select missing.| from users u") != null) throw new AssertionError("unknown alias");
       var schema = target("select u.| from sales.users u");
       if (!"sales".equals(schema.relation().schema().text())) throw new AssertionError("schema");
