@@ -72,6 +72,18 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
             live.addAll(fragments);
             for (var row : CompletionChoices.savedNames(saved, live, typed, target.schema(), 8, context.dialect()))
                result.add(identifier(context, row, type, scope, Source.SAVED_METADATA, Verification.UNKNOWN, Freshness.SAVED));
+         } else if (!local && target.relation() != null) {
+            // Columns saved by an earlier session, until the server's answer replaces them (a dropped column goes then).
+            var shown = new java.util.HashSet<String>();
+            for (String name : names) shown.add(name.toLowerCase(java.util.Locale.ROOT));
+            int offered = 0;
+            for (String name : saved) {
+               if (offered >= 8 || shown.contains(name.toLowerCase(java.util.Locale.ROOT)) || !name.matches("[A-Za-z_][A-Za-z0-9_$]*")
+                  || name.length() <= typed.length() || !name.regionMatches(true, 0, typed, 0, typed.length())) continue;
+               offered++;
+               result.add(identifier(context, new Choice(name.substring(typed.length()), name + "  ·  " + CompletionChoices.SAVED, null, false),
+                  type, scope, Source.SAVED_METADATA, Verification.UNKNOWN, Freshness.SAVED));
+            }
          }
          return result;
       });
