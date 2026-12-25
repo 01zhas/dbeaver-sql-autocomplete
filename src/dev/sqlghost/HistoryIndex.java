@@ -235,9 +235,10 @@ final class HistoryIndex {
       for (var index : connections.values()) synchronized (index) {
          observations += index.observed.size();
          tokens += index.vocabulary.size();
-         ngrams += index.ngrams.size();
-         for (var records : index.exact.values()) exact += records.statements.size();
-         for (var records : index.templates.values()) templates += records.statements.size();
+         // The connection-wide copies (ANY) are not counted: they mirror the scoped rows.
+         ngrams += (int) index.ngrams.keySet().stream().filter(key -> !ANY.equals(key.schema())).count();
+         for (var entry : index.exact.entrySet()) if (!ANY.equals(entry.getKey().schema())) exact += entry.getValue().statements.size();
+         for (var entry : index.templates.entrySet()) if (!ANY.equals(entry.getKey().schema())) templates += entry.getValue().statements.size();
       }
       return new Stats(observations, tokens, ngrams, exact, templates);
    }
