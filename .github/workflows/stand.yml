@@ -1,0 +1,51 @@
+name: SQL Ghost live stand
+
+# Slow network, several StarRocks databases, a real DBeaver under Xvfb: qa/stand/README.md. Not per pull request (about 20 minutes).
+on:
+  schedule:
+    - cron: '40 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RIG: ${{ github.workspace }}/../sqlghost-stand
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xauth openbox xdotool imagemagick libgtk-3-0t64 libxtst6 fonts-dejavu-core
+      - run: python3 -m pip install pillow
+      - run: ./build.sh
+      - name: Stand
+        run: |
+          mkdir -p "$RIG"
+          cp -r "$DBEAVER_DIR" "$RIG/dbeaver"
+          qa/stand/build-wrapper.sh
+          qa/stand/up.sh
+          Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+          sleep 2
+          DISPLAY=:99 openbox >/dev/null 2>&1 &
+          python3 qa/stand/delayproxy.py 300 >/dev/null 2>&1 &
+          sleep 2
+      - name: Scenarios
+        run: qa/stand/scenarios.sh build/sql-ghost-text-experimental.jar | tee "$RIG/result.txt"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stand-${{ github.run_id }}
+          path: |
+            ${{ env.RIG }}/result.txt
+            ${{ env.RIG }}/session_*.log
+            ${{ env.RIG }}/last*.png
+          if-no-files-found: warn

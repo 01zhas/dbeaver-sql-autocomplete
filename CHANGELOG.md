@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Columns of the tables already written in the statement (FROM/JOIN name followed by a space) are read in the background while typing continues, so `alias.` finds them ready. Live stand, 600 ms round trip: first column after `from tbl x` and a pause 2.4 s to 0.47 s; after a restart 3.05 s to 0.43 s.
+- Stand: `scenarios.sh` reports the first-suggestion aim (1 s) apart from the regression thresholds; `.github/workflows/stand.yml` runs it every night and on demand.
 - StarRocks: the list of builtin functions is read once per connection (the server cannot filter it) and every two-letter bucket is cut from that one answer, instead of one full dump per bucket, two of them at once.
 - Saved and live table lists survive more: a refresh that fails (timeout, lost connection) keeps the list instead of wiping it; `USE` and an ordinary `SET` no longer delete every saved list (only role, session and catalog changes and DDL do, and the list is asked for again right after); the list is also refreshed on a slow datasource (one request per expiry); a name the list does not know falls through to the normal lookups, and an exact name is never hidden behind longer ones.
 - Table names: the whole table list of a schema (up to 20 000 names) is now loaded once in the background, kept in memory and saved between sessions, so every typed prefix is answered locally. Before, each new letter or word could start another request, which on a slow network took five seconds or more; after a restart the first list now appears at once from the saved list while the server is asked again. A large list is cut to one page of suggestions, as before.
