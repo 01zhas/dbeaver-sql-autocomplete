@@ -274,11 +274,30 @@ final class MetadataSuggestions implements AutoCloseable {
    }
 
    MetadataSuggestions.Result find(String var1, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
+      if (var3.parts() != null) return findParts(var1, var2, var3, var4, var5);
       var scope = scope(var1, var2);
       if (scope != null) seed(scope, var5);
       if (scope != null && var3.tableSearch() && var3.localColumns() == null) fillNativeCache(scope, var2, var3.schema());
       return withTemporary(HistoryCapture.TEMP, var2, var3, var4, find(scope, var2, var3, var4, var5),
          scope == null ? null : scope.schema(), System.currentTimeMillis());
+   }
+
+   /** A derived table or CTE built from `*` and explicit columns: the columns of every part, each looked up as usual. */
+   private MetadataSuggestions.Result findParts(String connection, DBCExecutionContext context, SqlCompletionContext.Target target, String learned, Runnable ready) {
+      var names = new java.util.LinkedHashSet<String>();
+      var suffixes = new java.util.LinkedHashSet<String>();
+      var saved = new java.util.LinkedHashSet<String>();
+      var loads = new java.util.ArrayList<Runnable>();
+      boolean complete = true;
+      for (var part : target.parts()) {
+         var result = find(connection, context, new SqlCompletionContext.Target(part.relation(), null, target.prefix(), part.localColumns()), learned, ready);
+         names.addAll(result.names());
+         suffixes.addAll(result.suffixes());
+         saved.addAll(result.saved());
+         complete &= result.complete() || part.localColumns() != null;
+         if (result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
+      }
+      return new Result(List.copyOf(suffixes), List.copyOf(names), loads.isEmpty() ? null : () -> loads.forEach(Runnable::run), complete, List.copyOf(saved));
    }
 
    private final java.util.Map<Warmed, Long> warmed = new java.util.concurrent.ConcurrentHashMap<>();
