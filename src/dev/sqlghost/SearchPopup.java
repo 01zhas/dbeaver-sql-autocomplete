@@ -61,7 +61,7 @@ final class SearchPopup {
    private final String datasource, schema;
    private final org.jkiss.dbeaver.model.DBPDataSourceContainer container;
    private SearchTabs tabs;
-   private final Map<String, org.eclipse.swt.graphics.Image> icons = new HashMap<>();
+   private int rowH = 26;
    private org.eclipse.swt.graphics.Font bold;
    private final List<org.eclipse.swt.graphics.Color> ownColors = new ArrayList<>();
    private org.eclipse.swt.graphics.Color accent, dimColor, fgColor, bgColor, lineColor;
@@ -155,9 +155,7 @@ final class SearchPopup {
       input.addListener(SWT.Dispose, e -> big.dispose());
       input.setBackground(bgColor);
       input.setForeground(fgColor);
-      GridData ig = new GridData(SWT.FILL, SWT.CENTER, true, false);
-      ig.heightHint = input.computeSize(SWT.DEFAULT, SWT.DEFAULT).y + 6;
-      input.setLayoutData(ig);
+      input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
       tabs = new SearchTabs(body, bgColor, fgColor, dimColor, accent, lineColor);
       tabs.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
       tabs.modes(container != null,
@@ -168,31 +166,38 @@ final class SearchPopup {
       table.setBackground(bgColor);
       table.setForeground(fgColor);
       GridData td = new GridData(SWT.FILL, SWT.FILL, true, true);
-      td.heightHint = table.getItemHeight() * 14;
+      int fontH;
+      var fgc = new org.eclipse.swt.graphics.GC(table);
+      fontH = fgc.getFontMetrics().getHeight();
+      int liveW = fgc.textExtent("Database (live)").x;
+      fgc.dispose();
+      rowH = Math.round(fontH * 1.7f);
+      td.heightHint = rowH * 12;
       table.setLayoutData(td);
       table.setHeaderVisible(false);
       table.setLinesVisible(false);
       new TableColumn(table, SWT.NONE);
       new TableColumn(table, SWT.NONE);
       new TableColumn(table, SWT.RIGHT);
-      table.addListener(SWT.MeasureItem, e -> e.height = Math.max(e.height, 26));
+      table.addListener(SWT.MeasureItem, e -> e.height = Math.max(e.height, rowH));
       table.addListener(SWT.EraseItem, this::eraseRow);
       table.addListener(SWT.PaintItem, this::paintCell);
-      table.addListener(SWT.Dispose, e -> { icons.values().forEach(org.eclipse.swt.graphics.Image::dispose); if (bold != null) bold.dispose(); });
+      table.addListener(SWT.Dispose, e -> { if (bold != null) bold.dispose(); });
       status = new Label(body, SWT.NONE);
       status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
       status.setBackground(bgColor);
       status.setForeground(dimColor);
 
       Rectangle pb = parent.getBounds();
-      int w = Math.min(820, Math.max(520, pb.width - 80));
-      shell.setSize(w, 470);
+      int w = Math.min(Math.max(pb.width - 40, 300), Math.min(Math.max(fontH * 50, 360), pb.width * 7 / 10 + 120));
+      shell.setSize(w, shell.computeSize(w, SWT.DEFAULT).y);
       shell.setLocation(pb.x + (pb.width - w) / 2, pb.y + Math.min(120, pb.height / 6));
       table.addListener(SWT.Resize, e -> {
          int tw = table.getClientArea().width;
-         table.getColumn(0).setWidth(tw * 40 / 100);
-         table.getColumn(1).setWidth(tw * 44 / 100);
-         table.getColumn(2).setWidth(tw - table.getColumn(0).getWidth() - table.getColumn(1).getWidth());
+         int last = Math.min(liveW + 24, tw / 3), rest = Math.max(tw - last, 0);
+         table.getColumn(0).setWidth(rest * 48 / 100);
+         table.getColumn(1).setWidth(rest - table.getColumn(0).getWidth());
+         table.getColumn(2).setWidth(last);
       });
       shell.layout(true, true);
       table.notifyListeners(SWT.Resize, new org.eclipse.swt.widgets.Event());
@@ -268,9 +273,9 @@ final class SearchPopup {
       int y = cb.y + (cb.height - gc.getFontMetrics().getHeight()) / 2;
       switch (e.index) {
          case 0 -> {
-            var img = badge(it);
-            gc.drawImage(img, cb.x + 4, cb.y + (cb.height - img.getBounds().height) / 2);
-            drawMatched(gc, it.name(), cb.x + 30, y);
+            int size = gc.getFontMetrics().getHeight() + 2;
+            drawBadge(gc, it, cb.x + 4, cb.y + (cb.height - size) / 2, size);
+            drawMatched(gc, it.name(), cb.x + 4 + size + 8, y);
          }
          case 1 -> {
             gc.setForeground(dimColor);
@@ -300,11 +305,7 @@ final class SearchPopup {
          for (int i = 0; i < low.length() && qi < q.length(); i++) if (low.charAt(i) == q.charAt(qi)) { on[i] = true; qi++; }
          if (qi < q.length()) java.util.Arrays.fill(on, false);
       }
-      if (bold == null) {
-         var fd = gc.getFont().getFontData();
-         for (var f : fd) f.setStyle(SWT.BOLD);
-         bold = new org.eclipse.swt.graphics.Font(gc.getDevice(), fd);
-      }
+      boldFont(gc);
       var normal = gc.getFont();
       int i = 0;
       while (i < name.length()) {
@@ -321,7 +322,7 @@ final class SearchPopup {
    }
 
    /** A small coloured letter badge per kind of entry. */
-   private org.eclipse.swt.graphics.Image badge(SearchItem it) {
+   private void drawBadge(org.eclipse.swt.graphics.GC gc, SearchItem it, int x, int y, int size) {
       String first = it.detail().isEmpty() ? "" : it.detail().split("[ ·]")[0];
       String letter;
       int rgb;
@@ -340,28 +341,25 @@ final class SearchPopup {
          case SETTING -> { letter = "⚙"; rgb = 0x8A8F98; }
          default -> { letter = ":"; rgb = 0xC25B8B; }
       }
-      return icons.computeIfAbsent(letter + rgb, k -> {
-         var d = shell.getDisplay();
-         var img = new org.eclipse.swt.graphics.Image(d, 20, 20);
-         var gc = new org.eclipse.swt.graphics.GC(img);
-         gc.setAntialias(SWT.ON);
-         gc.setBackground(bgColor);
-         gc.fillRectangle(0, 0, 20, 20);
-         var c = new org.eclipse.swt.graphics.Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
-         gc.setBackground(c);
-         gc.fillRoundRectangle(1, 1, 18, 18, 6, 6);
-         gc.setForeground(d.getSystemColor(SWT.COLOR_WHITE));
-         var f = gc.getFont().getFontData();
-         for (var fd : f) { fd.setStyle(SWT.BOLD); fd.setHeight(Math.max(7, fd.getHeight() - 1)); }
-         var font = new org.eclipse.swt.graphics.Font(d, f);
-         gc.setFont(font);
-         var ext = gc.textExtent(letter);
-         gc.drawText(letter, 1 + (18 - ext.x) / 2, 1 + (18 - ext.y) / 2, true);
-         font.dispose();
-         c.dispose();
-         gc.dispose();
-         return img;
-      });
+      var c = new org.eclipse.swt.graphics.Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+      gc.setBackground(c);
+      gc.fillRoundRectangle(x, y, size, size, size / 3, size / 3);
+      c.dispose();
+      gc.setForeground(shell.getDisplay().getSystemColor(SWT.COLOR_WHITE));
+      var normal = gc.getFont();
+      gc.setFont(boldFont(gc));
+      var ext = gc.textExtent(letter);
+      gc.drawText(letter, x + (size - ext.x) / 2, y + (size - ext.y) / 2, true);
+      gc.setFont(normal);
+   }
+
+   private org.eclipse.swt.graphics.Font boldFont(org.eclipse.swt.graphics.GC gc) {
+      if (bold == null) {
+         var fd = gc.getFont().getFontData();
+         for (var f : fd) f.setStyle(SWT.BOLD);
+         bold = new org.eclipse.swt.graphics.Font(gc.getDevice(), fd);
+      }
+      return bold;
    }
 
    private SearchIndex.Filter filter() {

@@ -77,7 +77,7 @@ final class SearchTabs extends Canvas {
    @Override
    public Point computeSize(int wHint, int hHint, boolean changed) {
       GC gc = new GC(this);
-      int h = gc.getFontMetrics().getHeight() + 14;
+      int h = Math.round(gc.getFontMetrics().getHeight() * 1.9f);
       gc.dispose();
       return new Point(wHint == SWT.DEFAULT ? 400 : wHint, h);
    }
@@ -87,11 +87,11 @@ final class SearchTabs extends Canvas {
       gc.setAntialias(SWT.ON);
       gc.setBackground(bg);
       gc.fillRectangle(r);
-      int x = 4, h = r.height;
+      int fhh = gc.getFontMetrics().getHeight(), pad = fhh / 3, x = fhh / 2, h = r.height;
       tabBounds.clear();
       for (int i = 0; i < TABS.length; i++) {
          Point ext = gc.textExtent(TABS[i][1]);
-         Rectangle b = new Rectangle(x - 6, 0, ext.x + 12, h);
+         Rectangle b = new Rectangle(x - pad, 0, ext.x + 2 * pad, h);
          tabBounds.add(b);
          boolean sel = i == tab;
          gc.setForeground(sel ? fg : hover == i ? fg : dim);
@@ -100,9 +100,10 @@ final class SearchTabs extends Canvas {
             gc.setBackground(accent);
             gc.fillRoundRectangle(x - 2, h - 3, ext.x + 4, 3, 3, 3);
          }
-         x += ext.x + 18;
+         x += ext.x + 3 * pad;
       }
-      int size = 24, gap = 4, rx = r.width - 4 - size * 2 - gap;
+      int fh = gc.getFontMetrics().getHeight(), size = Math.round(fh * 1.6f), gap = fh / 4, rx = r.width - 4 - size * 2 - gap;
+      int u = Math.max(2, fh / 5); // icon unit: follows the font, so scaling keeps the proportions
       for (int i = 0; i < 2; i++) {
          Rectangle b = new Rectangle(rx + i * (size + gap), (h - size) / 2 - 1, size, size);
          modeBounds[i] = b;
@@ -110,25 +111,25 @@ final class SearchTabs extends Canvas {
          if (on) {
             gc.setBackground(accent);
             gc.setAlpha(45);
-            gc.fillRoundRectangle(b.x, b.y, b.width, b.height, 8, 8);
+            gc.fillRoundRectangle(b.x, b.y, b.width, b.height, fh / 2, fh / 2);
             gc.setAlpha(255);
          } else if (hover == 100 + i && modesEnabled) {
             gc.setBackground(line);
             gc.setAlpha(120);
-            gc.fillRoundRectangle(b.x, b.y, b.width, b.height, 8, 8);
+            gc.fillRoundRectangle(b.x, b.y, b.width, b.height, fh / 2, fh / 2);
             gc.setAlpha(255);
          }
          gc.setForeground(!modesEnabled ? line : on ? accent : dim);
-         gc.setLineWidth(2);
+         gc.setLineWidth(Math.max(1, fh / 8));
          int cx = b.x + size / 2, cy = b.y + size / 2;
          if (i == 0) { // database cylinder
-            gc.drawOval(cx - 6, cy - 8, 12, 5);
-            gc.drawLine(cx - 6, cy - 5, cx - 6, cy + 5);
-            gc.drawLine(cx + 6, cy - 5, cx + 6, cy + 5);
-            gc.drawArc(cx - 6, cy + 2, 12, 6, 180, 180);
+            gc.drawOval(cx - u * 2, cy - u * 2, u * 4, u + u / 2);
+            gc.drawLine(cx - u * 2, cy - u, cx - u * 2, cy + u);
+            gc.drawLine(cx + u * 2, cy - u, cx + u * 2, cy + u);
+            gc.drawArc(cx - u * 2, cy, u * 4, u * 2, 180, 180);
          } else { // magnifier
-            gc.drawOval(cx - 7, cy - 7, 10, 10);
-            gc.drawLine(cx + 2, cy + 2, cx + 7, cy + 7);
+            gc.drawOval(cx - u * 2 - u / 2, cy - u * 2 - u / 2, u * 3, u * 3);
+            gc.drawLine(cx + u / 2, cy + u / 2, cx + u * 2 + u / 2, cy + u * 2 + u / 2);
          }
       }
       gc.setForeground(line);
