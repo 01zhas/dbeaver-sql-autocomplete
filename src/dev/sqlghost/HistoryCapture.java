@@ -327,7 +327,7 @@ public final class HistoryCapture implements BundleActivator {
    }
 
    /** USE and a plain SET change nothing the saved table lists depend on (the schema is part of their key). */
-   private static boolean keepsNames(String verb, String statement) {
+   static boolean keepsNames(String verb, String statement) {
       if (verb.equals("USE")) return true;
       if (!verb.equals("SET")) return false;
       var tokens = SqlCompletionContext.TOKEN.matcher(statement);

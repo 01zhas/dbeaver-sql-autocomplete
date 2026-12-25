@@ -80,3 +80,16 @@ that the editor does not freeze and that everything after it is instant.
 What is left in the 7 s: about 15 requests one after another on the single connection (list verify, function dump,
 columns, then keys, DDL, indexes and partition key of the table), each one round trip. Next: columns of the caret's
 relation first, the rest after; the keys/DDL/index reads only when a join is being suggested.
+
+### Round 3: stand run of `qa/stand/scenarios.sh` (develop after #235, round trip 600 ms)
+
+| scenario | measured | threshold |
+|---|---|---|
+| second and third script of a session | 0.3 / 0.36 s, 1 / 2 queries | 0.6 s, 4 |
+| new script after a restart | 4.4 s, 12 queries | 8 s, 20 |
+| table of a second database, first script | 3.4 s | 4.5 s |
+| columns after `alias.` | 7.2 s | 9 s |
+| plug-in time per keystroke (27 samples) | p95 58 ms, worst 64 ms | 100 / 300 ms |
+
+The thresholds are guards against going back, set above what was measured, not targets. Typing in the model test
+(`bigSchemaTyping`, 20 000 tables): p95 below 25 ms, worst below 250 ms.
