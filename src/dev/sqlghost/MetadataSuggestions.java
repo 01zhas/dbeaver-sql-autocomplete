@@ -544,7 +544,8 @@ final class MetadataSuggestions implements AutoCloseable {
             List<String> var19 = snapshot.names();
             if (var3.tableSearch()) trace(var19 == null ? "miss" : snapshot.refresh() ? "stale" : "hit", var18, var19 == null ? 0 : var19.size());
             MetadataSuggestions.Request request = new MetadataSuggestions.Request(var18, var2, var3);
-            Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
+            // Saved names are not data yet: on a slow datasource they are still verified, once.
+            Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(!snapshot.saved() && var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (snapshot.saved()) {
                var live = quoted ? List.<String>of() : known(scope, var3.relation(), var3.schema(), typed, false, var18);
                var hints = !quoted ? var19.stream()
