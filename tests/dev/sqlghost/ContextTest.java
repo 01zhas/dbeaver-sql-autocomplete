@@ -12,6 +12,13 @@ public class ContextTest {
       return analysis == null ? null : analysis.target();
    }
 
+   private static void parts(String sql, String expected) {
+      var actual = target(sql);
+      String text = actual == null || actual.parts() == null ? "none" : actual.parts().stream()
+         .map(part -> part.relation().table().text() + ":" + (part.localColumns() == null ? "null" : part.localColumns())).collect(java.util.stream.Collectors.joining(" "));
+      if (!expected.replace(":[", ":[").equals(text.replace(", ", ","))) throw new AssertionError(sql + " expected " + expected + " got " + text);
+   }
+
    private static void relation(String sql, String expected) {
       var actual = target(sql);
       if (actual == null || actual.relation() == null || !expected.equals(actual.relation().table().text()))
@@ -56,6 +63,23 @@ public class ContextTest {
          throw new AssertionError("Alias completion after whitespace");
       var cte = target("with a as (select id from users), b as (select id from a) select b.| from b");
       if (cte == null || !cte.localColumns().contains("id")) throw new AssertionError("CTE: " + cte);
+      // Derived tables and CTEs that only select `*` expose what their table exposes; a column list on the alias names them.
+      relation("select s.| from (select * from users) s", "users");
+      relation("select s.| from (select u.* from users u join orders o on o.id = u.id) s", "users");
+      relation("with c as (select * from users) select c.| from c", "users");
+      relation("with c as (select * from users), d as (select * from c) select d.| from d", "users");
+      relation("with c as (select * from (select * from users) i) select c.| from c", "users");
+      var named = target("select s.| from (select a, b from users) s(x, y)");
+      if (named == null || !named.localColumns().equals(java.util.List.of("x", "y"))) throw new AssertionError("alias column list: " + named);
+      var chained = target("with c as (select id from users), d as (select * from c) select d.| from d");
+      if (chained == null || !chained.localColumns().equals(java.util.List.of("id"))) throw new AssertionError("CTE over CTE: " + chained);
+      // `*` over a JOIN, and `*` next to explicit columns: every part's columns together.
+      parts("select s.| from (select * from users u join orders o on o.id = u.id) s", "users:null orders:null");
+      parts("select s.| from (select *, 1 as x from users) s", "users:null s:[x]");
+      parts("select s.| from (select u.*, o.total from users u join orders o on o.id = u.id) s", "users:null s:[total]");
+      parts("select s.| from (select *, 1 z from (select id from users) c) s", "c:[id] s:[z]");
+      parts("with c as (select * from users u join orders o on 1 = 1), d as (select *, 2 y from c) select d.| from d", "users:null orders:null d:[y]");
+      parts("with c as (select id from users) select s.| from (select c.*, 1 z from c) s", "c:[id] s:[z]");
       if (target("select missing.| from users u") != null) throw new AssertionError("unknown alias");
       var schema = target("select u.| from sales.users u");
       if (!"sales".equals(schema.relation().schema().text())) throw new AssertionError("schema");

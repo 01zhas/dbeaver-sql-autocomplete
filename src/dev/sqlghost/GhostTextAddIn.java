@@ -880,7 +880,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          metadataReady).arguments(call);
       if (signature == null) return IdentifierProvider.Arguments.NONE;
       var refs = new java.util.ArrayList<ColumnInspector.Ref>();
-      if (target != null && target.relation() != null && target.localColumns() == null)
+      if (target != null && target.relation() != null && target.localColumns() == null && target.parts() == null)
          for (String name : in.names) refs.add(new ColumnInspector.Ref(target.relation(), name));
       if (sources != null)
          for (int i = 0; i < in.sourceNames.size(); i++)

@@ -44,7 +44,7 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          boolean tables = target.tableSearch();
          String typed = target.prefix(), kind = tables ? "Table" : "Column";
          Function<String, ColumnInspector.Ref> ref = name -> tables ? table(target.schema(), name, false)
-            : target.relation() == null ? null : new ColumnInspector.Ref(target.relation(), name);
+            : target.relation() == null || target.parts() != null ? null : new ColumnInspector.Ref(target.relation(), name);
          var prefixed = CompletionChoices.combine(CompletionChoices.familiarSuffixes(names, typed, null, BOUND, context.familiarity()),
                typed, kind, List.of(), BOUND).stream()
             .map(choice -> annotate(choice, target, analysis.columnAlias())).toList();
@@ -254,7 +254,7 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
 
    /** The relation behind a prefix match, for details (F2) and argument types. */
    private static Choice annotate(Choice choice, SqlCompletionContext.Target target, String columnAlias) {
-      boolean column = target.relation() != null && target.localColumns() == null;
+      boolean column = target.relation() != null && target.localColumns() == null && target.parts() == null;
       if (!column && !target.tableSearch()) return choice;
       String name = target.prefix() + choice.suffix();
       char quote = SqlCompletionContext.openQuote(name);
