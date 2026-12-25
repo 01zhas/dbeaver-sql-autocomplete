@@ -98,7 +98,7 @@ public final class EvalHarness {
       }
 
       void execute(String sql) throws Exception {
-         knowledge.executed(group.name(), sql, DIALECT, "", group.schema());
+         knowledge.executed(group.name(), sql, DIALECT, "", System.getProperty("sqlghost.historySchema", group.schema()));
          feedback.barrier().get();
       }
 
