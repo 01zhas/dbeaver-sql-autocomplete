@@ -548,9 +548,11 @@ final class MetadataSuggestions implements AutoCloseable {
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(!snapshot.saved() && var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (snapshot.saved()) {
                var live = quoted ? List.<String>of() : known(scope, var3.relation(), var3.schema(), typed, false, var18);
+               // Table hints are re-spelled by the caller; a column keeps the spelling it was stored with (quoted when it must be).
+               boolean columns = var3.relation() != null;
                var hints = !quoted ? var19.stream()
-                  .map(MetadataSuggestions::rawLookupName)
-                  .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(typed)).toList() : List.<String>of();
+                  .filter(name -> rawLookupName(name).toLowerCase(Locale.ROOT).startsWith(typed))
+                  .map(name -> columns ? name : rawLookupName(name)).toList() : List.<String>of();
                return new Result(var2 == null ? List.of() : JdbcNames.suffixes(live, var10, var4), live, refresh, false, hints);
             }
             if (var19 == null) {

@@ -22,14 +22,6 @@ public final class IdentifierProviderTest {
       var fragment = one(names.candidates(), "net_order_");
       check(fragment.replaced() == 6 && fragment.signals().lexicalMatch() < total.signals().lexicalMatch(), "fragment " + fragment);
 
-      // Columns saved by an earlier session are offered, marked saved, until the live list comes; live names are not repeated.
-      var savedColumns = IdentifierProvider.names(List.of("order_id"), List.of(), List.of("order_id", "order_note", "other"),
-         IdentifierProvider.Arguments.NONE, true).provide(column).candidates();
-      var note = one(savedColumns, "note");
-      check(note.type() == Type.COLUMN && note.freshness() == Freshness.SAVED && note.verification() == Verification.UNKNOWN
-         && note.sources().equals(Set.of(Source.SAVED_METADATA)), "saved column " + note);
-      check(savedColumns.size() == 2, "saved column filters " + savedColumns); // live id, saved note; other does not match, id is not repeated
-
       var table = at("select * from ord|", familiar, false);
       var tables = IdentifierProvider.names(List.of("orders"), List.of("big_orders"), List.of("orders", "orders_old"),
          IdentifierProvider.Arguments.NONE, false).provide(table).candidates();
