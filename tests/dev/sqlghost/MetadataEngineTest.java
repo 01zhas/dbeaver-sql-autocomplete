@@ -77,7 +77,22 @@ public class MetadataEngineTest {
       optionalWork();
       columnReads();
       profile();
+      starParts();
       System.out.println("Local-first metadata engine scenarios passed; requests " + JdbcNames.requests());
+   }
+
+   /** A derived table of `*` plus explicit columns offers the columns of every part, once each. */
+   private static void starParts() throws Exception {
+      try (var metadata = new MetadataSuggestions()) {
+         var table = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("users", false));
+         var alias = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("s", false));
+         var parts = List.of(new SqlCompletionContext.Source("u", table, List.of("id", "name")),
+            new SqlCompletionContext.Source("o", table, List.of("id", "total")),
+            new SqlCompletionContext.Source("s", alias, List.of("x")));
+         var found = metadata.find("ds", null, new SqlCompletionContext.Target(table, null, "", null, parts), null, null);
+         check(found.names().equals(List.of("id", "name", "total", "x")) && found.complete() && found.loadIfNeeded() == null,
+            "parts: " + found);
+      }
    }
 
    private static void mixedCasePrefix() throws Exception {
