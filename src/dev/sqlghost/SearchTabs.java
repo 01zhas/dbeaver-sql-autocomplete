@@ -89,8 +89,10 @@ final class SearchTabs extends Canvas {
       gc.fillRectangle(r);
       int fhh = gc.getFontMetrics().getHeight(), pad = fhh / 3, x = fhh / 2, h = r.height;
       tabBounds.clear();
+      int modesLeft = r.width - 4 - Math.round(gc.getFontMetrics().getHeight() * 1.6f) * 2 - gc.getFontMetrics().getHeight() / 4 - pad;
       for (int i = 0; i < TABS.length; i++) {
          Point ext = gc.textExtent(TABS[i][1]);
+         if (x + ext.x + pad > modesLeft) break; // a narrow window drops the last tabs (Alt+number still works)
          Rectangle b = new Rectangle(x - pad, 0, ext.x + 2 * pad, h);
          tabBounds.add(b);
          boolean sel = i == tab;
