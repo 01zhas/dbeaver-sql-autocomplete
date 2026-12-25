@@ -34,7 +34,21 @@ public final class LookupCacheTest {
          try (var files = Files.list(dir)) { for (var file : files.toList()) Files.delete(file); }
          Files.delete(dir);
       }
+      columnQuota(Files.createTempDirectory("sqlghost-quota"));
       System.out.println("LookupCacheTest passed");
+   }
+
+   /** Column lists have their own quota: hundreds of them never push out a table list. */
+   private static void columnQuota(Path dir) throws Exception {
+      try (var store = new LookupStore(dir)) {
+         store.put("db", row(null, "ta", "table_a"));
+         for (int i = 0; i < 300; i++)
+            store.put("db", new LookupStore.Entry(null, null, null, false, "\u0004c\u0005s\u0005t" + i + "\u0004", List.of("id", "x" + i)));
+         store.preload("db");
+         var all = store.readLoaded("db", () -> {});
+         check(all != null && all.stream().anyMatch(e -> e.bucket().equals("ta")), "a table list was pushed out by columns");
+         check(all.stream().filter(e -> e.bucket().startsWith("\u0004")).count() <= 96, "too many column entries");
+      }
    }
 
    private static void restore(Path dir) throws Exception {

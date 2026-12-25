@@ -30,7 +30,7 @@ final class LookupStore implements AutoCloseable {
       Key id() { return new Key(catalog, schema, explicitText, explicitQuoted, bucket); }
    }
 
-   private static final int MAX_ENTRIES = 256, FLUSH_SECONDS = 3;
+   private static final int MAX_ENTRIES = 256, MAX_COLUMN_ENTRIES = 96, FLUSH_SECONDS = 3;
    private final Path directory;
    private final Map<String, Page> byConnection = new java.util.HashMap<>();
    private final java.util.Set<String> dirty = new java.util.HashSet<>();
@@ -51,6 +51,10 @@ final class LookupStore implements AutoCloseable {
       List<Entry> snapshot;
 
       void trim() {
+         // Column lists (bucket starts with \u0004) never push out table lists or function catalogs: their own quota, oldest first.
+         int columns = (int) entries.values().stream().filter(e -> e.bucket().startsWith("\u0004")).count();
+         for (var it = entries.entrySet().iterator(); it.hasNext() && columns > MAX_COLUMN_ENTRIES;)
+            if (it.next().getValue().bucket().startsWith("\u0004")) { it.remove(); columns--; }
          while (entries.size() > MAX_ENTRIES) entries.remove(entries.keySet().iterator().next());
       }
 

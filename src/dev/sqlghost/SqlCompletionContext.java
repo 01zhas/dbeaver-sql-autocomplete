@@ -293,12 +293,18 @@ final class SqlCompletionContext {
     */
    static List<Relation> writtenRelations(String sqlBeforeCaret, int limit) {
       var found = new java.util.LinkedHashSet<Relation>();
-      var matcher = WRITTEN_RELATION.matcher(sqlBeforeCaret);
+      // Comments and string literals are blanked first; "extract(x from y)", "IS DISTINCT FROM" and bare numbers are not relations.
+      String text = sqlBeforeCaret.replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*|'(?:[^']|'')*'", " ");
+      var matcher = WRITTEN_RELATION.matcher(text);
       while (matcher.find() && found.size() < limit) {
          String[] parts = matcher.group(1).split("\\.");
          String table = parts[parts.length - 1];
          if (Set.of("select", "lateral", "unnest", "only", "values", "table").contains(table.toLowerCase(Locale.ROOT))) continue;
-         if (java.util.regex.Pattern.compile("(?i)\\b" + java.util.regex.Pattern.quote(table) + "\\s+as\\s*\\(").matcher(sqlBeforeCaret).find()) continue;
+         if (Character.isDigit(table.charAt(0))) continue;
+         String before = text.substring(0, matcher.start()).stripTrailing();
+         if (before.toLowerCase(Locale.ROOT).endsWith("distinct")
+            || java.util.regex.Pattern.compile("(?i)\\b(?:extract|substring|trim|overlay|position)\\s*\\([^()]*$").matcher(before).find()) continue;
+         if (java.util.regex.Pattern.compile("(?i)\\b" + java.util.regex.Pattern.quote(table) + "\\s*(?:\\([^)]*\\))?\\s+as\\s*\\(").matcher(text).find()) continue;
          found.add(new Relation(parts.length == 3 ? new Name(parts[0], false) : null,
             parts.length >= 2 ? new Name(parts[parts.length - 2], false) : null, new Name(table, false)));
       }

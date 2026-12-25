@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Saved columns now reach the editor: after a restart they stand in for the live list (kept in the spelling they were stored in) until the server answers. Column lists have their own quota in the saved store, so they never push out table lists or function catalogs. Columns of written relations load after the caret lookup, and `extract(.. from ..)`, `IS DISTINCT FROM`, comments, strings and CTE column lists are no longer taken for relations (independent audit of #240).
 - The column list of a table is saved between sessions like the table lists (names only, plain names, dropped with them on a structure change): after a restart `alias.` offers the saved columns at once and the server's answer replaces them in the background, so a dropped or renamed column does not stay (#238).
 - Columns of the tables already written in the statement (FROM/JOIN name followed by a space) are read in the background while typing continues, so `alias.` finds them ready. Live stand, 600 ms round trip: first column after `from tbl x` and a pause 2.4 s to 0.47 s; after a restart 3.05 s to 0.43 s.
 - Stand: `scenarios.sh` reports the first-suggestion aim (1 s) apart from the regression thresholds; `.github/workflows/stand.yml` runs it every night and on demand.

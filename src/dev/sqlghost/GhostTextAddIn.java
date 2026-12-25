@@ -791,18 +791,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
 
       var loads = new java.util.ArrayList<Runnable>();
-      // The columns of the relations already written are read now, in the background, so that "alias." finds them ready.
-      for (var relation : SqlCompletionContext.writtenRelations(statement.sql().substring(0, statement.cursor()), 4)) {
-            var columns = HistoryCapture.METADATA.find(context.connection(), execution,
-               new SqlCompletionContext.Target(relation, null, "", null), null, metadataReady);
-         if (columns.loadIfNeeded() != null) loads.add(columns.loadIfNeeded());
-      }
       // On an idle lane the first submission starts immediately. Don't let a fragment scan
       // occupy it before the caret lookup. Schema/fragment discovery is queued behind that lookup.
       if (names != null && names.loadIfNeeded() != null) loads.add(names.loadIfNeeded());
       for (var result : java.util.Arrays.asList(fragments, schemas, joins, aliasMetadata))
          if (result != null && result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
       for (var result : sourceMetadata) if (result.loadIfNeeded() != null) loads.add(result.loadIfNeeded());
+      // Last in the queue, behind the caret lookup: the columns of the relations already written are read in the background, so that "alias." finds them ready.
+      for (var relation : SqlCompletionContext.writtenRelations(statement.sql().substring(0, statement.cursor()), 4)) {
+            var columns = HistoryCapture.METADATA.find(context.connection(), execution,
+               new SqlCompletionContext.Target(relation, null, "", null), null, metadataReady);
+         if (columns.loadIfNeeded() != null) loads.add(columns.loadIfNeeded());
+      }
       if (!loads.isEmpty()) {
          // Explicit completion already expresses intent. Debounce only automatic requests.
          int delay = request.requested() && !automaticPicker ? 0 : METADATA_DELAY_MS;
@@ -819,7 +819,9 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
 
       if (names != null) {
-         in.names = names.names();
+         // Columns saved by an earlier session stand in for the live list until it arrives; the answer replaces them.
+         in.names = names.names().isEmpty() && target != null && !target.tableSearch() && target.relation() != null
+            && names.loadIfNeeded() != null ? names.saved() : names.names();
          in.namesComplete = names.complete();
          in.namesPending = names.loadIfNeeded() != null;
       }
