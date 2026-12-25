@@ -43,7 +43,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (saved == null || !key.persistable()) return;
          saved.put(key.connection(), new LookupStore.Entry(key.catalog(), key.schema(),
             key.explicitSchema() == null ? null : key.explicitSchema().text(), key.explicitSchema() != null && key.explicitSchema().quoted(),
-            key.bucket(), names));
+            key.savedBucket(), names));
       };
       cache.limit = key -> key.relation() == null && !key.quoted() && key.bucket().isEmpty() ? JdbcNames.LISTING : CompletionCache.MAX_NAMES;
       cache.loadedListener = (key, names, millis) -> {
@@ -131,6 +131,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (entries == null || !seeded.add(scope)) return;
          for (var entry : entries) {
             if (entry.bucket().startsWith("\u0003")) continue; // function catalog, see DatabaseCapabilities
+            if (entry.bucket().startsWith("\u0004")) continue; // columns of a relation: read on demand, see snapshot()
             if (!java.util.Objects.equals(entry.catalog(), scope.catalog()) || !java.util.Objects.equals(entry.schema(), scope.schema())) continue;
             var explicit = entry.explicitText() == null ? null : new SqlCompletionContext.Name(entry.explicitText(), entry.explicitQuoted());
             var key = new Lookup(scope.connection(), scope.context(), scope.catalog(), scope.schema(), null, explicit, entry.bucket(), false);
@@ -150,7 +151,7 @@ final class MetadataSuggestions implements AutoCloseable {
          if (result.names() != null || saved == null || !key.persistable()) return result;
          var schema = key.explicitSchema();
          var entry = saved.find(key.connection(), new LookupStore.Key(key.catalog(), key.schema(),
-            schema == null ? null : schema.text(), schema != null && schema.quoted(), key.bucket()), ready);
+            schema == null ? null : schema.text(), schema != null && schema.quoted(), key.savedBucket()), ready);
          if (entry != null && cache.seed(key, entry.names())) return cache.snapshot(key);
          return result;
       }
@@ -527,7 +528,7 @@ final class MetadataSuggestions implements AutoCloseable {
             Runnable refresh = var2 != null && snapshot.refresh() && profile(scope.connection()).permits(var19 != null && !var19.isEmpty()) ? () -> this.cache.requestResult(var18, () -> fromListing(request), var5) : null;
             if (snapshot.saved()) {
                var live = quoted ? List.<String>of() : known(scope, var3.relation(), var3.schema(), typed, false, var18);
-               var hints = !quoted && var3.tableSearch() ? var19.stream()
+               var hints = !quoted ? var19.stream()
                   .map(MetadataSuggestions::rawLookupName)
                   .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(typed)).toList() : List.<String>of();
                return new Result(var2 == null ? List.of() : JdbcNames.suffixes(live, var10, var4), live, refresh, false, hints);
@@ -932,8 +933,18 @@ final class MetadataSuggestions implements AutoCloseable {
       String bucket,
       boolean quoted
    ) {
+      /** Table lists of any bucket and the whole column list of a relation of plain names; never a fragment or a quoted name. */
       boolean persistable() {
-         return relation == null && !quoted && !bucket.startsWith(JdbcNames.CONTAINS);
+         if (quoted || bucket.startsWith(JdbcNames.CONTAINS)) return false;
+         return relation == null || bucket.isEmpty() && relation.table() != null && !relation.table().quoted()
+            && (relation.schema() == null || !relation.schema().quoted()) && (relation.catalog() == null || !relation.catalog().quoted());
+      }
+
+      /** The saved form of the bucket: the relation of a column list is part of it ({@code \u0004cat\u0005schema\u0005table\u0004}). */
+      String savedBucket() {
+         if (relation == null) return bucket;
+         return "\u0004" + (relation.catalog() == null ? "" : relation.catalog().text()) + "\u0005"
+            + (relation.schema() == null ? "" : relation.schema().text()) + "\u0005" + relation.table().text() + "\u0004" + bucket;
       }
    }
 

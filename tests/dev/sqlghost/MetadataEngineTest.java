@@ -69,6 +69,7 @@ public class MetadataEngineTest {
       bigSchemaTyping();
       failedRefreshKeepsList();
       slowNetworkSessions();
+      savedColumns();
       mixedCasePrefix();
       savedBetweenSessions();
       localFirst();
@@ -429,6 +430,42 @@ public class MetadataEngineTest {
          check(System.nanoTime() - start < ms(50), "saved names took " + (System.nanoTime() - start) / 1_000_000 + " ms");
          check(JdbcNames.requests().getOrDefault("tables", 0L) == requests, "the restart asked the server");
          restarted.store.close();
+      }
+   }
+
+   /** Columns of a relation are saved like table lists: shown at once after a restart, then replaced by what the server says. */
+   private static void savedColumns() throws Exception {
+      var dir = java.nio.file.Files.createTempDirectory("sqlghost-columns");
+      var relation = new SqlCompletionContext.Relation(null, null, new SqlCompletionContext.Name("orders", false));
+      var target = new SqlCompletionContext.Target(relation, null, "", null);
+      var scope = new MetadataSuggestions.Scope("ds", 1, null, null);
+      var key = new MetadataSuggestions.Lookup("ds", 1, null, null, relation, null, "", false);
+      try (var first = new MetadataSuggestions()) {
+         first.store = new LookupStore(dir);
+         var done = new CountDownLatch(1);
+         first.cache.requestResult(key, () -> new CompletionCache.Loaded(List.of("id", "amount", "status"), true), done::countDown);
+         await(done);
+         first.store.close();
+      }
+      try (var second = new MetadataSuggestions()) {
+         second.store = new LookupStore(dir);
+         second.preload("ds");
+         var other = new MetadataSuggestions.Scope("ds", 9, null, null);
+         for (int wait = 0; wait < 200 && second.cached(other, target).saved().isEmpty(); wait++) Thread.sleep(25);
+         var found = second.cached(other, target);
+         check(found.saved().containsAll(List.of("id", "amount", "status")), "saved columns after a restart: " + found.saved());
+         check(found.names().isEmpty(), "saved columns read as verified");
+         // The server dropped a column since: the live answer replaces the saved one.
+         var live = new MetadataSuggestions.Lookup("ds", 9, null, null, relation, null, "", false);
+         var done = new CountDownLatch(1);
+         second.cache.requestResult(live, () -> new CompletionCache.Loaded(List.of("id", "amount"), true), done::countDown);
+         await(done);
+         var after = second.cached(other, target);
+         check(after.names().equals(List.of("id", "amount")) && after.saved().isEmpty(), "a dropped column stayed: " + after);
+         // A structure change deletes them with the table lists.
+         second.clear("ds");
+         check(second.cached(other, target).saved().isEmpty() && second.cached(other, target).names().isEmpty(), "columns survived a structure change");
+         second.store.close();
       }
    }
 

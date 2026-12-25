@@ -18,7 +18,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The table and schema name lists a datasource answered, kept on disk (names only, one file per datasource) so the
+ * The table, schema and column name lists (the whole column list of a relation) a datasource answered, kept on disk (names only, one file per datasource) so the
  * first list after a restart or in a new script is not empty while the server is asked again. Saved names are never
  * proof: they are loaded as stale, incomplete entries that the next lookup revalidates. A damaged file is ignored.
  */
