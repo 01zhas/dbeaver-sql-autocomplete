@@ -693,7 +693,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    private List<SqlHistory.Suggestion> current(Context context, List<SqlHistory.Suggestion> learned) {
       if (learned.isEmpty()) return learned;
       var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
-      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(),
+      boolean exactQuotes = context.dialect() != null && context.dialect().toLowerCase(java.util.Locale.ROOT).contains("postgres");
+      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(), exactQuotes,
          target -> HistoryCapture.METADATA.cached(scope, target))).toList();
    }
 

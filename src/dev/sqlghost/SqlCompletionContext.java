@@ -312,20 +312,24 @@ final class SqlCompletionContext {
 
    /**
     * Whether a learned statement names a table or qualified column that {@code known}, the metadata already in memory, proves to be
-    * gone. What was not loaded yet proves nothing.
+    * gone. What was not loaded yet proves nothing. {@code exactQuotes}: the dialect tells {@code "ID"} from {@code id}.
     */
-   static boolean namesGone(String sql, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
+   static boolean namesGone(String sql, boolean exactQuotes, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
       var scoped = scopedTokens(sql, sql.length());
       var tokens = scoped.tokens();
       // `IS DISTINCT FROM x` compares; x is no relation.
       for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("FROM") && tokens.get(i - 1).is("DISTINCT")) return false;
       var ctes = visibleCtes(sql, sql.length());
       // Only queries have relations: `extract(year FROM created_at)` and `trim(both FROM name)` take a value.
-      var queries = tokens.stream().filter(t -> t.is("SELECT")).map(Token::scope).collect(java.util.stream.Collectors.toSet());
+      // By identity: two subqueries of one query are equal records.
+      Set<Scope> queries = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+      for (var token : tokens) if (token.is("SELECT")) queries.add(token.scope());
       for (var query : queries)
          for (var binding : scoped.scan().relations(query).values()) {
             var relation = binding.relation();
-            if (judged(binding, ctes) && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table())) return true;
+            // A table search knows the current catalog only.
+            if (relation.catalog() == null && judged(binding, ctes)
+                  && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes)) return true;
          }
       // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
       for (int i = 2; i < tokens.size(); i++) {
@@ -340,7 +344,7 @@ final class SqlCompletionContext {
          if (owner == null || !judged(owner, ctes) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
          // `schema.table` of a FROM list is not a column.
          if (token.scope() == query && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) continue;
-         if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name())) return true;
+         if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name(), exactQuotes)) return true;
       }
       return false;
    }
@@ -360,8 +364,9 @@ final class SqlCompletionContext {
          && (relation.table().quoted() || !NOT_TABLES.contains(name));
    }
 
-   private static boolean missing(MetadataSuggestions.Result known, Name name) {
-      return known.complete() && known.names().stream().noneMatch(found -> unquoted(found).equalsIgnoreCase(name.text()));
+   private static boolean missing(MetadataSuggestions.Result known, Name name, boolean exactQuotes) {
+      return known.complete() && known.names().stream().map(SqlCompletionContext::unquoted)
+         .noneMatch(found -> exactQuotes && name.quoted() ? found.equals(name.text()) : found.equalsIgnoreCase(name.text()));
    }
 
    private static String spelled(Name name) {
