@@ -106,6 +106,11 @@ public final class UndeclaredSourcesTest {
          target -> new MetadataSuggestions.Result(List.of(), List.of("\"a\"\"b\"", "`c``d`"), null, true);
       check(!SqlCompletionContext.namesGone("SELECT p.\"a\"\"b\", p.`c``d` FROM couriers p", "postgresql", odd), "A quote inside a name");
       check(SqlCompletionContext.namesGone("SELECT p.\"ab\" FROM couriers p", "postgresql", odd), "Another name without it");
+      java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> upper =
+         target -> new MetadataSuggestions.Result(List.of(), target.tableSearch() ? List.of("couriers") : List.of("\"ID\"", "Name"), null, true);
+      check(SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "postgresql", upper), "PostgreSQL reads id, not \"ID\"");
+      check(!SqlCompletionContext.namesGone("SELECT p.\"ID\", p.NAME, p.\"Name\" FROM couriers p", "postgresql", upper), "Names that are listed");
+      check(!SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "starrocks", upper), "Case does not matter elsewhere");
       check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", "mysql", loaded), "MySQL and StarRocks ignore the case of a quoted column");
       check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", "mysql",
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");

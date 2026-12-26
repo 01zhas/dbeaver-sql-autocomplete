@@ -416,8 +416,12 @@ final class SqlCompletionContext {
    }
 
    private static boolean missing(MetadataSuggestions.Result known, Name name, boolean exactQuotes) {
-      return known.complete() && known.names().stream().map(found -> new Token(found, 0, null, true, openQuote(found) != 0).name().text())
-         .noneMatch(found -> exactQuotes && name.quoted() ? found.equals(name.text()) : found.equalsIgnoreCase(name.text()));
+      if (!known.complete()) return false;
+      String text = exactQuotes && !name.quoted() ? name.text().toLowerCase(Locale.ROOT) : name.text();
+      return known.names().stream().map(found -> new Token(found, 0, null, true, openQuote(found) != 0).name()).noneMatch(found ->
+         // A name listed without quotes may be spelled as the user wrote it (a temporary table).
+         exactQuotes && found.quoted() ? found.text().equals(text)
+            : exactQuotes ? found.text().equals(text) || found.text().toLowerCase(Locale.ROOT).equals(text) : found.text().equalsIgnoreCase(text));
    }
 
    private static String spelled(Name name) {
