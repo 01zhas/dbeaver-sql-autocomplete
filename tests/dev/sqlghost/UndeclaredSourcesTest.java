@@ -70,7 +70,7 @@ public final class UndeclaredSourcesTest {
       for (String sql : List.of("SELECT p.old FROM shop.couriers p", "SELECT id FROM old_table",
             "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1",
             "SELECT id FROM couriers WHERE EXISTS (SELECT id FROM parcels) AND EXISTS (SELECT id FROM old_table)",
-            "SELECT p.id FROM couriers p, shop.old_table o", "SELECT p.\"ID\" FROM couriers p", "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
+            "SELECT p.id FROM couriers p, shop.old_table o", "SELECT p.id + p.old FROM couriers p", "SELECT id FROM couriers p WHERE id <> p.old", "SELECT p.\"ID\" FROM couriers p", "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
             "SELECT q.any FROM parcels q WHERE EXISTS (SELECT 1 FROM couriers p WHERE lower(p.old) = 'x')"))
          check(SqlCompletionContext.namesGone(sql, true, loaded), "Gone: " + sql);
       for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
@@ -84,6 +84,7 @@ public final class UndeclaredSourcesTest {
             "WITH c(a, b) AS (SELECT id, name FROM couriers) SELECT id FROM parcels UNION SELECT a FROM c",
             "SELECT p.id FROM couriers p, parcels q FOR SHARE OF p, q",
             "INSERT INTO couriers (id, name) SELECT id, name FROM parcels ON DUPLICATE KEY UPDATE name = VALUES(name), id = 1",
+            "SELECT p.id::p.mytype FROM couriers p", "SELECT CAST(p.id AS p.mytype) FROM couriers p", "SELECT p.name COLLATE p.mine FROM couriers p",
             "SELECT p.id FROM couriers p FOR UPDATE OF p", "SELECT p.id INTO fresh FROM couriers p", "SELECT p.id INTO TEMP fresh FROM couriers p",
             "INSERT INTO couriers SELECT q.any FROM parcels q ON CONFLICT (id) DO UPDATE SET name = excluded.name",
             "SELECT * FROM ROWS FROM (generate_series(1, 2)) x", "SELECT t.u FROM couriers p, unnest(p.name) AS t(u)",

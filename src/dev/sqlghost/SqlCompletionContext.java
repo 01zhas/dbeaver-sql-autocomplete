@@ -348,13 +348,17 @@ final class SqlCompletionContext {
          if (query == null) continue;
          Binding owner = scoped.scan().relations(query).get(tokens.get(i - 2).name().key());
          if (owner == null || !read.contains(owner.relationEnd()) || !judged(owner, ctes) || renamed.contains(owner.aliasEnd()) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
-         // `schema.table` of a FROM list is not a column, also where the schema is spelled like an alias.
-         if (declared.contains(token.end()) || i > 2 && (tokens.get(i - 3).is("ONLY") || tokens.get(i - 3).is("LATERAL")
-               || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword()))) continue;
+         // A schema can be spelled like an alias: `schema.table`, `::schema.type` and `COLLATE schema.name` are not columns.
+         if (i < 3 || !COLUMN_AFTER.contains(tokens.get(i - 3).text().toUpperCase(Locale.ROOT)) || declared.contains(token.end())
+               || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword())) continue;
          if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name(), exactQuotes)) return true;
       }
       return false;
    }
+
+   /** What stands before a column in an expression. */
+   private static final Set<String> COLUMN_AFTER = Set.of("SELECT", "DISTINCT", "ALL", "BY", "WHERE", "ON", "AND", "OR", "NOT", "HAVING", "QUALIFY",
+      "WHEN", "THEN", "ELSE", "CASE", "BETWEEN", "LIKE", "ILIKE", "FROM", "(", ",", "=", "<", ">", "+", "-", "*", "/", "%", "|");
 
    private static final Set<String> AFTER_FROM_LIST = Set.of("FOR", "UPDATE", "WINDOW", "LOCK", "INTO");
 
