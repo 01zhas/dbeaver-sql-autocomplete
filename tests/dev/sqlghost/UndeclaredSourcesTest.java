@@ -70,7 +70,8 @@ public final class UndeclaredSourcesTest {
             "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1"))
          check(SqlCompletionContext.namesGone(sql, loaded), "Gone: " + sql);
       for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
-            "SELECT anything FROM parcels", "SELECT count(id) AS n, CURRENT_DATE FROM couriers", "SELECT p.id FROM",
+            "SELECT EXTRACT(YEAR FROM created_at) FROM couriers", "SELECT TRIM(BOTH FROM name) FROM couriers",
+            "SELECT id FROM couriers WHERE name IS DISTINCT FROM other", "SELECT anything FROM parcels", "SELECT count(id) AS n, CURRENT_DATE FROM couriers", "SELECT p.id FROM",
             "WITH c AS (SELECT id AS x FROM couriers) SELECT c.x FROM c", "SELECT s.y FROM (SELECT id AS y FROM couriers) s",
             "SELECT p.id FROM couriers p, parcels q WHERE q.any = p.id"))
          check(!SqlCompletionContext.namesGone(sql, loaded), "Still valid or unknown: " + sql);

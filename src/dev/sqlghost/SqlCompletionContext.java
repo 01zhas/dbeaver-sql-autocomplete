@@ -317,8 +317,11 @@ final class SqlCompletionContext {
    static boolean namesGone(String sql, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
       var scoped = scopedTokens(sql, sql.length());
       var tokens = scoped.tokens();
+      // `IS DISTINCT FROM x` compares; x is no relation.
+      for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("FROM") && tokens.get(i - 1).is("DISTINCT")) return false;
       var ctes = visibleCtes(sql, sql.length());
-      for (var scope : tokens.stream().map(Token::scope).distinct().toList()) {
+      // Only queries have relations: `extract(year FROM created_at)` and `trim(both FROM name)` take a value.
+      for (var scope : tokens.stream().filter(t -> t.is("SELECT")).map(Token::scope).distinct().toList()) {
          var bindings = scoped.scan().relations(scope);
          for (var binding : bindings.values()) {
             var relation = binding.relation();
