@@ -102,6 +102,10 @@ public final class UndeclaredSourcesTest {
             "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))
          for (String dialect : List.of("starrocks", "postgresql"))
             check(!SqlCompletionContext.namesGone(sql, dialect, loaded), dialect + ", still valid or unknown: " + sql);
+      java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> odd =
+         target -> new MetadataSuggestions.Result(List.of(), List.of("\"a\"\"b\"", "`c``d`"), null, true);
+      check(!SqlCompletionContext.namesGone("SELECT p.\"a\"\"b\", p.`c``d` FROM couriers p", "postgresql", odd), "A quote inside a name");
+      check(SqlCompletionContext.namesGone("SELECT p.\"ab\" FROM couriers p", "postgresql", odd), "Another name without it");
       check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", "mysql", loaded), "MySQL and StarRocks ignore the case of a quoted column");
       check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", "mysql",
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");

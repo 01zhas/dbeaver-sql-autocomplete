@@ -416,7 +416,7 @@ final class SqlCompletionContext {
    }
 
    private static boolean missing(MetadataSuggestions.Result known, Name name, boolean exactQuotes) {
-      return known.complete() && known.names().stream().map(SqlCompletionContext::unquoted)
+      return known.complete() && known.names().stream().map(found -> new Token(found, 0, null, true, openQuote(found) != 0).name().text())
          .noneMatch(found -> exactQuotes && name.quoted() ? found.equals(name.text()) : found.equalsIgnoreCase(name.text()));
    }
 
