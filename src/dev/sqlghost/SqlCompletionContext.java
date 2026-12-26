@@ -311,7 +311,7 @@ final class SqlCompletionContext {
    }
 
    /**
-    * Whether a learned statement names a table or column that {@code known}, the metadata already in memory, proves to be
+    * Whether a learned statement names a table or qualified column that {@code known}, the metadata already in memory, proves to be
     * gone. What was not loaded yet proves nothing.
     */
    static boolean namesGone(String sql, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
@@ -331,17 +331,11 @@ final class SqlCompletionContext {
          for (int i = 1; i < tokens.size(); i++) {
             var token = tokens.get(i);
             if (token.scope() != scope || !token.identifier() || i + 1 < tokens.size() && (tokens.get(i + 1).is("(") || tokens.get(i + 1).is("."))) continue;
-            Binding owner = null;
-            if (tokens.get(i - 1).is(".")) {
-               if (i > 1 && tokens.get(i - 2).identifier() && (i == 2 || !tokens.get(i - 3).is("."))) owner = bindings.get(tokens.get(i - 2).name().key());
-               // `schema.table` of a FROM list is not a column.
-               if (owner != null && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) owner = null;
-            } else if (bindings.size() == 1 && NAME_AFTER.contains(tokens.get(i - 1).text().toUpperCase(Locale.ROOT))
-                  && tokens.stream().filter(t -> t.is("FROM")).findFirst().filter(from -> token.end() < from.end()).isPresent()
-                  && (token.quoted() || !SqlHistory.completionKeyword(token.keyword()) && !SqlSyntax.completionKeyword(token.keyword())
-                     && !token.keyword().startsWith("CURRENT_"))) {
-               owner = bindings.values().iterator().next();
-            }
+            // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
+            if (i < 2 || !tokens.get(i - 1).is(".") || !tokens.get(i - 2).identifier() || i > 2 && tokens.get(i - 3).is(".")) continue;
+            Binding owner = bindings.get(tokens.get(i - 2).name().key());
+            // `schema.table` of a FROM list is not a column.
+            if (owner != null && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) owner = null;
             if (owner != null && owner.columns() == null && !owner.derived()
                   && !(owner.relation().schema() == null && ctes.contains(owner.relation().table().key()))
                   && missing(known.apply(new Target(owner.relation(), null, "", null)), token.name())) return true;
