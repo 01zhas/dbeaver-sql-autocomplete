@@ -692,10 +692,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
    /** Learned lines without those whose table or column the metadata in memory proves to be gone. */
    private List<SqlHistory.Suggestion> current(Context context, List<SqlHistory.Suggestion> learned) {
       if (learned.isEmpty()) return learned;
-      var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
+      var session = editor.getExecutionContext();
+      var scope = MetadataSuggestions.scope(context.connection(), session);
       boolean exactQuotes = context.dialect() != null && context.dialect().toLowerCase(java.util.Locale.ROOT).contains("postgres");
       return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(), exactQuotes,
-         target -> HistoryCapture.METADATA.cached(scope, target))).toList();
+         target -> HistoryCapture.METADATA.cached(scope, session, target))).toList();
    }
 
    private static KnowledgeEngine.Scope lineScope(Context context) {

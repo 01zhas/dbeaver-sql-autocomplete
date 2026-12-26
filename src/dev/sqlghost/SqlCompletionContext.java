@@ -319,14 +319,16 @@ final class SqlCompletionContext {
       var tokens = scoped.tokens();
       // `IS DISTINCT FROM x` compares; x is no relation.
       for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("FROM") && tokens.get(i - 1).is("DISTINCT")) return false;
-      var ctes = visibleCtes(sql, sql.length());
+      var ctes = cteNames(tokens);
       // Only queries have relations: `extract(year FROM created_at)` and `trim(both FROM name)` take a value.
       // By identity: two subqueries of one query are equal records.
       Set<Scope> queries = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
       for (var token : tokens) if (token.is("SELECT")) queries.add(token.scope());
+      Set<Integer> declared = new java.util.HashSet<>();
       for (var query : queries)
          for (var binding : scoped.scan().relations(query).values()) {
             var relation = binding.relation();
+            declared.add(binding.relationEnd());
             // A table search knows the current catalog only.
             if (relation.catalog() == null && judged(binding, ctes)
                   && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes)) return true;
@@ -342,11 +344,27 @@ final class SqlCompletionContext {
          if (query == null) continue;
          Binding owner = scoped.scan().relations(query).get(tokens.get(i - 2).name().key());
          if (owner == null || !judged(owner, ctes) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
-         // `schema.table` of a FROM list is not a column.
-         if (token.scope() == query && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) continue;
+         // `schema.table` of a FROM list is not a column, also where the schema is spelled like an alias.
+         if (declared.contains(token.end()) || i > 2 && (tokens.get(i - 3).is("ONLY") || tokens.get(i - 3).is("LATERAL")
+               || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword()))) continue;
          if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name(), exactQuotes)) return true;
       }
       return false;
+   }
+
+   /** Every {@code name AS (} and {@code name (columns) AS (} of the statement, whatever query it belongs to. */
+   private static List<String> cteNames(List<Token> tokens) {
+      var names = new ArrayList<String>();
+      for (int i = 1; i + 1 < tokens.size(); i++) {
+         if (!tokens.get(i).is("AS") || !tokens.get(i + 1).is("(") && !tokens.get(i + 1).is("MATERIALIZED") && !tokens.get(i + 1).is("NOT")) continue;
+         int name = i - 1;
+         if (tokens.get(name).is(")")) {
+            while (name > 0 && !tokens.get(name).is("(")) name--;
+            name--;
+         }
+         if (name >= 0 && tokens.get(name).identifier()) names.add(tokens.get(name).name().key());
+      }
+      return names;
    }
 
    /** Words the relation parser reads as a table, and columns every table has although no metadata lists them. */

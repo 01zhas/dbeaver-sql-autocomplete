@@ -34,6 +34,7 @@ public final class UndeclaredSourcesTest {
       check(SqlCompletionContext.undeclaredSources("SELECT we", 9, List.of()) == null, "Nothing executed, nothing offered");
       habits();
       gone();
+      temporary();
       longestFile();
       System.out.println("UndeclaredSourcesTest passed");
    }
@@ -78,6 +79,9 @@ public final class UndeclaredSourcesTest {
             "SELECT SESSION_USER FROM couriers", "SELECT SQL_CALC_FOUND_ROWS id FROM couriers", "SELECT count(id) AS n, CURRENT_DATE FROM couriers", "SELECT p.id FROM",
             "WITH c AS (SELECT id AS x FROM couriers) SELECT c.x FROM c", "SELECT s.y FROM (SELECT id AS y FROM couriers) s",
             "SELECT p.id FROM couriers p, parcels q WHERE q.any = p.id",
+            "SELECT p.id FROM couriers p JOIN p.parcels q ON p.id = q.id", "SELECT p.id FROM couriers p, p.parcels q",
+            "SELECT x.id FROM (WITH c AS (SELECT id FROM couriers) SELECT id FROM c) x",
+            "WITH c(a, b) AS (SELECT id, name FROM couriers) SELECT id FROM parcels UNION SELECT a FROM c",
             "SELECT p.id FROM other.analytics.events p", "SELECT p.\"id\", p.ID FROM couriers p", "SELECT id FROM ONLY couriers", "SELECT couriers.id, p.old FROM ONLY couriers p", "SELECT 1 FROM dual", "SELECT relname FROM pg_class",
             "SELECT p.ctid, count(p.id) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.name) FROM couriers p",
             "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))
@@ -85,6 +89,19 @@ public final class UndeclaredSourcesTest {
       check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", false, loaded), "MySQL and StarRocks ignore the case of a quoted column");
       check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", true,
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");
+   }
+
+   /** A temporary table hides the permanent one of the same name, whose columns prove nothing about it. */
+   private static void temporary() {
+      var temp = new TempRelations();
+      Object session = new Object();
+      temp.executed(session, "CREATE TEMPORARY TABLE couriers (temp_only int)", true);
+      java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> permanent = target ->
+         new MetadataSuggestions.Result(List.of(), target.tableSearch() ? List.of("couriers") : List.of("id"), null, true);
+      String learned = "SELECT p.temp_only FROM couriers p";
+      check(SqlCompletionContext.namesGone(learned, true, permanent), "Not a column of the permanent table");
+      check(!SqlCompletionContext.namesGone(learned, true,
+         target -> MetadataSuggestions.withTemporary(temp, session, target, null, permanent.apply(target))), "A column of the temporary table");
    }
 
    /** A full history of long non-Latin lines must be readable again: a refused file loses everything learned. */
