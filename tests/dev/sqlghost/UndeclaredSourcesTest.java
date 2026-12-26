@@ -82,6 +82,12 @@ public final class UndeclaredSourcesTest {
             "SELECT p.id FROM couriers p JOIN p.parcels q ON p.id = q.id", "SELECT p.id FROM couriers p, p.parcels q",
             "SELECT x.id FROM (WITH c AS (SELECT id FROM couriers) SELECT id FROM c) x",
             "WITH c(a, b) AS (SELECT id, name FROM couriers) SELECT id FROM parcels UNION SELECT a FROM c",
+            "SELECT p.id FROM couriers p FOR UPDATE OF p", "SELECT p.id INTO fresh FROM couriers p", "SELECT p.id INTO TEMP fresh FROM couriers p",
+            "INSERT INTO couriers SELECT q.any FROM parcels q ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+            "SELECT * FROM ROWS FROM (generate_series(1, 2)) x", "SELECT t.u FROM couriers p, unnest(p.name) AS t(u)",
+            "SELECT p.id FROM (couriers p JOIN parcels q ON p.id = q.id)", "SELECT substring(p.name FROM p.id) FROM couriers p",
+            "SELECT row_number() OVER w FROM couriers p WINDOW w AS (PARTITION BY p.id ORDER BY p.name)",
+            "SELECT shop.couriers.id FROM shop.couriers", "SELECT p.id FROM couriers p USE INDEX (ix) WHERE p.id = 1",
             "SELECT p.x FROM couriers AS p(x, y)", "SELECT p.id FROM other.analytics.events p", "SELECT p.\"id\", p.ID FROM couriers p", "SELECT id FROM ONLY couriers", "SELECT couriers.id, p.old FROM ONLY couriers p", "SELECT 1 FROM dual", "SELECT relname FROM pg_class",
             "SELECT p.ctid, count(p.id) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.name) FROM couriers p",
             "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))

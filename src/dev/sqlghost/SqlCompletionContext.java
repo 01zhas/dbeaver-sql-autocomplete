@@ -324,6 +324,14 @@ final class SqlCompletionContext {
       // By identity: two subqueries of one query are equal records.
       Set<Scope> queries = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
       for (var token : tokens) if (token.is("SELECT")) queries.add(token.scope());
+      // `SELECT ... INTO fresh` creates the table it names.
+      Set<Integer> created = new java.util.HashSet<>();
+      for (int i = 0; i + 1 < tokens.size(); i++)
+         if (tokens.get(i).is("INTO"))
+            for (int name = i + 1; name < tokens.size() && tokens.get(name).identifier(); name += 2) {
+               created.add(tokens.get(name).end());
+               if (name + 1 == tokens.size() || !tokens.get(name + 1).is(".")) break;
+            }
       Set<Integer> declared = new java.util.HashSet<>(), renamed = new java.util.HashSet<>();
       // `couriers AS p(x, y)` gives the columns names of its own.
       for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("(")) renamed.add(tokens.get(i - 1).end());
@@ -332,7 +340,7 @@ final class SqlCompletionContext {
             var relation = binding.relation();
             declared.add(binding.relationEnd());
             // A table search knows the current catalog only.
-            if (relation.catalog() == null && judged(binding, ctes)
+            if (relation.catalog() == null && !created.contains(binding.relationEnd()) && judged(binding, ctes)
                   && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes)) return true;
          }
       // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
@@ -370,7 +378,7 @@ final class SqlCompletionContext {
    }
 
    /** Words the relation parser reads as a table, and columns every table has although no metadata lists them. */
-   private static final Set<String> NOT_TABLES = Set.of("ONLY", "LATERAL", "UNNEST", "VALUES", "TABLE", "DUAL"),
+   private static final Set<String> NOT_TABLES = Set.of("ONLY", "LATERAL", "UNNEST", "VALUES", "TABLE", "DUAL", "ROWS", "OF", "SET"),
       SYSTEM_COLUMNS = Set.of("CTID", "XMIN", "XMAX", "CMIN", "CMAX", "TABLEOID", "OID", "ROWID", "_ROWID_", "ORA_ROWSCN");
 
    /** Whether loaded metadata can say that this relation or a column of it does not exist. */
