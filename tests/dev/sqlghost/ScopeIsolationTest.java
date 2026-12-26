@@ -66,7 +66,8 @@ public class ScopeIsolationTest {
       var keys = List.of("WHERE");
       var tokens = List.of("SELECT", "*", "FROM", "ALBUM");
       long ownNgrams = index.lookup("db", "sqlite", "", "chinook", site, tokens, tokens, keys, keys, NOW).exact().raw()[0];
-      long foreign = index.lookup("db", "sqlite", "", "empty", site, tokens, tokens, keys, keys, NOW).exact().raw()[0];
+      long foreign = index.lookup("db", "sqlite", "", "empty", site, tokens, tokens, keys, keys, NOW).ngrams().stream()
+         .mapToLong(level -> level.raw()[0]).sum();
       check(ownNgrams > 0 && foreign > 0, "Own counts and the connection's fallback: own=" + ownNgrams + " foreign=" + foreign);
       check(index.lookup("other-connection", "sqlite", "", "empty", site, tokens, tokens, keys, keys, NOW).exact().raw()[0] == 0,
          "The fallback must stay inside one connection");
