@@ -324,7 +324,9 @@ final class SqlCompletionContext {
       // By identity: two subqueries of one query are equal records.
       Set<Scope> queries = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
       for (var token : tokens) if (token.is("SELECT")) queries.add(token.scope());
-      Set<Integer> declared = new java.util.HashSet<>();
+      Set<Integer> declared = new java.util.HashSet<>(), renamed = new java.util.HashSet<>();
+      // `couriers AS p(x, y)` gives the columns names of its own.
+      for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("(")) renamed.add(tokens.get(i - 1).end());
       for (var query : queries)
          for (var binding : scoped.scan().relations(query).values()) {
             var relation = binding.relation();
@@ -343,7 +345,7 @@ final class SqlCompletionContext {
          while (query != null && !queries.contains(query)) query = query.parent();
          if (query == null) continue;
          Binding owner = scoped.scan().relations(query).get(tokens.get(i - 2).name().key());
-         if (owner == null || !judged(owner, ctes) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
+         if (owner == null || !judged(owner, ctes) || renamed.contains(owner.aliasEnd()) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
          // `schema.table` of a FROM list is not a column, also where the schema is spelled like an alias.
          if (declared.contains(token.end()) || i > 2 && (tokens.get(i - 3).is("ONLY") || tokens.get(i - 3).is("LATERAL")
                || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword()))) continue;
