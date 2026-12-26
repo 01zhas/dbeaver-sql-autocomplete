@@ -35,6 +35,7 @@ final class HistoryIndex {
     * set. Site n-grams are keyed by the exact source set and cannot see competing choices made in other queries.
     */
    /** Scope marker for counts kept for the whole connection, whatever database or schema was the default. */
+   static final int ANY_CONTEXT_LENGTH = 3, FULL_ORDERS = 1, MAX_NGRAM_ROWS = 150_000, MAX_PREFIX_ROWS = 100_000;
    static final String ANY = "\u0001any";
    private record QualifiedSlot(String dialect, String catalog, String schema, String relation, String before) {}
    /** Exact and template statements are kept per dialect and default catalog/schema; null scope means unknown legacy data. */
@@ -121,19 +122,95 @@ final class HistoryIndex {
       }
    }
    private static final String DELIMITER = "\u001f";
+   private static final long HASH_START = 0xcbf29ce484222325L;
+
+   /** FNV-1a, 64 bit, continued over {@code text}: the hash of a prefix is the hash of its words one after another. */
+   private static long hash(long state, String text) {
+      for (int i = 0; i < text.length(); i++) {
+         state = (state ^ text.charAt(i)) * 0x100000001b3L;
+         state ^= state >>> 29; // spreads short words into the high bits as well; the same steps run for write and read
+      }
+      return state;
+   }
+   /**
+    * Next-word counts of one context. Most contexts are followed by one or two words, so up to {@link #SMALL} counts sit
+    * in two short arrays (about a quarter of a hash map's size); a busier row becomes a hash map.
+    */
+   private static final class Row {
+      static final int SMALL = 6;
+      private int[] tokens = new int[1];
+      private Count[] counts = new Count[1];
+      private int size;
+      private Int2ObjectOpenHashMap<Count> big;
+
+      Row() {}
+
+      Row copy() {
+         var row = new Row();
+         if (big != null) row.big = new Int2ObjectOpenHashMap<>(big);
+         else { row.tokens = tokens.clone(); row.counts = counts.clone(); row.size = size; }
+         return row;
+      }
+
+      Count getOrDefault(int token, Count fallback) {
+         if (big != null) return big.getOrDefault(token, fallback);
+         for (int i = 0; i < size; i++) if (tokens[i] == token) return counts[i];
+         return fallback;
+      }
+
+      void put(int token, Count count) {
+         if (big != null) { big.put(token, count); return; }
+         for (int i = 0; i < size; i++) if (tokens[i] == token) { counts[i] = count; return; }
+         if (size == SMALL) {
+            big = new Int2ObjectOpenHashMap<>(SMALL * 2);
+            for (int i = 0; i < size; i++) big.put(tokens[i], counts[i]);
+            big.put(token, count);
+            tokens = null;
+            counts = null;
+            return;
+         }
+         if (size == tokens.length) {
+            tokens = java.util.Arrays.copyOf(tokens, Math.min(SMALL, size * 2));
+            counts = java.util.Arrays.copyOf(counts, tokens.length);
+         }
+         tokens[size] = token;
+         counts[size++] = count;
+      }
+
+      boolean anyObserved() {
+         if (big != null) { for (var count : big.values()) if (count.raw() > 0) return true; return false; }
+         for (int i = 0; i < size; i++) if (counts[i].raw() > 0) return true;
+         return false;
+      }
+   }
+
    private static final class StatementIndex {
       final PatriciaTrie<HistoryRecord> statements = new PatriciaTrie<>();
       final java.util.concurrent.locks.StampedLock publication = new java.util.concurrent.locks.StampedLock();
       final Map<String, List<HistoryRecord>> recent = new java.util.concurrent.ConcurrentHashMap<>();
-      final Map<String, Int2ObjectOpenHashMap<Count>> prefixes = new ConcurrentHashMap<>();
+      /** Next-word counts by statement prefix. The key is a 64-bit hash of the prefix text, not the text: a statement of n words
+       *  would otherwise keep n prefixes of up to n words each (quadratic memory, the largest part of the index). */
+      final Map<Long, Row> prefixes = new ConcurrentHashMap<>();
 
       void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
             boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
             Map<Integer, SqlCompletionContext.AliasUse> aliases, Map<Integer, String> lineBreaks, boolean rebuilding) {
+         update(tokens, ids, increment, timestamp, newObservation, replayable, sessionObservation, catalog, schema, spelling, aliases,
+            lineBreaks, rebuilding, true);
+      }
+
+      void update(List<String> tokens, List<Integer> ids, double increment, long timestamp, boolean newObservation,
+            boolean replayable, boolean sessionObservation, String catalog, String schema, List<String> spelling,
+            Map<Integer, SqlCompletionContext.AliasUse> aliases, Map<Integer, String> lineBreaks, boolean rebuilding, boolean countPrefixes) {
          StringBuilder prefix = new StringBuilder();
+         long hash = HASH_START;
          for (int i = 0; i < tokens.size(); i++) {
-            increment(prefixes, prefix.toString(), ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
-            prefix.append(escaped(tokens.get(i))).append(DELIMITER);
+            // Memory ceiling: a prefix never seen before is not counted once the index holds this many; known ones keep counting.
+            if (countPrefixes && (prefixes.size() < MAX_PREFIX_ROWS || prefixes.containsKey(hash)))
+               increment(prefixes, hash, ids.get(i), increment, timestamp, newObservation, sessionObservation, rebuilding);
+            String piece = escaped(tokens.get(i)) + DELIMITER;
+            prefix.append(piece);
+            hash = hash(hash, piece);
          }
          if (!replayable) return;
          long stamp = publication.writeLock();
@@ -182,8 +259,8 @@ final class HistoryIndex {
    private static final class ConnectionIndex {
       final Object2IntOpenHashMap<String> vocabulary = new Object2IntOpenHashMap<>();
       final Map<String,Integer> interned = new ConcurrentHashMap<>();
-      final Map<NGram,Int2ObjectOpenHashMap<Count>> ngrams = new ConcurrentHashMap<>();
-      final Map<QualifiedSlot,Int2ObjectOpenHashMap<Count>> qualified = new ConcurrentHashMap<>();
+      final Map<NGram,Row> ngrams = new ConcurrentHashMap<>();
+      final Map<QualifiedSlot,Row> qualified = new ConcurrentHashMap<>();
       final Map<StatementKey,StatementIndex> exact = new ConcurrentHashMap<>();
       final Map<StatementKey,StatementIndex> templates = new ConcurrentHashMap<>();
       final Map<String,Double> observed = new HashMap<>();
@@ -394,9 +471,9 @@ final class HistoryIndex {
             if (catalog != null || schema != null) { // the connection's own counts, read only where the scope has none (lookup)
                var any = new StatementKey(dialect, ANY, ANY);
                index.exact.computeIfAbsent(any, ignored -> new StatementIndex()).update(exactTokens, exactIds, increment,
-                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, Map.of(), lineBreaks, rebuilding);
+                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, Map.of(), lineBreaks, rebuilding, false);
                index.templates.computeIfAbsent(any, ignored -> new StatementIndex()).update(normalized, templateIds, increment,
-                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, templateAliases, lineBreaks, rebuilding);
+                  timestamp, previous == 0, completed, sessionObservation, ANY, ANY, spelling, templateAliases, lineBreaks, rebuilding, false);
             }
             for (int i = 0; i < lexemes.size(); i++) {
                String left = sql.substring(0, lexemes.get(i).start());
@@ -412,8 +489,13 @@ final class HistoryIndex {
                // statements, lines and values).
                boolean legacy = catalog == null && schema == null;
                for (String[] where : legacy ? new String[][] {{catalog, schema}} : new String[][] {{catalog, schema}, {ANY, ANY}}) {
-                  for (int order = 0; order <= scopedPrefix.size(); order++) {
+                  // The connection-wide copy keeps short contexts only: it is a fallback, and long ones would double the memory.
+                  int most = where[0] == ANY ? Math.min(scopedPrefix.size(), ANY_CONTEXT_LENGTH) : scopedPrefix.size();
+                  for (int order = 0; order <= most; order++) {
                      var key = new NGram(dialect, where[0], where[1], site, List.copyOf(scopedPrefix.subList(scopedPrefix.size()-order, scopedPrefix.size())));
+                     // Memory ceiling: once the connection holds this many rows, a context never seen before is learned only
+                     // while it is short; known contexts keep counting. Long contexts are mostly seen once and cost the most.
+                     if (order > FULL_ORDERS && index.ngrams.size() >= MAX_NGRAM_ROWS && !index.ngrams.containsKey(key)) continue;
                      increment(index.ngrams, key, targetId, increment, timestamp, previous == 0, sessionObservation, rebuilding);
                   }
                   if (slot != null) increment(index.qualified, new QualifiedSlot(dialect, where[0], where[1], slot.get(0), slot.get(1)),
@@ -439,11 +521,11 @@ final class HistoryIndex {
       return newObservation ? next : new Count(current.raw(), next.session(), next.shortTerm(), next.longTerm(), next.updated(), next.latest());
    }
 
-   private static <K> void increment(Map<K,Int2ObjectOpenHashMap<Count>> rows, K key, int token, double weight,
+   private static <K> void increment(Map<K,Row> rows, K key, int token, double weight,
          long time, boolean isNew, boolean sessionObservation, boolean rebuilding) {
       var previous = rows.get(key);
-      var row = previous == null ? new Int2ObjectOpenHashMap<Count>()
-         : rebuilding ? previous : new Int2ObjectOpenHashMap<>(previous);
+      var row = previous == null ? new Row()
+         : rebuilding ? previous : previous.copy();
       row.put(token, update(row.getOrDefault(token, EMPTY), weight, time, isNew, sessionObservation));
       rows.put(key, row);
    }
@@ -501,7 +583,7 @@ final class HistoryIndex {
       List<Integer> templateIds = ids(index, template);
       List<Integer> targets = ids(index, candidates), normalizedTargets = ids(index, normalizedCandidates);
       List<Counts> levels = new ArrayList<>();
-      Int2ObjectOpenHashMap<Count> deepest = null;
+      Row deepest = null;
       String gramCatalog = catalog, gramSchema = schema;
       for (int attempt = 0; attempt < 2; attempt++) {
          levels.clear();
@@ -559,7 +641,7 @@ final class HistoryIndex {
       return new Evidence(List.of(), empty, empty, false, false);
    }
 
-   private static boolean aliasSlot(ConnectionIndex index, Int2ObjectOpenHashMap<Count> row, List<Integer> targets) {
+   private static boolean aliasSlot(ConnectionIndex index, Row row, List<Integer> targets) {
       if (row == null || targets.stream().anyMatch(id -> row.getOrDefault((int) id, EMPTY).raw() > 0)) return false;
       for (int slot = 1; slot <= 8; slot++) {
          Integer id = index.interned.get("ALIAS_" + slot);
@@ -572,10 +654,9 @@ final class HistoryIndex {
     * #43: the longest observed context was followed only by words that are not candidates here (an output alias, a
     * literal); shorter contexts would then rank a word the user never wrote at this point.
     */
-   private static boolean unsupported(Int2ObjectOpenHashMap<Count> row, List<Integer> targets) {
+   private static boolean unsupported(Row row, List<Integer> targets) {
       if (row == null || targets.stream().anyMatch(id -> row.getOrDefault((int) id, EMPTY).raw() > 0)) return false;
-      for (var entry : row.int2ObjectEntrySet()) if (entry.getValue().raw() > 0) return true;
-      return false;
+      return row.anyObserved();
    }
 
    private static List<Integer> ids(ConnectionIndex index, List<String> tokens) {
@@ -591,7 +672,7 @@ final class HistoryIndex {
    }
 
    private static Counts prefixCounts(StatementIndex index, List<String> prefix, List<Integer> targets, long now) {
-      var row = index == null ? null : index.prefixes.get(canonical(prefix));
+      var row = index == null ? null : index.prefixes.get(hash(HASH_START, canonical(prefix)));
       return read(id -> row == null ? EMPTY : row.getOrDefault(id, EMPTY), targets, now);
    }
 
