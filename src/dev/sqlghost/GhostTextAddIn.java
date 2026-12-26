@@ -420,7 +420,12 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             long wait = System.nanoTime() - posted;
             if (LatencyLog.slow(wait)) LatencyLog.event("ui-dispatch", 0, null, wait, "task=refresh");
             if (this.enabled && this.widget != null && !this.widget.isDisposed()) {
+               long started = System.nanoTime();
                this.refresh();
+               // Told apart in the log: a long "ui-dispatch" wait is the UI thread busy with something else (DBeaver itself);
+               // a long "ui-run" is this plug-in's own work on the UI thread.
+               long ran = System.nanoTime() - started;
+               if (LatencyLog.slow(ran)) LatencyLog.event("ui-run", 0, null, ran, "task=refresh");
             }
          });
       }
