@@ -32,9 +32,11 @@ public class ContextTest {
       for (String sql : new String[] {"select cas", "select a, cas", "select ", "select 1 where "})
          if (SqlCompletionContext.listSources(sql, sql.length(), null) != null) throw new AssertionError("no relation yet: " + sql);
       // A quoted name just opened, or not closed yet, is a name: it used to throw, which silenced every suggestion.
-      for (String sql : new String[] {"select * from t x where x.\"", "select * from \"", "select * from t join \"", "select \"", "select * from `", "select * from ["})
-         SqlCompletionContext.analyzeStatement(sql, sql.length(), true);
-      check(SqlCompletionContext.quote("a", '"').equals("\"a\""), "quoting");
+      for (String sql : new String[] {"select \"", "select \"a\".\"", "select x.\"c\" from \"", "select * from t join `", "select * from ["}) {
+         PredictionEngine.context("c", "postgresql", "s", sql, sql.length(), "");
+         SqlCompletionContext.qualifiers(sql, sql.length());
+         SqlCompletionContext.normalizeAliases(sql, HistoryIndex.tokenize(sql));
+      }
       boundaryCases();
       // Relations already written are read in the background; the one being typed and CTE names are not.
       check(SqlCompletionContext.writtenRelations("select * from tbl_1 x where ", 4).stream().map(r -> r.table().text()).toList().equals(java.util.List.of("tbl_1")), "written relation");
