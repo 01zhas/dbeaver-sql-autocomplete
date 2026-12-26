@@ -640,7 +640,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
                   context.dialect());
                if (opening != null && statement != null && context.endsLine() && PredictionPipeline.selectOpening(request.analysis()))
                   opening = PredictionPipeline.withHabits(opening, request.analysis(), request.requested(),
-                     knowledge.recentContinuations(request.lineScope(), statement.historyPrefix()));
+                     current(context, knowledge.recentContinuations(request.lineScope(), statement.historyPrefix())));
                return withSnippets(opening, request);
             }
          });
@@ -689,6 +689,14 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       }
    }
 
+   /** Learned lines without those whose table or column the metadata in memory proves to be gone. */
+   private List<SqlHistory.Suggestion> current(Context context, List<SqlHistory.Suggestion> learned) {
+      if (learned.isEmpty()) return learned;
+      var scope = MetadataSuggestions.scope(context.connection(), editor.getExecutionContext());
+      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(),
+         target -> HistoryCapture.METADATA.cached(scope, target))).toList();
+   }
+
    private static KnowledgeEngine.Scope lineScope(Context context) {
       return new KnowledgeEngine.Scope(context.connection(), context.dialect(), context.catalog(), context.schema());
    }
@@ -735,7 +743,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // Learned line continuations: only at the end of a line.
       List<SqlHistory.Suggestion> continuations = !list || !context.endsLine() || site == null && target == null
             || !predicateAliases.isEmpty() ? List.of()
-         : knowledge.recentContinuations(scope, statement.historyPrefix());
+         : current(context, knowledge.recentContinuations(scope, statement.historyPrefix()));
       if (target == null || !target.tableSearch()) in.continuations = continuations;
       String learnedToken = continuations.isEmpty() ? null : SqlHistory.firstToken(continuations.getFirst().suffix());
 

@@ -4,7 +4,7 @@ import java.util.List;
 
 /** #152: a column typed in a select list before its FROM comes from recently queried relations. */
 public final class UndeclaredSourcesTest {
-   public static void main(String[] args) {
+   public static void main(String[] args) throws Exception {
       var index = new HistoryIndex();
       index.observe("c", "generic", "1", "SELECT id FROM shop.parcels", 1_000, HistoryIndex.ObservationType.EXECUTION);
       index.observe("c", "generic", "2", "SELECT p.id FROM shop.couriers AS p", 2_000, HistoryIndex.ObservationType.EXECUTION);
@@ -33,6 +33,8 @@ public final class UndeclaredSourcesTest {
          check(SqlCompletionContext.undeclaredQualifier(sql, sql.length()) == null, "Not a select-list qualifier: " + sql);
       check(SqlCompletionContext.undeclaredSources("SELECT we", 9, List.of()) == null, "Nothing executed, nothing offered");
       habits();
+      gone();
+      longestFile();
       System.out.println("UndeclaredSourcesTest passed");
    }
 
@@ -55,6 +57,43 @@ public final class UndeclaredSourcesTest {
       check(PredictionPipeline.withHabits(star, at, true, run).getFirst() == star.getFirst(), "and then leads the list");
       var other = SqlCompletionContext.analyzeStatement("SEL", 3, true);
       check(PredictionPipeline.withHabits(star, other, false, run) == star, "Other openings are left alone");
+   }
+
+   /** A learned line is dropped only when loaded metadata proves that a name of it no longer exists. */
+   private static void gone() {
+      java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> loaded = target -> {
+         if (target.tableSearch()) return new MetadataSuggestions.Result(List.of(), List.of("couriers", "parcels"), null, true);
+         boolean known = target.relation().table().text().equalsIgnoreCase("couriers");
+         return new MetadataSuggestions.Result(List.of(), known ? List.of("id", "name") : List.of(), null, known);
+      };
+      for (String sql : List.of("SELECT old FROM couriers", "SELECT p.old FROM shop.couriers p", "SELECT id FROM old_table",
+            "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1"))
+         check(SqlCompletionContext.namesGone(sql, loaded), "Gone: " + sql);
+      for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
+            "SELECT anything FROM parcels", "SELECT count(id) AS n, CURRENT_DATE FROM couriers", "SELECT p.id FROM",
+            "WITH c AS (SELECT id AS x FROM couriers) SELECT c.x FROM c", "SELECT s.y FROM (SELECT id AS y FROM couriers) s",
+            "SELECT p.id FROM couriers p, parcels q WHERE q.any = p.id"))
+         check(!SqlCompletionContext.namesGone(sql, loaded), "Still valid or unknown: " + sql);
+      check(!SqlCompletionContext.namesGone("SELECT old FROM old_table",
+         target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");
+   }
+
+   /** A full history of long non-Latin lines must be readable again: a refused file loses everything learned. */
+   private static void longestFile() throws java.io.IOException {
+      var directory = java.nio.file.Files.createTempDirectory("sql-ghost-lines-");
+      var path = directory.resolve("learned-sql.tsv");
+      try {
+         String scope = "\u8868".repeat(1024);
+         var rows = new java.util.ArrayList<SqlHistory.Learned>();
+         for (int i = 0; i < SqlHistory.MAX_ENTRIES; i++)
+            rows.add(new SqlHistory.Learned(scope, (i + "\u5217").concat("\u5217".repeat(512)).substring(0, 512), 1000, 1000, true));
+         var file = new HistoryFile(path);
+         file.write(rows);
+         check(file.read().size() == rows.size(), "The largest valid history is read back");
+      } finally {
+         java.nio.file.Files.deleteIfExists(path);
+         java.nio.file.Files.deleteIfExists(directory);
+      }
    }
 
    private static void check(boolean condition, String message) {

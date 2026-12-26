@@ -310,6 +310,51 @@ final class SqlCompletionContext {
       return List.copyOf(found);
    }
 
+   /**
+    * Whether a learned statement names a table or column that {@code known}, the metadata already in memory, proves to be
+    * gone. What was not loaded yet proves nothing.
+    */
+   static boolean namesGone(String sql, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
+      var scoped = scopedTokens(sql, sql.length());
+      var tokens = scoped.tokens();
+      var ctes = visibleCtes(sql, sql.length());
+      for (var scope : tokens.stream().map(Token::scope).distinct().toList()) {
+         var bindings = scoped.scan().relations(scope);
+         for (var binding : bindings.values()) {
+            var relation = binding.relation();
+            if (binding.columns() == null && !binding.derived() && !(relation.schema() == null && ctes.contains(relation.table().key()))
+                  && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table())) return true;
+         }
+         for (int i = 1; i < tokens.size(); i++) {
+            var token = tokens.get(i);
+            if (token.scope() != scope || !token.identifier() || i + 1 < tokens.size() && (tokens.get(i + 1).is("(") || tokens.get(i + 1).is("."))) continue;
+            Binding owner = null;
+            if (tokens.get(i - 1).is(".")) {
+               if (i > 1 && tokens.get(i - 2).identifier() && (i == 2 || !tokens.get(i - 3).is("."))) owner = bindings.get(tokens.get(i - 2).name().key());
+               // `schema.table` of a FROM list is not a column.
+               if (owner != null && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) owner = null;
+            } else if (bindings.size() == 1 && NAME_AFTER.contains(tokens.get(i - 1).text().toUpperCase(Locale.ROOT))
+                  && tokens.stream().filter(t -> t.is("FROM")).findFirst().filter(from -> token.end() < from.end()).isPresent()
+                  && (token.quoted() || !SqlHistory.completionKeyword(token.keyword()) && !SqlSyntax.completionKeyword(token.keyword())
+                     && !token.keyword().startsWith("CURRENT_"))) {
+               owner = bindings.values().iterator().next();
+            }
+            if (owner != null && owner.columns() == null && !owner.derived()
+                  && !(owner.relation().schema() == null && ctes.contains(owner.relation().table().key()))
+                  && missing(known.apply(new Target(owner.relation(), null, "", null)), token.name())) return true;
+         }
+      }
+      return false;
+   }
+
+   private static boolean missing(MetadataSuggestions.Result known, Name name) {
+      return known.complete() && known.names().stream().noneMatch(found -> unquoted(found).equalsIgnoreCase(name.text()));
+   }
+
+   private static String spelled(Name name) {
+      return name.quoted() ? quote(name.text(), '"') : name.text();
+   }
+
    private static final int UNDECLARED_STATEMENTS = 16, UNDECLARED_RELATIONS = 4;
    private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", "BY", ",", "(", "+", "-", "/", "*", "=", "<", ">");
 

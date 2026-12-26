@@ -13,8 +13,11 @@ import java.util.Base64;
 import java.util.List;
 
 final class HistoryFile {
-   /** Room for every entry {@link SqlHistory} keeps, at its longest. */
-   private static final int MAX_FILE_SIZE = 8000000;
+   /**
+    * Every entry {@link SqlHistory} keeps, at its longest: a line of 512 and a scope of 1024 characters, three bytes each
+    * in UTF-8, a third more in Base64. A valid file is never refused, since that would lose the whole history.
+    */
+   static final int MAX_FILE_SIZE = SqlHistory.MAX_ENTRIES * ((SqlHistory.MAX_LINE_LENGTH + 1024) * 4 + 32);
    private final Path path;
 
    HistoryFile(Path var1) {
