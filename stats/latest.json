@@ -1,11 +1,11 @@
 {
- "ts": "2026-12-25T10:21:52Z",
+ "ts": "2026-12-26T09:49:44Z",
  "repo": "01zhas/dbeaver-sql-autocomplete",
- "packages_total": 447,
- "packages_stable": 348,
+ "packages_total": 448,
+ "packages_stable": 349,
  "packages_prerelease": 99,
  "packages_standard": 380,
- "packages_portable": 63,
+ "packages_portable": 64,
  "packages_discontinued_archives": 4,
  "other_assets_total": 85,
  "releases": [
@@ -13,9 +13,9 @@
    "tag": "v4.0.2",
    "prerelease": false,
    "published_at": "2026-12-18T04:05:14Z",
-   "packages": 9,
+   "packages": 10,
    "standard": 4,
-   "portable": 5,
+   "portable": 6,
    "archives": 0,
    "other_assets": 3
   },
