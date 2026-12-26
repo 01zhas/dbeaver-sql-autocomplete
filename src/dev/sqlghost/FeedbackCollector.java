@@ -24,6 +24,12 @@ final class FeedbackCollector implements AutoCloseable {
    private final LinkedHashMap<String, Pending> pending = new LinkedHashMap<>();
    private final LinkedHashMap<String, Map<UxEvent, Long>> interactionCounts = new LinkedHashMap<>();
    private final Set<String> rebuild = new HashSet<>();
+   /**
+    * Rows the full journal dropped that the index still counts. They are the oldest and weigh next to nothing, while a
+    * rebuild reads the whole journal again, so it waits until there are this many.
+    */
+   static final int EVICTIONS = RankingConfig.MAX_HISTORY_PER_CONNECTION / 10;
+   private final Map<String, Integer> evictions = new HashMap<>();
    private int unpublished;
    private ScheduledFuture<?> evictionPublication;
    enum UxEvent { DISMISSED, IGNORED }
@@ -58,8 +64,10 @@ final class FeedbackCollector implements AutoCloseable {
       publish(() -> {
          file = new PredictionHistoryFile(path);
          try {
-            for (var entry : file.read()) {
-               history.observe(entry, false);
+            var entries = file.read();
+            // Newest first: the habits of the last days are readable at once, and what the index's ceilings leave out is the oldest.
+            for (var entry : entries.reversed()) history.observe(entry, false);
+            for (var entry : entries) {
                // A row without a recorded schema cannot place its unqualified tables.
                if (entry.schema() != null) joins(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.sql(), entry.type());
             }
@@ -140,6 +148,7 @@ final class FeedbackCollector implements AutoCloseable {
          pending.values().removeIf(item -> item.connection().equals(connection));
          history.clear(connection);
          rebuild.remove(connection);
+         evictions.remove(connection);
          graph.clear(connection);
          interactionCounts.remove(connection);
          for (var entry : file.connection(connection)) sessionIds.remove(entry.id());
@@ -194,7 +203,7 @@ final class FeedbackCollector implements AutoCloseable {
       sessionIds.add(entry.id());
       for (var evicted : file.remember(entry)) {
          sessionIds.remove(evicted.id());
-         rebuild.add(evicted.connection());
+         if (evictions.merge(evicted.connection(), 1, Integer::sum) >= EVICTIONS) rebuild.add(evicted.connection());
       }
       // An execution is readable at once, also while a full journal waits to rebuild; the rebuild then replaces it.
       if (rebuild.isEmpty() || event.type() == HistoryIndex.ObservationType.EXECUTION) history.observe(entry, true);
@@ -226,7 +235,10 @@ final class FeedbackCollector implements AutoCloseable {
          evictionPublication.cancel(false);
          evictionPublication = null;
       }
-      for (String connection : rebuild) history.replaceConnection(connection, file.connection(connection), sessionIds);
+      for (String connection : rebuild) {
+         evictions.remove(connection);
+         history.replaceConnection(connection, file.connection(connection), sessionIds);
+      }
       rebuild.clear();
       unpublished = 0;
    }

@@ -163,21 +163,20 @@ final class SqlCompletionContext {
    /** {@code dialect} decides whether an open {@code [} starts a name (#174) or is left alone. */
    static Analysis analyzeStatement(String sql, int cursor, boolean explicit, String dialect) {
       if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
-      Matcher before = TOKEN.matcher(sql).region(0, cursor);
-      while (before.find()) {
-         if (before.end() != cursor || before.start("quoted") < 0) continue;
-         String token = before.group();
-         char quote = openQuote(token);
-         if (quote == 0 || quote == '[' && !bracketsNames(dialect) || closed(token)) continue;
-         // The closing quote the editor added by itself is not part of the statement yet.
-         int after = cursor < sql.length() && sql.charAt(cursor) == closing(quote) ? cursor + 1 : cursor;
-         String masked = sql.substring(0, before.start()) + "_".repeat(token.length()) + sql.substring(after);
-         Analysis analysis = analyzeInternal(masked, cursor, explicit);
-         if (analysis == null || analysis.target() == null) return analysis;
-         Target target = analysis.target();
-         return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns(), target.parts()), analysis.syntax());
-      }
-      return analyzeInternal(sql, cursor, explicit);
+      Scan before = scan(cursor == sql.length() ? sql : sql.substring(0, cursor));
+      int last = before.size - 1;
+      if (last < 0 || before.ends[last] != cursor || before.token(last) == null || !before.token(last).quoted())
+         return analyzeInternal(sql, cursor, explicit);
+      String token = before.token(last).text();
+      char quote = openQuote(token);
+      if (quote == 0 || quote == '[' && !bracketsNames(dialect) || closed(token)) return analyzeInternal(sql, cursor, explicit);
+      // The closing quote the editor added by itself is not part of the statement yet.
+      int after = cursor < sql.length() && sql.charAt(cursor) == closing(quote) ? cursor + 1 : cursor;
+      String masked = sql.substring(0, before.starts[last]) + "_".repeat(token.length()) + sql.substring(after);
+      Analysis analysis = analyzeInternal(masked, cursor, explicit);
+      if (analysis == null || analysis.target() == null) return analysis;
+      Target target = analysis.target();
+      return new Analysis(new Target(target.relation(), target.schema(), token, target.localColumns(), target.parts()), analysis.syntax());
    }
 
    private static final Pattern CLOSED_STRING = Pattern.compile("'(?:''|\\\\.|[^'\\\\]++|\\\\)*+'");
@@ -339,7 +338,7 @@ final class SqlCompletionContext {
          String text = String.join(" ", record.spelling());
          var scoped = scopedTokens(text, text.length());
          for (var scope : scoped.tokens().stream().map(Token::scope).distinct().toList())
-            for (var binding : relations(scoped.tokens(), scope).values()) {
+            for (var binding : scoped.scan().relations(scope).values()) {
                var relation = binding.relation();
                if (binding.columns() != null || found.size() >= UNDECLARED_RELATIONS) continue;
                found.putIfAbsent(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
@@ -368,13 +367,28 @@ final class SqlCompletionContext {
          SqlCompletionContext.Scope var5 = var3;
          int var6 = -1;
          String var7 = "";
-         ArrayList<Token> var8 = new ArrayList<>();
-         Matcher var9 = TOKEN.matcher(var0);
-
-         while (var9.find()) {
-            if (var9.group("ignored") != null) {
+         List<Token> var8 = new ArrayList<>();
+         Scan lexed = scan(var0);
+         if (lexed.plain) {
+            // Nothing to leave out: the tokens and scopes of the scan are the ones this analysis would build.
+            int at = java.util.Arrays.binarySearch(lexed.ends, 0, lexed.size, var1);
+            int next = at < 0 ? -at - 1 : at;
+            Token ending = next == lexed.size ? null : lexed.token(next);
+            if (lexed.tokens.size() > MAX_TOKENS) return null;
+            if (next < lexed.size && lexed.starts[next] < var1
+                  && (ending != null ? at < 0 : at < 0 || !closedSingleQuote(var0.substring(lexed.starts[at], var1)))) return null;
+            var8 = lexed.tokens;
+            var5 = lexed.scopes[at < 0 ? next : at + 1];
+            if (at >= 0 && ending != null && ending.word()) {
+               var7 = ending.text();
+               var6 = lexed.at[at];
+            }
+         } else for (int at = 0; at < lexed.size; at++) {
+            int from = lexed.starts[at], to = lexed.ends[at];
+            Token raw = lexed.token(at);
+            if (raw == null) {
                // A caret right after a closed string literal is outside it; inside comments and open strings it is not.
-               if (var9.start() < var1 && var1 <= var9.end() && !(var1 == var9.end() && closedSingleQuote(var9.group()))) {
+               if (from < var1 && var1 <= to && !(var1 == to && closedSingleQuote(var0.substring(from, to)))) {
                   return null;
                }
             } else {
@@ -382,15 +396,15 @@ final class SqlCompletionContext {
                   return null;
                }
 
-               String var10 = var9.group();
-               boolean var11 = var9.group("word") != null;
-               boolean var12 = var9.group("quoted") != null;
-               if (var12 && (var10.length() < 2 || var10.charAt(var10.length() - 1) != (var10.charAt(0) == '[' ? 93 : var10.charAt(0)))) {
-                  if (var9.start() < var1) {
+               String var10 = raw.text();
+               boolean var11 = raw.word();
+               boolean var12 = raw.quoted();
+               if (var12 && open(var10)) {
+                  if (from < var1) {
                      return null;
                   }
                } else {
-                  if (var9.start() < var1 && var1 < var9.end()) {
+                  if (from < var1 && var1 < to) {
                      return null;
                   }
 
@@ -399,11 +413,11 @@ final class SqlCompletionContext {
                   }
 
                   if (!var10.equals(";") || var4.parent() != null) {
-                     SqlCompletionContext.Token var23 = new SqlCompletionContext.Token(var10, var9.end(), var4, var11, var12);
+                     SqlCompletionContext.Token var23 = raw.in(var4);
                      var8.add(var23);
-                     if (var9.end() <= var1) {
+                     if (to <= var1) {
                         var5 = var4;
-                        if (var9.end() == var1 && var11) {
+                        if (to == var1 && var11) {
                            var7 = var10;
                            var6 = var8.size() - 1;
                         }
@@ -411,18 +425,18 @@ final class SqlCompletionContext {
 
                      if (var10.equals("(")) {
                         var4 = new SqlCompletionContext.Scope(var4);
-                        if (var9.end() <= var1) {
+                        if (to <= var1) {
                            var5 = var4;
                         }
                      } else if (var11 && SET_OPERATIONS.contains(var23.keyword())) {
                         // Each set-operation branch binds its own relations and aliases.
                         var4 = new SqlCompletionContext.Scope(var4.parent());
-                        if (var9.end() <= var1) {
+                        if (to <= var1) {
                            var5 = var4;
                         }
                      }
                   } else {
-                     if (var9.start() < var1) {
+                     if (from < var1) {
                         var8.clear();
                         var6 = -1;
                         var7 = "";
@@ -464,13 +478,13 @@ final class SqlCompletionContext {
          } else if (var21 != null && var21.slot() != SqlSyntax.Slot.EXPRESSION) {
             return new SqlCompletionContext.Analysis(null, var21,
                var21.slot() == SqlSyntax.Slot.CLAUSE && PREDICATES.contains(var7.toUpperCase(Locale.ROOT))
-                  ? visibleAliases(var8, var5) : List.of());
+                  ? visibleAliases(var8, var5, lexed) : List.of());
          } else if (var6 < 0 && var20 == null && !var2) {
             return new SqlCompletionContext.Analysis(null, var21,
-               var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5) : List.of());
+               var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5, lexed) : List.of());
          } else {
             for (SqlCompletionContext.Scope var13 = var5; var13 != null; var13 = var13.parent()) {
-               Map var14 = relations(var8, var13);
+               Map var14 = lexed.plain ? lexed.relations(var13) : relations(var8, var13);
                SqlCompletionContext.Binding var15 = schemaQualifier != null ? schemaBinding(var14.values(), schemaQualifier, var20)
                   : var20 == null
                   ? (var14.size() != 1 || !var2 && var7.length() < 2 ? null : (SqlCompletionContext.Binding)var14.values().iterator().next())
@@ -488,7 +502,7 @@ final class SqlCompletionContext {
 
                   return new SqlCompletionContext.Analysis(new SqlCompletionContext.Target(var16, null, var7, var17, parts), var21,
                      var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword())
-                        ? visibleAliases(var8, var5) : List.of(),
+                        ? visibleAliases(var8, var5, lexed) : List.of(),
                      var15.aliasEnd() >= 0 ? var15.qualifier() : null);
                }
 
@@ -521,11 +535,16 @@ final class SqlCompletionContext {
             }
 
             return new SqlCompletionContext.Analysis(null, var21,
-               var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5) : List.of());
+               var20 == null && var19 >= 0 && PREDICATES.contains(var8.get(var19).keyword()) ? visibleAliases(var8, var5, lexed) : List.of());
          }
       } else {
          return null;
       }
+   }
+
+   /** A quoted name whose last character is not its closing quote. */
+   private static boolean open(String quoted) {
+      return quoted.length() < 2 || quoted.charAt(quoted.length() - 1) != (quoted.charAt(0) == '[' ? ']' : quoted.charAt(0));
    }
 
    private static SqlSyntax.Site syntax(List<SqlCompletionContext.Token> var0, int var1, SqlCompletionContext.Scope var2, String var3) {
@@ -559,30 +578,139 @@ final class SqlCompletionContext {
 
    private static final Set<String> PREDICATES = Set.of("WHERE", "ON", "HAVING");
 
-   private static List<String> visibleAliases(List<SqlCompletionContext.Token> tokens, SqlCompletionContext.Scope scope) {
+   private static List<String> visibleAliases(List<SqlCompletionContext.Token> tokens, SqlCompletionContext.Scope scope, Scan scan) {
       Map<String, String> aliases = new LinkedHashMap<>();
       for (SqlCompletionContext.Scope current = scope; current != null; current = current.parent())
-         relations(tokens, current).forEach((key, binding) -> aliases.putIfAbsent(key, binding.qualifier()));
+         (tokens == scan.tokens ? scan.relations(current) : relations(tokens, current)).forEach((key, binding) -> aliases.putIfAbsent(key, binding.qualifier()));
       return List.copyOf(aliases.values());
    }
 
-   private record ScopedTokens(List<Token> tokens, Scope atCursor) {}
+   private record ScopedTokens(List<Token> tokens, Scope atCursor, Scan scan) {}
 
    private static ScopedTokens scopedTokens(String sql, int cursor) {
-      Scope current = new Scope(null), atCursor = current;
-      List<Token> tokens = new ArrayList<>();
-      Matcher lexer = TOKEN.matcher(sql);
-      while (lexer.find()) {
-         String text = lexer.group();
-         if (text.equals(")") && current.parent() != null) current = current.parent();
-         if (lexer.group("ignored") == null) {
-            tokens.add(new Token(text, lexer.end(), current, lexer.group("word") != null, lexer.group("quoted") != null));
-         }
-         if (text.equals("(")) current = new Scope(current);
-         else if (lexer.group("word") != null && SET_OPERATIONS.contains(text.toUpperCase(Locale.ROOT))) current = new Scope(current.parent());
-         if (lexer.end() <= cursor) atCursor = current;
+      Scan scan = scan(sql);
+      int before = scan.size;
+      while (before > 0 && scan.ends[before - 1] > cursor) before--;
+      return new ScopedTokens(scan.tokens, scan.scopes[before], scan);
+   }
+
+   /**
+    * One pass of {@link #TOKEN} over a text with the scope of every token. The analyses of one caret ask for the same text
+    * several times, and learning a statement asks for each of its prefixes, so the last few results are kept per thread.
+    */
+   private static final class Scan {
+      final String sql;
+      final int size;
+      final int[] starts, ends;
+      /** Index into {@link #all} of the token of a match, or -1 for a comment or string. */
+      final int[] at;
+      final List<Token> all, tokens;
+      /** Scope after the first n matches. */
+      final Scope[] scopes;
+      /** No statement separator and no name in open quotes. */
+      final boolean plain;
+      private final Map<Scope, Map<String, Binding>> relations = new java.util.IdentityHashMap<>();
+
+      /** As {@link SqlCompletionContext#relations}, computed once per scope of this text. Read only. */
+      Map<String, Binding> relations(Scope scope) {
+         var known = relations.get(scope);
+         if (known == null) relations.put(scope, known = SqlCompletionContext.relations(tokens, scope));
+         return known;
       }
-      return new ScopedTokens(tokens, atCursor);
+
+      private Scan(String sql, int size, int[] starts, int[] ends, int[] at, List<Token> all, int tokens, Scope[] scopes, boolean plain) {
+         this.sql = sql;
+         this.size = size;
+         this.starts = starts;
+         this.ends = ends;
+         this.at = at;
+         this.all = all;
+         this.tokens = all.subList(0, tokens);
+         this.scopes = scopes;
+         this.plain = plain;
+      }
+
+      /** The token that ends exactly at {@code end}, or null. */
+      Token endingAt(int end) {
+         int match = java.util.Arrays.binarySearch(ends, 0, size, end);
+         return match < 0 ? null : token(match);
+      }
+
+      Token token(int match) { return at[match] < 0 ? null : all.get(at[match]); }
+
+      static Scan of(String sql) {
+         int[] starts = new int[32], ends = new int[32], at = new int[32];
+         Scope[] scopes = new Scope[33];
+         Scope current = scopes[0] = new Scope(null);
+         List<Token> tokens = new ArrayList<>();
+         int size = 0;
+         boolean plain = true;
+         Matcher lexer = TOKEN.matcher(sql);
+         while (lexer.find()) {
+            if (size == starts.length) {
+               starts = java.util.Arrays.copyOf(starts, size * 2);
+               ends = java.util.Arrays.copyOf(ends, size * 2);
+               at = java.util.Arrays.copyOf(at, size * 2);
+               scopes = java.util.Arrays.copyOf(scopes, size * 2 + 1);
+            }
+            starts[size] = lexer.start();
+            ends[size] = lexer.end();
+            at[size] = -1;
+            if (lexer.start("ignored") < 0) {
+               boolean word = lexer.start("word") >= 0;
+               String text = lexer.group();
+               if (text.equals(")") && current.parent() != null) current = current.parent();
+               var token = new Token(text, lexer.end(), current, word, lexer.start("quoted") >= 0);
+               plain &= !text.equals(";") && !(token.quoted() && open(text));
+               at[size] = tokens.size();
+               tokens.add(token);
+               if (text.equals("(")) current = new Scope(current);
+               else if (word && SET_OPERATIONS.contains(token.keyword())) current = new Scope(current.parent());
+            }
+            scopes[++size] = current;
+         }
+         return new Scan(sql, size, starts, ends, at, tokens, tokens.size(), scopes, plain);
+      }
+
+      /** The scan of {@code sql.substring(0, end)}, or null when {@code end} is inside a token. */
+      Scan prefix(int end) {
+         int low = 0, high = size;
+         while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (ends[middle] <= end) low = middle + 1;
+            else high = middle;
+         }
+         if (low < size && starts[low] < end) return null;
+         int count = 0;
+         for (int i = low - 1; i >= 0 && count == 0; i--) count = at[i] + 1;
+         return new Scan(sql.substring(0, end), low, starts, ends, at, all, count, scopes, plain);
+      }
+   }
+
+   private static final int SCANS = 4;
+   private static final ThreadLocal<java.util.ArrayDeque<Scan>> RECENT = ThreadLocal.withInitial(java.util.ArrayDeque::new);
+
+   private static Scan scan(String sql) {
+      var recent = RECENT.get();
+      for (Scan known : recent) if (known.sql.equals(sql)) return known;
+      return remember(recent, Scan.of(sql));
+   }
+
+   private static Scan remember(java.util.ArrayDeque<Scan> recent, Scan scan) {
+      if (scan.sql.length() > 2 * WINDOW) return scan;
+      if (recent.size() == SCANS) recent.removeLast();
+      recent.addFirst(scan);
+      return scan;
+   }
+
+   /** Prefixes of one text for a caller that analyzes many of them: each is cut from one scan instead of read again. */
+   static java.util.function.IntFunction<String> prefixes(String sql) {
+      Scan whole = scan(sql);
+      return end -> {
+         Scan prefix = whole.prefix(end);
+         if (prefix == null) return sql.substring(0, end);
+         return remember(RECENT.get(), prefix).sql;
+      };
    }
 
    static List<Integer> scopePath(String sql, int cursor) {
@@ -597,7 +725,7 @@ final class SqlCompletionContext {
 
    static String visibleQualifier(String sql, int cursor, String token) {
       var scoped = scopedTokens(sql, cursor);
-      return visibleAliases(scoped.tokens(), scoped.atCursor()).stream()
+      return visibleAliases(scoped.tokens(), scoped.atCursor(), scoped.scan()).stream()
          .filter(alias -> HistoryIndex.key(alias).equals(token)).findFirst().orElse(null);
    }
 
@@ -617,7 +745,7 @@ final class SqlCompletionContext {
    /** The aliases, or table names when unaliased, of the relations written in the caret's scopes. */
    static List<String> qualifiers(String sql, int cursor) {
       var scoped = scopedTokens(sql, cursor);
-      return visibleAliases(scoped.tokens(), scoped.atCursor());
+      return visibleAliases(scoped.tokens(), scoped.atCursor(), scoped.scan());
    }
 
    static List<String> visibleCtes(String sql, int cursor) {
@@ -653,7 +781,7 @@ final class SqlCompletionContext {
       if (on == null || !on.is("ON") || from < 0 || !sql.substring(on.end(), cursor).isBlank()) return List.of();
       var ctes = new java.util.HashSet<String>(visibleCtes(sql, cursor));
       var candidates = new ArrayList<Binding>();
-      for (Binding binding : relations(scoped.tokens(), scope).values())
+      for (Binding binding : scoped.scan().relations(scope).values())
          if (binding.relationEnd() > Math.max(from, comma) && binding.relationEnd() < on.end()) candidates.add(binding);
       if (candidates.size() < 2) return List.of();
       var result = new ArrayList<JoinRelation>();
@@ -677,7 +805,7 @@ final class SqlCompletionContext {
       var scoped = scopedTokens(sql, cursor);
       var sources = new java.util.TreeSet<String>();
       for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
-         for (Binding binding : relations(scoped.tokens(), scope).values()) {
+         for (Binding binding : scoped.scan().relations(scope).values()) {
             var relation = binding.relation();
             sources.add(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
                .filter(java.util.Objects::nonNull).map(Name::key).collect(java.util.stream.Collectors.joining(".")));
@@ -697,15 +825,13 @@ final class SqlCompletionContext {
       Map<Scope, Map<String, String>> aliases = new java.util.IdentityHashMap<>();
       Map<Scope, Map<String, Binding>> bindings = new java.util.IdentityHashMap<>();
       Set<Integer> declarations = new java.util.HashSet<>();
-      Map<Integer, Token> tokensByEnd = new HashMap<>();
-      for (Token token : scoped.tokens()) tokensByEnd.put(token.end(), token);
       Map<Integer, Integer> positions = uses == null ? Map.of() : new HashMap<>();
       if (uses != null)
          for (int i = 0; i < lexemes.size(); i++) positions.put(lexemes.get(i).end(), i);
       List<String> result = new ArrayList<>();
       for (int i = 0; i < lexemes.size(); i++) {
          var lexeme = lexemes.get(i);
-         Token token = tokensByEnd.get(lexeme.end());
+         Token token = scoped.scan().endingAt(lexeme.end());
          String placeholder = null;
          if (token != null && token.identifier()) {
             boolean qualifier = i + 1 < lexemes.size() && lexemes.get(i + 1).token().equals(".");
@@ -713,7 +839,7 @@ final class SqlCompletionContext {
             for (Scope scope = token.scope(); scope != null; scope = qualifier ? scope.parent() : null) {
                Map<String, String> scopeAliases = aliases.computeIfAbsent(scope, key -> {
                   Map<String, String> slots = new LinkedHashMap<>();
-                  for (var entry : bindings.computeIfAbsent(key, k -> relations(scoped.tokens(), k)).entrySet()) {
+                  for (var entry : bindings.computeIfAbsent(key, scoped.scan()::relations).entrySet()) {
                      Binding binding = entry.getValue();
                      if (binding.aliasEnd() >= 0) {
                         slots.put(entry.getKey(), "ALIAS_" + (slots.size()+1));
@@ -784,7 +910,7 @@ final class SqlCompletionContext {
 
    private static boolean visibleTemplateBinding(ScopedTokens scoped, AliasUse expected) {
       for (Scope scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
-         var binding = relations(scoped.tokens(), scope).values().stream()
+         var binding = scoped.scan().relations(scope).values().stream()
             .filter(candidate -> HistoryIndex.key(candidate.qualifier()).equals(HistoryIndex.key(expected.spelling())))
             .findFirst().orElse(null);
          if (binding != null)
@@ -1484,7 +1610,13 @@ final class SqlCompletionContext {
       }
    }
 
-   private record Token(String text, int end, SqlCompletionContext.Scope scope, boolean word, boolean quoted) {
+   private record Token(String text, int end, SqlCompletionContext.Scope scope, boolean word, boolean quoted, String keyword) {
+      Token(String text, int end, SqlCompletionContext.Scope scope, boolean word, boolean quoted) {
+         this(text, end, scope, word, quoted, word ? text.toUpperCase(Locale.ROOT) : "");
+      }
+
+      Token in(SqlCompletionContext.Scope other) { return new Token(text, end, other, word, quoted, keyword); }
+
       boolean is(String var1) {
          return !this.quoted && this.text.equalsIgnoreCase(var1);
       }
@@ -1501,10 +1633,6 @@ final class SqlCompletionContext {
          }
 
          return new SqlCompletionContext.Name(var1, this.quoted);
-      }
-
-      String keyword() {
-         return this.word ? this.text.toUpperCase(Locale.ROOT) : "";
       }
    }
 }

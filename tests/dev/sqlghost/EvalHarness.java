@@ -382,6 +382,29 @@ public final class EvalHarness {
       return rows;
    }
 
+   /**
+    * A working day: every statement of a group is run {@code uses} times, then {@code others} statements about other tables
+    * on the same connection and schema, and only then each is asked again. What is lost against {@code others == 0} is
+    * forgotten, not unlearned.
+    */
+   static List<Row> replayAfter(List<Group> groups, List<String> others, int uses) throws Exception {
+      PredictionEngine.multiline = () -> true;
+      var rows = new ArrayList<Row>();
+      for (var group : groups) {
+         try (var session = new Session(group)) {
+            for (int use = 0; use < uses; use++)
+               for (var step : group.steps()) if (step instanceof String sql) session.execute(sql);
+            for (String sql : others) session.execute(sql);
+            int number = 0;
+            for (var step : group.steps()) {
+               number++;
+               if (step instanceof String sql) statement(session, Variant.PRODUCTION, sql, "s" + number, uses, rows);
+            }
+         }
+      }
+      return rows;
+   }
+
    public static void main(String[] args) throws Exception {
       if (args.length == 3 && args[0].equals("compare")) {
          var a = EvalMetrics.read(Path.of(args[1]));
