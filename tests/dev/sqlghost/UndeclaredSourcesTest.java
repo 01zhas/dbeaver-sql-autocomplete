@@ -67,14 +67,19 @@ public final class UndeclaredSourcesTest {
          return new MetadataSuggestions.Result(List.of(), known ? List.of("id", "name") : List.of(), null, known);
       };
       for (String sql : List.of("SELECT p.old FROM shop.couriers p", "SELECT id FROM old_table",
-            "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1"))
+            "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1",
+            "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
+            "SELECT q.any FROM parcels q WHERE EXISTS (SELECT 1 FROM couriers p WHERE lower(p.old) = 'x')"))
          check(SqlCompletionContext.namesGone(sql, loaded), "Gone: " + sql);
       for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
             "SELECT EXTRACT(YEAR FROM created_at) FROM couriers", "SELECT TRIM(BOTH FROM name) FROM couriers",
             "SELECT id FROM couriers WHERE name IS DISTINCT FROM other", "SELECT anything FROM parcels",
             "SELECT SESSION_USER FROM couriers", "SELECT SQL_CALC_FOUND_ROWS id FROM couriers", "SELECT count(id) AS n, CURRENT_DATE FROM couriers", "SELECT p.id FROM",
             "WITH c AS (SELECT id AS x FROM couriers) SELECT c.x FROM c", "SELECT s.y FROM (SELECT id AS y FROM couriers) s",
-            "SELECT p.id FROM couriers p, parcels q WHERE q.any = p.id"))
+            "SELECT p.id FROM couriers p, parcels q WHERE q.any = p.id",
+            "SELECT id FROM ONLY couriers", "SELECT couriers.id, p.old FROM ONLY couriers p", "SELECT 1 FROM dual", "SELECT relname FROM pg_class",
+            "SELECT p.ctid, count(p.id) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.name) FROM couriers p",
+            "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))
          check(!SqlCompletionContext.namesGone(sql, loaded), "Still valid or unknown: " + sql);
       check(!SqlCompletionContext.namesGone("SELECT old FROM old_table",
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");

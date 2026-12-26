@@ -321,27 +321,43 @@ final class SqlCompletionContext {
       for (int i = 1; i < tokens.size(); i++) if (tokens.get(i).is("FROM") && tokens.get(i - 1).is("DISTINCT")) return false;
       var ctes = visibleCtes(sql, sql.length());
       // Only queries have relations: `extract(year FROM created_at)` and `trim(both FROM name)` take a value.
-      for (var scope : tokens.stream().filter(t -> t.is("SELECT")).map(Token::scope).distinct().toList()) {
-         var bindings = scoped.scan().relations(scope);
-         for (var binding : bindings.values()) {
+      var queries = tokens.stream().filter(t -> t.is("SELECT")).map(Token::scope).collect(java.util.stream.Collectors.toSet());
+      for (var query : queries)
+         for (var binding : scoped.scan().relations(query).values()) {
             var relation = binding.relation();
-            if (binding.columns() == null && !binding.derived() && !(relation.schema() == null && ctes.contains(relation.table().key()))
-                  && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table())) return true;
+            if (judged(binding, ctes) && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table())) return true;
          }
-         for (int i = 1; i < tokens.size(); i++) {
-            var token = tokens.get(i);
-            if (token.scope() != scope || !token.identifier() || i + 1 < tokens.size() && (tokens.get(i + 1).is("(") || tokens.get(i + 1).is("."))) continue;
-            // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
-            if (i < 2 || !tokens.get(i - 1).is(".") || !tokens.get(i - 2).identifier() || i > 2 && tokens.get(i - 3).is(".")) continue;
-            Binding owner = bindings.get(tokens.get(i - 2).name().key());
-            // `schema.table` of a FROM list is not a column.
-            if (owner != null && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) owner = null;
-            if (owner != null && owner.columns() == null && !owner.derived()
-                  && !(owner.relation().schema() == null && ctes.contains(owner.relation().table().key()))
-                  && missing(known.apply(new Target(owner.relation(), null, "", null)), token.name())) return true;
-         }
+      // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
+      for (int i = 2; i < tokens.size(); i++) {
+         var token = tokens.get(i);
+         if (!token.identifier() || !tokens.get(i - 1).is(".") || !tokens.get(i - 2).identifier() || i > 2 && tokens.get(i - 3).is(".")
+               || i + 1 < tokens.size() && (tokens.get(i + 1).is("(") || tokens.get(i + 1).is("."))) continue;
+         // Calls, windows and other parentheses belong to the query around them.
+         var query = token.scope();
+         while (query != null && !queries.contains(query)) query = query.parent();
+         if (query == null) continue;
+         Binding owner = scoped.scan().relations(query).get(tokens.get(i - 2).name().key());
+         if (owner == null || !judged(owner, ctes) || !token.quoted() && SYSTEM_COLUMNS.contains(token.keyword())) continue;
+         // `schema.table` of a FROM list is not a column.
+         if (token.scope() == query && token.end() <= owner.relationEnd() && i > 2 && RELATION.contains(tokens.get(i - 3).keyword())) continue;
+         if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name())) return true;
       }
       return false;
+   }
+
+   /** Words the relation parser reads as a table, and columns every table has although no metadata lists them. */
+   private static final Set<String> NOT_TABLES = Set.of("ONLY", "LATERAL", "UNNEST", "VALUES", "TABLE", "DUAL"),
+      SYSTEM_COLUMNS = Set.of("CTID", "XMIN", "XMAX", "CMIN", "CMAX", "TABLEOID", "OID", "ROWID", "_ROWID_", "ORA_ROWSCN");
+
+   /** Whether loaded metadata can say that this relation or a column of it does not exist. */
+   private static boolean judged(Binding binding, List<String> ctes) {
+      var relation = binding.relation();
+      if (binding.columns() != null || binding.derived()) return false;
+      if (relation.schema() != null) return true;
+      String name = relation.table().text().toUpperCase(Locale.ROOT);
+      // System tables are found without being in the current schema.
+      return !ctes.contains(relation.table().key()) && !name.startsWith("PG_") && !name.startsWith("SQLITE_")
+         && (relation.table().quoted() || !NOT_TABLES.contains(name));
    }
 
    private static boolean missing(MetadataSuggestions.Result known, Name name) {
