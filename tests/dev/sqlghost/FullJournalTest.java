@@ -50,6 +50,7 @@ public final class FullJournalTest {
          Files.deleteIfExists(directory);
       }
       forgottenAfterEviction();
+      newestValues();
       System.out.println("FullJournalTest passed");
    }
 
@@ -77,6 +78,24 @@ public final class FullJournalTest {
          Files.deleteIfExists(path);
          Files.deleteIfExists(directory);
       }
+   }
+
+   /** 100 values of one column, one a day: a restart and a rebuild keep the same newest ones as learning them live. */
+   private static void newestValues() {
+      long day = java.util.concurrent.TimeUnit.DAYS.toMillis(1), now = 1000 * day;
+      var rows = new java.util.ArrayList<PredictionHistoryFile.Entry>();
+      for (int i = 0; i < 100; i++)
+         rows.add(new PredictionHistoryFile.Entry("c", "sqlite", PredictionHistoryFile.LITERAL_ID + i, "SELECT a FROM t WHERE b = 'v" + i + "'",
+            now - (100 - i) * day, RUN, "", "s"));
+      var site = LiteralValues.extract(rows.getFirst().sql()).getFirst().site();
+      HistoryIndex live = new HistoryIndex(), loaded = new HistoryIndex(), rebuilt = new HistoryIndex();
+      for (var row : rows) live.observe(row, false);
+      loaded.replay(rows, java.util.Set.of());
+      rebuilt.replaceConnection("c", rows, java.util.Set.of());
+      var expected = live.values("c", "sqlite", "", "s", site, now).stream().map(HistoryIndex.Value::spelling).toList();
+      check(expected.size() == 64 && expected.getFirst().contains("v99"), "live: " + expected);
+      for (var index : List.of(loaded, rebuilt))
+         check(index.values("c", "sqlite", "", "s", site, now).stream().map(HistoryIndex.Value::spelling).toList().equals(expected), "the newest values are kept");
    }
 
    private static String latest(HistoryIndex index) {

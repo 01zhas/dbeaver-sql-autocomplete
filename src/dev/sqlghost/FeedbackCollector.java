@@ -65,8 +65,7 @@ final class FeedbackCollector implements AutoCloseable {
          file = new PredictionHistoryFile(path);
          try {
             var entries = file.read();
-            // Newest first: the habits of the last days are readable at once, and what the index's ceilings leave out is the oldest.
-            for (var entry : entries.reversed()) history.observe(entry, false);
+            history.replay(entries, Set.of());
             for (var entry : entries) {
                // A row without a recorded schema cannot place its unqualified tables.
                if (entry.schema() != null) joins(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.sql(), entry.type());

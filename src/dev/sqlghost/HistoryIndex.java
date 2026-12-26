@@ -401,8 +401,7 @@ final class HistoryIndex {
 
    void replaceConnection(String connection, List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
       var replacement = new HistoryIndex(this);
-      // Newest first: what the ceilings leave out is then the oldest.
-      for (var entry : entries.reversed()) replacement.observe(entry, sessionIds.contains(entry.id()));
+      replacement.replay(entries, sessionIds);
       var index = replacement.connections.get(connection);
       if (index == null) connections.remove(connection);
       else connections.put(connection, index);
@@ -500,6 +499,24 @@ final class HistoryIndex {
       observe(connection, dialect, null, null, observationId, sql, timestamp, type, false);
    }
 
+   /** Set while {@link #replay} runs, on the thread that writes the index. */
+   private List<Runnable> chronological;
+
+   /**
+    * Loads journal rows, given oldest first. They are read newest first, so what the ceilings leave out is the oldest.
+    * Literal values are counted oldest first afterwards: the weakest of a site is found by decaying to the row at hand,
+    * which cannot tell how old a value is when newer ones are already there.
+    */
+   void replay(List<PredictionHistoryFile.Entry> entries, java.util.Set<String> sessionIds) {
+      chronological = new ArrayList<>();
+      try {
+         for (var entry : entries.reversed()) observe(entry, sessionIds.contains(entry.id()));
+         chronological.reversed().forEach(Runnable::run);
+      } finally {
+         chronological = null;
+      }
+   }
+
    void observe(PredictionHistoryFile.Entry entry, boolean sessionObservation) {
       // Structure is always learned from the sanitized text; literal values only from rows that retained them.
       observe(entry.connection(), entry.dialect(), entry.catalog(), entry.schema(), entry.id(),
@@ -534,7 +551,15 @@ final class HistoryIndex {
          if (increment <= 0) return;
          index.observed.put(observationId, type.weight);
          index.revision++;
-         if (valueSql != null) recordValues(index, dialect, catalog, schema, valueSql, increment, timestamp, sessionObservation);
+         if (valueSql != null && chronological == null)
+            recordValues(index, dialect, catalog, schema, valueSql, increment, timestamp, sessionObservation);
+         else if (valueSql != null) {
+            for (var observed : LiteralValues.extract(valueSql))
+               if (index.values.size() < MAX_VALUE_SITES) index.values.putIfAbsent(new ValueKey(dialect, catalog, schema, observed.site()), Map.of());
+            chronological.add(() -> {
+               synchronized (index) { recordValues(index, dialect, catalog, schema, valueSql, increment, timestamp, sessionObservation); }
+            });
+         }
          try {
             var once = new Once(increment, timestamp, previous == 0, sessionObservation, rebuilding);
             exactTokens = shared(index, exactTokens);
