@@ -73,10 +73,10 @@ public final class UndeclaredSourcesTest {
             "SELECT p.id FROM couriers p, shop.old_table o", "SELECT p.id + p.old FROM couriers p",
             "SELECT id FROM couriers p WHERE id <> p.old", "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
             "SELECT q.any FROM parcels q WHERE EXISTS (SELECT 1 FROM couriers p WHERE lower(p.old) = 'x')"))
-         check(SqlCompletionContext.namesGone(sql, "starrocks", loaded), "Gone: " + sql);
+         check(SqlCompletionContext.namesGone(sql, "starrocks", false, loaded), "Gone: " + sql);
       for (String sql : List.of("SELECT p.\"ID\" FROM couriers p", "SELECT id FROM shop.old_table", "SELECT p.old FROM couriers p"))
-         check(SqlCompletionContext.namesGone(sql, "postgresql", loaded), "Gone on PostgreSQL: " + sql);
-      check(!SqlCompletionContext.namesGone("SELECT o.id FROM old_table o", "postgresql", target -> target.tableSearch() ? loaded.apply(target)
+         check(SqlCompletionContext.namesGone(sql, "postgresql", false, loaded), "Gone on PostgreSQL: " + sql);
+      check(!SqlCompletionContext.namesGone("SELECT o.id FROM old_table o", "postgresql", false, target -> target.tableSearch() ? loaded.apply(target)
          : new MetadataSuggestions.Result(List.of(), List.of(), null, true)), "The table can stand in another schema of the search path");
       for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
             "SELECT EXTRACT(YEAR FROM created_at) FROM couriers", "SELECT TRIM(BOTH FROM name) FROM couriers",
@@ -101,18 +101,20 @@ public final class UndeclaredSourcesTest {
             "SELECT p.ctid, count(p.id) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.name) FROM couriers p",
             "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))
          for (String dialect : List.of("starrocks", "postgresql"))
-            check(!SqlCompletionContext.namesGone(sql, dialect, loaded), dialect + ", still valid or unknown: " + sql);
+            check(!SqlCompletionContext.namesGone(sql, dialect, false, loaded), dialect + ", still valid or unknown: " + sql);
       java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> odd =
          target -> new MetadataSuggestions.Result(List.of(), List.of("\"a\"\"b\"", "`c``d`"), null, true);
-      check(!SqlCompletionContext.namesGone("SELECT p.\"a\"\"b\", p.`c``d` FROM couriers p", "postgresql", odd), "A quote inside a name");
-      check(SqlCompletionContext.namesGone("SELECT p.\"ab\" FROM couriers p", "postgresql", odd), "Another name without it");
+      check(!SqlCompletionContext.namesGone("SELECT p.\"a\"\"b\", p.`c``d` FROM couriers p", "postgresql", false, odd), "A quote inside a name");
+      check(SqlCompletionContext.namesGone("SELECT p.\"ab\" FROM couriers p", "postgresql", false, odd), "Another name without it");
       java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> upper =
          target -> new MetadataSuggestions.Result(List.of(), target.tableSearch() ? List.of("couriers") : List.of("\"ID\"", "Name"), null, true);
-      check(SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "postgresql", upper), "PostgreSQL reads id, not \"ID\"");
-      check(!SqlCompletionContext.namesGone("SELECT p.\"ID\", p.NAME, p.\"Name\" FROM couriers p", "postgresql", upper), "Names that are listed");
-      check(!SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "starrocks", upper), "Case does not matter elsewhere");
-      check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", "mysql", loaded), "MySQL and StarRocks ignore the case of a quoted column");
-      check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", "mysql",
+      check(SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "postgresql", false, upper), "PostgreSQL reads id, not \"ID\"");
+      check(!SqlCompletionContext.namesGone("SELECT p.\"ID\", p.NAME, p.\"Name\" FROM couriers p", "postgresql", false, upper), "Names that are listed");
+      check(!SqlCompletionContext.namesGone("SELECT p.id FROM couriers p", "starrocks", false, upper), "Case does not matter elsewhere");
+      check(SqlCompletionContext.namesGone("SELECT id FROM Couriers", "mysql", true, loaded)
+         && !SqlCompletionContext.namesGone("SELECT ID FROM couriers p WHERE p.ID = 1", "mysql", true, loaded), "Tables by case, columns not");
+      check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", "mysql", false, loaded), "MySQL and StarRocks ignore the case of a quoted column");
+      check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", "mysql", false,
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");
    }
 
@@ -124,8 +126,8 @@ public final class UndeclaredSourcesTest {
       java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> permanent = target ->
          new MetadataSuggestions.Result(List.of(), target.tableSearch() ? List.of("couriers") : List.of("id"), null, true);
       String learned = "SELECT p.temp_only FROM couriers p";
-      check(SqlCompletionContext.namesGone(learned, "postgresql", permanent), "Not a column of the permanent table");
-      check(!SqlCompletionContext.namesGone(learned, "mysql",
+      check(SqlCompletionContext.namesGone(learned, "postgresql", false, permanent), "Not a column of the permanent table");
+      check(!SqlCompletionContext.namesGone(learned, "mysql", false,
          target -> MetadataSuggestions.withTemporary(temp, session, target, null, permanent.apply(target))), "A column of the temporary table");
    }
 

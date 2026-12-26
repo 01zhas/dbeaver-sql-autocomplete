@@ -312,12 +312,12 @@ final class SqlCompletionContext {
 
    /**
     * Whether a learned statement names a table or qualified column that {@code known}, the metadata already in memory, proves to be
-    * gone. What was not loaded yet proves nothing. 
+    * gone. What was not loaded yet proves nothing. {@code exactTables}: the server tells {@code Orders} from {@code orders}.
     */
-   static boolean namesGone(String sql, String dialect, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
+   static boolean namesGone(String sql, String dialect, boolean exactTables, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
       String database = java.util.Objects.toString(dialect, "").toLowerCase(Locale.ROOT);
       boolean exactQuotes = database.contains("postgres"); // tells "ID" from id
-      // Elsewhere a bare table may come from another schema of the search path or from a synonym; the lookup knows one schema.
+      // On other databases a bare table may come from another schema of the search path or from a synonym.
       boolean oneSchema = java.util.stream.Stream.of("mysql", "mariadb", "starrocks", "doris").anyMatch(database::contains);
       var scoped = scopedTokens(sql, sql.length());
       var tokens = scoped.tokens();
@@ -339,7 +339,7 @@ final class SqlCompletionContext {
             declared.add(binding.relationEnd());
             // A table search knows the current catalog only.
             if (relation.catalog() == null && (oneSchema || relation.schema() != null) && read.contains(binding.relationEnd()) && judged(binding, ctes)
-                  && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes)) return true;
+                  && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes, exactTables)) return true;
          }
       // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
       for (int i = 2; i < tokens.size(); i++) {
@@ -357,7 +357,7 @@ final class SqlCompletionContext {
                || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword())) continue;
          var columns = known.apply(new Target(owner.relation(), null, "", null));
          // No columns at all: the table itself was not found.
-         if (!columns.names().isEmpty() && missing(columns, token.name(), exactQuotes)) return true;
+         if (!columns.names().isEmpty() && missing(columns, token.name(), exactQuotes, false)) return true;
       }
       return false;
    }
@@ -415,13 +415,14 @@ final class SqlCompletionContext {
          && (relation.table().quoted() || !NOT_TABLES.contains(name));
    }
 
-   private static boolean missing(MetadataSuggestions.Result known, Name name, boolean exactQuotes) {
+   private static boolean missing(MetadataSuggestions.Result known, Name name, boolean exactQuotes, boolean exactCase) {
       if (!known.complete()) return false;
       String text = exactQuotes && !name.quoted() ? name.text().toLowerCase(Locale.ROOT) : name.text();
       return known.names().stream().map(found -> new Token(found, 0, null, true, openQuote(found) != 0).name()).noneMatch(found ->
          // A name listed without quotes may be spelled as the user wrote it (a temporary table).
          exactQuotes && found.quoted() ? found.text().equals(text)
-            : exactQuotes ? found.text().equals(text) || found.text().toLowerCase(Locale.ROOT).equals(text) : found.text().equalsIgnoreCase(text));
+            : exactQuotes ? found.text().equals(text) || found.text().toLowerCase(Locale.ROOT).equals(text)
+               : exactCase ? found.text().equals(text) : found.text().equalsIgnoreCase(text));
    }
 
    private static String spelled(Name name) {

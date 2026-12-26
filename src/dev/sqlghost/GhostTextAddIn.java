@@ -694,7 +694,10 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (learned.isEmpty()) return learned;
       var session = editor.getExecutionContext();
       var scope = MetadataSuggestions.scope(context.connection(), session);
-      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(), context.dialect(),
+      // DBeaver reads lower_case_table_names of the server into its MySQL dialect.
+      boolean exactTables = context.dialect() != null && context.dialect().toLowerCase(java.util.Locale.ROOT).matches(".*(mysql|mariadb).*")
+         && !editor.getSQLDialect().useCaseInsensitiveNameLookup();
+      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(), context.dialect(), exactTables,
          target -> HistoryCapture.METADATA.cached(scope, session, target))).toList();
    }
 
