@@ -1,5 +1,6 @@
-# Current checkpoint (2026-12-07)
+# Current checkpoint (2026-12-26)
 
+- 2026-12-26 learned-history cost and habits (refs #234): one-pass statement scan, newest-first load, rebuild once per 500 displaced rows, line history 5000 entries, habits at `SELECT |` and `SELECT p.`, fastutil removed. Fast tests, JUnit, Python and editor tiers passed locally; Windows and StarRocks not checked.
 - 2026-12-17 cache latency follow-up (refs #214). Build 4.0.1.v202612170928. STANDARD passed. Installed CE 26.2.4 on Linux with SQLite restored saved hints before remote validation after restart. Windows field verification remains open. See DIAGNOSTICS-WINDOWS.md for slowMs.
 - 2026-12-17 lookup persistence (#214 follow-up). Closing a context keeps shared and disk hints. Preload on editor and context open. MetadataEngineTest passed on 4.0.1.v202612170901. Both standalone and Platypus P2 installed on disposable CE 26.2.4. Windows field verification pending.
 - Branches: `main` (stable), `develop` (renamed from `dev/3.0.0` on 2026-12-05), `gh-pages`; temporary issue branches only (AGENTS.md "Branches"). Verify with `git rev-parse HEAD` and `git ls-remote origin refs/heads/develop`.

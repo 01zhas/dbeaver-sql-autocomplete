@@ -635,9 +635,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
 
             public List<CompletionChoices.Choice> opening() {
-               return withSnippets(PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
+               var opening = PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
                   editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(request.lineScope()),
-                  context.dialect()), request);
+                  context.dialect());
+               if (opening != null && statement != null && context.endsLine() && PredictionPipeline.selectOpening(request.analysis()))
+                  opening = PredictionPipeline.withHabits(opening, request.analysis(), request.requested(),
+                     knowledge.recentContinuations(request.lineScope(), statement.historyPrefix()));
+               return withSnippets(opening, request);
             }
          });
       in.owned = route.owned();

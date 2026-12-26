@@ -13,7 +13,8 @@ import java.util.Base64;
 import java.util.List;
 
 final class HistoryFile {
-   private static final int MAX_FILE_SIZE = 2000000;
+   /** Room for every entry {@link SqlHistory} keeps, at its longest. */
+   private static final int MAX_FILE_SIZE = 8000000;
    private final Path path;
 
    HistoryFile(Path var1) {
@@ -21,7 +22,7 @@ final class HistoryFile {
    }
 
    List<SqlHistory.Learned> read() throws IOException {
-      if (Files.isRegularFile(this.path) && Files.size(this.path) <= 2000000L) {
+      if (Files.isRegularFile(this.path) && Files.size(this.path) <= MAX_FILE_SIZE) {
          ArrayList var1 = new ArrayList();
 
          for (String var3 : Files.readAllLines(this.path)) {

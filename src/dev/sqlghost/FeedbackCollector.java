@@ -289,7 +289,15 @@ final class FeedbackCollector implements AutoCloseable {
    synchronized Stats stats() { return new Stats(worker.getQueue().size(), rejected); }
 
    Future<?> barrier() { return worker.submit(this::publishEvictions); }
-   Future<?> flush() { return worker.submit(this::save); }
+
+   /** Settles everything at once: also the displaced rows that normally wait for {@link #EVICTIONS}. */
+   Future<?> flush() {
+      return worker.submit(() -> {
+         rebuild.addAll(evictions.keySet());
+         save();
+      });
+   }
+
    boolean awaitClosed(long timeout, TimeUnit unit) throws InterruptedException { return worker.awaitTermination(timeout, unit); }
 
    @Override public synchronized void close() {

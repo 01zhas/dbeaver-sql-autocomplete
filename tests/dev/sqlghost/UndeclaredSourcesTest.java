@@ -22,8 +22,39 @@ public final class UndeclaredSourcesTest {
       for (String sql : List.of("SELECT ", "SELECT id we", "SELECT x.we", "SELECT * we", "SELECT we FROM other", "UPDATE we"))
          check(SqlCompletionContext.undeclaredSources(sql, sql.indexOf(" FROM") < 0 ? sql.length() : sql.indexOf(" FROM"),
             executed) == null, "No sources: " + sql);
+      // `p` was the alias of couriers in an executed query, so its columns are known before the FROM is written.
+      for (String sql : List.of("SELECT p.", "SELECT p.na", "SELECT count(*), sum(p.na",
+            "WITH c AS (SELECT p.", "SELECT rank() OVER (PARTITION BY p.na")) {
+         var named = SqlCompletionContext.undeclaredSources(sql, sql.length(), executed);
+         check(named != null && named.sources().stream().map(s -> s.relation().table().text()).toList().equals(List.of("couriers"))
+            && named.prefix().equals(sql.endsWith(".") ? "" : "na"), "Columns behind a learned alias: " + sql);
+      }
+      for (String sql : List.of("SELECT id p.", "SELECT p.id FROM t WHERE p.", "UPDATE p.", "SELECT 1."))
+         check(SqlCompletionContext.undeclaredQualifier(sql, sql.length()) == null, "Not a select-list qualifier: " + sql);
       check(SqlCompletionContext.undeclaredSources("SELECT we", 9, List.of()) == null, "Nothing executed, nothing offered");
+      habits();
       System.out.println("UndeclaredSourcesTest passed");
+   }
+
+   /** {@code SELECT |} offered only {@code * FROM} and hid the queries this user runs. */
+   private static void habits() {
+      var star = List.of(new CompletionChoices.Choice("* FROM ", "* FROM", null, false));
+      var at = SqlCompletionContext.analyzeStatement("SELECT ", 7, true);
+      var columns = new SqlHistory();
+      columns.remember("c", "SELECT p.id, p.name FROM shop.couriers p");
+      var run = columns.recentContinuations("c", "SELECT ");
+      check(run.size() == 1, "The executed query continues SELECT: " + run);
+      check(PredictionPipeline.withHabits(star, at, true, List.of()) == star, "Nothing executed: * FROM");
+      check(PredictionPipeline.withHabits(star, at, false, run) == null, "Typing is left to the learned statement");
+      var rows = PredictionPipeline.withHabits(star, at, true, run);
+      check(rows.size() == 2 && rows.getFirst().suffix().startsWith("p.id") && rows.getLast().suffix().startsWith("*"),
+         "The habit leads the list, * FROM stays in it: " + rows);
+      columns.remember("c", "SELECT * FROM shop.parcels");
+      run = columns.recentContinuations("c", "SELECT ");
+      check(PredictionPipeline.withHabits(star, at, false, run) == star, "SELECT * is a habit too");
+      check(PredictionPipeline.withHabits(star, at, true, run).getFirst() == star.getFirst(), "and then leads the list");
+      var other = SqlCompletionContext.analyzeStatement("SEL", 3, true);
+      check(PredictionPipeline.withHabits(star, other, false, run) == star, "Other openings are left alone");
    }
 
    private static void check(boolean condition, String message) {

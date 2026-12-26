@@ -4,7 +4,8 @@ import java.util.Random;
 
 /**
  * The learned-history index must stay small: 800 long, varied statements (about 60 words each, almost no repeats, the
- * worst case for a count index) were 590 MB before the compact rows and the hashed statement prefixes (#247), 97 MB after.
+ * worst case for a count index) were 590 MB before the compact rows and the hashed statement prefixes (#247), 97 MB after,
+ * and 51 MB once a statement was kept in one scope only.
  * The limit is generous so a collector's mood does not fail it, and far below the old size.
  */
 public final class HistoryMemoryTest {
@@ -34,7 +35,7 @@ public final class HistoryMemoryTest {
       }
       double megabytes = (used() - before) / 1048576.0;
       System.out.printf(java.util.Locale.ROOT, "800 varied statements keep %.0f MB of index (%s)%n", megabytes, index.stats());
-      if (megabytes > 200) throw new AssertionError("The history index grew to " + megabytes + " MB for 800 statements");
+      if (megabytes > 100) throw new AssertionError("The history index grew to " + megabytes + " MB for 800 statements");
       System.out.println("HistoryMemoryTest passed");
    }
 }

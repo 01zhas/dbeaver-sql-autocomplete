@@ -26,6 +26,21 @@ public final class HabitRetentionTest {
       check(warm - cold > .35, "habits no longer lift the first-rank hit rate: " + cold + " -> " + warm);
       check(other > cold + .03 && other < warm, "the fallback must help a little and never beat the own habits: " + other);
       check(Math.abs(at(elsewhere, 0) - cold) < .03, "a cold start must not depend on where the history was learned");
+
+      // A working day: 60 other multi-line queries after each habit. Line history of 500 entries had forgotten them by then.
+      var others = new java.util.ArrayList<String>();
+      for (int i = 0; i < 60; i++) {
+         var sql = new StringBuilder("SELECT");
+         for (int k = 0; k < 8; k++) sql.append(k == 0 ? "\n  " : ",\n  ").append("t0.col_").append(i * 8 + k);
+         others.add(sql.append("\nFROM db.tbl_").append(i).append(" t0\nJOIN db.dim_").append(i).append(" t1 ON t0.id = t1.id\nWHERE t0.col_")
+            .append(i).append(" > 10").toString());
+      }
+      var fresh = own.stream().filter(row -> row.state() == 1 && !row.id().startsWith("probe")).toList();
+      var evening = EvalHarness.replayAfter(dev, others, 1);
+      double before = EvalMetrics.R5.of(fresh), after = EvalMetrics.R5.of(evening);
+      System.out.printf(java.util.Locale.ROOT, "r@5 right after the query %.3f, after 60 other queries %.3f%n", before, after);
+      check(before > .95, "a query run once is no longer found again: " + before);
+      check(before - after < .02, "a day of other queries must not erase a habit: " + before + " -> " + after);
       System.out.println("HabitRetentionTest passed");
    }
 

@@ -311,35 +311,67 @@ final class SqlCompletionContext {
    }
 
    private static final int UNDECLARED_STATEMENTS = 16, UNDECLARED_RELATIONS = 4;
-   private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", ",", "(", "+", "-", "/", "*", "=", "<", ">");
+   private static final Set<String> NAME_AFTER = Set.of("SELECT", "DISTINCT", "ALL", "BY", ",", "(", "+", "-", "/", "*", "=", "<", ">");
+
+   private static int wordStart(String sql, int end) {
+      while (end > 0 && Character.isUnicodeIdentifierPart(sql.charAt(end - 1))) end--;
+      return end;
+   }
+
+   /** {@code p} at {@code SELECT p.|} or {@code SELECT p.ca|} while the statement has no FROM yet; otherwise null. */
+   static String undeclaredQualifier(String sql, int cursor) {
+      if (cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
+      int dot = wordStart(sql, cursor) - 1;
+      if (dot < 1 || sql.charAt(dot) != '.') return null;
+      int start = wordStart(sql, dot);
+      return start < dot && Character.isLetter(sql.charAt(start)) && undeclaredName(sql, cursor, start) ? sql.substring(start, dot) : null;
+   }
+
+   /** Whether a name written from {@code start} stands in a select list whose query has no relation yet. */
+   private static boolean undeclaredName(String sql, int cursor, int start) {
+      var scoped = scopedTokens(sql, cursor);
+      var tokens = scoped.tokens();
+      int previous = -1;
+      for (int i = 0; i < tokens.size() && tokens.get(i).end() <= start; i++) previous = i;
+      if (previous < 0 || !NAME_AFTER.contains(tokens.get(previous).text().toUpperCase(Locale.ROOT))) return false;
+      // `SELECT * |` is complete; elsewhere `*` multiplies.
+      if (tokens.get(previous).is("*") && previous > 0
+            && NAME_AFTER.contains(tokens.get(previous - 1).text().toUpperCase(Locale.ROOT))) return false;
+      // The query around the caret: call and window parentheses lead out to it, a common table expression is its own.
+      for (var scope = scoped.atCursor(); scope != null; scope = scope.parent()) {
+         var level = scope;
+         var query = tokens.stream().filter(t -> t.scope() == level).toList();
+         if (query.stream().anyMatch(t -> t.is("SELECT")))
+            return query.stream().noneMatch(t -> t.is("FROM") || t.is("JOIN") || t.is("UNION") || t.is("UPDATE") || t.is("INSERT"));
+      }
+      return false;
+   }
 
    /**
     * #152: a select list typed before any FROM. The relations of recently executed queries, newest first, so their
-    * verified columns can be listed. Null qualifier: no alias exists yet, so names are inserted bare.
+    * verified columns can be listed; after {@code p.} only of the relations those queries called {@code p}. Null source
+    * qualifier: no alias exists yet, so names are inserted bare.
     */
    static Sources undeclaredSources(String sql, int cursor, List<HistoryIndex.HistoryRecord> executed) {
       if (executed.isEmpty() || cursor < 0 || cursor > sql.length() || sql.length() > 2 * WINDOW) return null;
       var analysis = analyzeStatement(sql, cursor, true);
       if (analysis == null || analysis.target() != null) return null;
-      int start = cursor;
-      while (start > 0 && Character.isUnicodeIdentifierPart(sql.charAt(start - 1))) start--;
-      // Only for a typed word: at an empty slot every column would bury what history knows.
-      if (start == cursor || !Character.isLetter(sql.charAt(start))) return null;
-      var tokens = scopedTokens(sql, cursor).tokens();
-      if (tokens.isEmpty() || !tokens.getFirst().is("SELECT") || tokens.stream().anyMatch(t -> t.is("FROM") || t.is("JOIN"))) return null;
-      int previous = -1;
-      for (int i = 0; i < tokens.size() && tokens.get(i).end() <= start; i++) previous = i;
-      if (previous < 0 || !NAME_AFTER.contains(tokens.get(previous).text().toUpperCase(Locale.ROOT))) return null;
-      // `SELECT * |` is complete; elsewhere `*` multiplies.
-      if (tokens.get(previous).is("*") && previous > 0 && NAME_AFTER.contains(tokens.get(previous - 1).text().toUpperCase(Locale.ROOT))) return null;
+      int start = wordStart(sql, cursor);
+      // Only for a typed word or a qualifier: at an empty slot every column would bury what history knows.
+      String qualifier = undeclaredQualifier(sql, cursor);
+      if (qualifier == null && (start == cursor || !Character.isLetter(sql.charAt(start)) || !undeclaredName(sql, cursor, start))) return null;
       var found = new LinkedHashMap<String, Source>();
-      for (var record : executed.subList(0, Math.min(executed.size(), UNDECLARED_STATEMENTS))) {
-         if (record.spelling() == null) continue;
+      int parsed = 0;
+      for (var record : executed) {
+         if (record.spelling() == null || qualifier != null && record.spelling().stream().noneMatch(qualifier::equalsIgnoreCase)) continue;
+         if (parsed++ == UNDECLARED_STATEMENTS) break;
          String text = String.join(" ", record.spelling());
          var scoped = scopedTokens(text, text.length());
          for (var scope : scoped.tokens().stream().map(Token::scope).distinct().toList())
-            for (var binding : scoped.scan().relations(scope).values()) {
+            for (var alias : scoped.scan().relations(scope).entrySet()) {
+               var binding = alias.getValue();
                var relation = binding.relation();
+               if (qualifier != null && !alias.getKey().equalsIgnoreCase(qualifier)) continue;
                if (binding.columns() != null || found.size() >= UNDECLARED_RELATIONS) continue;
                found.putIfAbsent(java.util.stream.Stream.of(relation.catalog(), relation.schema(), relation.table())
                   .filter(java.util.Objects::nonNull).map(Name::key).collect(java.util.stream.Collectors.joining(".")),
@@ -1629,7 +1661,8 @@ final class SqlCompletionContext {
          String var1 = this.text;
          if (this.quoted) {
             char var2 = this.text.charAt(0) == '[' ? 93 : this.text.charAt(0);
-            var1 = this.text.substring(1, this.text.length() - 1).replace("" + var2 + var2, var2 + "");
+            // A name still being typed has no closing quote yet.
+            var1 = this.text.substring(1, this.text.length() - (open(this.text) ? 0 : 1)).replace("" + var2 + var2, var2 + "");
          }
 
          return new SqlCompletionContext.Name(var1, this.quoted);
