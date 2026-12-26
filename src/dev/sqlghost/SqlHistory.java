@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 
 final class SqlHistory {
    static final int MAX_LINE_LENGTH = 512;
-   private static final int MAX_ENTRIES = 500;
+   /** A multi-line query leaves about 17 entries, so 500 forgot a habit after some 30 other queries, within the same day. */
+   static final int MAX_ENTRIES = 5000;
    private static final int MIN_PREFIX_LENGTH = 3;
    private static final int MAX_STATEMENT_LENGTH = 262144;
    private static final int HISTORY_OVERLAP = 128;
@@ -42,20 +43,18 @@ final class SqlHistory {
    private long aliasCacheRevision = -1;
    private final LinkedHashMap<AliasKey, List<String>> aliasCache = new LinkedHashMap<>(16, 0.75f, true);
 
-   private long wordsRevision = -1;
    private final java.util.Map<String, Set<String>> words = new java.util.HashMap<>();
 
-   /** Lower-case words of this connection's executed statements and accepted names; rebuilt only after history changes. */
+   /**
+    * Lower-case words of this connection's executed statements and accepted names. Read on the UI thread, so later lines
+    * are added to the set; a word whose line was displaced stays familiar until the connection is cleared.
+    */
    synchronized Set<String> usedWords(String connection) {
-      if (wordsRevision != revision) {
-         words.clear();
-         wordsRevision = revision;
-      }
-      return words.computeIfAbsent(connection, id -> {
-         var text = new StringBuilder();
-         for (Learned entry : entries.values()) if (entry.connection().equals(id)) text.append(entry.line()).append('\n');
-         return java.util.Collections.unmodifiableSet(Familiarity.words(text));
-      });
+      return java.util.Collections.unmodifiableSet(words.computeIfAbsent(connection, id -> {
+         Set<String> result = java.util.concurrent.ConcurrentHashMap.newKeySet();
+         for (Learned entry : entries.values()) if (entry.connection().equals(id)) result.addAll(Familiarity.words(entry.line()));
+         return result;
+      }));
    }
 
    /**
@@ -69,6 +68,7 @@ final class SqlHistory {
 
    /** Removes every scope of the connection. */
    synchronized void clear(String connection) {
+      words.clear(); // also words whose rows were displaced before
       if (entries.keySet().removeIf(key -> key.connection().equals(connection) || key.connection().startsWith(connection + "\0"))) {
          revision++;
          rebuildStatementCounts();
@@ -208,12 +208,14 @@ final class SqlHistory {
                   var2x.persistable() || var3x.persistable()
                )
             );
-         if (this.entries.size() > 500) {
+         if (this.entries.size() > MAX_ENTRIES) {
             Iterator var7 = this.entries.keySet().iterator();
             var7.next();
             var7.remove();
          }
 
+         Set<String> known = words.get(var1);
+         if (known != null) known.addAll(Familiarity.words(var2));
          this.revision++;
       }
    }
@@ -517,7 +519,7 @@ final class SqlHistory {
       if (cached != null) return cached;
       java.util.Map<String, Integer> scores = new java.util.LinkedHashMap<>();
       for (Learned item : entries.reversed().values()) {
-         if (!connection.equals(item.connection())) continue;
+         if (!connection.equals(item.connection()) || !item.line().startsWith("FROM " + relation + " ")) continue;
          for (AliasSuggestions.Binding binding : AliasSuggestions.bindings(item.line())) {
             String aliasOnlyEntry = "FROM " + binding.relation() + " " + binding.alias();
             if (binding.relation().equals(relation) && item.line().equals(aliasOnlyEntry)

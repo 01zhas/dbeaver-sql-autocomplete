@@ -635,9 +635,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             }
 
             public List<CompletionChoices.Choice> opening() {
-               return withSnippets(PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
+               var opening = PredictionPipeline.opening(request.analysis(), context.prefix(), request.requested(),
                   editor.getSQLDialect().getCompletionStatementKeywords(), knowledge.statementStarts(request.lineScope()),
-                  context.dialect()), request);
+                  context.dialect());
+               if (opening != null && statement != null && context.endsLine() && PredictionPipeline.selectOpening(request.analysis()))
+                  opening = PredictionPipeline.withHabits(opening, request.analysis(), request.requested(),
+                     current(context, knowledge.recentContinuations(request.lineScope(), statement.historyPrefix())));
+               return withSnippets(opening, request);
             }
          });
       in.owned = route.owned();
@@ -683,6 +687,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             publish(resolved, in, route.list(), true);
          }
       }
+   }
+
+   /** Learned lines without those whose table or column the metadata in memory proves to be gone. */
+   private List<SqlHistory.Suggestion> current(Context context, List<SqlHistory.Suggestion> learned) {
+      if (learned.isEmpty()) return learned;
+      var session = editor.getExecutionContext();
+      var scope = MetadataSuggestions.scope(context.connection(), session);
+      // DBeaver reads lower_case_table_names of the server into its MySQL dialect.
+      boolean exactTables = context.dialect() != null && context.dialect().toLowerCase(java.util.Locale.ROOT).matches(".*(mysql|mariadb).*")
+         && !editor.getSQLDialect().useCaseInsensitiveNameLookup();
+      return learned.stream().filter(line -> !SqlCompletionContext.namesGone(line.line(), context.dialect(), exactTables,
+         target -> HistoryCapture.METADATA.cached(scope, session, target))).toList();
    }
 
    private static KnowledgeEngine.Scope lineScope(Context context) {
@@ -731,7 +747,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       // Learned line continuations: only at the end of a line.
       List<SqlHistory.Suggestion> continuations = !list || !context.endsLine() || site == null && target == null
             || !predicateAliases.isEmpty() ? List.of()
-         : knowledge.recentContinuations(scope, statement.historyPrefix());
+         : current(context, knowledge.recentContinuations(scope, statement.historyPrefix()));
       if (target == null || !target.tableSearch()) in.continuations = continuations;
       String learnedToken = continuations.isEmpty() ? null : SqlHistory.firstToken(continuations.getFirst().suffix());
 

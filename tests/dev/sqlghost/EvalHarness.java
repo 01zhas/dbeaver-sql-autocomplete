@@ -138,6 +138,9 @@ public final class EvalHarness {
       var values = LiteralValues.suggestions(session.index, connection, ID, "", schema, sql, cursor, now);
       var opening = values.isEmpty() ? PredictionPipeline.opening(analysis, linePrefix, requested,
          DIALECT.getCompletionStatementKeywords(), knowledge.statementStarts(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema())), ID) : null;
+      if (PredictionPipeline.selectOpening(analysis)) opening = PredictionPipeline.withHabits(opening, analysis, requested,
+         knowledge.recentContinuations(new KnowledgeEngine.Scope(connection, ID, "", session.group.schema()),
+            SqlCompletionContext.historyPrefix(left, statement.completeStart())));
       boolean list = requested;
       if (!values.isEmpty()) {
          in.owned = values.stream().map(v -> new CompletionChoices.Choice(v.insertion(), v.value() + "  ·  Value", null, false)).toList();
@@ -154,7 +157,8 @@ public final class EvalHarness {
                || EditorPredictionEligibility.automaticNameList(false, false, true, resolved, left)
                || EditorPredictionEligibility.automaticSourceList(false, false, true, sources, left)
                || EditorPredictionEligibility.automaticEmptySlot(false, false, true, resolved, sources, left,
-                  SqlCompletionContext.projectionStart(sql, cursor));
+                  SqlCompletionContext.projectionStart(sql, cursor))
+               || SqlCompletionContext.undeclaredQualifier(sql, cursor) != null;
          }
          if (list) {
             var resolved = SqlCompletionContext.analyzeStatement(sql, cursor, true);
@@ -376,6 +380,29 @@ public final class EvalHarness {
                      statement(session, variant, (String) step, "s" + number, state, rows);
                   }
                }
+            }
+         }
+      }
+      return rows;
+   }
+
+   /**
+    * A working day: every statement of a group is run {@code uses} times, then {@code others} statements about other tables
+    * on the same connection and schema, and only then each is asked again. What is lost against {@code others == 0} is
+    * forgotten, not unlearned.
+    */
+   static List<Row> replayAfter(List<Group> groups, List<String> others, int uses) throws Exception {
+      PredictionEngine.multiline = () -> true;
+      var rows = new ArrayList<Row>();
+      for (var group : groups) {
+         try (var session = new Session(group)) {
+            for (int use = 0; use < uses; use++)
+               for (var step : group.steps()) if (step instanceof String sql) session.execute(sql);
+            for (String sql : others) session.execute(sql);
+            int number = 0;
+            for (var step : group.steps()) {
+               number++;
+               if (step instanceof String sql) statement(session, Variant.PRODUCTION, sql, "s" + number, uses, rows);
             }
          }
       }

@@ -63,6 +63,28 @@ final class PredictionPipeline {
          commandStart ? statementStarts : java.util.Map.of(), dialect, "");
    }
 
+   /**
+    * {@code SELECT |}: the queries this user runs belong here too. {@code * FROM} leads, and is the ghost text, only while
+    * nothing else was executed or it is itself a habit; otherwise null hands typing over to the learned statements.
+    */
+   static List<CompletionChoices.Choice> withHabits(List<CompletionChoices.Choice> opening, SqlCompletionContext.Analysis analysis,
+         boolean explicit, List<SqlHistory.Suggestion> recent) {
+      if (opening == null || recent.isEmpty() || !selectOpening(analysis)) return opening;
+      boolean star = recent.stream().anyMatch(line -> line.suffix().startsWith("*"));
+      if (!explicit) return star ? opening : null;
+      var learned = recent.stream().filter(line -> !line.suffix().startsWith("*"))
+         .map(line -> new CompletionChoices.Choice(line.suffix(), "…" + line.suffix() + "  ·  History", line, false)).toList();
+      var rows = new java.util.ArrayList<>(star ? opening : learned);
+      rows.addAll(star ? learned : opening);
+      return rows;
+   }
+
+   /** The empty slot right after SELECT. */
+   static boolean selectOpening(SqlCompletionContext.Analysis analysis) {
+      return analysis != null && analysis.syntax() != null && analysis.syntax().slot() == SqlSyntax.Slot.SELECT_LIST
+         && analysis.syntax().prefix().isEmpty();
+   }
+
    /** The first rule choice when the production insertion validator accepts it (possibly shortened), else nothing. */
    static List<CompletionChoices.Choice> rule(String sql, int cursor, List<CompletionChoices.Choice> choices) {
       if (choices.isEmpty()) return List.of();

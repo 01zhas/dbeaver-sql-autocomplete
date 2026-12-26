@@ -31,6 +31,12 @@ public class ContextTest {
       // #143: an explicit list before any FROM asks for column sources and must get "none", not an exception.
       for (String sql : new String[] {"select cas", "select a, cas", "select ", "select 1 where "})
          if (SqlCompletionContext.listSources(sql, sql.length(), null) != null) throw new AssertionError("no relation yet: " + sql);
+      // A quoted name just opened, or not closed yet, is a name: it used to throw, which silenced every suggestion.
+      for (String sql : new String[] {"select \"", "select \"a\".\"", "select x.\"c\" from \"", "select * from t join `", "select * from ["}) {
+         PredictionEngine.context("c", "postgresql", "s", sql, sql.length(), "");
+         SqlCompletionContext.qualifiers(sql, sql.length());
+         SqlCompletionContext.normalizeAliases(sql, HistoryIndex.tokenize(sql));
+      }
       boundaryCases();
       // Relations already written are read in the background; the one being typed and CTE names are not.
       check(SqlCompletionContext.writtenRelations("select * from tbl_1 x where ", 4).stream().map(r -> r.table().text()).toList().equals(java.util.List.of("tbl_1")), "written relation");

@@ -43,7 +43,8 @@ final class SurfaceSelector {
       var statement = request.statement();
       return (analysis.target() != null && (!analysis.target().tableSearch() || state.automatic())
             || analysis.target() == null && state.automatic()
-               && SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null)
+               && (SqlCompletionContext.columnSources(statement.sql(), statement.cursor()) != null
+                  || SqlCompletionContext.undeclaredQualifier(statement.sql(), statement.cursor()) != null))
          && continuesList(state.continuation(), request.caret(), state.values());
    }
 
@@ -65,7 +66,9 @@ final class SurfaceSelector {
       return EditorPredictionEligibility.automaticNameList(false, false, typed, resolved, left)
          || EditorPredictionEligibility.automaticSourceList(false, false, typed, sources, left)
          || EditorPredictionEligibility.automaticEmptySlot(false, false, typed, resolved, sources, left,
-            SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()));
+            SqlCompletionContext.projectionStart(statement.sql(), statement.cursor()))
+         // `SELECT p.` before any FROM: the columns of what recent queries called p; without any the list does not open.
+         || typed && SqlCompletionContext.undeclaredQualifier(statement.sql(), statement.cursor()) != null;
    }
 
    /** The list as drawn: the signature of the surrounding call, which inserts nothing, then the ranked rows. */

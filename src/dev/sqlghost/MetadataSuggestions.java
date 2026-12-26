@@ -495,6 +495,13 @@ final class MetadataSuggestions implements AutoCloseable {
       return find(scope, null, target, null, null);
    }
 
+   /** As above, with the tables this session created, which hide permanent ones of the same name. */
+   Result cached(Scope scope, Object session, SqlCompletionContext.Target target) {
+      var plain = new SqlCompletionContext.Target(target.relation(), target.schema(), SqlCompletionContext.unquoted(target.prefix()), null);
+      return withTemporary(HistoryCapture.TEMP, session, plain, null, cached(scope, target), scope == null ? null : scope.schema(),
+         System.currentTimeMillis());
+   }
+
    private Result find(Scope scope, DBCExecutionContext var2, SqlCompletionContext.Target var3, String var4, Runnable var5) {
       if (var3.localColumns() != null) {
          List<String> local = quoted(var3.localColumns(), SqlCompletionContext.openQuote(var3.prefix()));

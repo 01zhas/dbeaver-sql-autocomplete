@@ -132,8 +132,11 @@ public class MetadataSavedIsolationTest {
          String[] mine = identity();
          var verified = editor(connection(mine, pid));
 
-         // Not opted in: nothing returned and no identity session opened.
-         check(ask(DS, verified).isEmpty() && verified.sessions.get() == 0, "work for a datasource that is not opted in");
+         // Opted out (the index is on by default): nothing returned and no identity session opened, also not later.
+         index.optIn(DS, false).get(10, TimeUnit.SECONDS);
+         check(ask(DS, verified).isEmpty(), "names for a datasource that is not opted in");
+         Thread.sleep(100); // an identity check would run on another thread
+         check(verified.sessions.get() == 0, "work for a datasource that is not opted in");
 
          control.optIn(DS, true);
          check(settled(verified).isEmpty(), "names before any were saved");
