@@ -49,7 +49,34 @@ public final class FullJournalTest {
          Files.deleteIfExists(path);
          Files.deleteIfExists(directory);
       }
+      forgottenAfterEviction();
       System.out.println("FullJournalTest passed");
+   }
+
+   /** Clearing learned values also reaches a row the journal displaced while its index entry still waited. */
+   private static void forgottenAfterEviction() throws Exception {
+      var directory = Files.createTempDirectory("sql-ghost-values-");
+      var path = directory.resolve("prediction-history.tsv");
+      var file = new PredictionHistoryFile(path);
+      long now = System.currentTimeMillis();
+      file.remember(new PredictionHistoryFile.Entry("old", "sqlite", PredictionHistoryFile.LITERAL_ID + "v", "SELECT a FROM t WHERE b = 'kept'",
+         now - 2L * FULL * 1000, RUN, "", "s"));
+      for (int i = 1; i < 2 * FULL; i++)
+         file.remember(new PredictionHistoryFile.Entry(i % 2 == 0 ? "c" : "d", "sqlite", "o" + i, "SELECT a FROM t" + i, now - (2L * FULL - i) * 1000, RUN, "", "s"));
+      file.write();
+      var index = new HistoryIndex();
+      try (var feedback = new FeedbackCollector(index, new SchemaGraph())) {
+         feedback.open(path, error -> { throw new AssertionError(error); });
+         feedback.published().get();
+         feedback.confirmed(null, "c", "sqlite", "", "s", "SELECT b FROM u", RUN);
+         feedback.published().get();
+         check(!index.latest("old", "sqlite", "", "s", List.of("SELECT"), "", Long.MAX_VALUE).isEmpty(), "the displaced row waits in the index");
+         feedback.forgetValues().get();
+         check(index.latest("old", "sqlite", "", "s", List.of("SELECT"), "", Long.MAX_VALUE).isEmpty(), "a cleared value is still offered");
+      } finally {
+         Files.deleteIfExists(path);
+         Files.deleteIfExists(directory);
+      }
    }
 
    private static String latest(HistoryIndex index) {

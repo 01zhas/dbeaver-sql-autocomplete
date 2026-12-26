@@ -184,6 +184,7 @@ final class FeedbackCollector implements AutoCloseable {
             }
             rebuild.add(connection);
          }
+         rebuild.addAll(evictions.keySet()); // a displaced row can hold a value the journal no longer shows
          dirty = true;
          save();
          if (dirty) done.completeExceptionally(new java.io.IOException("The prediction history could not be written"));
