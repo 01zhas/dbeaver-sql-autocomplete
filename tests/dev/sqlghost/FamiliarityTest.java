@@ -27,6 +27,11 @@ public class FamiliarityTest {
       check(history.usedWords("other").isEmpty(), "connection scope");
       history.clear("one");
       check(history.usedWords("one").isEmpty(), "cleared history");
+      history.remember("one", "SELECT remembered_name");
+      check(!history.usedWords("one").isEmpty(), "read once");
+      for (int i = 0; i < SqlHistory.MAX_ENTRIES; i++) history.remember("two", "SELECT col_" + i);
+      history.clear("one");
+      check(history.usedWords("one").isEmpty(), "cleared after its rows were displaced");
 
       var used = new Familiarity(Set.of("x_pay_total"), Set.of());
       var matches = List.of("x_pay", "x_pay_total");

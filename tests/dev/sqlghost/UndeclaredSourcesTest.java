@@ -70,9 +70,14 @@ public final class UndeclaredSourcesTest {
       for (String sql : List.of("SELECT p.old FROM shop.couriers p", "SELECT id FROM old_table",
             "SELECT p.id FROM couriers p JOIN old_table o ON o.id = p.id", "SELECT p.id FROM couriers p WHERE p.old = 1",
             "SELECT id FROM couriers WHERE EXISTS (SELECT id FROM parcels) AND EXISTS (SELECT id FROM old_table)",
-            "SELECT p.id FROM couriers p, shop.old_table o", "SELECT p.id + p.old FROM couriers p", "SELECT id FROM couriers p WHERE id <> p.old", "SELECT p.\"ID\" FROM couriers p", "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
+            "SELECT p.id FROM couriers p, shop.old_table o", "SELECT p.id + p.old FROM couriers p",
+            "SELECT id FROM couriers p WHERE id <> p.old", "SELECT count(p.old) FROM couriers p", "SELECT (p.id + (p.old)) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.old) FROM couriers p",
             "SELECT q.any FROM parcels q WHERE EXISTS (SELECT 1 FROM couriers p WHERE lower(p.old) = 'x')"))
-         check(SqlCompletionContext.namesGone(sql, true, loaded), "Gone: " + sql);
+         check(SqlCompletionContext.namesGone(sql, "starrocks", loaded), "Gone: " + sql);
+      for (String sql : List.of("SELECT p.\"ID\" FROM couriers p", "SELECT id FROM shop.old_table", "SELECT p.old FROM couriers p"))
+         check(SqlCompletionContext.namesGone(sql, "postgresql", loaded), "Gone on PostgreSQL: " + sql);
+      check(!SqlCompletionContext.namesGone("SELECT o.id FROM old_table o", "postgresql", target -> target.tableSearch() ? loaded.apply(target)
+         : new MetadataSuggestions.Result(List.of(), List.of(), null, true)), "The table can stand in another schema of the search path");
       for (String sql : List.of("SELECT id, NAME FROM couriers", "SELECT p.id FROM shop.couriers p", "SELECT couriers.id FROM couriers",
             "SELECT EXTRACT(YEAR FROM created_at) FROM couriers", "SELECT TRIM(BOTH FROM name) FROM couriers",
             "SELECT id FROM couriers WHERE name IS DISTINCT FROM other", "SELECT anything FROM parcels",
@@ -91,12 +96,14 @@ public final class UndeclaredSourcesTest {
             "SELECT p.id FROM (couriers p JOIN parcels q ON p.id = q.id)", "SELECT substring(p.name FROM p.id) FROM couriers p",
             "SELECT row_number() OVER w FROM couriers p WINDOW w AS (PARTITION BY p.id ORDER BY p.name)",
             "SELECT shop.couriers.id FROM shop.couriers", "SELECT p.id FROM couriers p USE INDEX (ix) WHERE p.id = 1",
-            "SELECT p.x FROM couriers AS p(x, y)", "SELECT p.id FROM other.analytics.events p", "SELECT p.\"id\", p.ID FROM couriers p", "SELECT id FROM ONLY couriers", "SELECT couriers.id, p.old FROM ONLY couriers p", "SELECT 1 FROM dual", "SELECT relname FROM pg_class",
+            "SELECT p.x FROM couriers AS p(x, y)", "SELECT p.id FROM other.analytics.events p",
+            "SELECT p.\"id\", p.ID FROM couriers p", "SELECT id FROM ONLY couriers", "SELECT couriers.id, p.old FROM ONLY couriers p", "SELECT 1 FROM dual", "SELECT relname FROM pg_class",
             "SELECT p.ctid, count(p.id) FROM couriers p", "SELECT EXTRACT(YEAR FROM p.name) FROM couriers p",
             "SELECT p.id FROM couriers p WHERE EXISTS (SELECT 1 FROM ONLY parcels p WHERE p.old = 1)"))
-         check(!SqlCompletionContext.namesGone(sql, true, loaded), "Still valid or unknown: " + sql);
-      check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", false, loaded), "MySQL and StarRocks ignore the case of a quoted column");
-      check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", true,
+         for (String dialect : List.of("starrocks", "postgresql"))
+            check(!SqlCompletionContext.namesGone(sql, dialect, loaded), dialect + ", still valid or unknown: " + sql);
+      check(!SqlCompletionContext.namesGone("SELECT p.`ID` FROM couriers p", "mysql", loaded), "MySQL and StarRocks ignore the case of a quoted column");
+      check(!SqlCompletionContext.namesGone("SELECT old FROM old_table", "mysql",
          target -> new MetadataSuggestions.Result(List.of(), List.of(), null, false)), "Nothing loaded proves nothing");
    }
 
@@ -108,8 +115,8 @@ public final class UndeclaredSourcesTest {
       java.util.function.Function<SqlCompletionContext.Target, MetadataSuggestions.Result> permanent = target ->
          new MetadataSuggestions.Result(List.of(), target.tableSearch() ? List.of("couriers") : List.of("id"), null, true);
       String learned = "SELECT p.temp_only FROM couriers p";
-      check(SqlCompletionContext.namesGone(learned, true, permanent), "Not a column of the permanent table");
-      check(!SqlCompletionContext.namesGone(learned, true,
+      check(SqlCompletionContext.namesGone(learned, "postgresql", permanent), "Not a column of the permanent table");
+      check(!SqlCompletionContext.namesGone(learned, "mysql",
          target -> MetadataSuggestions.withTemporary(temp, session, target, null, permanent.apply(target))), "A column of the temporary table");
    }
 

@@ -312,9 +312,13 @@ final class SqlCompletionContext {
 
    /**
     * Whether a learned statement names a table or qualified column that {@code known}, the metadata already in memory, proves to be
-    * gone. What was not loaded yet proves nothing. {@code exactQuotes}: the dialect tells {@code "ID"} from {@code id}.
+    * gone. What was not loaded yet proves nothing. 
     */
-   static boolean namesGone(String sql, boolean exactQuotes, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
+   static boolean namesGone(String sql, String dialect, java.util.function.Function<Target, MetadataSuggestions.Result> known) {
+      String database = java.util.Objects.toString(dialect, "").toLowerCase(Locale.ROOT);
+      boolean exactQuotes = database.contains("postgres"); // tells "ID" from id
+      // Elsewhere a bare table may come from another schema of the search path or from a synonym; the lookup knows one schema.
+      boolean oneSchema = java.util.stream.Stream.of("mysql", "mariadb", "starrocks", "doris").anyMatch(database::contains);
       var scoped = scopedTokens(sql, sql.length());
       var tokens = scoped.tokens();
       // `IS DISTINCT FROM x` compares; x is no relation.
@@ -334,7 +338,7 @@ final class SqlCompletionContext {
             var relation = binding.relation();
             declared.add(binding.relationEnd());
             // A table search knows the current catalog only.
-            if (relation.catalog() == null && read.contains(binding.relationEnd()) && judged(binding, ctes)
+            if (relation.catalog() == null && (oneSchema || relation.schema() != null) && read.contains(binding.relationEnd()) && judged(binding, ctes)
                   && missing(known.apply(new Target(null, relation.schema(), spelled(relation.table()), null)), relation.table(), exactQuotes)) return true;
          }
       // A bare word may be an expression of the dialect (`session_user`), so only `alias.column` is judged.
@@ -351,7 +355,9 @@ final class SqlCompletionContext {
          // A schema can be spelled like an alias: `schema.table`, `::schema.type` and `COLLATE schema.name` are not columns.
          if (i < 3 || !COLUMN_AFTER.contains(tokens.get(i - 3).text().toUpperCase(Locale.ROOT)) || declared.contains(token.end())
                || i > 3 && tokens.get(i - 3).is("(") && RELATION.contains(tokens.get(i - 4).keyword())) continue;
-         if (missing(known.apply(new Target(owner.relation(), null, "", null)), token.name(), exactQuotes)) return true;
+         var columns = known.apply(new Target(owner.relation(), null, "", null));
+         // No columns at all: the table itself was not found.
+         if (!columns.names().isEmpty() && missing(columns, token.name(), exactQuotes)) return true;
       }
       return false;
    }

@@ -68,8 +68,8 @@ final class SqlHistory {
 
    /** Removes every scope of the connection. */
    synchronized void clear(String connection) {
+      words.clear(); // also words whose rows were displaced before
       if (entries.keySet().removeIf(key -> key.connection().equals(connection) || key.connection().startsWith(connection + "\0"))) {
-         words.clear();
          revision++;
          rebuildStatementCounts();
       }
