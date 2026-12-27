@@ -117,6 +117,33 @@ public class SyntaxDialectTest {
          var other = SqlSyntax.dialectTemplate(mysql);
          check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
       }
+      // #161: an alias after AS gets no keyword, a type after CAST(... AS still does.
+      check(SqlSyntax.aliasAfterAs("select a from t as ") && SqlSyntax.aliasAfterAs("select a as "), "alias after AS");
+      check(!SqlSyntax.aliasAfterAs("select cast(a as ") && !SqlSyntax.aliasAfterAs("create view v as ") && !SqlSyntax.aliasAfterAs("with c as "),
+         "AS that is not an alias");
+      check(SqlSyntax.aliasAfterAs("select cast(a as int), b as "), "alias after a closed CAST");
+      for (String dialect : new String[] {"starrocks", "postgresql", "mysql"}) {
+         String sql = "select a from t as gro";
+         var asSite = SqlCompletionContext.analyzeStatement(sql, sql.length(), true, dialect);
+         check(SqlSyntax.choices(asSite.syntax(), List.of(), true, sql, dialect, List.of(), List.of(), "").isEmpty(), "no keyword after AS in " + dialect);
+         check(SqlSyntax.dialectTemplate(PredictionEngine.context("s", dialect, "public", sql, sql.length(), "editor")) == null, "no ghost after AS in " + dialect);
+      }
+      // #227: where an operand starts, operand-continuing words are not offered; after an operand they are.
+      for (String[] ex : new String[][] {{"select count(*), cat from orders group by ", "IS NOT NULL"}, {"select a from t order by ", "ASC"},
+            {"select a, ", "AS"}, {"select a from t where a = ", "AND"}, {"select a from t where ", "BETWEEN"}}) {
+         var exSite = SqlCompletionContext.analyzeStatement(ex[0], ex[0].length(), true, "postgresql");
+         var words = SqlSyntax.choices(exSite.syntax(), List.of(), true, ex[0], "postgresql", List.of(), List.of(), "16").stream()
+            .map(row -> (exSite.syntax().prefix() + row.suffix()).strip().toUpperCase(java.util.Locale.ROOT)).toList();
+         check(!words.contains(ex[1]) && !words.isEmpty(), "operand start in '" + ex[0] + "': " + words);
+      }
+      for (String noAs : new String[] {"select a from t where a > 1 ", "select a from t group by a ", "select a from t qualify row_number() over (order by a) = 1 "}) {
+         var asSite2 = SqlCompletionContext.analyzeStatement(noAs, noAs.length(), true, "starrocks");
+         check(SqlSyntax.choices(asSite2.syntax(), List.of(), true, noAs, "starrocks", List.of(), List.of(), "3.3.22").stream()
+            .noneMatch(row -> row.suffix().equalsIgnoreCase("as")), "no AS in a condition: " + noAs);
+      }
+      var afterOperand = SqlCompletionContext.analyzeStatement("select a from t where a ", 24, true, "postgresql");
+      check(SqlSyntax.choices(afterOperand.syntax(), List.of(), true, "select a from t where a ", "postgresql", List.of(), List.of(), "16").stream()
+         .anyMatch(row -> row.suffix().equalsIgnoreCase("and")), "AND after an operand");
       // Certain next word, shown before a letter is typed; several or optional words stay a list.
       String[][] certain = {
          {"starrocks", "select a from t group ", "by"}, {"starrocks", "select a from t order ", "by"},
