@@ -28,6 +28,15 @@ public class SyntaxDialectTest {
       check(SqlSyntax.following("select sum(a) over (order by b rows between ").equals(List.of("UNBOUNDED", "CURRENT ROW")), "frame start");
       check(SqlSyntax.following("select sum(a) over (order by b rows between unbounded ").equals(List.of("PRECEDING", "FOLLOWING")), "frame bound");
       check(SqlSyntax.following("select a from t where a = 1 ").size() == 3, "WHERE clause unchanged");
+      check(SqlSyntax.following("create table t (a int) ", "starrocks").contains("DUPLICATE KEY"), "StarRocks table clauses");
+      check(SqlSyntax.following("create table t (a int) duplicate key(a) distributed by ", "starrocks").equals(List.of("HASH(", "RANDOM")), "distribution");
+      check(SqlSyntax.following("create table t (a int) duplicate key(a) distributed by hash(a) ", "starrocks").contains("BUCKETS"), "buckets");
+      check(SqlSyntax.following("create table t (a int ", "postgresql").contains("PRIMARY KEY"), "column attributes");
+      check(SqlSyntax.following("drop table ", "mysql").equals(List.of("IF EXISTS")), "drop table");
+      check(SqlSyntax.following("show create ", "starrocks").contains("MATERIALIZED VIEW"), "show create");
+      check(SqlSyntax.following("show ", "postgresql").isEmpty(), "PostgreSQL SHOW names a setting");
+      check(SqlSyntax.following("alter table t add ", "starrocks").contains("PARTITION"), "alter add");
+      check(SqlSyntax.following("select a from t where a = 1 ", "starrocks").size() == 3, "query grammar untouched");
       var window = PredictionEngine.context("sample", "postgresql", "public", "SELECT row_number() OVER (PARTITION BY customer_id o", 52, "editor");
       var ghost = SqlSyntax.dialectTemplate(window);
       check(ghost != null && ghost.suffix().equals("rder by "), "ORDER BY ghost after PARTITION BY: " + ghost);

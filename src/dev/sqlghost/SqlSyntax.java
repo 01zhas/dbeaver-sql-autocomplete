@@ -286,12 +286,17 @@ final class SqlSyntax {
             }
             // Where the grammar leaves only a few words (after UNION, after a CTE name or body), they replace the generic clause list.
             if (var0.slot() == SqlSyntax.Slot.CLAUSE && var4.isEmpty() && java.util.Set.of(List.of("SELECT"), List.of("AS"),
-                  List.of("ALL", "DISTINCT", "SELECT")).contains(following(context))) {
+                  List.of("ALL", "DISTINCT", "SELECT")).contains(following(context, dialect))) {
                var5.clear();
-               var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
+               var5.addAll(oracle ? following(context, dialect).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context, dialect));
+            }
+            // DDL and administrative statements: the statement table owns the list.
+            if (var4.isEmpty() && DdlGrammar.known(dialect) && !following(context, dialect).isEmpty() && DdlGrammar.owns(context, dialect)) {
+               var5.clear();
+               var5.addAll(following(context, dialect));
             }
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty())
-               var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
+               var5.addAll(oracle ? following(context, dialect).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context, dialect));
             if (oracle && var0.slot() != Slot.START && context.endsWith(var4))
                var5.addAll(oracleNext(HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
                   .map(HistoryIndex.Lexeme::token).toList(), version));
@@ -361,9 +366,19 @@ final class SqlSyntax {
    private static final java.util.Set<String> FRAME_UNITS = java.util.Set.of("ROWS", "RANGE", "GROUPS");
 
    static List<String> following(String before) {
+      return following(before, null);
+   }
+
+   /** #DDL: statements such as CREATE TABLE or SHOW come from {@link DdlGrammar}; everything else from the query grammar below. */
+   static List<String> following(String before, String dialect) {
       if (before.isEmpty() || !Character.isWhitespace(before.charAt(before.length() - 1)) && !before.endsWith("(")) return List.of();
       var words = HistoryIndex.tokenize(before).stream().map(HistoryIndex.Lexeme::token).toList();
       int end = words.size() - 1;
+      if (end < 0) return List.of();
+      if (DdlGrammar.known(dialect)) {
+         var ddl = DdlGrammar.next(words, dialect);
+         if (ddl != null) return ddl;
+      }
       if (end < 1) return List.of();
       if (words.get(end).equals("(")) return words.get(end - 1).equals("COUNT") ? List.of("*")
          : words.get(end - 1).equals("OVER") ? List.of("PARTITION BY", "ORDER BY")
