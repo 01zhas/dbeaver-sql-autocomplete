@@ -109,6 +109,13 @@ public class TemporalExpressionsTest {
       // #251: a text or integer column names its date format in the description; nothing else is a source.
       var d = LocalDate.of(2026, 12, 7);
       check(TemporalExpressions.described(Types.INTEGER, "Business day, yyyyMMdd", "", "", d).get(0).insertion().equals("20261207"), "int yyyymmdd");
+      var saved = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+      java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"));
+      try {
+         check(TemporalExpressions.described(Types.INTEGER, "Business day, yyyyMMdd", "", "", d).get(0).insertion().equals("20261207"), "ASCII digits in an Arabic locale");
+      } finally {
+         java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, saved);
+      }
       check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "", "", d).get(0).insertion().equals("'2026-12-07'"), "text iso");
       check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "'", "'", d).get(0).insertion().equals("2026-12-07"), "open quote");
       check(TemporalExpressions.described(Types.VARCHAR, "load time yyyy-mm-dd hh:mm:ss", "", "", d).get(0).insertion().equals("'2026-12-07 00:00:00'"), "text datetime");

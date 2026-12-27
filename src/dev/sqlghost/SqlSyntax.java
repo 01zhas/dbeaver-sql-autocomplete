@@ -443,7 +443,7 @@ final class SqlSyntax {
       "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
 
    private static final List<String> TEMPLATE_TOKENS = List.of(
-      "BY", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
+      "BY", "ROLLUP", "CUBE", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
 
    static boolean dialectTemplatePrefix(String prefix) {
       return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()

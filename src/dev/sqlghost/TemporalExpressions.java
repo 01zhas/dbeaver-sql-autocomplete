@@ -182,10 +182,10 @@ final class TemporalExpressions {
             || found.start() > 0 && "'\"/-_.".indexOf(description.charAt(found.start() - 1)) >= 0) return List.of();
       String shown = found.group(1), format = shown.toLowerCase(Locale.ROOT);
       String value = switch (format.length() > 10 && format.startsWith("yyyy-mm-dd") ? "yyyy-mm-dd hh" : format) {
-         case "yyyymmdd" -> String.format("%tY%<tm%<td", today);
-         case "yyyymm" -> String.format("%tY%<tm", today);
-         case "yyyy/mm/dd" -> String.format("%tY/%<tm/%<td", today);
-         case "dd.mm.yyyy" -> String.format("%td.%<tm.%<tY", today);
+         case "yyyymmdd" -> String.format(Locale.ROOT, "%tY%<tm%<td", today);
+         case "yyyymm" -> String.format(Locale.ROOT, "%tY%<tm", today);
+         case "yyyy/mm/dd" -> String.format(Locale.ROOT, "%tY/%<tm/%<td", today);
+         case "dd.mm.yyyy" -> String.format(Locale.ROOT, "%td.%<tm.%<tY", today);
          case "yyyy-mm-dd" -> today.toString();
          // The separator and the precision are the ones the description names: a text column compares them literally.
          default -> today + shown.substring(10, 11) + shown.substring(11).replaceAll("(?i)hh|mi|mm|ss", "00");

@@ -85,6 +85,7 @@ public class SyntaxDialectTest {
          var proposal = SqlSyntax.dialectTemplate(pg);
          check(proposal != null && proposal.suffix().equals(example.getValue()), "PostgreSQL DISTINCT FROM: " + sql + " " + proposal);
          check(SqlSyntax.dialectTemplatePrefix(pg.partialToken()), "Template must be reached by editor path");
+         check(SqlSyntax.dialectTemplatePrefix("ro") && SqlSyntax.dialectTemplatePrefix("cu"), "ROLLUP/CUBE reach the editor path");
          var mysql = PredictionEngine.context("sample", "mysql", "main", sql, sql.length(), "editor");
          var other = SqlSyntax.dialectTemplate(mysql);
          check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
