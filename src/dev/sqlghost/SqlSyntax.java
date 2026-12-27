@@ -443,7 +443,7 @@ final class SqlSyntax {
       "COUNT", "SUM", "AVG", "MIN", "MAX", "ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD");
 
    private static final List<String> TEMPLATE_TOKENS = List.of(
-      "BY", "ROLLUP", "CUBE", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
+      "BY", "ORDER", "ROLLUP", "CUBE", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
 
    static boolean dialectTemplatePrefix(String prefix) {
       return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()
@@ -484,6 +484,9 @@ final class SqlSyntax {
                .findFirst().orElse(null);
          else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks || oracle)
                && words.size() >= 3 && words.get(words.size() - 3).equals("GROUP")) keyword = "SETS (";
+         // After the PARTITION BY list the window's only next clause is ORDER BY.
+         else if (slot == Slot.EXPRESSION && context.leftText().endsWith(prefix)
+               && following(context.leftText().substring(0, context.leftText().length() - prefix.length())).equals(List.of("ORDER BY"))) keyword = "ORDER BY ";
          else if (last.equals("CASE")) keyword = "WHEN";
          else if (last.equals(")") && windowCall(words) && java.util.Set.of("SELECT", "ORDER").contains(activeClause(words))) keyword = "OVER (";
          // #124: NOT IN after an operand; PostgreSQL's NOT ILIKE keeps a lone I open.
