@@ -35,9 +35,20 @@ public class SqlSnippetsTest {
       check(SqlCompletionContext.scopeSources("SELECT 1", 8, null) == null || true, "no exception outside a column slot");
       var list = new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST);
       var all = bodies(list, "postgresql", " FROM orders");
-      check(all.size() == 6, "Ranking, conditional and conversion structures: " + all);
+      check(all.size() == 11, "Ranking, conditional and conversion structures: " + all);
       check(all.get(0).equals("ROW_NUMBER() OVER (PARTITION BY group_expression ORDER BY sort_expression)"), all.get(0));
-      check(all.get(2).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(2));
+      check(all.contains("DENSE_RANK() OVER (PARTITION BY group_expression ORDER BY sort_expression DESC)"), "DENSE_RANK");
+      check(all.contains("LAG(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "LAG");
+      check(all.contains("LEAD(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "LEAD");
+      check(all.contains("NTILE(bucket_count) OVER (ORDER BY sort_expression)"), "NTILE");
+      check(all.contains("FIRST_VALUE(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "FIRST_VALUE");
+      check(bodies(new SqlSyntax.Site("la", SqlSyntax.Slot.SELECT_LIST), "starrocks", "").size() == 1, "StarRocks: LAG by prefix");
+      check(bodies(new SqlSyntax.Site("la", SqlSyntax.Slot.SELECT_LIST), "unknowndb", "").isEmpty(), "unknown dialect: no window guess");
+      var topN = bodies(new SqlSyntax.Site("", SqlSyntax.Slot.START), "starrocks", "").stream().filter(b -> b.contains("ROW_NUMBER")).toList();
+      check(topN.size() == 1 && topN.get(0).endsWith("WHERE rn <= row_count"), "top N per group template: " + topN);
+      var topFields = SqlSnippets.expand(topN.get(0)).fields().stream().map(SqlSnippets.Field::name).toList();
+      check(topFields.equals(List.of("group_expression", "sort_expression", "source_relation", "row_count")), "top N fields " + topFields);
+      check(all.get(7).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(7));
 
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);
@@ -61,7 +72,7 @@ public class SqlSnippetsTest {
 
       check(bodies(new SqlSyntax.Site("", SqlSyntax.Slot.RELATION), "postgresql", "").isEmpty(), "not in a relation slot");
       var start = new SqlSyntax.Site("", SqlSyntax.Slot.START);
-      check(bodies(start, "postgresql", "").size() == 2, "Grouped and JOIN templates do not require a minimum version");
+      check(bodies(start, "postgresql", "").size() == 3, "Grouped and JOIN templates do not require a minimum version");
       var modern = "8.0.11";
       var legacy = "5.7.44";
       var with = new SqlSyntax.Site("wi", SqlSyntax.Slot.START);
@@ -94,15 +105,15 @@ public class SqlSnippetsTest {
       check(group.fields().stream().filter(f -> f.name().equals("group_expression")).count() == 2,
          "Projection and GROUP BY share a field");
       check(bodies(list, "postgresql", " FROMAGE").isEmpty(), "A longer identifier is not FROM");
-      check(bodies(list, "postgresql", "\nFROM orders").size() == 6, "A FROM clause on the next line remains in place");
+      check(bodies(list, "postgresql", "\nFROM orders").size() == 11, "A FROM clause on the next line remains in place");
       check(bodies(list, "", "").isEmpty() && bodies(list, null, "").isEmpty(), "unknown dialect: nothing");
       check(bodies(list, "access", "").size() == 1 && bodies(list, "access", "").get(0).startsWith("CASE"),
          "a dialect without verified window support still gets CASE only: " + bodies(list, "access", ""));
       check(bodies(list, "postgresql", " OVER (PARTITION BY x)").isEmpty(), "an existing OVER to the right: nothing");
       check(bodies(list, "postgresql", " END").isEmpty(), "text to the right that is not a boundary: nothing");
-      check(bodies(list, "postgresql", ", b FROM t").size() == 6 && bodies(list, "postgresql", ")").size() == 6, "a comma or closing parenthesis to the right is a boundary");
+      check(bodies(list, "postgresql", ", b FROM t").size() == 11 && bodies(list, "postgresql", ")").size() == 11, "a comma or closing parenthesis to the right is a boundary");
 
-      var lower = SqlSnippets.choices(list, "postgresql", "", true).get(2).suffix();
+      var lower = SqlSnippets.choices(list, "postgresql", "", true).get(7).suffix();
       check(lower.equals("case when condition then result else fallback end"), "lower-case style: " + lower);
 
       var choice = SqlSnippets.choices(list, "postgresql", "", false).get(0);
@@ -112,11 +123,11 @@ public class SqlSnippetsTest {
          && expansion.fields().get(1).name().equals("sort_expression"), "fields in order: " + expansion.fields());
       for (var field : expansion.fields())
          check(expansion.text().substring(field.start(), field.start() + field.length()).equals(field.name()), "field offsets: " + field);
-      var caseFields = SqlSnippets.expand(SqlSnippets.choices(list, "sqlite", "", false).get(2).suffix()).fields();
+      var caseFields = SqlSnippets.expand(SqlSnippets.choices(list, "sqlite", "", false).get(7).suffix()).fields();
       check(caseFields.stream().map(SqlSnippets.Field::name).toList().equals(List.of("condition", "result", "fallback")), "CASE fields: " + caseFields);
       check(SqlSnippets.fieldColumns("sort_expression", List.of("a", "b", "a")).equals(List.of("a", "b")), "columns, no duplicates");
       // A later line: a clause stays behind the expression, an OVER or a second statement text does not.
-      check(bodies(list, "postgresql", "\nWHERE a = 1").size() == 6, "a clause on the next line is a boundary");
+      check(bodies(list, "postgresql", "\nWHERE a = 1").size() == 11, "a clause on the next line is a boundary");
       check(bodies(list, "postgresql", "\n  OVER (PARTITION BY x)").isEmpty(), "an OVER on the next line: nothing");
       check(bodies(start, "postgresql", "\nfrom orders").isEmpty(), "no query template before existing text");
       check(versioned(new SqlSyntax.Site("wi", SqlSyntax.Slot.START, true), "postgresql", "17.2", "", false).isEmpty(),

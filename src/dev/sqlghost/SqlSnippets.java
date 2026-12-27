@@ -20,7 +20,7 @@ final class SqlSnippets {
       "search_value", "value_column", "root_condition", "child_key", "parent_key", "row_count", "target_table",
       "source_table", "join_condition", "update_assignments", "insert_columns", "insert_values", "target_type", "cte_name",
       "query_expression", "source_relation", "anchor_query", "recursive_query", "joined_relation", "date_part", "date_modifier",
-      "json_path");
+      "json_path", "bucket_count");
    private static final String QUERY_MARK = "  ·  Query template";
 
    // Oracle forms (docs.oracle.com SQL Language Reference). LISTAGG needs 11.2, FETCH FIRST 12.1.
@@ -43,9 +43,17 @@ final class SqlSnippets {
       Template(String keyword, String body) { this(keyword, body, false, Feature.NONE); }
    }
 
+   private static final java.util.Set<String> WINDOW_FUNCTIONS = java.util.Set.of("ROW_NUMBER", "RANK", "DENSE_RANK", "LAG", "LEAD",
+      "NTILE", "FIRST_VALUE");
+
    private static final List<Template> TEMPLATES = List.of(
       new Template("ROW_NUMBER", "ROW_NUMBER() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
       new Template("RANK", "RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)"),
+      new Template("DENSE_RANK", "DENSE_RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)"),
+      new Template("LAG", "LAG(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
+      new Template("LEAD", "LEAD(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
+      new Template("NTILE", "NTILE(bucket_count) OVER (ORDER BY " + SORT + ")"),
+      new Template("FIRST_VALUE", "FIRST_VALUE(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
       new Template("CASE", "CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END"),
       new Template("SUM", "SUM(CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END)"),
       new Template("CAST", "CAST(" + RESULT + " AS target_type)"),
@@ -53,6 +61,8 @@ final class SqlSnippets {
       new Template("WITH", "WITH RECURSIVE cte_name AS (anchor_query UNION ALL recursive_query) SELECT " + RESULT + " FROM cte_name",
          true, Feature.RECURSIVE_CTE),
       new Template("SELECT", "SELECT " + GROUP + ", SUM(" + RESULT + ") FROM source_relation GROUP BY " + GROUP, true, Feature.NONE),
+      new Template("SELECT", "SELECT * FROM (SELECT t.*, ROW_NUMBER() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
+         + " DESC) AS rn FROM source_relation t) ranked WHERE rn <= row_count", true, Feature.NONE),
       new Template("SELECT", "SELECT " + RESULT + " FROM source_relation JOIN joined_relation ON " + CONDITION, true, Feature.NONE),
       new Template("SUM", "SUM(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
          + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)", false, Feature.WINDOW_FRAME),
@@ -193,7 +203,7 @@ final class SqlSnippets {
       List<CompletionChoices.Choice> rows = new ArrayList<>();
       for (Template template : TEMPLATES) {
          if (start != template.query() || site.withMain() && template.keyword().equals("WITH")) continue;
-         boolean ranking = template.keyword().equals("ROW_NUMBER") || template.keyword().equals("RANK");
+         boolean ranking = !start && WINDOW_FUNCTIONS.contains(template.keyword());
          if (ranking || template.keyword().equals("CASE") ? !supported(dialect, ranking) : !analytical(dialect)) continue;
          if (!supports(dialect, version, template.feature())) continue;
          // Aggregates and window functions are only valid in the select list: not in WHERE, ON, GROUP BY or HAVING (Codex on #122).

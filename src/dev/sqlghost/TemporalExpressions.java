@@ -100,7 +100,30 @@ final class TemporalExpressions {
          }
          default -> { }
       }
+      result.addAll(relative(dialect(dialect), kind));
       return List.copyOf(result);
+   }
+
+   /** Typical bounds of a filter: seven days back and the start of the month, in each dialect's documented spelling. */
+   private static List<Expression> relative(String dialect, Kind kind) {
+      boolean date = kind == Kind.DATE;
+      String back = "7 days ago", month = "Start of the current month";
+      return switch (dialect) {
+         case "postgresql" -> List.of(
+            new Expression(date ? "CURRENT_DATE - 7" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP - INTERVAL '7 days'" : "now() - INTERVAL '7 days'", back),
+            new Expression("date_trunc('month', " + (date ? "CURRENT_DATE" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP" : "now()") + ")", month));
+         case "mysql" -> List.of(
+            new Expression(date ? "CURRENT_DATE - INTERVAL 7 DAY" : "NOW() - INTERVAL 7 DAY", back),
+            new Expression("DATE_FORMAT(" + (date ? "CURRENT_DATE" : "NOW()") + ", '%Y-%m-01')", month));
+         case "starrocks" -> List.of(
+            new Expression(date ? "DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)" : "DATE_SUB(NOW(), INTERVAL 7 DAY)", back),
+            new Expression("DATE_TRUNC('month', " + (date ? "CURRENT_DATE()" : "NOW()") + ")", month));
+         case "oracle" -> List.of(
+            new Expression(date ? "TRUNC(CURRENT_DATE) - 7" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP - INTERVAL '7' DAY"
+               : "CURRENT_TIMESTAMP - INTERVAL '7' DAY", back),
+            new Expression("TRUNC(CURRENT_DATE, 'MM')", month));
+         default -> List.of();
+      };
    }
 
    /**
