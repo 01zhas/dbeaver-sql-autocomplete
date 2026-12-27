@@ -37,7 +37,7 @@ final class SqlSnippets {
    record Expansion(String text, List<Field> fields) {}
 
    /** What a template needs from the server beyond a known dialect (#124). */
-   private enum Feature { NONE, CTE, RECURSIVE_CTE, WINDOW_FRAME, EXTRACT, SQLITE_DATE, PG_JSON, MYSQL_JSON, STARROCKS_JSON }
+   private enum Feature { NONE, CTE, RECURSIVE_CTE, WINDOW_FRAME, WINDOW, EXTRACT, SQLITE_DATE, PG_JSON, MYSQL_JSON, STARROCKS_JSON }
 
    private record Template(String keyword, String body, boolean query, Feature feature) {
       Template(String keyword, String body) { this(keyword, body, false, Feature.NONE); }
@@ -49,11 +49,11 @@ final class SqlSnippets {
    private static final List<Template> TEMPLATES = List.of(
       new Template("ROW_NUMBER", "ROW_NUMBER() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
       new Template("RANK", "RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)"),
-      new Template("DENSE_RANK", "DENSE_RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)"),
-      new Template("LAG", "LAG(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
-      new Template("LEAD", "LEAD(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
-      new Template("NTILE", "NTILE(bucket_count) OVER (ORDER BY " + SORT + ")"),
-      new Template("FIRST_VALUE", "FIRST_VALUE(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")"),
+      new Template("DENSE_RANK", "DENSE_RANK() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + " DESC)", false, Feature.WINDOW),
+      new Template("LAG", "LAG(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")", false, Feature.WINDOW),
+      new Template("LEAD", "LEAD(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")", false, Feature.WINDOW),
+      new Template("NTILE", "NTILE(bucket_count) OVER (ORDER BY " + SORT + ")", false, Feature.WINDOW),
+      new Template("FIRST_VALUE", "FIRST_VALUE(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT + ")", false, Feature.WINDOW),
       new Template("CASE", "CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END"),
       new Template("SUM", "SUM(CASE WHEN " + CONDITION + " THEN " + RESULT + " ELSE " + FALLBACK + " END)"),
       new Template("CAST", "CAST(" + RESULT + " AS target_type)"),
@@ -62,7 +62,7 @@ final class SqlSnippets {
          true, Feature.RECURSIVE_CTE),
       new Template("SELECT", "SELECT " + GROUP + ", SUM(" + RESULT + ") FROM source_relation GROUP BY " + GROUP, true, Feature.NONE),
       new Template("SELECT", "SELECT * FROM (SELECT t.*, ROW_NUMBER() OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
-         + " DESC) AS rn FROM source_relation t) ranked WHERE rn <= row_count", true, Feature.NONE),
+         + " DESC) AS rn FROM source_relation t) ranked WHERE rn <= row_count", true, Feature.WINDOW),
       new Template("SELECT", "SELECT " + RESULT + " FROM source_relation JOIN joined_relation ON " + CONDITION, true, Feature.NONE),
       new Template("SUM", "SUM(" + RESULT + ") OVER (PARTITION BY " + GROUP + " ORDER BY " + SORT
          + " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)", false, Feature.WINDOW_FRAME),
@@ -227,6 +227,8 @@ final class SqlSnippets {
       boolean postgres = id.contains("postgres"), mysql = id.contains("mysql"), sqlite = id.contains("sqlite"),
          starrocks = id.contains("starrocks");
       String since = switch (feature) {
+         // Window functions: PostgreSQL 8.4, MySQL 8.0.2, SQLite 3.25, StarRocks 2.5; an unknown version offers none.
+         case WINDOW -> postgres ? "8.4" : mysql ? "8.0.2" : sqlite ? "3.25" : starrocks ? "2.5" : null;
          case EXTRACT -> postgres || mysql ? "" : null;
          case SQLITE_DATE -> sqlite ? "" : null;
          case PG_JSON -> postgres ? "9.3" : null;
