@@ -164,7 +164,7 @@ final class TemporalExpressions {
    }
 
    private static final java.util.regex.Pattern FORMAT = java.util.regex.Pattern.compile(
-      "(?i)\\b(yyyy-mm-dd(?:[ T]hh(?::mi?|:mm)(?::ss)?)?|yyyymmdd|yyyymm|yyyy/mm/dd|dd\\.mm\\.yyyy)\\b");
+      "(?i)\\b(yyyy-mm-dd(?:[ T]hh(?::(?:mi|mm))?(?::ss)?)?|yyyymmdd|yyyymm|yyyy/mm/dd|dd\\.mm\\.yyyy)\\b");
 
    /**
     * #251: a date kept in a text or integer column has no type to read, but its owner often writes the format in the column
@@ -177,14 +177,15 @@ final class TemporalExpressions {
       if (description == null || !(number || text) || typed.startsWith("'") && number) return List.of();
       var found = FORMAT.matcher(description);
       if (!found.find()) return List.of();
-      String format = found.group(1).toLowerCase(Locale.ROOT).replace('t', ' ');
-      String value = switch (format.replace("mi", "mm")) {
+      String shown = found.group(1), format = shown.toLowerCase(Locale.ROOT);
+      String value = switch (format.length() > 10 && format.startsWith("yyyy-mm-dd") ? "yyyy-mm-dd hh" : format) {
          case "yyyymmdd" -> String.format("%tY%<tm%<td", today);
          case "yyyymm" -> String.format("%tY%<tm", today);
          case "yyyy/mm/dd" -> String.format("%tY/%<tm/%<td", today);
          case "dd.mm.yyyy" -> String.format("%td.%<tm.%<tY", today);
          case "yyyy-mm-dd" -> today.toString();
-         default -> today + " 00:00:00";
+         // The separator and the precision are the ones the description names: a text column compares them literally.
+         default -> today + shown.substring(10, 11) + shown.substring(11).replaceAll("(?i)hh|mi|mm|ss", "00");
       };
       if (number && !value.chars().allMatch(Character::isDigit)) return List.of();
       String literal = number ? value : "'" + value + "'";
