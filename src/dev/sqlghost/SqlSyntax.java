@@ -266,6 +266,7 @@ final class SqlSyntax {
          if (!var2 && !var3 && var4.length() < 2 && !(var0.slot() == SqlSyntax.Slot.START && !var4.isEmpty())) {
             return List.of();
          } else {
+            boolean grammarOrder = false;
             ArrayList<String> var5 = new ArrayList<>(switch (var0.slot()) {
                case START -> oracle ? ORACLE_START : START;
                case SELECT_LIST -> List.of();
@@ -294,6 +295,7 @@ final class SqlSyntax {
             if (var4.isEmpty() && DdlGrammar.known(dialect) && !following(context, dialect).isEmpty() && DdlGrammar.owns(context, dialect)) {
                var5.clear();
                var5.addAll(following(context, dialect));
+               grammarOrder = true;
             }
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty())
                var5.addAll(oracle ? following(context, dialect).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context, dialect));
@@ -341,6 +343,7 @@ final class SqlSyntax {
                      .thenComparing(java.util.Comparator.comparingInt(SqlSyntax::statementPrior).reversed())
                      .thenComparing(java.util.Comparator.naturalOrder()))
                   .limit(limit).map(word -> word.substring(var4.length())).toList()
+               : grammarOrder ? var5.stream().distinct().limit(limit).toList() // most common clause first, as the grammar table lists them
                : JdbcNames.suffixes(var5, var4, null, limit);
             return var10.stream()
                .map(
