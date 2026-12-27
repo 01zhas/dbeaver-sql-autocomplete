@@ -47,6 +47,11 @@ final class ServerFlavor {
       return dialectId;
    }
 
+   /** True once the server itself answered as StarRocks for this connection. */
+   static boolean confirmed(String connection) {
+      return connection != null && RAW.containsKey(connection);
+   }
+
    /** The id history, feedback and graph keys were stored under before the check changed the dialect. */
    static String stored(String connection, String dialectId) {
       String raw = connection == null ? null : RAW.get(connection);
