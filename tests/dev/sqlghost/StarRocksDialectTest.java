@@ -44,8 +44,8 @@ public final class StarRocksDialectTest {
    public static void main(String[] args) {
       check(offered("SELECT id, minutes_d").contains("minutes_diff("), "overloads must not crowd out another name");
       check(offered("SELECT id, min_b").contains("min_by("), "aggregate after a select-list comma");
-      check(offered("SELECT id, row_n").contains("row_number("), "window function after a select-list comma");
-      check(offered("SELECT id FROM t QUALIFY row_n").contains("row_number("), "ranking function after QUALIFY");
+      check(offered("SELECT id, row_n").contains("row_number() over ("), "window function after a select-list comma");
+      check(offered("SELECT id FROM t QUALIFY row_n").contains("row_number() over ("), "ranking function after QUALIFY");
       check(offered("SELECT id FROM t GROUP BY id HAVING row_n").isEmpty(), "no window function in HAVING");
       check(offered("SELECT id FROM t WHERE a = 1, min_b").isEmpty(), "no aggregate after a comma outside the select list");
       check(offered("SELECT 1 FROM t o, un").contains("unnest("), "table function after a FROM comma");

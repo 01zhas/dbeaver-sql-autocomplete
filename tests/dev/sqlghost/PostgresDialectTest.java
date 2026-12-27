@@ -36,8 +36,11 @@ public final class PostgresDialectTest {
    }
 
    public static void main(String[] args) {
-      // QA-DBK-007..009: a window function is not a complete call until OVER is written.
-      check(offered("postgresql", "SELECT row_n", "").isEmpty(), "window function offered without OVER");
+      // QA-DBK-007..009: a window function is not a complete call until OVER is written, so the offer brings OVER along.
+      check(offered("postgresql", "SELECT row_n", "").equals(List.of("row_number() over (")), "window function without OVER: " + offered("postgresql", "SELECT row_n", ""));
+      check(offered("postgresql", "SELECT ROW_N", "").equals(List.of("ROW_NUMBER() OVER (")), "upper case");
+      check(offered("postgresql", "SELECT row_n", "() OVER (ORDER BY a)").equals(List.of("row_number")), "OVER already written: " + offered("postgresql", "SELECT row_n", "() OVER (ORDER BY a)"));
+      check(offered("postgresql", "SELECT * FROM t WHERE row_n", "").isEmpty(), "no window function outside the select list");
 
       var strings = offered("postgresql", "SELECT string_", "");
       check(strings.equals(List.of("string_agg(")), "uncallable functions offered: " + strings);
