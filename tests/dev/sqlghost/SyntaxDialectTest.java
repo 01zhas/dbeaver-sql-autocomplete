@@ -17,6 +17,11 @@ public class SyntaxDialectTest {
       var singleLetter = SqlSyntax.choices(new SqlSyntax.Site("S", SqlSyntax.Slot.START), List.of("SHOW", "SET"), false, "S", "sqlite");
       check(!singleLetter.isEmpty() && singleLetter.getFirst().suffix().equalsIgnoreCase("ELECT"), "S should prefer SELECT: " + singleLetter);
       check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.START), List.of(), false).isEmpty(), "Do not suggest statements before typing");
+      check(GhostTextAddIn.closersOnly(")") && GhostTextAddIn.closersOnly(" ));") && !GhostTextAddIn.closersOnly("") && !GhostTextAddIn.closersOnly(") x")
+         && !GhostTextAddIn.closersOnly("; x"), "only auto-closed brackets count as the end of a line");
+      var window = PredictionEngine.context("sample", "postgresql", "public", "SELECT row_number() OVER (PARTITION BY customer_id o", 52, "editor");
+      var ghost = SqlSyntax.dialectTemplate(window);
+      check(ghost != null && ghost.suffix().equals("rder by "), "ORDER BY ghost after PARTITION BY: " + ghost);
       check(SqlSyntax.choices(new SqlSyntax.Site("SELECT", SqlSyntax.Slot.START), List.of(), false, "SELECT", "sqlite").getFirst().suffix().equals(" * FROM "),
          "SELECT should continue with * FROM");
       check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST), List.of(), false, "SELECT ", "sqlite").getFirst().suffix().equals("* FROM "),

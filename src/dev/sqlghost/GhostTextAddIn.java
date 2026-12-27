@@ -1053,6 +1053,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
     * column's declared JDBC type only; the type is read once through cached metadata, never by querying data.
     */
    private List<CompletionChoices.Choice> temporalChoices(Context context, EditorStatement statement) {
+      String wrapped = LiteralValues.wrappedDateValue(statement.sql(), statement.cursor());
+      if (wrapped != null)
+         return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.Kind.DATE, wrapped,
+               statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+            .map(offer -> new CompletionChoices.Choice(offer.insertion(),
+               offer.expression().text() + "  ·  " + offer.expression().detail(), null, false, null, 0, null, TemporalExpressions.MARK))
+            .toList();
       var column = LiteralValues.comparedColumn(statement.sql(), statement.cursor());
       String typed = column == null ? null : LiteralValues.typedValue(statement.sql(), statement.cursor());
       if (typed == null || editor == null) return List.of();
@@ -1219,7 +1226,8 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          }
          int prefixStart = Math.max(var3, var1 - SqlHistory.MAX_LINE_LENGTH);
          String prefix = this.widget.getTextRange(prefixStart, var1 - prefixStart);
-         boolean endsLine = next.isEmpty() || next.equals("\n") || next.equals("\r");
+         // Closing brackets the editor inserted itself are no text of the user: ghost text still counts as at the end of the line.
+         boolean endsLine = next.isEmpty() || next.equals("\n") || next.equals("\r") || closersOnly(restOfLine(var2, var1));
          DBPDataSourceContainer connection = this.editor.getDataSourceContainer();
          return new GhostTextAddIn.Context(connection == null ? null : connection.getId(), var1,
             prefix, endsLine, this.revision, editor.getSQLDialect().getDialectId(),
@@ -1256,6 +1264,11 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       if (!next.equals(preview)) {
          if (firstBreak < 0) clearPreview();
          preview = next;
+         // Painting last: the editor's bracket highlight, drawn at the closing bracket the ghost text covers, must not paint over it.
+         if (firstBreak < 0 && !restOfLine(widget.getLineAtOffset(context.offset()), context.offset()).isEmpty()) {
+            widget.removePaintListener(painter);
+            widget.addPaintListener(painter);
+         }
          widget.redraw();
       }
    }
@@ -1333,6 +1346,18 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          || reservedLine == nextLine && bottom <= widget.getLocationAtOffset(widget.getOffsetAtLine(nextLine)).y);
    }
 
+   /** The text of {@code line} right of {@code offset}. */
+   private String restOfLine(int line, int offset) {
+      String text = widget.getLine(line);
+      int column = offset - widget.getOffsetAtLine(line);
+      return column >= 0 && column <= text.length() ? text.substring(column) : "";
+   }
+
+   /** Only closing brackets, semicolons and blanks, with at least one bracket: what auto-closing leaves after the caret. */
+   static boolean closersOnly(String rest) {
+      return rest.matches("[ \\t]*\\)[ \\t);]*");
+   }
+
    private void paint(PaintEvent var1) {
       if (this.preview != null && !this.preview.nativePaint() && Objects.equals(this.preview.context(), this.currentContext())) {
          Point var2 = this.widget.getLocationAtOffset(this.preview.context().offset());
@@ -1342,6 +1367,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          var1.gc.setAlpha(115);
          String suffix = this.preview.choice().suffix();
          if (suffix.indexOf('\n') < 0) {
+            String tail = restOfLine(widget.getLineAtOffset(preview.context().offset()), preview.context().offset());
+            if (!tail.isEmpty()) {
+               // Closing brackets stay visible: blank them, draw the ghost, then draw them again after it.
+               int shift = var1.gc.textExtent(suffix, org.eclipse.swt.SWT.DRAW_TRANSPARENT).x;
+               var1.gc.setAlpha(255);
+               var1.gc.setBackground(widget.getBackground());
+               var1.gc.fillRectangle(var2.x, var2.y, shift + var1.gc.textExtent(tail).x, widget.getLineHeight(preview.context().offset()));
+               var1.gc.setAlpha(115);
+               var1.gc.drawText(suffix, var2.x, var2.y, true);
+               var1.gc.setAlpha(255);
+               var1.gc.drawText(tail, var2.x + shift, var2.y, true);
+               var1.gc.setAlpha(115);
+            } else
             var1.gc.drawText(suffix, var2.x, var2.y, true);
          } else if (fitsMultilinePreview(preview.context(), suffix)) {
             int y = var2.y;

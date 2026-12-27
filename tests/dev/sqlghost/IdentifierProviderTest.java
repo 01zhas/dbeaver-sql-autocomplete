@@ -69,6 +69,8 @@ public final class IdentifierProviderTest {
       offers("select rank() |", "over (", familiar);
       offers("select rank() over (|", "partition by", familiar);
       offers("select rank() over (partition by hive |", "order by", familiar);
+      offers("select rank() over (partition by hive |)", "order by", familiar);
+      offers("select hive, row_number() over (partition by hive |) from apiary.frames", "order by", familiar);
       offers("select 1 from apiary.frames fr order by fr|", ".", familiar);
       offers("select 1 from apiary.frames fr join apiary.hives hv on 1 = 1 group by |", "hv.", familiar);
       offers("with ripe as (select 1 from apiary.frames) select 1 from ri|", "pe", familiar);
