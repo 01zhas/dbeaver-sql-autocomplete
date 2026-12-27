@@ -19,6 +19,15 @@ public class SyntaxDialectTest {
       check(SqlSyntax.choices(new SqlSyntax.Site("", SqlSyntax.Slot.START), List.of(), false).isEmpty(), "Do not suggest statements before typing");
       check(GhostTextAddIn.closersOnly(")") && GhostTextAddIn.closersOnly(" ));") && !GhostTextAddIn.closersOnly("") && !GhostTextAddIn.closersOnly(") x")
          && !GhostTextAddIn.closersOnly("; x"), "only auto-closed brackets count as the end of a line");
+      check(SqlSyntax.following("select a from t union ").equals(List.of("ALL", "DISTINCT", "SELECT")), "UNION");
+      check(SqlSyntax.following("select a from t union all ").equals(List.of("SELECT")), "UNION ALL");
+      check(SqlSyntax.following("select a from t except ").equals(List.of("SELECT")), "EXCEPT");
+      check(SqlSyntax.following("select * from t where a in (").equals(List.of("SELECT")), "IN (");
+      check(SqlSyntax.following("with c as (select 1) ").equals(List.of("SELECT")), "after a CTE");
+      check(SqlSyntax.following("with c ").equals(List.of("AS")), "CTE name");
+      check(SqlSyntax.following("select sum(a) over (order by b rows between ").equals(List.of("UNBOUNDED", "CURRENT ROW")), "frame start");
+      check(SqlSyntax.following("select sum(a) over (order by b rows between unbounded ").equals(List.of("PRECEDING", "FOLLOWING")), "frame bound");
+      check(SqlSyntax.following("select a from t where a = 1 ").size() == 3, "WHERE clause unchanged");
       var window = PredictionEngine.context("sample", "postgresql", "public", "SELECT row_number() OVER (PARTITION BY customer_id o", 52, "editor");
       var ghost = SqlSyntax.dialectTemplate(window);
       check(ghost != null && ghost.suffix().equals("rder by "), "ORDER BY ghost after PARTITION BY: " + ghost);

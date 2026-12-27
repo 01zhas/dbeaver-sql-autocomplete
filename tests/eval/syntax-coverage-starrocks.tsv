@@ -1,0 +1,75 @@
+SELECT	select * from t |	where/group by/order by/limit/join/left join
+SELECT	select * from t where a = 1 |	group by/order by/limit
+SELECT	select a from t group by a |	having/order by/limit
+SELECT	select a from t group by a having count(*) > 1 |	order by/limit
+SELECT	select a from t order by a |	limit
+SELECT	select a from t limit 10 |	offset
+SELECT	select distinct |	
+SELECT	select a from t qualify |	
+SELECT	select * from t where a between 1 |	and
+SELECT	select * from t where a is |	not/null
+SELECT	select * from t where a not |	in/like/between
+SELECT	select * from t where a like |	
+SELECT	select case when a then b |	else/end/when
+SELECT	select case when a = 1 then 2 else 3 |	end
+SELECT	select a, |	
+SELECT	select a as |	
+JOIN	select * from t a join u b |	on/using
+JOIN	select * from t a left |	join/outer/semi/anti
+JOIN	select * from t a left outer |	join
+JOIN	select * from t a left semi |	join
+JOIN	select * from t a cross |	join
+JOIN	select * from t a inner |	join
+JOIN	select * from t a full |	join/outer
+JOIN	select * from t a join u b on a.id = b.id |	where/join/left join/group by/order by/limit
+SET	select a from t union |	all/select/distinct
+SET	select a from t union all |	select
+SET	select a from t intersect |	select/all
+SET	select a from t except |	select
+SUBQUERY	select * from (|	select
+SUBQUERY	select * from t where a in (|	select
+SUBQUERY	select * from t where exists (|	select
+SUBQUERY	select * from t where a > all (|	select
+CTE	with c as (|	select
+CTE	with c as (select 1) |	select/,
+CTE	with |	recursive
+CTE	with c |	as
+WINDOW	select rank() over (|	partition by/order by
+WINDOW	select rank() over (partition by a |	order by
+WINDOW	select rank() over (order by a |	rows/range/asc/desc
+WINDOW	select sum(a) over (order by b rows |	between/unbounded/current
+WINDOW	select sum(a) over (order by b rows between |	unbounded/current
+WINDOW	select sum(a) over (order by b rows between unbounded |	preceding
+WINDOW	select sum(a) over w from t window w |	as
+GROUPING	select a from t group by |	rollup/cube/grouping sets
+GROUPING	select a from t group by grouping |	sets
+DML	insert into t |	values/select/with
+DML	insert into t values (|	
+DML	insert into t (a) |	values/select
+DML	insert overwrite t |	select/values/partition
+DML	update t |	set
+DML	update t set a = 1 |	where/from
+DML	delete from t |	where/using
+DML	merge into t |	using
+DDL	create |	table/view/materialized view/database/external table/index
+DDL	create table t (a int |	not null/null/comment/default/auto_increment/key/primary key
+DDL	create table t (a int) |	engine/duplicate key/aggregate key/unique key/primary key/distributed by/partition by/order by/properties/comment
+DDL	create table t (a int) duplicate |	key
+DDL	create table t (a int) duplicate key(a) |	distributed by/partition by/comment/properties
+DDL	create table t (a int) duplicate key(a) distributed |	by
+DDL	create table t (a int) duplicate key(a) distributed by hash(a) |	buckets/properties
+DDL	create table if |	not exists
+DDL	create view v |	as/(
+DDL	create materialized view mv |	as/refresh/distributed by/partition by/comment/properties
+DDL	create database d |	properties/comment
+DDL	alter table t |	add/drop/modify/rename/comment/partition/order by/swap
+DDL	alter table t add |	column/partition/rollup/index
+DDL	drop |	table/view/materialized view/database
+DDL	drop table |	if exists
+DDL	drop table if |	exists
+DDL	truncate |	table
+OTHER	explain |	select/analyze/verbose/costs
+OTHER	show |	tables/databases/columns/create table/partitions/functions/processlist
+OTHER	describe |	
+OTHER	use |	
+OTHER	set |	
