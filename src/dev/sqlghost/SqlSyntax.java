@@ -284,6 +284,12 @@ final class SqlSyntax {
                   }
                }
             }
+            // Where the grammar leaves only a few words (after UNION, after a CTE name or body), they replace the generic clause list.
+            if (var0.slot() == SqlSyntax.Slot.CLAUSE && var4.isEmpty() && java.util.Set.of(List.of("SELECT"), List.of("AS"),
+                  List.of("ALL", "DISTINCT", "SELECT")).contains(following(context))) {
+               var5.clear();
+               var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
+            }
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty())
                var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
             if (oracle && var0.slot() != Slot.START && context.endsWith(var4))
@@ -350,19 +356,35 @@ final class SqlSyntax {
     * #156: the words grammar allows next at an empty position that the expression list lacks: later clauses after a complete
     * operand, {@code OVER (} after a window call, the window's own clauses, and {@code *} in {@code count(}.
     */
+   private static final java.util.Set<String> SUBQUERY_OPENERS = java.util.Set.of("IN", "ALL", "ANY", "SOME");
+   private static final java.util.Set<String> SET_OPERATORS = java.util.Set.of("INTERSECT", "EXCEPT", "MINUS");
+   private static final java.util.Set<String> FRAME_UNITS = java.util.Set.of("ROWS", "RANGE", "GROUPS");
+
    static List<String> following(String before) {
       if (before.isEmpty() || !Character.isWhitespace(before.charAt(before.length() - 1)) && !before.endsWith("(")) return List.of();
       var words = HistoryIndex.tokenize(before).stream().map(HistoryIndex.Lexeme::token).toList();
       int end = words.size() - 1;
       if (end < 1) return List.of();
       if (words.get(end).equals("(")) return words.get(end - 1).equals("COUNT") ? List.of("*")
-         : words.get(end - 1).equals("OVER") ? List.of("PARTITION BY", "ORDER BY") : List.of();
+         : words.get(end - 1).equals("OVER") ? List.of("PARTITION BY", "ORDER BY")
+         : SUBQUERY_OPENERS.contains(words.get(end - 1)) ? List.of("SELECT") : List.of();
+      // Set operators and window frames: the grammar leaves one or two words.
+      String last = words.get(end), prior = words.get(end - 1);
+      if (last.equals("UNION")) return List.of("ALL", "DISTINCT", "SELECT");
+      if (SET_OPERATORS.contains(last)) return List.of("SELECT");
+      if ((last.equals("ALL") || last.equals("DISTINCT")) && (SET_OPERATORS.contains(prior) || prior.equals("UNION"))) return List.of("SELECT");
+      if (last.equals("BETWEEN") && FRAME_UNITS.contains(prior)) return List.of("UNBOUNDED", "CURRENT ROW");
+      if (last.equals("UNBOUNDED")) return List.of("PRECEDING", "FOLLOWING");
+      if (prior.equals("WINDOW")) return List.of("AS");
+      if (prior.equals("WITH") && end == 1) return List.of("AS");
       if (!endsOperand(words, end)) return List.of();
       int open = end, depth = 0;
       for (; open >= 0; open--) {
          if (words.get(open).equals(")")) depth++;
          else if (words.get(open).equals("(") && depth-- == 0) break;
       }
+      // After a CTE's closing bracket the statement goes on with its main query.
+      if (words.get(end).equals(")") && words.getFirst().equals("WITH") && open < 0 && activeClause(words).isEmpty()) return List.of("SELECT");
       boolean window = open > 0 && words.get(open - 1).equals("OVER");
       if (window) {
          var inside = words.subList(open, words.size());
