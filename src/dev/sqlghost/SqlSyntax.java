@@ -285,8 +285,8 @@ final class SqlSyntax {
                }
             }
             // Where the grammar leaves only a few words (after UNION, after a CTE name or body), they replace the generic clause list.
-            if (var0.slot() == SqlSyntax.Slot.CLAUSE && var4.isEmpty() && !following(context).isEmpty()
-                  && !following(context).equals(List.of("ORDER BY")) ) {
+            if (var0.slot() == SqlSyntax.Slot.CLAUSE && var4.isEmpty() && java.util.Set.of(List.of("SELECT"), List.of("AS"),
+                  List.of("ALL", "DISTINCT", "SELECT")).contains(following(context))) {
                var5.clear();
                var5.addAll(oracle ? following(context).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context));
             }

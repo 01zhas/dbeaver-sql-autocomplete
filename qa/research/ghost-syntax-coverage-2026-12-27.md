@@ -13,19 +13,19 @@ Olzhas: teach Ghost most of the SQL syntax, "like an LSP". Ghost must stay below
 
 ## Coverage probe (StarRocks 3.3.22, keyword list at an empty word, `tests/eval/syntax-coverage-starrocks.tsv`)
 Run: `PROBE="starrocks 3.3.22 tests/eval/syntax-coverage-starrocks.tsv out.md" ./test.sh fast SyntaxCoverageProbe`.
-Before this change 34 of 66 positions were covered, after it 43 (UNION/INTERSECT/EXCEPT, IN ( / ALL (, CTE name and main query, window frames, window name).
+Before this change 34 of 66 positions were covered, after it 45 (UNION/INTERSECT/EXCEPT, IN ( / ALL (, CTE name and main query, window frames, window name).
 The probe checks only the grammar keyword provider; learned history, functions and names come on top.
 
-Covered 43 of 66 positions; slowest probe 64 ms.
+Covered 45 of 66 positions; slowest probe 59 ms.
 
 | Group | Position | Expected | Offered (first 8) | Verdict |
 |---|---|---|---|---|
-| SELECT | `select * from t ▮` | where/group by/order by/limit/join/left join | join, limit, where, group by, order by, left join | yes |
+| SELECT | `select * from t ▮` | where/group by/order by/limit/join/left join | on, set, from, join, limit, union, where, having | yes |
 | SELECT | `select * from t where a = 1 ▮` | group by/order by/limit | as, in, or, all, and, asc, end, not | yes |
 | SELECT | `select a from t group by a ▮` | having/order by/limit | as, in, or, all, and, asc, end, not | yes |
 | SELECT | `select a from t group by a having count(*) > 1 ▮` | order by/limit | as, in, or, all, and, asc, end, not | yes |
 | SELECT | `select a from t order by a ▮` | limit | as, in, or, all, and, asc, end, not | yes |
-| SELECT | `select a from t limit 10 ▮` | offset | join, limit, where, group by, order by, left join | **missing** |
+| SELECT | `select a from t limit 10 ▮` | offset | on, set, from, join, limit, union, where, having | yes |
 | SELECT | `select distinct ▮` |  | as, in, or, all, and, asc, end, not | info |
 | SELECT | `select a from t qualify ▮` |  | as, in, or, all, and, asc, end, not | info |
 | SELECT | `select * from t where a between 1 ▮` | and | as, in, or, all, and, asc, end, not | yes |
@@ -36,10 +36,10 @@ Covered 43 of 66 positions; slowest probe 64 ms.
 | SELECT | `select case when a = 1 then 2 else 3 ▮` | end | as, in, or, all, and, asc, end, not | yes |
 | SELECT | `select a, ▮` |  | as, in, or, all, and, asc, end, not | info |
 | SELECT | `select a as ▮` |  | as, in, or, all, and, asc, end, not | info |
-| JOIN | `select * from t a join u b ▮` | on/using | join, limit, where, group by, order by, left join | **missing** |
+| JOIN | `select * from t a join u b ▮` | on/using | on, set, from, join, limit, union, where, having | yes |
 | JOIN | `select * from t a left ▮` | join/outer/semi/anti | join | yes |
 | JOIN | `select * from t a left outer ▮` | join | join | yes |
-| JOIN | `select * from t a left semi ▮` | join | join, limit, where, group by, order by, left join | yes |
+| JOIN | `select * from t a left semi ▮` | join | on, set, from, join, limit, union, where, having | yes |
 | JOIN | `select * from t a cross ▮` | join | join | yes |
 | JOIN | `select * from t a inner ▮` | join | join | yes |
 | JOIN | `select * from t a full ▮` | join/outer | join | yes |
@@ -71,7 +71,7 @@ Covered 43 of 66 positions; slowest probe 64 ms.
 | DML | `insert overwrite t ▮` | select/values/partition | on, set, from, join, limit, union, where, having | yes |
 | DML | `update t ▮` | set | on, set, from, join, limit, union, where, having | yes |
 | DML | `update t set a = 1 ▮` | where/from | as, in, or, all, and, asc, end, not | **missing** |
-| DML | `delete from t ▮` | where/using | join, limit, where, group by, order by, left join | yes |
+| DML | `delete from t ▮` | where/using | on, set, from, join, limit, union, where, having | yes |
 | DML | `merge into t ▮` | using | on, set, from, join, limit, union, where, having | **missing** |
 | DDL | `create ▮` | table/view/materialized view/database/external table/index | on, set, from, join, limit, union, where, having | **missing** |
 | DDL | `create table t (a int ▮` | not null/null/comment/default/auto_increment/key/primary key | on, set, from, join, limit, union, where, having | **missing** |
