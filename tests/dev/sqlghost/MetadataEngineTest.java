@@ -431,7 +431,22 @@ public class MetadataEngineTest {
             check(HistoryCapture.keepsNames(kept.split(" ")[0], kept), kept + " must keep the saved lists");
          for (var dropped : List.of("SET ROLE admin", "SET SESSION AUTHORIZATION x", "SET search_path = a", "CREATE TABLE t (a int)"))
             check(!HistoryCapture.keepsNames(dropped.split(" ")[0], dropped), dropped + " must drop the saved lists");
+         // DDL of a table keeps the saved lists as stale hints; a role or schema change drops them.
+         for (var table : List.of("CREATE TABLE t (a int)", "create or replace view v as select 1", "DROP TABLE t", "ALTER TABLE t ADD c int"))
+            check(HistoryCapture.keepsSavedLists(table.split(" ")[0].toUpperCase(), table), table + " must keep the saved lists");
+         for (var other : List.of("CREATE DATABASE d", "DROP SCHEMA s", "SET ROLE admin", "GRANT SELECT ON t TO u", "CREATE USER u"))
+            check(!HistoryCapture.keepsSavedLists(other.split(" ")[0].toUpperCase(), other), other + " must drop the saved lists");
+         metadata.clear("ds-acc", true);
          metadata.store.close();
+      }
+      // The saved lists are on disk and, after a DDL clear that keeps them, in a restart
+      try (var after = new MetadataSuggestions()) {
+         after.store = new LookupStore(dir);
+         after.preload("ds-acc");
+         var fresh = new MetadataSuggestions.Scope("ds-acc", 5, null, null);
+         for (int wait = 0; wait < 200 && after.cached(fresh, tables("acc_t12")).saved().isEmpty(); wait++) Thread.sleep(25);
+         check(after.cached(fresh, tables("acc_t12")).saved().size() > 10, "a DDL cleared the saved lists");
+         after.store.close();
       }
       // After a restart the saved lists answer at once, as hints, and nothing is asked until the user types.
       try (var restarted = new MetadataSuggestions()) {
@@ -444,7 +459,15 @@ public class MetadataEngineTest {
          check(restarted.cached(another, tables("acc_t12")).saved().size() > 10, "no saved names after a restart");
          check(System.nanoTime() - start < ms(50), "saved names took " + (System.nanoTime() - start) / 1_000_000 + " ms");
          check(JdbcNames.requests().getOrDefault("tables", 0L) == requests, "the restart asked the server");
+         restarted.clear("ds-acc"); // a role change: what was saved for the other principal is gone
          restarted.store.close();
+      }
+      try (var wiped = new MetadataSuggestions()) {
+         wiped.store = new LookupStore(dir);
+         wiped.preload("ds-acc");
+         Thread.sleep(300);
+         check(wiped.cached(new MetadataSuggestions.Scope("ds-acc", 6, null, null), tables("acc_t12")).saved().isEmpty(), "a role change kept the saved lists");
+         wiped.store.close();
       }
    }
 

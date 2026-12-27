@@ -273,27 +273,35 @@ public final class HistoryCapture implements BundleActivator {
    }
 
    /** Datasources with DDL or session changes since their last commit or rollback. */
-   private static final java.util.Set<String> UNSETTLED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+   /** Connections with a change not yet committed or rolled back, and whether it kept the saved lists. */
+   private static final java.util.Map<String, Boolean> UNSETTLED = new java.util.concurrent.ConcurrentHashMap<>();
 
    /**
     * #85: a successful DDL, GRANT/REVOKE or session change (SET ROLE, search_path, USE) makes the connection's cached
     * names and the metadata index identity stale: the next lookup is live and re-identifies. Applied again at commit or
     * rollback, once the change is visible to (or gone from) other sessions.
     */
-   private static void catalogChanged(String connection) {
+   private static void catalogChanged(String connection) { catalogChanged(connection, false); }
+
+   /**
+    * @param keepSaved the saved table lists on disk stay: they come back as stale hints and the next lookup asks the server
+    *    again. A table's DDL must not make a slow datasource list every schema from the start.
+    */
+   private static void catalogChanged(String connection, boolean keepSaved) {
       DatabaseCapabilities.invalidate(connection);
-      METADATA.clear(connection);
+      METADATA.clear(connection, keepSaved);
       INSPECTOR.invalidate(connection);
       MetadataIndex index = METADATA_INDEX;
       if (index != null && index.enabled(connection)) index.invalidate(connection);
-      UNSETTLED.add(connection);
+      UNSETTLED.merge(connection, keepSaved, Boolean::logicalAnd);
       CompletionSession.knowledgeChanged();
    }
 
    private static void catalogSettled(Object context) {
       if (!(context instanceof org.jkiss.dbeaver.model.exec.DBCExecutionContext execution) || execution.getDataSource() == null) return;
       String connection = execution.getDataSource().getContainer().getId();
-      if (UNSETTLED.remove(connection)) { catalogChanged(connection); METADATA.warmListing(connection, execution); }
+      Boolean keepSaved = UNSETTLED.remove(connection);
+      if (keepSaved != null) { catalogChanged(connection, keepSaved); METADATA.warmListing(connection, execution); }
       UNSETTLED.remove(connection);
    }
 
@@ -306,16 +314,20 @@ public final class HistoryCapture implements BundleActivator {
          SearchUsage.executed(var3.getId(), var3.getName(), sql); // Search Everywhere: tables the user works with
          var execution = var1.getExecutionContext();
          boolean changed = Principals.executed(execution, sql, () -> autoCommit(execution, false)); // unknown: a rollback may undo it
+         boolean wipes = changed; // who the session is changed: what was saved for the other one is not shown
          CompletionSession.knowledgeChanged(); // #172: a user statement may change roles, names or history
          // #157: also set_config, a procedure or a block, and every statement of a batch, so cached names are re-read
          // and the session is identified again.
          boolean ended = false;
          for (String statement : sql == null ? java.util.List.<String>of() : Principals.statements(sql)) {
             String verb = firstWord(statement);
-            changed |= verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement) && !keepsNames(verb, statement);
+            boolean callable = verb.equals("CALL") || verb.equals("DO");
+            boolean ddl = DatabaseCapabilities.changesCatalog(statement) && !keepsNames(verb, statement);
+            changed |= callable || ddl;
+            wipes |= callable || ddl && !keepsSavedLists(verb, statement);
             ended |= verb.equals("COMMIT") || verb.equals("ROLLBACK") || verb.equals("END") || verb.equals("ABORT");
          }
-         if (changed) { catalogChanged(var3.getId()); METADATA.warmListing(var3.getId(), execution); }
+         if (changed) { catalogChanged(var3.getId(), !wipes); METADATA.warmListing(var3.getId(), execution); }
          if (ended) catalogSettled(execution); // typed, so no transaction event follows
          if (!GhostPreferences.STORE.getBoolean(GhostPreferences.RECORD)) return;
          // Under the principal of the session that ran it, whatever another editor of the datasource asks for meanwhile.
@@ -336,6 +348,20 @@ public final class HistoryCapture implements BundleActivator {
          if (tokens.group("ignored") != null) continue;
          if (seen++ == 0) continue; // SET
          return !java.util.Set.of("ROLE", "SESSION", "LOCAL", "AUTHORIZATION", "SEARCH_PATH", "PASSWORD", "CATALOG").contains(tokens.group().toUpperCase(java.util.Locale.ROOT));
+      }
+      return false;
+   }
+
+   /** DDL of one table or view changes one list, found again by the next lookup; the saved lists of every schema stay as hints. */
+   static boolean keepsSavedLists(String verb, String statement) {
+      if (!verb.equals("CREATE") && !verb.equals("ALTER") && !verb.equals("DROP")) return false;
+      var tokens = SqlCompletionContext.TOKEN.matcher(statement);
+      int seen = 0;
+      while (tokens.find()) {
+         if (tokens.group("ignored") != null) continue;
+         if (seen++ == 0) continue; // the verb
+         if (tokens.group().equalsIgnoreCase("OR") || tokens.group().equalsIgnoreCase("REPLACE")) continue;
+         return java.util.Set.of("TABLE", "VIEW", "MATERIALIZED", "EXTERNAL", "TEMPORARY", "TEMP").contains(tokens.group().toUpperCase(java.util.Locale.ROOT));
       }
       return false;
    }

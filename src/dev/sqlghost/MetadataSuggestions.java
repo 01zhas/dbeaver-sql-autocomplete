@@ -993,13 +993,16 @@ final class MetadataSuggestions implements AutoCloseable {
       joins.invalidate(key -> key.context() == context && java.util.Objects.equals(key.connection(), connection));
    }
 
-   void clear(String connection) {
+   void clear(String connection) { clear(connection, false); }
+
+   /** With {@code keepSaved} the lists saved on disk stay: they seed again as stale hints, asked for again at the next lookup. */
+   void clear(String connection, boolean keepSaved) {
       clearSaved(connection);
       warmed.keySet().removeIf(key -> java.util.Objects.equals(key.connection(), connection));
       synchronized (cache) {
          cache.invalidate(key -> java.util.Objects.equals(key.connection(), connection));
          var saved = store;
-         if (saved != null) saved.forget(connection);
+         if (saved != null && !keepSaved) saved.forget(connection);
          seeded.removeIf(scope -> java.util.Objects.equals(scope.connection(), connection));
       }
       joins.invalidate(key -> java.util.Objects.equals(key.connection(), connection));

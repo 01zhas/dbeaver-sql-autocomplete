@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The saved table lists of a datasource are no longer deleted by `CREATE`, `ALTER` or `DROP` of a table or view: they stay on disk, come back as stale hints after the live lists are dropped, and the next lookup asks the server again. Role, schema and user changes still delete them. Before, one `CREATE TABLE` made a slow datasource list every schema from the start, also after a restart.
 - ORDER BY is offered as ghost text after a window's PARTITION BY list, and ghost text now also draws in front of brackets the editor closed itself.
 - StarRocks connected through the MySQL driver is recognised: when the driver reports MySQL 5.1.0 (what StarRocks answers MySQL clients), one background `SELECT current_version()` per connection confirms it, and the StarRocks rules (grammar words, window functions with `OVER (`, date spellings) apply from then on. Real MySQL and MariaDB are never asked; history learned earlier stays found.
 - No keyword is offered where a query names an alias after `AS` (`FROM t AS gro|` no longer completes `group by`; `CAST(x AS type)` is unchanged) (#161). Where an operand starts (after `GROUP BY`, `ORDER BY`, a comma, an operator) the list no longer shows words that only continue an operand (`IS NOT NULL`, `AND`, `IN`, `LIKE`, `ASC`, `AS`...), and conditions and `QUALIFY` do not offer `AS` (#227).
