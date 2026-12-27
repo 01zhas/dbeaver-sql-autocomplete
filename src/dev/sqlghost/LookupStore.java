@@ -90,6 +90,7 @@ final class LookupStore implements AutoCloseable {
          // First use of this datasource.
       } catch (IOException | RuntimeException error) {
          warn.accept("SQL Ghost cache read failed", error);
+         keepUnreadable(file(connection));
       }
       List<Runnable> callbacks;
       synchronized (this) {
@@ -113,6 +114,18 @@ final class LookupStore implements AutoCloseable {
       for (var callback : callbacks) {
          try { callback.run(); }
          catch (RuntimeException error) { warn.accept("SQL Ghost cache notification failed", error); }
+      }
+   }
+
+   /**
+    * A file that could not be read (another format, a damaged header) is moved aside, never overwritten by the next save:
+    * the lists in it may be readable by the version that wrote it, and a restart must not turn one bad read into a loss.
+    */
+   private void keepUnreadable(Path file) {
+      try {
+         Files.move(file, file.resolveSibling(file.getFileName() + ".unreadable"), StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException | RuntimeException ignored) {
+         // Nothing to keep, or the folder is not writable: the save fails the same way.
       }
    }
 
@@ -264,7 +277,7 @@ final class LookupStore implements AutoCloseable {
          while (out.size() < MAX_ENTRIES && (line = lines.readLine()) != null) {
             String[] f = line.split("\t", -1);
             if (f.length == 5) continue; // old empty answer: preserve other buckets
-            if (f.length < 6) throw new IOException("Invalid SQL Ghost cache row");
+            if (f.length < 6) continue; // a damaged row costs that row, never the other lists of the file
             var names = new ArrayList<String>();
             int cap = f[4].isEmpty() ? JdbcNames.LISTING : CompletionCache.MAX_NAMES; // an empty bucket is a whole table list
             for (int n = 5; n < f.length && names.size() < cap; n++) names.add(unesc(f[n]));
