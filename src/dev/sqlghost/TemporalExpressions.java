@@ -17,6 +17,13 @@ final class TemporalExpressions {
    record Expression(String text, String detail) {}
    record Offer(String insertion, Expression expression) {}
 
+   /** Marks a list row as a date offer (carried in {@code Choice.columnAlias}): an automatic list stays open for it. */
+   static final String MARK = "\u0000temporal";
+
+   static boolean is(CompletionChoices.Choice choice) {
+      return MARK.equals(choice.columnAlias());
+   }
+
    private TemporalExpressions() {}
 
    /** The temporal kind of a declared column type, or null for text, numbers and unknown types. */
@@ -100,7 +107,30 @@ final class TemporalExpressions {
          }
          default -> { }
       }
+      result.addAll(relative(dialect(dialect), kind));
       return List.copyOf(result);
+   }
+
+   /** Typical bounds of a filter: seven days back and the start of the month, in each dialect's documented spelling. */
+   private static List<Expression> relative(String dialect, Kind kind) {
+      boolean date = kind == Kind.DATE;
+      String back = "7 days ago", month = "Start of the current month";
+      return switch (dialect) {
+         case "postgresql" -> List.of(
+            new Expression(date ? "CURRENT_DATE - 7" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP - INTERVAL '7 days'" : "now() - INTERVAL '7 days'", back),
+            new Expression("date_trunc('month', " + (date ? "CURRENT_DATE" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP" : "now()") + ")", month));
+         case "mysql" -> List.of(
+            new Expression(date ? "CURRENT_DATE - INTERVAL 7 DAY" : "NOW() - INTERVAL 7 DAY", back),
+            new Expression("DATE_FORMAT(" + (date ? "CURRENT_DATE" : "NOW()") + ", '%Y-%m-01')", month));
+         case "starrocks" -> List.of(
+            new Expression(date ? "DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)" : "DATE_SUB(NOW(), INTERVAL 7 DAY)", back),
+            new Expression("DATE_TRUNC('month', " + (date ? "CURRENT_DATE()" : "NOW()") + ")", month));
+         case "oracle" -> List.of(
+            new Expression(date ? "TRUNC(CURRENT_DATE) - 7" : kind == Kind.TIMESTAMP ? "LOCALTIMESTAMP - INTERVAL '7' DAY"
+               : "CURRENT_TIMESTAMP - INTERVAL '7' DAY", back),
+            new Expression("TRUNC(CURRENT_DATE, 'MM')", month));
+         default -> List.of();
+      };
    }
 
    /**
@@ -131,6 +161,40 @@ final class TemporalExpressions {
 
    static boolean endsExpression(String right) {
       return right.isEmpty() || (Character.isWhitespace(right.charAt(0)) || ");".indexOf(right.charAt(0)) >= 0) && EXPRESSION_END.matcher(right).matches();
+   }
+
+   private static final java.util.regex.Pattern FORMAT = java.util.regex.Pattern.compile(
+      "(?i)\\b(yyyy-mm-dd(?:[ T]hh(?::(?:mi|mm))?(?::ss)?)?|yyyymmdd|yyyymm|yyyy/mm/dd|dd\\.mm\\.yyyy)\\b");
+
+   /**
+    * #251: a date kept in a text or integer column has no type to read, but its owner often writes the format in the column
+    * description (JDBC REMARKS, already loaded with the column; no extra query). Only a format named there is offered, as
+    * today's date in that format; a column name or a guess never is. {@code description}: the text after "Description:".
+    */
+   static List<Offer> described(int jdbcType, String description, String typed, String right, LocalDate today) {
+      boolean number = jdbcType == Types.INTEGER || jdbcType == Types.BIGINT || jdbcType == Types.SMALLINT || jdbcType == Types.TINYINT;
+      boolean text = jdbcType == Types.VARCHAR || jdbcType == Types.CHAR || jdbcType == Types.LONGVARCHAR || jdbcType == Types.NVARCHAR;
+      if (description == null || !(number || text) || typed.startsWith("'") && number) return List.of();
+      var found = FORMAT.matcher(description);
+      if (!found.find()) return List.of();
+      // A longer or different format (fractions, quoted T, a zone) is not rendered by guessing: abstain.
+      if (description.substring(found.end()).matches("(?s)(\\.[A-Za-z0-9]|['A-Za-z0-9_:/-]).*")
+            || found.start() > 0 && "'\"/-_.".indexOf(description.charAt(found.start() - 1)) >= 0) return List.of();
+      String shown = found.group(1), format = shown.toLowerCase(Locale.ROOT);
+      String value = switch (format.length() > 10 && format.startsWith("yyyy-mm-dd") ? "yyyy-mm-dd hh" : format) {
+         case "yyyymmdd" -> String.format(Locale.ROOT, "%tY%<tm%<td", today);
+         case "yyyymm" -> String.format(Locale.ROOT, "%tY%<tm", today);
+         case "yyyy/mm/dd" -> String.format(Locale.ROOT, "%tY/%<tm/%<td", today);
+         case "dd.mm.yyyy" -> String.format(Locale.ROOT, "%td.%<tm.%<tY", today);
+         case "yyyy-mm-dd" -> today.toString();
+         // The separator and the precision are the ones the description names: a text column compares them literally.
+         default -> today + shown.substring(10, 11) + shown.substring(11).replaceAll("(?i)hh|mi|mm|ss", "00");
+      };
+      if (number && !value.chars().allMatch(Character::isDigit)) return List.of();
+      String literal = number ? value : "'" + value + "'";
+      var expression = new Expression(literal, "Format from the column description: " + found.group(1));
+      String insertion = LiteralValues.insertion(literal, typed, right);
+      return insertion.isEmpty() ? List.of() : List.of(new Offer(insertion, expression));
    }
 
    /** The plain quoted literal for an already opened quote; null when the dialect is not supported. */

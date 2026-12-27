@@ -34,10 +34,26 @@ public class SqlSnippetsTest {
       }
       check(SqlCompletionContext.scopeSources("SELECT 1", 8, null) == null || true, "no exception outside a column slot");
       var list = new SqlSyntax.Site("", SqlSyntax.Slot.SELECT_LIST);
-      var all = bodies(list, "postgresql", " FROM orders");
-      check(all.size() == 6, "Ranking, conditional and conversion structures: " + all);
+      var all = SqlSnippets.choices(list, "postgresql", " FROM orders", false, null, "17.2").stream().map(CompletionChoices.Choice::suffix).toList();
+      check(bodies(list, "postgresql", " FROM orders").size() == 6, "unknown version: only the unversioned snippets");
+      for (String[] old : new String[][] {{"mysql", "5.7.44"}, {"sqlite", "3.24.0"}, {"postgresql", ""}})
+         check(SqlSnippets.choices(list, old[0], "", false, null, old[1]).stream().noneMatch(c -> c.suffix().matches("(DENSE_RANK|LAG|LEAD|NTILE|FIRST_VALUE)\\(.*")),
+            "no versioned window snippet before window functions exist: " + old[0]);
+      check(all.size() == 13, "Ranking, conditional and conversion structures: " + all);
       check(all.get(0).equals("ROW_NUMBER() OVER (PARTITION BY group_expression ORDER BY sort_expression)"), all.get(0));
-      check(all.get(2).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(2));
+      check(all.contains("DENSE_RANK() OVER (PARTITION BY group_expression ORDER BY sort_expression DESC)"), "DENSE_RANK");
+      check(all.contains("LAG(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "LAG");
+      check(all.contains("LEAD(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "LEAD");
+      check(all.contains("NTILE(bucket_count) OVER (ORDER BY sort_expression)"), "NTILE");
+      check(all.contains("FIRST_VALUE(result) OVER (PARTITION BY group_expression ORDER BY sort_expression)"), "FIRST_VALUE");
+      check(SqlSnippets.choices(new SqlSyntax.Site("la", SqlSyntax.Slot.SELECT_LIST), "starrocks", "", false, null, "3.3.22").size() == 1, "StarRocks: LAG by prefix");
+      check(SqlSnippets.choices(new SqlSyntax.Site("la", SqlSyntax.Slot.SELECT_LIST), "unknowndb", "", false, null, "1").isEmpty(), "unknown dialect: no window guess");
+      check(SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.START), "mysql", "", false, null, "5.7.44").stream().noneMatch(c -> c.suffix().contains("ROW_NUMBER")), "no top N on MySQL 5.7");
+      var topN = SqlSnippets.choices(new SqlSyntax.Site("", SqlSyntax.Slot.START), "starrocks", "", false, null, "3.3.22").stream().map(CompletionChoices.Choice::suffix).filter(b -> b.contains("ROW_NUMBER")).toList();
+      check(topN.size() == 1 && topN.get(0).endsWith("WHERE rn <= row_count"), "top N per group template: " + topN);
+      var topFields = SqlSnippets.expand(topN.get(0)).fields().stream().map(SqlSnippets.Field::name).toList();
+      check(topFields.equals(List.of("group_expression", "sort_expression", "source_relation", "row_count")), "top N fields " + topFields);
+      check(all.get(7).equals("CASE WHEN condition THEN result ELSE fallback END"), all.get(7));
 
       var typed = bodies(new SqlSyntax.Site("row", SqlSyntax.Slot.SELECT_LIST), "mysql", "");
       check(typed.size() == 1 && typed.get(0).startsWith("ROW_NUMBER()"), "prefix narrows: " + typed);

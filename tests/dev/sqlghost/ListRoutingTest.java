@@ -83,6 +83,9 @@ public final class ListRoutingTest {
       check(nothing.path() == RecommendationOrchestrator.Path.NO_STATEMENT && nothing.list(), "no statement " + nothing);
 
       check(SurfaceSelector.closesAutomaticList(true, false, NONE), "empty automatic list");
+      var date = new CompletionChoices.Choice("CURRENT_DATE", "CURRENT_DATE  ·  Current date", null, false, null, 0, null, TemporalExpressions.MARK);
+      check(!SurfaceSelector.closesAutomaticList(true, false, List.of(date)), "an automatic list of date offers stays open");
+      check(SurfaceSelector.closesAutomaticList(true, false, List.of(new CompletionChoices.Choice("x", "x  ·  Value", null, false))), "other value rows still close it");
       check(!SurfaceSelector.closesAutomaticList(true, true, NONE) && !SurfaceSelector.closesAutomaticList(false, false, NONE),
          "loading or requested list stays");
       System.out.println("ListRoutingTest passed");

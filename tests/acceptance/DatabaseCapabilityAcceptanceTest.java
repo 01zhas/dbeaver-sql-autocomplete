@@ -175,7 +175,10 @@ class DatabaseCapabilityAcceptanceTest {
       var where = markedContext("SELECT x FROM t WHERE sum_q|", "postgresql");
       assertEquals("", snapshot.best(where, Long.MAX_VALUE));
       assertEquals(List.of(), snapshot.popup(where, Long.MAX_VALUE));
-      assertEquals(List.of(), snapshot.popup(markedContext("SELECT rank_q|", "postgresql"), Long.MAX_VALUE));
+      // A window function is offered in the select list before OVER is written (the user is asking for it); never outside it.
+      assertEquals(List.of("a("), snapshot.popup(markedContext("SELECT rank_q|", "postgresql"), Long.MAX_VALUE).stream()
+         .map(CompletionChoices.Choice::suffix).toList());
+      assertEquals(List.of(), snapshot.popup(markedContext("SELECT x FROM t WHERE rank_q|", "postgresql"), Long.MAX_VALUE));
       assertEquals("a", snapshot.best(markedContext("SELECT rank_q|() OVER ()", "postgresql"), Long.MAX_VALUE));
       assertEquals("a(", snapshot.best(markedContext("SELECT * FROM series_q|", "postgresql"), Long.MAX_VALUE));
       assertEquals(List.of(), snapshot.popup(markedContext("SELECT series_q|", "postgresql"), Long.MAX_VALUE));

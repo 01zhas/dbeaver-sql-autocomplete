@@ -30,6 +30,8 @@ final class DatabaseCapabilities {
    private static final Set<String> RANKING = Set.of("row_number", "rank", "dense_rank");
    private static final Set<String> WINDOW_ONLY = Set.of("row_number", "rank", "dense_rank", "ntile", "lag", "lead",
       "first_value", "last_value", "cume_dist", "percent_rank");
+   /** Window-only functions with no argument in every engine: the offer brings {@code OVER (} along. */
+   private static final Set<String> NO_ARGUMENT_WINDOWS = Set.of("row_number", "rank", "dense_rank", "percent_rank", "cume_dist");
    private static final Set<String> UNCALLABLE_RESULTS = Set.of("internal", "trigger", "event_trigger");
    private static final CompletionCache<Lookup> CACHE = new CompletionCache<>(64, 4, System::nanoTime,
       key -> key.identity().connectionId(), ignored -> null);
@@ -153,7 +155,7 @@ final class DatabaseCapabilities {
          if (matches.isEmpty()) return "";
          String name = matches.getFirst().name();
          if (matches.stream().anyMatch(match -> !match.name().equalsIgnoreCase(name))) return "";
-         return insertion(context, name);
+         return insertion(context, name, matches.getFirst(), "starrocks".equals(product));
       }
 
       List<CompletionChoices.Choice> popup(PredictionEngine.SQLContext context, long deadline) {
@@ -163,7 +165,7 @@ final class DatabaseCapabilities {
          return grouped.values().stream().limit(24)
             .map(overloads -> {
                var function = overloads.getFirst();
-               String tail = insertion(context, function.name());
+               String tail = insertion(context, function.name(), function, "starrocks".equals(product));
                int replace = 0;
                if (!tail.isEmpty()) {
                   // The "SQL keyword case" setting also styles function names: replace the typed part with the styled name.
@@ -371,7 +373,7 @@ final class DatabaseCapabilities {
       return switch (kind) {
          case SCALAR_FUNCTION -> true;
          case AGGREGATE_FUNCTION -> selectList || last.equals("HAVING");
-         case WINDOW_FUNCTION -> selectList && existingOver(context.rightText());
+         case WINDOW_FUNCTION -> selectList;
          case UNKNOWN -> !automatic;
          case TABLE_FUNCTION, PROCEDURE -> false;
       };
@@ -390,10 +392,15 @@ final class DatabaseCapabilities {
       return false;
    }
 
-   private static String insertion(PredictionEngine.SQLContext context, String name) {
+   private static String insertion(PredictionEngine.SQLContext context, String name, Descriptor function, boolean starrocks) {
       String prefix = context.partialToken();
       String rendered = prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? name.toUpperCase(Locale.ROOT) : name;
-      return PredictionEngine.validatedInsertion(context, rendered.substring(prefix.length()) + "(");
+      // A window function is not a call until OVER follows: a call without arguments (row_number, rank) brings it along.
+      // Only the window function itself: a scalar rank(text) or a PostgreSQL rank(...) WITHIN GROUP aggregate is a plain call. StarRocks lists its window functions as aggregates.
+      boolean window = function.kind() == Kind.WINDOW_FUNCTION || starrocks && function.kind() == Kind.AGGREGATE_FUNCTION;
+      boolean over = window && NO_ARGUMENT_WINDOWS.contains(name.toLowerCase(Locale.ROOT)) && !existingOver(context.rightText());
+      String call = over ? (prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? "() OVER (" : "() over (") : "(";
+      return PredictionEngine.validatedInsertion(context, rendered.substring(prefix.length()) + call);
    }
 
    private static boolean matches(String prefix, String name) {

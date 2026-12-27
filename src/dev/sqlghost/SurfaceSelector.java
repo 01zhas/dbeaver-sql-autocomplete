@@ -99,7 +99,8 @@ final class SurfaceSelector {
 
    /** 3.1.1: an automatic list opens only with a selectable identifier; it never shows empty or keyword-only. */
    static boolean closesAutomaticList(boolean automatic, boolean loading, List<CompletionChoices.Choice> rows) {
-      return automatic && !loading && rows.stream().noneMatch(CompletionChoices.Choice::identifier);
+      // An automatic list holds names; the one other thing it keeps open is the date offers of a temporal comparison.
+      return automatic && !loading && rows.stream().noneMatch(row -> row.identifier() || TemporalExpressions.is(row));
    }
 
    /**

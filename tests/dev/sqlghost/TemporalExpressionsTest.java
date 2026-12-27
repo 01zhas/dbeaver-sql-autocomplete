@@ -42,20 +42,20 @@ public class TemporalExpressionsTest {
       check(TemporalExpressions.kind(Types.INTEGER, "integer") == null, "epoch integer abstains");
 
       // Dialect spellings.
-      check(texts("PostgreSQL", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE", "DATE '2026-12-04'")), "PG date " + texts("PostgreSQL", TemporalExpressions.Kind.DATE));
-      check(texts("postgresql", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("LOCALTIMESTAMP", "TIMESTAMP '2026-12-04 00:00:00'")), "PG timestamp");
-      check(texts("postgresql", TemporalExpressions.Kind.TIMESTAMP_TZ).equals(List.of("now()", "TIMESTAMPTZ '2026-12-04 00:00:00+00'")), "PG timestamptz");
-      check(texts("MySQL", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE", "DATE '2026-12-04'")), "MySQL date");
-      check(texts("mariadb", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("NOW()", "TIMESTAMP '2026-12-04 00:00:00'")), "MariaDB datetime");
-      check(texts("StarRocks", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE()", "'2026-12-04'")), "StarRocks date");
-      check(texts("starrocks", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("NOW()", "'2026-12-04 00:00:00'")), "StarRocks datetime");
+      check(texts("PostgreSQL", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE", "DATE '2026-12-04'", "CURRENT_DATE - 7", "date_trunc('month', CURRENT_DATE)")), "PG date " + texts("PostgreSQL", TemporalExpressions.Kind.DATE));
+      check(texts("postgresql", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("LOCALTIMESTAMP", "TIMESTAMP '2026-12-04 00:00:00'", "LOCALTIMESTAMP - INTERVAL '7 days'", "date_trunc('month', LOCALTIMESTAMP)")), "PG timestamp");
+      check(texts("postgresql", TemporalExpressions.Kind.TIMESTAMP_TZ).equals(List.of("now()", "TIMESTAMPTZ '2026-12-04 00:00:00+00'", "now() - INTERVAL '7 days'", "date_trunc('month', now())")), "PG timestamptz");
+      check(texts("MySQL", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE", "DATE '2026-12-04'", "CURRENT_DATE - INTERVAL 7 DAY", "DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')")), "MySQL date");
+      check(texts("mariadb", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("NOW()", "TIMESTAMP '2026-12-04 00:00:00'", "NOW() - INTERVAL 7 DAY", "DATE_FORMAT(NOW(), '%Y-%m-01')")), "MariaDB datetime");
+      check(texts("StarRocks", TemporalExpressions.Kind.DATE).equals(List.of("CURRENT_DATE()", "'2026-12-04'", "DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)", "DATE_TRUNC('month', CURRENT_DATE())")), "StarRocks date");
+      check(texts("starrocks", TemporalExpressions.Kind.TIMESTAMP).equals(List.of("NOW()", "'2026-12-04 00:00:00'", "DATE_SUB(NOW(), INTERVAL 7 DAY)", "DATE_TRUNC('month', NOW())")), "StarRocks datetime");
       // SQLite storage (ISO text, Julian day, Unix epoch) is not verifiable from metadata: no PostgreSQL literal or NOW().
       check(texts("sqlite", TemporalExpressions.Kind.DATE).isEmpty() && texts("sqlite", TemporalExpressions.Kind.TIMESTAMP).isEmpty(), "SQLite abstains");
       check(texts("sqlserver", TemporalExpressions.Kind.DATE).isEmpty() && texts("", TemporalExpressions.Kind.DATE).isEmpty(), "unknown dialect abstains");
       check(texts("postgresql", null).isEmpty(), "no kind, nothing");
 
       // Typed fragments: open quote completes only the plain literal; auto-closed quote is not duplicated.
-      check(insertions("postgresql", TemporalExpressions.Kind.DATE, "", "").equals(List.of("CURRENT_DATE", "DATE '2026-12-04'")), "empty slot");
+      check(insertions("postgresql", TemporalExpressions.Kind.DATE, "", "").equals(List.of("CURRENT_DATE", "DATE '2026-12-04'", "CURRENT_DATE - 7", "date_trunc('month', CURRENT_DATE)")), "empty slot");
       check(insertions("postgresql", TemporalExpressions.Kind.DATE, "'", "").equals(List.of("2026-12-04'")), "open quote: " + insertions("postgresql", TemporalExpressions.Kind.DATE, "'", ""));
       check(insertions("postgresql", TemporalExpressions.Kind.DATE, "'", "'").equals(List.of("2026-12-04")), "auto-closed quote");
       check(insertions("postgresql", TemporalExpressions.Kind.DATE, "DATE '", "'").equals(List.of("2026-12-04")), "typed DATE keyword");
@@ -66,8 +66,8 @@ public class TemporalExpressionsTest {
       var ge = new LiteralValues.Comparison(">=", "o.created_at");
       var range = TemporalExpressions.suggestions("postgresql", TemporalExpressions.Kind.TIMESTAMP_TZ, "", "", DAY, ge).stream()
          .map(TemporalExpressions.Offer::insertion).toList();
-      check(range.equals(List.of("now()", "CURRENT_DATE AND o.created_at < CURRENT_DATE + 1", "TIMESTAMPTZ '2026-12-04 00:00:00+00'")),
-         "PG day range: " + range);
+      check(range.equals(List.of("now()", "CURRENT_DATE AND o.created_at < CURRENT_DATE + 1", "TIMESTAMPTZ '2026-12-04 00:00:00+00'",
+         "now() - INTERVAL '7 days'", "date_trunc('month', now())")), "PG day range: " + range);
       check(TemporalExpressions.dayRange("mysql", TemporalExpressions.Kind.TIMESTAMP, ">=", "created_at").text()
          .equals("CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL 1 DAY"), "MySQL day range");
       check(TemporalExpressions.dayRange("starrocks", TemporalExpressions.Kind.TIMESTAMP, ">=", "t.ts").text()
@@ -80,13 +80,13 @@ public class TemporalExpressionsTest {
       check(insertionsWith("'", "'", ge).equals(List.of("2026-12-04 00:00:00")), "open quote: literal only " + insertionsWith("'", "'", ge));
       String qualifiedQuoted = "SELECT * FROM orders o WHERE \"o\".\"Created At\" >= ";
       check(LiteralValues.comparison(qualifiedQuoted, qualifiedQuoted.length()).operand().equals("\"o\".\"Created At\""), "quoted qualifier");
-      check(insertionsWith("", "x", ge).size() == 2, "text glued to the caret: no range");
-      check(insertionsWith("", " ORDER BY 1", ge).size() == 3, "range before a following clause");
+      check(insertionsWith("", "x", ge).size() == 4, "text glued to the caret: no range");
+      check(insertionsWith("", " ORDER BY 1", ge).size() == 5, "range before a following clause");
       // #30 audit: the range must not swallow a suffix that continues the right-hand expression.
       for (String suffix : List.of(" + INTERVAL '1 day'", " ::timestamp", " - 1", " || 'x'", "\n  + INTERVAL '1 hour'"))
-         check(insertionsWith("", suffix, ge).size() == 2, "no range before an expression suffix '" + suffix + "': " + insertionsWith("", suffix, ge));
+         check(insertionsWith("", suffix, ge).size() == 4, "no range before an expression suffix '" + suffix + "': " + insertionsWith("", suffix, ge));
       for (String end : List.of("", " AND o.flag", ")", ";", "\nOR o.id = 1", " LIMIT 5"))
-         check(insertionsWith("", end, ge).size() == 3, "range where the expression ends '" + end + "'");
+         check(insertionsWith("", end, ge).size() == 5, "range where the expression ends '" + end + "'");
       String plain = "SELECT * FROM orders o WHERE o.created_at >= ";
       var comparison = LiteralValues.comparison(plain, plain.length());
       check(comparison != null && comparison.operator().equals(">=") && comparison.operand().equals("o.created_at"), "comparison: " + comparison);
@@ -105,6 +105,31 @@ public class TemporalExpressionsTest {
       check(column("SELECT * FROM orders WHERE order_date IS |") == null, "IS abstains");
       check(column("SELECT * FROM orders, items WHERE order_date = |") == null, "two relations abstain");
       check(column("SELECT * FROM orders WHERE order_date|") == null, "no operator");
+
+      // #251: a text or integer column names its date format in the description; nothing else is a source.
+      var d = LocalDate.of(2026, 12, 7);
+      check(TemporalExpressions.described(Types.INTEGER, "Business day, yyyyMMdd", "", "", d).get(0).insertion().equals("20261207"), "int yyyymmdd");
+      var saved = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+      java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"));
+      try {
+         check(TemporalExpressions.described(Types.INTEGER, "Business day, yyyyMMdd", "", "", d).get(0).insertion().equals("20261207"), "ASCII digits in an Arabic locale");
+      } finally {
+         java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, saved);
+      }
+      check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "", "", d).get(0).insertion().equals("'2026-12-07'"), "text iso");
+      check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "'", "'", d).get(0).insertion().equals("2026-12-07"), "open quote");
+      check(TemporalExpressions.described(Types.VARCHAR, "load time yyyy-mm-dd hh:mm:ss", "", "", d).get(0).insertion().equals("'2026-12-07 00:00:00'"), "text datetime");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-mm-ddThh:mm:ss", "", "", d).get(0).insertion().equals("'2026-12-07T00:00:00'"), "T separator");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-mm-dd hh:mm", "", "", d).get(0).insertion().equals("'2026-12-07 00:00'"), "minute precision");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-MM-dd HH", "", "", d).get(0).insertion().equals("'2026-12-07 00'"), "hour precision");
+      check(TemporalExpressions.described(Types.VARCHAR, "report month yyyymm", "", "", d).get(0).insertion().equals("'202612'"), "yyyymm");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-mm-dd hh:mm:ss.SSS", "", "", d).isEmpty(), "fractions are not guessed");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-MM-dd'T'HH:mm:ss", "", "", d).isEmpty(), "quoted T is not guessed");
+      check(TemporalExpressions.described(Types.VARCHAR, "stored as yyyy-mm-dd.", "", "", d).size() == 1, "a full stop after the format is fine");
+      check(TemporalExpressions.described(Types.INTEGER, "iso yyyy-mm-dd", "", "", d).isEmpty(), "an integer cannot hold a dashed date");
+      check(TemporalExpressions.described(Types.VARCHAR, "customer name", "", "", d).isEmpty(), "no format named: nothing");
+      check(TemporalExpressions.described(Types.VARCHAR, null, "", "", d).isEmpty(), "no description: nothing");
+      check(TemporalExpressions.described(Types.DOUBLE, "yyyymmdd", "", "", d).isEmpty(), "other types abstain");
 
       if (args.length > 0) postgres(args[0]);
       if (!failures.isEmpty()) throw new AssertionError(failures.size() + " temporal failures:\n" + String.join("\n", failures));

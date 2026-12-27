@@ -1060,16 +1060,28 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       var info = HistoryCapture.INSPECTOR.cachedInfo(execution, column);
       if (info == null) {
          HistoryCapture.INSPECTOR.inspect(execution, column, loaded -> {
-            if (TemporalExpressions.kind(loaded.type(), loaded.typeName()) != null) metadataReady.run();
+            if (TemporalExpressions.kind(loaded.type(), loaded.typeName()) != null || description(loaded.text()) != null) metadataReady.run();
          });
          return List.of();
       }
-      return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.kind(info.type(), info.typeName()), typed,
-            statement.sql().substring(statement.cursor()), java.time.LocalDate.now(),
-            LiteralValues.comparison(statement.sql(), statement.cursor())).stream()
+      var kind = TemporalExpressions.kind(info.type(), info.typeName());
+      String right = statement.sql().substring(statement.cursor());
+      var offers = kind != null ? TemporalExpressions.suggestions(context.dialect(), kind, typed, right, java.time.LocalDate.now(),
+            LiteralValues.comparison(statement.sql(), statement.cursor()))
+         : TemporalExpressions.described(info.type(), description(info.text()), typed, right, java.time.LocalDate.now());
+      return offers.stream()
          .map(offer -> new CompletionChoices.Choice(offer.insertion(),
-            offer.expression().text() + "  ·  " + offer.expression().detail(), null, false))
+            offer.expression().text() + "  ·  " + offer.expression().detail(), null, false, null, 0, null, TemporalExpressions.MARK))
          .toList();
+   }
+
+   /** The column description line of {@link ColumnInspector.Info#text()}, or null. */
+   private static String description(String text) {
+      if (text == null) return null;
+      int at = text.indexOf("Description: ");
+      if (at < 0) return null;
+      int end = text.indexOf('\n', at);
+      return text.substring(at + 13, end < 0 ? text.length() : end);
    }
 
    private void cancelPrediction() {

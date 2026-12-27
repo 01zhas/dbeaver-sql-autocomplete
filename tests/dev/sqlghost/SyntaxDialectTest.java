@@ -62,6 +62,15 @@ public class SyntaxDialectTest {
          .anyMatch(c -> c.label().startsWith("DISTINCT")), "PostgreSQL popup must retain IS DISTINCT");
       String ambiguous = "SELECT x FROM t WHERE x IS N";
       var context = PredictionEngine.context("sample", "mysql", "main", ambiguous, ambiguous.length(), "editor");
+      for (String dialect : List.of("postgresql", "starrocks")) {
+         String base = "SELECT a, sum(b) FROM t GROUP BY ";
+         String[][] cases = {{"ro", "LLUP ("}, {"cu", "BE ("}, {"gr", "OUPING SETS ("}, {"c", null}, {"r", null}};
+         for (String[] row : cases) {
+            var found = SqlSyntax.dialectTemplate(PredictionEngine.context("sample", dialect, "public", base + row[0], (base + row[0]).length(), "editor"));
+            check(row[1] == null ? found == null : found != null && found.suffix().equalsIgnoreCase(row[1]), dialect + " GROUP BY " + row[0] + ": " + (found == null ? null : found.suffix()));
+         }
+      }
+      check(SqlSyntax.dialectTemplate(PredictionEngine.context("sample", "mysql", "public", "SELECT a FROM t GROUP BY ro", 27, "editor")) == null, "no ROLLUP template for MySQL");
       check(SqlSyntax.dialectTemplate(context) == null, "IS N is ambiguous between NOT and NULL");
       String partial = "SELECT x FROM t WHERE x IS No";
       context = PredictionEngine.context("sample", "mysql", "main", partial, partial.length(), "editor");
@@ -76,6 +85,7 @@ public class SyntaxDialectTest {
          var proposal = SqlSyntax.dialectTemplate(pg);
          check(proposal != null && proposal.suffix().equals(example.getValue()), "PostgreSQL DISTINCT FROM: " + sql + " " + proposal);
          check(SqlSyntax.dialectTemplatePrefix(pg.partialToken()), "Template must be reached by editor path");
+         check(SqlSyntax.dialectTemplatePrefix("ro") && SqlSyntax.dialectTemplatePrefix("cu"), "ROLLUP/CUBE reach the editor path");
          var mysql = PredictionEngine.context("sample", "mysql", "main", sql, sql.length(), "editor");
          var other = SqlSyntax.dialectTemplate(mysql);
          check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
