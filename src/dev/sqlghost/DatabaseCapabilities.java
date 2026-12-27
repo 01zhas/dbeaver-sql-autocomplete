@@ -195,7 +195,7 @@ final class DatabaseCapabilities {
          }
          // MySQL and MariaDB publish no function catalog: their documented window functions stand in (MySQL 8.0.2, MariaDB 10.2),
          // so they need neither a loaded catalog nor a verified bucket.
-         if (("mysql".equals(product) || "mariadb".equals(product)) && mysqlWindows(version))
+         if ("mysql".equals(product) && mysqlWindows(version))
             for (var descriptor : MYSQL_WINDOWS)
                if (matches(prefix, descriptor.name()) && allowedKind(context, descriptor.kind(), automatic)
                      && matches.stream().noneMatch(existing -> existing.name().equalsIgnoreCase(descriptor.name()))) matches.add(descriptor);
@@ -318,7 +318,7 @@ final class DatabaseCapabilities {
          .best(ctx, Long.MAX_VALUE);
    }
 
-   private static String product(String product, String version, String driver, String dialect) {
+   static String product(String product, String version, String driver, String dialect) {
       String actual = identify(product);
       if (actual != null) return actual;
       if (product != null && !product.isBlank()) return "unknown:" + product.strip().toLowerCase(Locale.ROOT);
@@ -333,7 +333,8 @@ final class DatabaseCapabilities {
       String name = value.toLowerCase(Locale.ROOT);
       if (name.contains("starrocks")) return "starrocks";
       if (name.contains("doris")) return "doris";
-      if (name.contains("mariadb")) return "mariadb";
+      // MariaDB speaks the MySQL catalog (INFORMATION_SCHEMA.ROUTINES); its own product name used to skip every MySQL lookup.
+      if (name.contains("mariadb")) return "mysql";
       if (name.contains("postgresql")) return "postgresql";
       if (name.contains("sqlite")) return "sqlite";
       if (name.contains("mysql")) return "mysql";
