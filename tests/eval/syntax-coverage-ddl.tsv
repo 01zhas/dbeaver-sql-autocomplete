@@ -1,0 +1,20 @@
+DDL	create |	TABLE/VIEW/MATERIALIZED VIEW/DATABASE
+DDL	create table t |	(
+DDL	create table t (a int |	NOT NULL/COMMENT
+DDL	create table t (a int, b varchar(10)) |	DUPLICATE KEY/PRIMARY KEY/DISTRIBUTED BY/ENGINE
+DDL	create table t (a int) duplicate |	KEY
+DDL	create table t (a int) duplicate key(a) |	DISTRIBUTED BY/PARTITION BY/COMMENT
+DDL	create table t (a int) duplicate key(a) distributed by |	HASH(/RANDOM
+DDL	create table t (a int) duplicate key(a) distributed by hash(a) |	BUCKETS/PROPERTIES
+DDL	create table if |	NOT EXISTS
+DDL	create materialized view m |	REFRESH/DISTRIBUTED BY/AS
+DDL	create materialized view m refresh |	ASYNC/MANUAL
+DDL	create view v |	AS
+DDL	alter table t |	ADD/DROP/MODIFY/RENAME
+DDL	alter table t add |	COLUMN/PARTITION
+DDL	drop |	TABLE/VIEW/DATABASE
+DDL	drop table |	IF EXISTS
+DDL	truncate |	TABLE
+DDL	show |	TABLES/DATABASES/CREATE
+DDL	show create |	TABLE/VIEW
+DDL	explain |	SELECT

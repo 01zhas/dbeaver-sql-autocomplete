@@ -95,3 +95,21 @@ Covered 45 of 66 positions; slowest probe 59 ms.
 | OTHER | `describe ▮` |  | on, set, from, join, limit, union, where, having | info |
 | OTHER | `use ▮` |  | on, set, from, join, limit, union, where, having | info |
 | OTHER | `set ▮` |  | as, in, or, all, and, asc, end, not | info |
+
+## Cross-check against the StarRocks documentation sections (2026-12-27)
+
+The 66-position list was written by hand, so it is checked here against the sections of the StarRocks 3.3 SQL reference
+(https://docs.starrocks.io/docs/sql-reference/sql-statements/). Sections: account management, cluster management, DDL (database,
+table/bucket/partition/index, view, materialized view, function, resource), DML (SELECT, INSERT, UPDATE, DELETE and loading), backup
+and restore, data types.
+
+- Covered by the list and the DDL list (`tests/eval/syntax-coverage-ddl.tsv`, 20 positions, 20 covered): SELECT with joins, set
+  operators, subqueries, CTE, windows, GROUP BY; INSERT/UPDATE/DELETE; CREATE/ALTER/DROP TABLE, VIEW, MATERIALIZED VIEW, DATABASE;
+  TRUNCATE, SHOW, EXPLAIN; the StarRocks table clauses in their documented order.
+- Not covered, so the coverage figure applies to queries and table DDL only: account management (`GRANT`, `CREATE USER`), cluster
+  management (`ALTER SYSTEM`, `ADMIN`), loading (`STREAM LOAD`, `ROUTINE LOAD`, `BROKER LOAD`), backup/restore, `CREATE FUNCTION`,
+  `CREATE RESOURCE GROUP`, `ALTER ... PARTITION` details, `INSERT OVERWRITE`, `SUBMIT TASK`. These are rare in an analyst's editor
+  and stay on the generic keyword list.
+- "Covered" means the grammar word is among the offered words at that position; it does not say the word is ranked first.
+- PostgreSQL (`tests/eval/syntax-coverage-ddl-postgresql.tsv`, 17 of 17) and MySQL (`...-ddl-mysql.tsv`, 13 of 13) lists were
+  written from their reference manuals' statement syntax and are as hand-picked as the StarRocks list.

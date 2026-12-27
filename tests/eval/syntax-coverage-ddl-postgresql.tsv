@@ -1,0 +1,17 @@
+DDL	create |	TABLE/VIEW/MATERIALIZED VIEW/INDEX/SCHEMA
+DDL	create unique |	INDEX
+DDL	create table t |	(
+DDL	create table t (a int |	NOT NULL/PRIMARY KEY/DEFAULT/REFERENCES
+DDL	create table t (a int primary |	KEY
+DDL	create table t (a int) |	PARTITION BY/WITH/TABLESPACE
+DDL	create index i |	ON
+DDL	create or |	REPLACE
+DDL	create or replace |	VIEW/FUNCTION
+DDL	alter table t |	ADD/DROP/ALTER/RENAME/OWNER TO
+DDL	alter table t add |	COLUMN/CONSTRAINT
+DDL	drop table t |	CASCADE/RESTRICT
+DDL	drop table |	IF EXISTS
+DDL	truncate table t |	CASCADE/RESTART IDENTITY
+DDL	explain |	SELECT/ANALYZE/VERBOSE
+DDL	explain analyze |	SELECT/INSERT
+DML	merge into t |	USING

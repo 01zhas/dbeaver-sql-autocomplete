@@ -2,6 +2,7 @@
 
 ## Unreleased
 - ORDER BY is offered as ghost text after a window's PARTITION BY list, and ghost text now also draws in front of brackets the editor closed itself.
+- Grammar words for statements beyond queries on StarRocks, PostgreSQL and MySQL: `CREATE` (table, view, materialized view, database), column attributes, StarRocks table clauses in order (`DUPLICATE KEY`, `PARTITION BY`, `DISTRIBUTED BY HASH(`, `BUCKETS`, `PROPERTIES`), `ALTER TABLE`, `DROP ... IF EXISTS`, `TRUNCATE`, `SHOW`, `EXPLAIN`. Set operators, `IN (`, CTE names and window frames list only the words the grammar allows.
 - Date offers also appear inside `IN (...)` and after `DATE(column) =` / `CAST(column AS DATE) =` (#252).
 
 - More window-function snippets in the explicit list (Ctrl+Space in a select list): `DENSE_RANK`, `LAG`, `LEAD`, `NTILE`, `FIRST_VALUE`, plus a "top N per group" query template (`ROW_NUMBER` in a subquery, works everywhere including StarRocks). Filtering a date or datetime column (`WHERE dt >= `) now also offers "7 days ago" and "start of the month" in each dialect's own spelling (PostgreSQL, MySQL, StarRocks, Oracle), next to the current date and the typed literal. A date kept in a text or integer column (`20261227`, `'2026-12-27'`) is offered in the format its column description names (yyyyMMdd, yyyy-MM-dd, yyyy-MM-dd hh:mm:ss, yyyyMM); with no format in the description nothing is guessed. `GROUP BY ro|` and `cu|` continue to ROLLUP ( and CUBE ( on PostgreSQL, StarRocks and Oracle.
