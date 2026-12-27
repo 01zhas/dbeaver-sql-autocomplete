@@ -1053,6 +1053,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
     * column's declared JDBC type only; the type is read once through cached metadata, never by querying data.
     */
    private List<CompletionChoices.Choice> temporalChoices(Context context, EditorStatement statement) {
+      String wrapped = LiteralValues.wrappedDateValue(statement.sql(), statement.cursor());
+      if (wrapped != null)
+         return TemporalExpressions.suggestions(context.dialect(), TemporalExpressions.Kind.DATE, wrapped,
+               statement.sql().substring(statement.cursor()), java.time.LocalDate.now()).stream()
+            .map(offer -> new CompletionChoices.Choice(offer.insertion(),
+               offer.expression().text() + "  ·  " + offer.expression().detail(), null, false, null, 0, null, TemporalExpressions.MARK))
+            .toList();
       var column = LiteralValues.comparedColumn(statement.sql(), statement.cursor());
       String typed = column == null ? null : LiteralValues.typedValue(statement.sql(), statement.cursor());
       if (typed == null || editor == null) return List.of();

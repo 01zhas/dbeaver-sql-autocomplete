@@ -230,13 +230,30 @@ final class LiteralValues {
       var request = at(left);
       if (request == null) return null;
       var site = request.sites().getLast();
-      if (site.position() == ITEM || !site.operator().matches("=|<>|!=|<|>|<=|>=|BETWEEN|NOT BETWEEN")) return null;
+      // #252: the items of IN (...) are single values of the column too.
+      if (!site.operator().matches("=|<>|!=|<|>|<=|>=|BETWEEN|NOT BETWEEN|IN|NOT IN")
+            || site.position() == ITEM != site.operator().endsWith("IN")) return null;
       var analysis = SqlCompletionContext.analyzeStatement(statement, request.columnEnd(), true);
       var target = analysis == null ? null : analysis.target();
       if (target == null || target.tableSearch() || target.relation() == null) return null;
       String token = request.columnToken();
       boolean quoted = token.length() > 1 && "\"`[".indexOf(token.charAt(0)) >= 0;
       return new ColumnInspector.Ref(target.relation(), quoted ? token.substring(1, token.length() - 1) : token, !quoted);
+   }
+
+   private static final java.util.regex.Pattern WRAPPED_DATE = java.util.regex.Pattern.compile(
+      "(?is)(?:\\bDATE\\s*\\(\\s*(?:[\\w$]+\\.)*[\\w$\"`]+\\s*\\)|\\bCAST\\s*\\(\\s*(?:[\\w$]+\\.)*[\\w$\"`]+\\s+AS\\s+DATE\\s*\\))"
+         + "\\s*(?:=|<>|!=|<=|>=|<|>)\\s*('[^']*|[\\w-]*)$");
+
+   /**
+    * #252: the value typed after {@code DATE(column) =} or {@code CAST(column AS DATE) =}: such an expression is a date
+    * whatever type the column has, so no column lookup is needed. Null when the caret is elsewhere.
+    */
+   static String wrappedDateValue(String statement, int cursor) {
+      String left = statement.substring(0, cursor);
+      if (sensitive(left)) return null;
+      var found = WRAPPED_DATE.matcher(left);
+      return found.find() ? found.group(1) : null;
    }
 
    record Comparison(String operator, String operand) {}
