@@ -40,7 +40,7 @@ public final class PostgresDialectTest {
    public static void main(String[] args) {
       // #253: MySQL and MariaDB publish no function catalog; their documented window functions are offered with OVER.
       for (String version : new String[] {"8.0.36", "5.5.5-10.11.14-MariaDB-0+deb12u2", "10.11.14-MariaDB"}) {
-         var snapshot = new DatabaseCapabilities.Snapshot("mysql", version, "ro", List.of(), List.of(), true);
+         var snapshot = new DatabaseCapabilities.Snapshot(version.contains("Maria") ? "mariadb" : "mysql", version, "", List.of(), List.of(), false);
          var context = PredictionEngine.context("c", "mysql", "s", "SELECT id, row_n", "SELECT id, row_n".length(), "");
          var rows = snapshot.popup(context, Long.MAX_VALUE).stream().map(row -> context.partialToken() + row.suffix()).toList();
          check(rows.equals(List.of("row_number() over (")), "MySQL window function " + version + ": " + rows);

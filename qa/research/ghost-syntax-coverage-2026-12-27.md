@@ -119,3 +119,15 @@ and restore, data types.
 StarRocks query list: 65 of 66 covered. The one gap, `with |` → `recursive`, is deliberate: `WITH RECURSIVE` exists in StarRocks from 4.1 only,
 so it is not offered on 3.3. Inline ghost without a typed letter exists only where the grammar leaves one word (`SqlSyntax.certainNext`);
 golden recall stayed 218/219 and acceptance 493 (the same known failure). Checked live on StarRocks 3.3.22, PostgreSQL 16 and MariaDB 10.11 in DBeaver 26.3.1.
+
+## Latency of the grey hint on a slow network (2026-12-27)
+
+StarRocks 3.3.22 behind a TCP proxy that delays every packet, DBeaver 26.3.1, `-Dsqlghost.slowMs=0` (every editor stage logged).
+Typing letter by letter, 150 ms apart; "editor" is key press to rendered hint:
+
+| Round trip | Keystrokes | Slowest editor stage | Metadata loads in the background |
+|---|---|---|---|
+| 200 ms | 26 | 67 ms | functions 1.0-2.2 s, columns 0.9 s |
+| 800 ms | 107 | 8 ms | functions 4-11 s |
+
+The hint is built from the typed text alone; metadata lookups run in the background and never gate it.

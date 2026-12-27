@@ -193,8 +193,9 @@ final class DatabaseCapabilities {
             for (String name : names) for (var descriptor : STARROCKS_BY_NAME.getOrDefault(name, List.of()))
                if (allowedKind(context, descriptor.kind(), automatic)) matches.add(descriptor);
          }
-         // MySQL and MariaDB publish no function catalog: their documented window functions stand in (MySQL 8.0.2, MariaDB 10.2).
-         if ("mysql".equals(product) && mysqlWindows(version) && (!automatic || complete))
+         // MySQL and MariaDB publish no function catalog: their documented window functions stand in (MySQL 8.0.2, MariaDB 10.2),
+         // so they need neither a loaded catalog nor a verified bucket.
+         if (("mysql".equals(product) || "mariadb".equals(product)) && mysqlWindows(version))
             for (var descriptor : MYSQL_WINDOWS)
                if (matches(prefix, descriptor.name()) && allowedKind(context, descriptor.kind(), automatic)
                      && matches.stream().noneMatch(existing -> existing.name().equalsIgnoreCase(descriptor.name()))) matches.add(descriptor);
