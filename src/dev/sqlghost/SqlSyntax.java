@@ -247,6 +247,8 @@ final class SqlSyntax {
       if (var0 != null && var0.slot() != SqlSyntax.Slot.RELATION) {
          boolean var3 = var0.slot() == SqlSyntax.Slot.BY || var0.slot() == SqlSyntax.Slot.INTO || var0.slot() == SqlSyntax.Slot.JOIN;
          String var4 = var0.prefix();
+         // #161: after AS a query names an alias, so no keyword or clause word is offered (CAST(x AS type) is a type position).
+         if (context.endsWith(var4) && aliasAfterAs(context.substring(0, context.length() - var4.length()))) return List.of();
          if (var0.slot() == Slot.SELECT_FROM) {
             if (var4.length() == 4) return List.of();
             boolean lower = var4.isEmpty() ? "lower".equals(SqlHistory.keywordStyle(context))
@@ -296,6 +298,23 @@ final class SqlSyntax {
                var5.clear();
                var5.addAll(following(context, dialect));
                grammarOrder = true;
+            }
+            // #227: where an operand is wanted (after BY, a comma, an operator, a keyword) the words that only continue an operand are noise.
+            if (var0.slot() == SqlSyntax.Slot.EXPRESSION && context.endsWith(var4)) {
+               var before = HistoryIndex.tokenize(context.substring(0, context.length() - var4.length())).stream()
+                  .map(HistoryIndex.Lexeme::token).toList();
+               // A condition or ordering has no aliases (outside brackets, where CAST(x AS type) is legal).
+               int qualify = before.lastIndexOf("QUALIFY");
+               boolean condition = java.util.Set.of("WHERE", "ON", "HAVING", "GROUP", "ORDER").contains(activeClause(before))
+                  || qualify >= 0 && before.subList(qualify, before.size()).stream().filter("("::equals).count()
+                     == before.subList(qualify, before.size()).stream().filter(")"::equals).count();
+               if (condition) var5.removeIf("AS"::equals);
+               if (!before.isEmpty() && !endsOperand(before, before.size() - 1) && !java.util.Set.of("NOT", "IS").contains(before.getLast())) {
+                  String last = before.getLast();
+                  boolean openers = last.equals("SELECT") || last.equals("(");
+                  var5.removeIf(word -> OPERAND_CONTINUATIONS.contains(word) || word.equals("WHEN") && !last.equals("CASE")
+                     || (word.equals("DISTINCT") || word.equals("ALL")) && !openers);
+               }
             }
             if (var0.slot() == SqlSyntax.Slot.EXPRESSION && var4.isEmpty())
                var5.addAll(oracle ? following(context, dialect).stream().filter(word -> !word.equals("LIMIT")).toList() : following(context, dialect));
@@ -506,6 +525,7 @@ final class SqlSyntax {
       boolean oracle = oracle(dialect);
       if (!postgres && !starrocks && !oracle && !dialect.contains("mysql") && !dialect.contains("sqlite")) return null;
       String prefix = context.partialToken();
+      if (context.leftText().length() >= prefix.length() && aliasAfterAs(context.leftText().substring(0, context.leftText().length() - prefix.length()))) return null;
       if (prefix.isEmpty()) return certainTemplate(context);
       if (!prefix.matches("[A-Za-z]+")) return null;
       if (!context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return null;
@@ -560,6 +580,20 @@ final class SqlSyntax {
       return suffix.isEmpty() ? null : new CompletionChoices.Choice(suffix, keyword.strip() + "  ·  SQL template", null, false);
    }
 
+   /** True when the query text ends with {@code AS} naming an alias: a SELECT statement, not inside CAST(...). */
+   static boolean aliasAfterAs(String before) {
+      if (before.isEmpty() || !Character.isWhitespace(before.charAt(before.length() - 1))) return false;
+      var words = HistoryIndex.tokenize(before).stream().map(HistoryIndex.Lexeme::token).toList();
+      if (words.size() < 3 || !words.getLast().equals("AS") || !words.getFirst().equals("SELECT")) return false;
+      int depth = 0;
+      for (int i = words.size() - 1; i >= 0; i--) {
+         String word = words.get(i);
+         if (word.equals(")")) depth++;
+         else if (word.equals("(") && depth-- == 0) return !(i > 0 && java.util.Set.of("CAST", "CONVERT", "TRY_CAST").contains(words.get(i - 1)));
+      }
+      return true;
+   }
+
    /** Words after which exactly one grammar word can follow, so it is shown at once, before a letter is typed. */
    private static final java.util.Set<String> CERTAIN = java.util.Set.of("BY", "KEY", "SETS", "SELECT", "AS", "ORDER BY", "NOT EXISTS", "EXISTS", "REPLACE");
 
@@ -588,7 +622,10 @@ final class SqlSyntax {
    private static final List<String> INTERVAL_UNITS = List.of(
       "MICROSECOND", "SECOND", "MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR");
    private static final java.util.Set<String> OPERAND_WANTED = java.util.Set.of("SELECT", "DISTINCT", "ALL", "FROM", "WHERE",
-      "ON", "HAVING", "AND", "OR", "NOT", "CASE", "WHEN", "THEN", "ELSE", "AS", "IS", "IN", "LIKE", "BETWEEN", "BY", "INTERVAL");
+      "ON", "HAVING", "AND", "OR", "NOT", "CASE", "WHEN", "THEN", "ELSE", "AS", "IS", "IN", "LIKE", "BETWEEN", "BY", "INTERVAL", "QUALIFY");
+   /** Words that continue an operand already written; never the first word of one. */
+   private static final java.util.Set<String> OPERAND_CONTINUATIONS = java.util.Set.of(
+      "AS", "AND", "OR", "IN", "BETWEEN", "LIKE", "IS NULL", "IS NOT NULL", "DESC", "ASC", "END", "THEN", "ELSE");
    private static final java.util.Set<String> CONDITION_START = java.util.Set.of("WHERE", "ON", "HAVING", "AND", "OR", "NOT", "(");
 
    /**
