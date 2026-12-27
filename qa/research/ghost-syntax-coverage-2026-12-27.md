@@ -113,3 +113,9 @@ and restore, data types.
 - "Covered" means the grammar word is among the offered words at that position; it does not say the word is ranked first.
 - PostgreSQL (`tests/eval/syntax-coverage-ddl-postgresql.tsv`, 17 of 17) and MySQL (`...-ddl-mysql.tsv`, 13 of 13) lists were
   written from their reference manuals' statement syntax and are as hand-picked as the StarRocks list.
+
+## Update: remaining positions and ghost without Ctrl+Space (2026-12-27)
+
+StarRocks query list: 65 of 66 covered. The one gap, `with |` → `recursive`, is deliberate: `WITH RECURSIVE` exists in StarRocks from 4.1 only,
+so it is not offered on 3.3. Inline ghost without a typed letter exists only where the grammar leaves one word (`SqlSyntax.certainNext`);
+golden recall stayed 218/219 and acceptance 493 (the same known failure). Checked live on StarRocks 3.3.22, PostgreSQL 16 and MariaDB 10.11 in DBeaver 26.3.1.
