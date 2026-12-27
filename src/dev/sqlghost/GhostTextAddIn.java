@@ -534,18 +534,19 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
             EditorStatement statement = snapshot == null ? null : snapshot.resolve();
             CompletionSession.ANALYSES.incrementAndGet();
             refreshResolved(new RequestContext(var1, var3, statement, statement == null ? null
-               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true, snapshot.dialect().getDialectId()), null, true, Long.MAX_VALUE));
+               : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), true, syntaxDialectId()), null, true, Long.MAX_VALUE));
          } else if (snapshot != null && (var2 || EditorPredictionEligibility.mayPredict(var1.prefix(), snapshot.sql(), snapshot.cursor()))) {
             long generation = predictionGeneration;
             long traceId = diagnosticId, traceStart = diagnosticStart;
             var ui = display;
             var syntax = editor.getSyntaxContext();
+            String syntaxDialect = syntaxDialectId();
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(RankingConfig.TIME_BUDGET_MS);
             prediction = predictor.submit(() -> {
                var statement = snapshot.resolve();
                CompletionSession.ANALYSES.incrementAndGet();
                var analysis = statement == null ? null
-                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2, snapshot.dialect().getDialectId());
+                  : SqlCompletionContext.analyzeStatement(statement.sql(), statement.cursor(), var2, syntaxDialect);
                var semantic = var2 || statement == null || System.nanoTime() >= deadline ? null
                   : SemanticAliases.inspect(syntax, snapshot.dialect(), var3, var3 - statement.cursor(), statement.sql());
                if (Thread.currentThread().isInterrupted() || ui.isDisposed()) {
@@ -1189,6 +1190,13 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
       });
    }
 
+   /** The dialect id syntax is decided by: StarRocks behind the MySQL driver reads as StarRocks once the server said so. */
+   private String syntaxDialectId() {
+      DBPDataSourceContainer container = editor.getDataSourceContainer();
+      return ServerFlavor.dialectId(container == null ? null : container.getId(), editor.getExecutionContext(),
+         editor.getSQLDialect().getDialectId());
+   }
+
    private record EditorSnapshot(String sql, int cursor, boolean completeStart, int safeAfter,
          org.jkiss.dbeaver.model.sql.SQLDialect dialect,
          org.jkiss.dbeaver.model.preferences.DBPPreferenceStore preferences) {
@@ -1230,7 +1238,7 @@ public final class GhostTextAddIn implements SQLEditorAddIn {
          boolean endsLine = next.isEmpty() || next.equals("\n") || next.equals("\r") || closersOnly(restOfLine(var2, var1));
          DBPDataSourceContainer connection = this.editor.getDataSourceContainer();
          return new GhostTextAddIn.Context(connection == null ? null : connection.getId(), var1,
-            prefix, endsLine, this.revision, editor.getSQLDialect().getDialectId(),
+            prefix, endsLine, this.revision, syntaxDialectId(),
             HistoryCapture.activeCatalog(editor.getExecutionContext()),
             HistoryCapture.activeSchema(editor.getExecutionContext()));
       } else {

@@ -117,6 +117,12 @@ public class SyntaxDialectTest {
          var other = SqlSyntax.dialectTemplate(mysql);
          check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
       }
+      // StarRocks behind the MySQL driver: only MySQL 5.1.0 is asked, a version number answers, history keys keep the driver's id.
+      check(ServerFlavor.candidate("MySQL", "5.1.0") && ServerFlavor.candidate("MySQL", "5.1.0-StarRocks-3.3"), "StarRocks reports MySQL 5.1.0");
+      check(!ServerFlavor.candidate("MySQL", "8.0.36") && !ServerFlavor.candidate("MariaDB", "10.11.14-MariaDB") && !ServerFlavor.candidate("PostgreSQL", "16"),
+         "real MySQL, MariaDB and PostgreSQL are never asked");
+      check(ServerFlavor.answers("3.3.22-753696f") && !ServerFlavor.answers(null) && !ServerFlavor.answers("Ubuntu 24.04"), "current_version() reply");
+      check(ServerFlavor.stored("c1", "starrocks").equals("starrocks") && ServerFlavor.dialectId("c1", null, "mysql").equals("mysql"), "no override without an answer");
       // #161: an alias after AS gets no keyword, a type after CAST(... AS still does.
       check(SqlSyntax.aliasAfterAs("select a from t as ") && SqlSyntax.aliasAfterAs("select a as "), "alias after AS");
       check(!SqlSyntax.aliasAfterAs("select cast(a as ") && !SqlSyntax.aliasAfterAs("create view v as ") && !SqlSyntax.aliasAfterAs("with c as "),

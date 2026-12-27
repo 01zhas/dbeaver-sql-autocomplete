@@ -320,6 +320,8 @@ final class DatabaseCapabilities {
 
    static String product(String product, String version, String driver, String dialect) {
       String actual = identify(product);
+      // StarRocks behind the MySQL driver: the server check (ServerFlavor) already turned the dialect into starrocks.
+      if ("mysql".equals(actual) && "starrocks".equals(identify(dialect))) return "starrocks";
       if (actual != null) return actual;
       if (product != null && !product.isBlank()) return "unknown:" + product.strip().toLowerCase(Locale.ROOT);
       String dialectProduct = identify(dialect);

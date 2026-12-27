@@ -64,6 +64,7 @@ final class SchemaGraph {
     * elsewhere is another table. A null catalog (an old journal row) is its own graph, which no editor reads.
     */
    static String scope(String connection, String catalog, String dialect) {
+      dialect = ServerFlavor.stored(connection, dialect);
       return connection == null ? null : connection + SCOPE + dialect + (catalog == null ? "" : SCOPE + catalog);
    }
 

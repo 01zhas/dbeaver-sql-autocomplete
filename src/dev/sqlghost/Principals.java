@@ -167,6 +167,7 @@ final class Principals {
 
    /** The dialect key of the current principal: what history is stored and looked up under. */
    static String tag(String connection, String dialect) {
+      dialect = ServerFlavor.stored(connection, dialect);
       String suffix = suffix(connection);
       return suffix.isEmpty() ? dialect : java.util.Objects.toString(dialect, "") + suffix;
    }
