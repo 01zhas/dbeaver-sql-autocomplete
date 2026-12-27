@@ -17,6 +17,13 @@ final class TemporalExpressions {
    record Expression(String text, String detail) {}
    record Offer(String insertion, Expression expression) {}
 
+   /** Marks a list row as a date offer (carried in {@code Choice.columnAlias}): an automatic list stays open for it. */
+   static final String MARK = "\u0000temporal";
+
+   static boolean is(CompletionChoices.Choice choice) {
+      return MARK.equals(choice.columnAlias());
+   }
+
    private TemporalExpressions() {}
 
    /** The temporal kind of a declared column type, or null for text, numbers and unknown types. */
