@@ -2,6 +2,7 @@
 
 ## Unreleased
 - ORDER BY is offered as ghost text after a window's PARTITION BY list, and ghost text now also draws in front of brackets the editor closed itself.
+- StarRocks connected through the MySQL driver is recognised: when the driver reports MySQL 5.1.0 (what StarRocks answers MySQL clients), one background `SELECT current_version()` per connection confirms it, and the StarRocks rules (grammar words, window functions with `OVER (`, date spellings) apply from then on. Real MySQL and MariaDB are never asked; history learned earlier stays found.
 - No keyword is offered where a query names an alias after `AS` (`FROM t AS gro|` no longer completes `group by`; `CAST(x AS type)` is unchanged) (#161). Where an operand starts (after `GROUP BY`, `ORDER BY`, a comma, an operator) the list no longer shows words that only continue an operand (`IS NOT NULL`, `AND`, `IN`, `LIKE`, `ASC`, `AS`...), and conditions and `QUALIFY` do not offer `AS` (#227).
 - MariaDB functions are looked up like MySQL's: the MariaDB product name used to skip the function catalog, so a user-defined function (`f_to|` → `f_total(x int)`) was never offered there.
 - MySQL and MariaDB offer `row_number() over (`, `rank`, `dense_rank`, `lag`, `lead`, `ntile`, `first_value` and the other window functions (MySQL 8.0.2+, MariaDB 10.2+) although they publish no function catalog (#253). Lists of statement grammar words (`ALTER TABLE t |`, `CREATE |`, `SHOW |`) keep the most common word first instead of sorting by length.

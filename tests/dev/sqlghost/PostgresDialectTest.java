@@ -48,6 +48,8 @@ public final class PostgresDialectTest {
             "no window function in WHERE");
       }
       check(DatabaseCapabilities.product("MariaDB", "10.11.14-MariaDB", "mariadb", "mariadb").equals("mysql"), "MariaDB uses the MySQL lookups");
+      check(DatabaseCapabilities.product("MySQL", "5.1.0", "mysql8", "starrocks").equals("mysql"), "the dialect id never overrides the product (DBK-011)");
+      check(!ServerFlavor.confirmed("never-asked") && !ServerFlavor.confirmed(null), "no confirmation without the server's answer");
       check(DatabaseCapabilities.product("MySQL", "8.0.36", "", "mysql").equals("mysql"), "MySQL product");
       check(DatabaseCapabilities.product("Apache Doris", "2.1", "", "doris").equals("doris"), "Doris keeps its own product");
       check(DatabaseCapabilities.product("Oracle", "19", "", "oracle").equals("oracle"), "Oracle product");

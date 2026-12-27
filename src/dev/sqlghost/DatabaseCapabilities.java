@@ -266,6 +266,8 @@ final class DatabaseCapabilities {
       var driver = source.getContainer() == null ? null : source.getContainer().getDriver();
       String driverId = driver == null ? "" : driver.getId();
       String product = product(info.getDatabaseProductName(), info.getDatabaseProductVersion(), driverId, dialect);
+      // StarRocks behind the MySQL driver: only the server's own answer (ServerFlavor) overrides the product name, never the dialect id.
+      if ("mysql".equals(product) && ServerFlavor.confirmed(connection)) product = "starrocks";
       var defaults = MetadataSuggestions.cachedDefault(context);
       var id = new DatabaseIdentity(connection, product, info.getDatabaseProductVersion(), dialect, driverId,
          defaults == null ? null : defaults.catalogName(), defaults == null ? null : defaults.schemaName());
