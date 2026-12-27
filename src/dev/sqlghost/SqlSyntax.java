@@ -380,6 +380,14 @@ final class SqlSyntax {
          if (ddl != null) return ddl;
       }
       if (end < 1) return List.of();
+      String dl = dialect == null ? "" : dialect.toLowerCase(Locale.ROOT);
+      boolean grouping = dl.contains("starrocks") || dl.contains("postgres") || oracle(dl);
+      if (grouping && words.get(end).equals("GROUPING") && words.get(end - 1).equals("BY")) return List.of("SETS");
+      if (grouping && words.get(end).equals("BY") && words.get(end - 1).equals("GROUP")) return List.of("ROLLUP (", "CUBE (", "GROUPING SETS (");
+      // A finished assignment in UPDATE ... SET leaves WHERE (and FROM where the dialect joins).
+      if (words.getFirst().equals("UPDATE") && !words.contains("WHERE") && words.indexOf("SET") > 0 && words.subList(words.indexOf("SET"), end).contains("=")
+            && !java.util.Set.of("=", ",", "SET", "(", "AND", "OR", "+", "-", "*", "/", "||").contains(words.get(end)))
+         return dl.contains("mysql") ? List.of("WHERE") : List.of("WHERE", "FROM");
       if (words.get(end).equals("(")) return words.get(end - 1).equals("COUNT") ? List.of("*")
          : words.get(end - 1).equals("OVER") ? List.of("PARTITION BY", "ORDER BY")
          : SUBQUERY_OPENERS.contains(words.get(end - 1)) ? List.of("SELECT") : List.of();
@@ -483,7 +491,7 @@ final class SqlSyntax {
       "BY", "ORDER", "ROLLUP", "CUBE", "NULL", "NOT", "GROUPING", "SETS", "WHEN", "OVER", "CASE", "CAST", "EXISTS", "BETWEEN", "DISTINCT", "FROM", "IN");
 
    static boolean dialectTemplatePrefix(String prefix) {
-      return !prefix.isEmpty() && TEMPLATE_TOKENS.stream()
+      return prefix.isEmpty() || TEMPLATE_TOKENS.stream()
          .anyMatch(word -> word.regionMatches(true, 0, prefix, 0, prefix.length()));
    }
 
@@ -495,7 +503,8 @@ final class SqlSyntax {
       boolean oracle = oracle(dialect);
       if (!postgres && !starrocks && !oracle && !dialect.contains("mysql") && !dialect.contains("sqlite")) return null;
       String prefix = context.partialToken();
-      if (prefix.isEmpty() || !prefix.matches("[A-Za-z]+")) return null;
+      if (prefix.isEmpty()) return certainTemplate(context);
+      if (!prefix.matches("[A-Za-z]+")) return null;
       if (!context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return null;
       var words = context.tokens();
       String last = words.getLast();
@@ -545,6 +554,31 @@ final class SqlSyntax {
             || !keyword.regionMatches(true, 0, prefix, 0, prefix.length())) return null;
       if (prefix.equals(prefix.toLowerCase(Locale.ROOT))) keyword = keyword.toLowerCase(Locale.ROOT);
       String suffix = PredictionEngine.validatedInsertion(context, keyword.substring(prefix.length()));
+      return suffix.isEmpty() ? null : new CompletionChoices.Choice(suffix, keyword.strip() + "  ·  SQL template", null, false);
+   }
+
+   /** Words after which exactly one grammar word can follow, so it is shown at once, before a letter is typed. */
+   private static final java.util.Set<String> CERTAIN = java.util.Set.of("BY", "KEY", "SETS", "SELECT", "AS", "ORDER BY", "NOT EXISTS", "EXISTS", "REPLACE");
+
+   /** The one word the grammar leaves after the caret (empty prefix), or null when there are several or it is optional. */
+   static String certainNext(String before, List<String> words, String dialect) {
+      if (before.isEmpty() || !Character.isWhitespace(before.charAt(before.length() - 1)) || words.isEmpty()) return null;
+      String last = words.getLast();
+      if (last.equals("GROUP") || last.equals("ORDER") || last.equals("DISTRIBUTED")) return "BY";
+      var next = following(before, dialect);
+      if (next.equals(List.of("HASH(", "RANDOM"))) return "HASH(";
+      return next.size() == 1 && CERTAIN.contains(next.getFirst()) ? next.getFirst() : null;
+   }
+
+   private static CompletionChoices.Choice certainTemplate(PredictionEngine.SQLContext context) {
+      String left = context.leftText();
+      if (!context.rightText().isEmpty() && Character.isUnicodeIdentifierPart(context.rightText().codePointAt(0))) return null;
+      String keyword = certainNext(left, context.tokens(), context.dialect());
+      if (keyword == null) return null;
+      int at = left.length() - 1;
+      while (at >= 0 && !Character.isLetter(left.charAt(at))) at--;
+      if (at >= 0 && Character.isLowerCase(left.charAt(at))) keyword = keyword.toLowerCase(Locale.ROOT);
+      String suffix = PredictionEngine.validatedInsertion(context, keyword);
       return suffix.isEmpty() ? null : new CompletionChoices.Choice(suffix, keyword.strip() + "  ·  SQL template", null, false);
    }
 

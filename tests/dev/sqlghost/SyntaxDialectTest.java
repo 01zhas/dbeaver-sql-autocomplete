@@ -37,6 +37,10 @@ public class SyntaxDialectTest {
       check(SqlSyntax.following("show ", "postgresql").isEmpty(), "PostgreSQL SHOW names a setting");
       check(SqlSyntax.following("alter table t add ", "starrocks").contains("PARTITION"), "alter add");
       check(SqlSyntax.following("select a from t where a = 1 ", "starrocks").size() == 3, "query grammar untouched");
+      check(SqlSyntax.following("update t set a = 1 ", "starrocks").equals(List.of("WHERE", "FROM")), "update where");
+      check(SqlSyntax.following("update t set a = ", "starrocks").isEmpty(), "no clause mid-assignment");
+      check(SqlSyntax.following("select a from t group by ", "starrocks").contains("ROLLUP ("), "group by rollup");
+      check(SqlSyntax.following("select a from t group by grouping ", "postgresql").equals(List.of("SETS")), "grouping sets");
       var window = PredictionEngine.context("sample", "postgresql", "public", "SELECT row_number() OVER (PARTITION BY customer_id o", 52, "editor");
       var ghost = SqlSyntax.dialectTemplate(window);
       check(ghost != null && ghost.suffix().equals("rder by "), "ORDER BY ghost after PARTITION BY: " + ghost);
@@ -112,6 +116,24 @@ public class SyntaxDialectTest {
          var mysql = PredictionEngine.context("sample", "mysql", "main", sql, sql.length(), "editor");
          var other = SqlSyntax.dialectTemplate(mysql);
          check(other == null || !other.suffix().equalsIgnoreCase(example.getValue()), "PostgreSQL syntax must not leak to MySQL");
+      }
+      // Certain next word, shown before a letter is typed; several or optional words stay a list.
+      String[][] certain = {
+         {"starrocks", "select a from t group ", "by"}, {"starrocks", "select a from t order ", "by"},
+         {"starrocks", "select row_number() over (partition by a ", "order by "},
+         {"starrocks", "create table t (a int) duplicate key(a) distributed ", "by"},
+         {"starrocks", "create table t (a int) duplicate key(a) distributed by ", "hash("},
+         {"starrocks", "create table t (a int) duplicate ", "key"}, {"postgresql", "select a from t group by grouping ", "sets"},
+         {"starrocks", "select a from t union all ", "select"}, {"starrocks", "with c ", "as"},
+         {"postgresql", "SELECT a FROM t GROUP ", "BY"}};
+      for (var row : certain) {
+         var ctx = PredictionEngine.context("sample", row[0], "public", row[1], row[1].length(), "editor");
+         var got = SqlSyntax.dialectTemplate(ctx);
+         check(got != null && got.suffix().strip().equals(row[2].strip()), "certain ghost " + row[1] + " -> " + (got == null ? null : got.suffix()));
+      }
+      for (String silent : new String[] {"select a from t ", "select a from t where ", "select ", "drop table ", "create table t (a int) ", "alter table t "}) {
+         var ctx = PredictionEngine.context("sample", "starrocks", "public", silent, silent.length(), "editor");
+         check(SqlSyntax.dialectTemplate(ctx) == null, "no certain ghost for " + silent);
       }
       String right = "SELECT x FROM t WHERE x IS DI FROM y";
       var beforeRight = PredictionEngine.context("sample", "postgresql", "public", right, right.indexOf("DI FROM") + 2, "editor");
