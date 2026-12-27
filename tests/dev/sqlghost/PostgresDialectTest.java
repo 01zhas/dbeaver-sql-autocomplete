@@ -8,6 +8,7 @@ public final class PostgresDialectTest {
    /** The shape of the pg_proc query: schema, name, args, result, prokind, types, names, defaults, variadic, retset. */
    private static final List<String[]> CATALOG = List.of(
       new String[] {"pg_catalog", "row_number", "", "bigint", "w", "", "", "0", "0", "f"},
+      new String[] {"public", "rank", "t text", "bigint", "f", "text", "t", "0", "0", "f"},
       new String[] {"pg_catalog", "lag", "value anyelement", "anyelement", "w", "anyelement", "value", "0", "0", "f"},
       // #184: SQL cannot call an internal argument or result, nor a trigger function.
       new String[] {"pg_catalog", "string_agg", "value text, delimiter text", "text", "a", "text|text", "value|delimiter", "0", "0", "f"},
@@ -41,6 +42,9 @@ public final class PostgresDialectTest {
       check(offered("postgresql", "SELECT ROW_N", "").equals(List.of("ROW_NUMBER() OVER (")), "upper case");
       check(offered("postgresql", "SELECT row_n", "() OVER (ORDER BY a)").equals(List.of("row_number")), "OVER already written: " + offered("postgresql", "SELECT row_n", "() OVER (ORDER BY a)"));
       check(offered("postgresql", "SELECT * FROM t WHERE row_n", "").isEmpty(), "no window function outside the select list");
+
+      // A scalar function that only shares the name of a window function stays a plain call.
+      check(offered("postgresql", "SELECT x FROM t WHERE ran", "").equals(List.of("rank(")), "scalar rank: " + offered("postgresql", "SELECT x FROM t WHERE ran", ""));
 
       var strings = offered("postgresql", "SELECT string_", "");
       check(strings.equals(List.of("string_agg(")), "uncallable functions offered: " + strings);

@@ -177,6 +177,9 @@ final class TemporalExpressions {
       if (description == null || !(number || text) || typed.startsWith("'") && number) return List.of();
       var found = FORMAT.matcher(description);
       if (!found.find()) return List.of();
+      // A longer or different format (fractions, quoted T, a zone) is not rendered by guessing: abstain.
+      if (description.substring(found.end()).matches("(?s)(\\.[A-Za-z0-9]|['A-Za-z0-9_:/-]).*")
+            || found.start() > 0 && "'\"/-_.".indexOf(description.charAt(found.start() - 1)) >= 0) return List.of();
       String shown = found.group(1), format = shown.toLowerCase(Locale.ROOT);
       String value = switch (format.length() > 10 && format.startsWith("yyyy-mm-dd") ? "yyyy-mm-dd hh" : format) {
          case "yyyymmdd" -> String.format("%tY%<tm%<td", today);

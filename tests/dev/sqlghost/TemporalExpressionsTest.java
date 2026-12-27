@@ -116,6 +116,9 @@ public class TemporalExpressionsTest {
       check(TemporalExpressions.described(Types.VARCHAR, "yyyy-mm-dd hh:mm", "", "", d).get(0).insertion().equals("'2026-12-07 00:00'"), "minute precision");
       check(TemporalExpressions.described(Types.VARCHAR, "yyyy-MM-dd HH", "", "", d).get(0).insertion().equals("'2026-12-07 00'"), "hour precision");
       check(TemporalExpressions.described(Types.VARCHAR, "report month yyyymm", "", "", d).get(0).insertion().equals("'202612'"), "yyyymm");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-mm-dd hh:mm:ss.SSS", "", "", d).isEmpty(), "fractions are not guessed");
+      check(TemporalExpressions.described(Types.VARCHAR, "yyyy-MM-dd'T'HH:mm:ss", "", "", d).isEmpty(), "quoted T is not guessed");
+      check(TemporalExpressions.described(Types.VARCHAR, "stored as yyyy-mm-dd.", "", "", d).size() == 1, "a full stop after the format is fine");
       check(TemporalExpressions.described(Types.INTEGER, "iso yyyy-mm-dd", "", "", d).isEmpty(), "an integer cannot hold a dashed date");
       check(TemporalExpressions.described(Types.VARCHAR, "customer name", "", "", d).isEmpty(), "no format named: nothing");
       check(TemporalExpressions.described(Types.VARCHAR, null, "", "", d).isEmpty(), "no description: nothing");

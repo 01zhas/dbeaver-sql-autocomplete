@@ -396,7 +396,9 @@ final class DatabaseCapabilities {
       String prefix = context.partialToken();
       String rendered = prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? name.toUpperCase(Locale.ROOT) : name;
       // A window function is not a call until OVER follows: a call without arguments (row_number, rank) brings it along.
-      boolean over = NO_ARGUMENT_WINDOWS.contains(name.toLowerCase(Locale.ROOT)) && !existingOver(context.rightText());
+      // Only the window function itself: a scalar rank(text) of a schema is a plain call. StarRocks lists its window functions as aggregates.
+      boolean window = function.kind() == Kind.WINDOW_FUNCTION || function.kind() == Kind.AGGREGATE_FUNCTION;
+      boolean over = window && NO_ARGUMENT_WINDOWS.contains(name.toLowerCase(Locale.ROOT)) && !existingOver(context.rightText());
       String call = over ? (prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? "() OVER (" : "() over (") : "(";
       return PredictionEngine.validatedInsertion(context, rendered.substring(prefix.length()) + call);
    }
