@@ -9,6 +9,7 @@ public final class PostgresDialectTest {
    private static final List<String[]> CATALOG = List.of(
       new String[] {"pg_catalog", "row_number", "", "bigint", "w", "", "", "0", "0", "f"},
       new String[] {"public", "rank", "t text", "bigint", "f", "text", "t", "0", "0", "f"},
+      new String[] {"pg_catalog", "dense_rank", "VARIADIC \"any\"", "bigint", "a", "any", "", "0", "0", "f"},
       new String[] {"pg_catalog", "lag", "value anyelement", "anyelement", "w", "anyelement", "value", "0", "0", "f"},
       // #184: SQL cannot call an internal argument or result, nor a trigger function.
       new String[] {"pg_catalog", "string_agg", "value text, delimiter text", "text", "a", "text|text", "value|delimiter", "0", "0", "f"},
@@ -45,6 +46,8 @@ public final class PostgresDialectTest {
 
       // A scalar function that only shares the name of a window function stays a plain call.
       check(offered("postgresql", "SELECT x FROM t WHERE ran", "").equals(List.of("rank(")), "scalar rank: " + offered("postgresql", "SELECT x FROM t WHERE ran", ""));
+
+      check(offered("postgresql", "SELECT dense_r", "").stream().noneMatch(text -> text.contains("over")), "hypothetical-set aggregate is no window: " + offered("postgresql", "SELECT dense_r", ""));
 
       var strings = offered("postgresql", "SELECT string_", "");
       check(strings.equals(List.of("string_agg(")), "uncallable functions offered: " + strings);

@@ -155,7 +155,7 @@ final class DatabaseCapabilities {
          if (matches.isEmpty()) return "";
          String name = matches.getFirst().name();
          if (matches.stream().anyMatch(match -> !match.name().equalsIgnoreCase(name))) return "";
-         return insertion(context, name, matches.getFirst());
+         return insertion(context, name, matches.getFirst(), "starrocks".equals(product));
       }
 
       List<CompletionChoices.Choice> popup(PredictionEngine.SQLContext context, long deadline) {
@@ -165,7 +165,7 @@ final class DatabaseCapabilities {
          return grouped.values().stream().limit(24)
             .map(overloads -> {
                var function = overloads.getFirst();
-               String tail = insertion(context, function.name(), function);
+               String tail = insertion(context, function.name(), function, "starrocks".equals(product));
                int replace = 0;
                if (!tail.isEmpty()) {
                   // The "SQL keyword case" setting also styles function names: replace the typed part with the styled name.
@@ -392,12 +392,12 @@ final class DatabaseCapabilities {
       return false;
    }
 
-   private static String insertion(PredictionEngine.SQLContext context, String name, Descriptor function) {
+   private static String insertion(PredictionEngine.SQLContext context, String name, Descriptor function, boolean starrocks) {
       String prefix = context.partialToken();
       String rendered = prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? name.toUpperCase(Locale.ROOT) : name;
       // A window function is not a call until OVER follows: a call without arguments (row_number, rank) brings it along.
-      // Only the window function itself: a scalar rank(text) of a schema is a plain call. StarRocks lists its window functions as aggregates.
-      boolean window = function.kind() == Kind.WINDOW_FUNCTION || function.kind() == Kind.AGGREGATE_FUNCTION;
+      // Only the window function itself: a scalar rank(text) or a PostgreSQL rank(...) WITHIN GROUP aggregate is a plain call. StarRocks lists its window functions as aggregates.
+      boolean window = function.kind() == Kind.WINDOW_FUNCTION || starrocks && function.kind() == Kind.AGGREGATE_FUNCTION;
       boolean over = window && NO_ARGUMENT_WINDOWS.contains(name.toLowerCase(Locale.ROOT)) && !existingOver(context.rightText());
       String call = over ? (prefix.equals(prefix.toUpperCase(Locale.ROOT)) ? "() OVER (" : "() over (") : "(";
       return PredictionEngine.validatedInsertion(context, rendered.substring(prefix.length()) + call);
