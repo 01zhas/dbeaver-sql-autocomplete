@@ -193,6 +193,12 @@ final class DatabaseCapabilities {
             for (String name : names) for (var descriptor : STARROCKS_BY_NAME.getOrDefault(name, List.of()))
                if (allowedKind(context, descriptor.kind(), automatic)) matches.add(descriptor);
          }
+         // MySQL and MariaDB publish no function catalog: their documented window functions stand in (MySQL 8.0.2, MariaDB 10.2),
+         // so they need neither a loaded catalog nor a verified bucket.
+         if (("mysql".equals(product) || "mariadb".equals(product)) && mysqlWindows(version))
+            for (var descriptor : MYSQL_WINDOWS)
+               if (matches(prefix, descriptor.name()) && allowedKind(context, descriptor.kind(), automatic)
+                     && matches.stream().noneMatch(existing -> existing.name().equalsIgnoreCase(descriptor.name()))) matches.add(descriptor);
          // Documented, never verified on a server: list rows only, no automatic offer.
          if ("oracle".equals(product) && !automatic) oracleFunctions(version)
             .filter(f -> matches(prefix, f.name()) && allowedKind(context, f.kind(), false)).forEach(matches::add);
@@ -405,6 +411,21 @@ final class DatabaseCapabilities {
 
    private static boolean matches(String prefix, String name) {
       return name.regionMatches(true, 0, prefix, 0, prefix.length());
+   }
+
+   private static final List<Descriptor> MYSQL_WINDOWS = java.util.stream.Stream.of(
+         new String[] {"ROW_NUMBER", ""}, new String[] {"RANK", ""}, new String[] {"DENSE_RANK", ""}, new String[] {"PERCENT_RANK", ""},
+         new String[] {"CUME_DIST", ""}, new String[] {"NTILE", "buckets"}, new String[] {"LAG", "expr"}, new String[] {"LEAD", "expr"},
+         new String[] {"FIRST_VALUE", "expr"}, new String[] {"LAST_VALUE", "expr"}, new String[] {"NTH_VALUE", "expr, n"})
+      .map(row -> new Descriptor("mysql:" + row[0], row[0].toLowerCase(Locale.ROOT), "", Kind.WINDOW_FUNCTION, row[1], "Number", Source.KNOWLEDGE_PACK,
+         Verification.SUPPORTED_BY_DIALECT, "https://dev.mysql.com/doc/refman/8.0/en/window-function-descriptions.html")).toList();
+
+   /** Window functions: MySQL 8.0.2, MariaDB 10.2 (its version string may lead with the replication prefix 5.5.5-). */
+   static boolean mysqlWindows(String version) {
+      if (version == null) return false;
+      boolean maria = version.toLowerCase(Locale.ROOT).contains("mariadb");
+      String plain = version.replaceFirst("^5\\.5\\.5-", "");
+      return SqlSyntax.oracleAtLeast(plain, maria ? "10.2" : "8.0.2");
    }
 
    private static boolean starRocksPackMatches(String version) {

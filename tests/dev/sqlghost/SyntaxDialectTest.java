@@ -135,6 +135,14 @@ public class SyntaxDialectTest {
          var ctx = PredictionEngine.context("sample", "starrocks", "public", silent, silent.length(), "editor");
          check(SqlSyntax.dialectTemplate(ctx) == null, "no certain ghost for " + silent);
       }
+      // Grammar lists keep the table's order (most common first), not length order.
+      for (String[] order : new String[][] {{"starrocks", "alter table t ", "add"}, {"starrocks", "create ", "table"},
+            {"postgresql", "create table t (a int) ", "partition by"}, {"mysql", "show ", "tables"}}) {
+         var orderSite = SqlCompletionContext.analyzeStatement(order[1], order[1].length(), true, order[0]);
+         var rows = SqlSyntax.choices(orderSite.syntax(), List.of(), true, order[1], order[0], List.of(), List.of(), "3.3.22");
+         check(!rows.isEmpty() && (orderSite.syntax().prefix() + rows.getFirst().suffix()).strip().equalsIgnoreCase(order[2]),
+            "first grammar word for " + order[1] + ": " + rows.stream().map(CompletionChoices.Choice::suffix).toList());
+      }
       String right = "SELECT x FROM t WHERE x IS DI FROM y";
       var beforeRight = PredictionEngine.context("sample", "postgresql", "public", right, right.indexOf("DI FROM") + 2, "editor");
       var trimmed = SqlSyntax.dialectTemplate(beforeRight);

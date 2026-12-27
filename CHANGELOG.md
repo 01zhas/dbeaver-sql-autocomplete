@@ -2,6 +2,7 @@
 
 ## Unreleased
 - ORDER BY is offered as ghost text after a window's PARTITION BY list, and ghost text now also draws in front of brackets the editor closed itself.
+- MySQL and MariaDB offer `row_number() over (`, `rank`, `dense_rank`, `lag`, `lead`, `ntile`, `first_value` and the other window functions (MySQL 8.0.2+, MariaDB 10.2+) although they publish no function catalog (#253). Lists of statement grammar words (`ALTER TABLE t |`, `CREATE |`, `SHOW |`) keep the most common word first instead of sorting by length.
 - Grey ghost text without Ctrl+Space where the grammar leaves one word: `GROUP |` → `BY`, `ORDER |` → `BY`, `PARTITION BY x |` → `ORDER BY`, `DISTRIBUTED BY |` → `HASH(`, `DUPLICATE |` → `KEY`, `GROUPING |` → `SETS`, `UNION ALL |` and after a CTE → `SELECT`, `WITH c |` → `AS`. Several or optional words stay in the Ctrl+Space list. `UPDATE ... SET a = 1 |` offers `WHERE`, and `GROUP BY |` offers `ROLLUP (`, `CUBE (`, `GROUPING SETS (` on StarRocks, PostgreSQL and Oracle.
 - Grammar words for statements beyond queries on StarRocks, PostgreSQL and MySQL: `CREATE` (table, view, materialized view, database), column attributes, StarRocks table clauses in order (`DUPLICATE KEY`, `PARTITION BY`, `DISTRIBUTED BY HASH(`, `BUCKETS`, `PROPERTIES`), `ALTER TABLE`, `DROP ... IF EXISTS`, `TRUNCATE`, `SHOW`, `EXPLAIN`. Set operators, `IN (`, CTE names and window frames list only the words the grammar allows.
 - Date offers also appear inside `IN (...)` and after `DATE(column) =` / `CAST(column AS DATE) =` (#252).

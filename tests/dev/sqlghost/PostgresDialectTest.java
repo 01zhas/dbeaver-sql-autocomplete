@@ -38,6 +38,20 @@ public final class PostgresDialectTest {
    }
 
    public static void main(String[] args) {
+      // #253: MySQL and MariaDB publish no function catalog; their documented window functions are offered with OVER.
+      for (String version : new String[] {"8.0.36", "5.5.5-10.11.14-MariaDB-0+deb12u2", "10.11.14-MariaDB"}) {
+         var snapshot = new DatabaseCapabilities.Snapshot(version.contains("Maria") ? "mariadb" : "mysql", version, "", List.of(), List.of(), false);
+         var context = PredictionEngine.context("c", "mysql", "s", "SELECT id, row_n", "SELECT id, row_n".length(), "");
+         var rows = snapshot.popup(context, Long.MAX_VALUE).stream().map(row -> context.partialToken() + row.suffix()).toList();
+         check(rows.equals(List.of("row_number() over (")), "MySQL window function " + version + ": " + rows);
+         check(snapshot.popup(PredictionEngine.context("c", "mysql", "s", "SELECT * FROM t WHERE row_n", 27, ""), Long.MAX_VALUE).isEmpty(),
+            "no window function in WHERE");
+      }
+      for (String old : new String[] {"5.7.44", "5.5.5-10.1.48-MariaDB", ""}) {
+         var snapshot = new DatabaseCapabilities.Snapshot("mysql", old, "ro", List.of(), List.of(), true);
+         var context = PredictionEngine.context("c", "mysql", "s", "SELECT id, row_n", 16, "");
+         check(snapshot.popup(context, Long.MAX_VALUE).isEmpty(), "no window functions before MySQL 8.0.2 / MariaDB 10.2: " + old);
+      }
       // QA-DBK-007..009: a window function is not a complete call until OVER is written, so the offer brings OVER along.
       check(offered("postgresql", "SELECT row_n", "").equals(List.of("row_number() over (")), "window function without OVER: " + offered("postgresql", "SELECT row_n", ""));
       check(offered("postgresql", "SELECT ROW_N", "").equals(List.of("ROW_NUMBER() OVER (")), "upper case");

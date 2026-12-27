@@ -190,14 +190,19 @@ record IdentifierProvider(String name, boolean pending, Function<Recommendation.
          String before = context.sql().substring(0, context.cursor());
          var result = new ArrayList<Recommendation>();
          int most = statementStarts.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-         for (var row : SqlSyntax.choices(site, List.of(), context.explicit(), before, context.dialect(), statementKeywords,
-               dialectMatches, version)) {
+         var rows = SqlSyntax.choices(site, List.of(), context.explicit(), before, context.dialect(), statementKeywords,
+               dialectMatches, version);
+         // A statement-grammar list keeps its table order (most common clause first): earlier rows score a little higher.
+         boolean ordered = site != null && site.prefix().isEmpty() && DdlGrammar.owns(before, context.dialect());
+         int rank = 0;
+         for (var row : rows) {
+            double grammarScore = ordered ? 0.5 + 0.2 * (rows.size() - rank++) / rows.size() : 0.5;
             boolean template = row.label().endsWith("SQL template");
             double used = most == 0 || site.slot() != SqlSyntax.Slot.START ? 0
                : statementStarts.getOrDefault(SqlHistory.firstToken(site.prefix() + row.suffix()).toUpperCase(Locale.ROOT), 0)
                   / (double) most;
             result.add(candidate(context, row, template ? Type.SNIPPET : Type.KEYWORD, "", Source.GRAMMAR, Verification.SYNTACTIC,
-               0.5, 0, used));
+               grammarScore, 0, used));
          }
          // #152: constructs already under way; relation and statement-start slots keep their own rows.
          if (site != null && site.slot() != SqlSyntax.Slot.RELATION)
