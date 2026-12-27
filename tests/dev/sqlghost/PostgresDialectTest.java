@@ -40,13 +40,17 @@ public final class PostgresDialectTest {
    public static void main(String[] args) {
       // #253: MySQL and MariaDB publish no function catalog; their documented window functions are offered with OVER.
       for (String version : new String[] {"8.0.36", "5.5.5-10.11.14-MariaDB-0+deb12u2", "10.11.14-MariaDB"}) {
-         var snapshot = new DatabaseCapabilities.Snapshot(version.contains("Maria") ? "mariadb" : "mysql", version, "", List.of(), List.of(), false);
+         var snapshot = new DatabaseCapabilities.Snapshot("mysql", version, "", List.of(), List.of(), false);
          var context = PredictionEngine.context("c", "mysql", "s", "SELECT id, row_n", "SELECT id, row_n".length(), "");
          var rows = snapshot.popup(context, Long.MAX_VALUE).stream().map(row -> context.partialToken() + row.suffix()).toList();
          check(rows.equals(List.of("row_number() over (")), "MySQL window function " + version + ": " + rows);
          check(snapshot.popup(PredictionEngine.context("c", "mysql", "s", "SELECT * FROM t WHERE row_n", 27, ""), Long.MAX_VALUE).isEmpty(),
             "no window function in WHERE");
       }
+      check(DatabaseCapabilities.product("MariaDB", "10.11.14-MariaDB", "mariadb", "mariadb").equals("mysql"), "MariaDB uses the MySQL lookups");
+      check(DatabaseCapabilities.product("MySQL", "8.0.36", "", "mysql").equals("mysql"), "MySQL product");
+      check(DatabaseCapabilities.product("Apache Doris", "2.1", "", "doris").equals("doris"), "Doris keeps its own product");
+      check(DatabaseCapabilities.product("Oracle", "19", "", "oracle").equals("oracle"), "Oracle product");
       for (String old : new String[] {"5.7.44", "5.5.5-10.1.48-MariaDB", ""}) {
          var snapshot = new DatabaseCapabilities.Snapshot("mysql", old, "ro", List.of(), List.of(), true);
          var context = PredictionEngine.context("c", "mysql", "s", "SELECT id, row_n", 16, "");
