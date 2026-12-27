@@ -69,6 +69,7 @@ public class MetadataEngineTest {
       bigSchemaTyping();
       failedRefreshKeepsList();
       slowNetworkSessions();
+      savedListsSurvive();
       savedColumns();
       mixedCasePrefix();
       savedBetweenSessions();
@@ -468,6 +469,57 @@ public class MetadataEngineTest {
          Thread.sleep(300);
          check(wiped.cached(new MetadataSuggestions.Scope("ds-acc", 6, null, null), tables("acc_t12")).saved().isEmpty(), "a role change kept the saved lists");
          wiped.store.close();
+      }
+   }
+
+
+   /**
+    * The saved table lists are what makes a slow datasource answer after a restart. Every event of a user's day is listed
+    * here with what it may do to them; a new way to lose them must be added to this table, not found by a user.
+    */
+   private static void savedListsSurvive() throws Exception {
+      // Statements: which ones delete the saved lists (another principal or schema, or something unknown ran).
+      for (var keeps : List.of("USE sales", "SET query_timeout = 30", "SET @x = 1", "SELECT 1", "INSERT INTO t VALUES (1)", "SHOW TABLES",
+            "TRUNCATE TABLE t", "CREATE TABLE t (a int)", "create table if not exists a.b (x int) distributed by hash(x)",
+            "CREATE OR REPLACE VIEW v AS SELECT 1", "CREATE TEMPORARY TABLE x (a int)", "DROP TABLE t", "DROP VIEW IF EXISTS v",
+            "ALTER TABLE t ADD COLUMN c int", "/* note */ CREATE TABLE t (a int)", "CREATE MATERIALIZED VIEW m AS SELECT 1"))
+         check(!HistoryCapture.wipesSavedLists(HistoryCapture.firstWord(keeps), keeps), keeps + " deleted the saved lists");
+      for (var wipes : List.of("SET ROLE admin", "SET SESSION AUTHORIZATION x", "SET search_path = a", "GRANT SELECT ON t TO u",
+            "REVOKE SELECT ON t FROM u", "CREATE DATABASE d", "DROP SCHEMA s", "CALL p()", "DO $$ begin end $$", "EXECUTE AS u"))
+         check(HistoryCapture.wipesSavedLists(HistoryCapture.firstWord(wipes), wipes), wipes + " kept the saved lists of another principal");
+
+      // Life of the store: open and close without use, a crash-like close, damaged rows, another format.
+      var dir = java.nio.file.Files.createTempDirectory("sqlghost-survive");
+      var names = java.util.stream.IntStream.rangeClosed(1, 40).mapToObj(i -> "t" + i).toList();
+      var list = new LookupStore.Entry("db", null, null, false, "", names);
+      var other = new LookupStore.Entry("db", null, null, false, "\u0004db\u0005\u0005orders\u0004", List.of("id", "amount"));
+      try (var first = new LookupStore(dir)) {
+         first.put("ds", list);
+         first.put("ds", other);
+      }
+      var file = java.nio.file.Files.list(dir).findFirst().orElseThrow();
+      byte[] saved = java.nio.file.Files.readAllBytes(file);
+      for (int round = 0; round < 3; round++) { // restarts that do nothing, one that closes before the read ended
+         try (var idle = new LookupStore(dir)) {
+            if (round == 1) idle.read("ds");
+            else idle.preload("ds");
+         }
+         check(java.util.Arrays.equals(saved, java.nio.file.Files.readAllBytes(file)), "an idle restart changed the saved file (round " + round + ")");
+      }
+      // A damaged row costs that row only.
+      java.nio.file.Files.writeString(file, new String(saved, java.nio.charset.StandardCharsets.UTF_8) + "garbage\tonly\n");
+      try (var damaged = new LookupStore(dir)) {
+         check(damaged.read("ds").size() == 2, "a damaged row lost the other lists");
+      }
+      // Another format is kept aside, not overwritten by the next save.
+      java.nio.file.Files.writeString(file, "v9\tds\nfuture\n");
+      try (var future = new LookupStore(dir, (message, error) -> { })) {
+         check(future.read("ds").isEmpty(), "an unknown format was read");
+         future.put("ds", list);
+      }
+      check(java.nio.file.Files.exists(file.resolveSibling(file.getFileName() + ".unreadable")), "an unreadable file was overwritten");
+      try (var again = new LookupStore(dir)) {
+         check(again.read("ds").size() == 1, "the new lists were not saved after an unreadable file");
       }
    }
 

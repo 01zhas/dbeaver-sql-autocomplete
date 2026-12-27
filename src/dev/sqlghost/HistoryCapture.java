@@ -132,7 +132,7 @@ public final class HistoryCapture implements BundleActivator {
          // Cheap: no thread, file or request until a datasource is opted in and used.
          METADATA_INDEX = new MetadataIndex(new MetadataIndexControl(GhostPreferences.STORE, state.resolve("metadata-index")),
             MetadataBudget.production(), System::currentTimeMillis);
-         METADATA_INDEX.livePagesChanged = METADATA::clear;
+         METADATA_INDEX.livePagesChanged = connection -> METADATA.clear(connection, true); // in-memory pages only: the saved lists stay as hints
          METADATA.store = new LookupStore(state.resolve("lookups"), this.log::warn);
          DatabaseCapabilities.store = METADATA.store;
          this.historyFile = new HistoryFile(state.resolve("learned-sql.tsv"));
@@ -321,10 +321,8 @@ public final class HistoryCapture implements BundleActivator {
          boolean ended = false;
          for (String statement : sql == null ? java.util.List.<String>of() : Principals.statements(sql)) {
             String verb = firstWord(statement);
-            boolean callable = verb.equals("CALL") || verb.equals("DO");
-            boolean ddl = DatabaseCapabilities.changesCatalog(statement) && !keepsNames(verb, statement);
-            changed |= callable || ddl;
-            wipes |= callable || ddl && !keepsSavedLists(verb, statement);
+            changed |= invalidatesNames(verb, statement);
+            wipes |= wipesSavedLists(verb, statement);
             ended |= verb.equals("COMMIT") || verb.equals("ROLLBACK") || verb.equals("END") || verb.equals("ABORT");
          }
          if (changed) { catalogChanged(var3.getId(), !wipes); METADATA.warmListing(var3.getId(), execution); }
@@ -352,6 +350,16 @@ public final class HistoryCapture implements BundleActivator {
       return false;
    }
 
+   /** The statement makes the live cached names stale (they are asked for again). */
+   static boolean invalidatesNames(String verb, String statement) {
+      return verb.equals("CALL") || verb.equals("DO") || DatabaseCapabilities.changesCatalog(statement) && !keepsNames(verb, statement);
+   }
+
+   /** The statement also deletes the saved lists on disk: another principal or schema, or something unknown ran. */
+   static boolean wipesSavedLists(String verb, String statement) {
+      return invalidatesNames(verb, statement) && !keepsSavedLists(verb, statement);
+   }
+
    /** DDL of one table or view changes one list, found again by the next lookup; the saved lists of every schema stay as hints. */
    static boolean keepsSavedLists(String verb, String statement) {
       if (!verb.equals("CREATE") && !verb.equals("ALTER") && !verb.equals("DROP")) return false;
@@ -366,7 +374,7 @@ public final class HistoryCapture implements BundleActivator {
       return false;
    }
 
-   private static String firstWord(String statement) {
+   static String firstWord(String statement) {
       var tokens = SqlCompletionContext.TOKEN.matcher(statement);
       while (tokens.find()) if (tokens.group("ignored") == null) return tokens.group().toUpperCase(java.util.Locale.ROOT);
       return "";
