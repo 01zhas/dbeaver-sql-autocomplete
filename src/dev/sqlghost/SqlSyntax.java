@@ -477,7 +477,11 @@ final class SqlSyntax {
             if (prefix.length() < 2) return null;
             keyword = "NOT".regionMatches(true, 0, prefix, 0, prefix.length()) ? "NOT" : "NULL";
          } else if (previous.equals("IS") && last.equals("NOT")) keyword = "NULL";
-         else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks || oracle)) keyword = "GROUPING SETS (";
+         else if (last.equals("BY") && previous.equals("GROUP") && (postgres || starrocks || oracle))
+            // ROLLUP and CUBE need two letters: one letter is as likely a column.
+            keyword = java.util.stream.Stream.of("GROUPING SETS (", "ROLLUP (", "CUBE (")
+               .filter(value -> (prefix.length() >= 2 || value.startsWith("G")) && value.regionMatches(true, 0, prefix, 0, prefix.length()))
+               .findFirst().orElse(null);
          else if (last.equals("GROUPING") && previous.equals("BY") && (postgres || starrocks || oracle)
                && words.size() >= 3 && words.get(words.size() - 3).equals("GROUP")) keyword = "SETS (";
          else if (last.equals("CASE")) keyword = "WHEN";

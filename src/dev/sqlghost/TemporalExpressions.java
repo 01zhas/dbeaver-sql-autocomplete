@@ -156,6 +156,36 @@ final class TemporalExpressions {
       return right.isEmpty() || (Character.isWhitespace(right.charAt(0)) || ");".indexOf(right.charAt(0)) >= 0) && EXPRESSION_END.matcher(right).matches();
    }
 
+   private static final java.util.regex.Pattern FORMAT = java.util.regex.Pattern.compile(
+      "(?i)\\b(yyyy-mm-dd(?:[ T]hh(?::mi?|:mm)(?::ss)?)?|yyyymmdd|yyyymm|yyyy/mm/dd|dd\\.mm\\.yyyy)\\b");
+
+   /**
+    * #251: a date kept in a text or integer column has no type to read, but its owner often writes the format in the column
+    * description (JDBC REMARKS, already loaded with the column; no extra query). Only a format named there is offered, as
+    * today's date in that format; a column name or a guess never is. {@code description}: the text after "Description:".
+    */
+   static List<Offer> described(int jdbcType, String description, String typed, String right, LocalDate today) {
+      boolean number = jdbcType == Types.INTEGER || jdbcType == Types.BIGINT || jdbcType == Types.SMALLINT || jdbcType == Types.TINYINT;
+      boolean text = jdbcType == Types.VARCHAR || jdbcType == Types.CHAR || jdbcType == Types.LONGVARCHAR || jdbcType == Types.NVARCHAR;
+      if (description == null || !(number || text) || typed.startsWith("'") && number) return List.of();
+      var found = FORMAT.matcher(description);
+      if (!found.find()) return List.of();
+      String format = found.group(1).toLowerCase(Locale.ROOT).replace('t', ' ');
+      String value = switch (format.replace("mi", "mm")) {
+         case "yyyymmdd" -> String.format("%tY%<tm%<td", today);
+         case "yyyymm" -> String.format("%tY%<tm", today);
+         case "yyyy/mm/dd" -> String.format("%tY/%<tm/%<td", today);
+         case "dd.mm.yyyy" -> String.format("%td.%<tm.%<tY", today);
+         case "yyyy-mm-dd" -> today.toString();
+         default -> today + " 00:00:00";
+      };
+      if (number && !value.chars().allMatch(Character::isDigit)) return List.of();
+      String literal = number ? value : "'" + value + "'";
+      var expression = new Expression(literal, "Format from the column description: " + found.group(1));
+      String insertion = LiteralValues.insertion(literal, typed, right);
+      return insertion.isEmpty() ? List.of() : List.of(new Offer(insertion, expression));
+   }
+
    /** The plain quoted literal for an already opened quote; null when the dialect is not supported. */
    static Expression quoted(String dialect, Kind kind, LocalDate today) {
       if (kind == null || dialect(dialect).isEmpty()) return null;

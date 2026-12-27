@@ -106,6 +106,18 @@ public class TemporalExpressionsTest {
       check(column("SELECT * FROM orders, items WHERE order_date = |") == null, "two relations abstain");
       check(column("SELECT * FROM orders WHERE order_date|") == null, "no operator");
 
+      // #251: a text or integer column names its date format in the description; nothing else is a source.
+      var d = LocalDate.of(2026, 12, 7);
+      check(TemporalExpressions.described(Types.INTEGER, "Business day, yyyyMMdd", "", "", d).get(0).insertion().equals("20261207"), "int yyyymmdd");
+      check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "", "", d).get(0).insertion().equals("'2026-12-07'"), "text iso");
+      check(TemporalExpressions.described(Types.VARCHAR, "date as YYYY-MM-DD", "'", "'", d).get(0).insertion().equals("2026-12-07"), "open quote");
+      check(TemporalExpressions.described(Types.VARCHAR, "load time yyyy-mm-dd hh:mm:ss", "", "", d).get(0).insertion().equals("'2026-12-07 00:00:00'"), "text datetime");
+      check(TemporalExpressions.described(Types.VARCHAR, "report month yyyymm", "", "", d).get(0).insertion().equals("'202612'"), "yyyymm");
+      check(TemporalExpressions.described(Types.INTEGER, "iso yyyy-mm-dd", "", "", d).isEmpty(), "an integer cannot hold a dashed date");
+      check(TemporalExpressions.described(Types.VARCHAR, "customer name", "", "", d).isEmpty(), "no format named: nothing");
+      check(TemporalExpressions.described(Types.VARCHAR, null, "", "", d).isEmpty(), "no description: nothing");
+      check(TemporalExpressions.described(Types.DOUBLE, "yyyymmdd", "", "", d).isEmpty(), "other types abstain");
+
       if (args.length > 0) postgres(args[0]);
       if (!failures.isEmpty()) throw new AssertionError(failures.size() + " temporal failures:\n" + String.join("\n", failures));
       System.out.println("Temporal expressions passed" + (args.length > 0 ? " (with PostgreSQL execution)" : ""));
