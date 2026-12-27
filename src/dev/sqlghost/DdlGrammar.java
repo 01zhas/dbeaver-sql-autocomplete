@@ -59,6 +59,7 @@ final class DdlGrammar {
             : pg ? List.of("CASCADE", "RESTRICT", "RESTART IDENTITY", "CONTINUE IDENTITY") : null) : null;
          case "SHOW" -> show(s, sr, pg, my);
          case "EXPLAIN" -> s.equals("EXPLAIN ") ? explain(sr, pg) : s.equals("EXPLAIN ANALYZE ") && !my ? List.of("SELECT", "INSERT", "UPDATE", "DELETE", "WITH") : null;
+         case "MERGE" -> s.matches("MERGE INTO \\S+ (AS \\S+ |\\S+ )?") && !s.endsWith("AS ") ? List.of("USING") : null;
          default -> null;
       };
    }
@@ -97,6 +98,7 @@ final class DdlGrammar {
          : pg ? List.of("TABLE", "VIEW", "MATERIALIZED VIEW", "INDEX", "UNIQUE INDEX", "SCHEMA", "DATABASE", "SEQUENCE", "FUNCTION", "TYPE", "ROLE",
             "TRIGGER", "EXTENSION", "TEMPORARY TABLE", "UNLOGGED TABLE", "OR REPLACE")
          : List.of("TABLE", "VIEW", "DATABASE", "SCHEMA", "INDEX", "UNIQUE INDEX", "FUNCTION", "PROCEDURE", "TRIGGER", "EVENT", "USER", "TEMPORARY TABLE", "OR REPLACE");
+      if (s.equals("CREATE UNIQUE ") && !sr) return List.of("INDEX");
       if (s.matches("CREATE OR ")) return List.of("REPLACE");
       if (s.equals("CREATE OR REPLACE ")) return pg ? List.of("VIEW", "FUNCTION", "TRIGGER", "RULE") : my ? List.of("VIEW", "FUNCTION", "PROCEDURE") : List.of("VIEW");
       if (s.matches("CREATE (OR REPLACE )?(TEMPORARY |UNLOGGED |EXTERNAL )?(TABLE|VIEW|MATERIALIZED VIEW|DATABASE|SCHEMA|INDEX|UNIQUE INDEX|SEQUENCE|EXTENSION) "))
@@ -124,7 +126,13 @@ final class DdlGrammar {
          else if (words.get(i).equals(")") && --depth == 0) { close = i; break; }
       }
       if (close < 0) return columnAttributes(words, open + 1, pg);
-      return sr ? tableClauses(words.subList(close + 1, words.size())) : pg ? List.of() : null;
+      if (sr) return tableClauses(words.subList(close + 1, words.size()));
+      var tail = words.subList(close + 1, words.size());
+      if (pg) return tail.isEmpty() ? List.of("PARTITION BY", "WITH", "TABLESPACE", "INHERITS")
+         : tail.getLast().equals("PARTITION") ? List.of("BY") : tail.getLast().equals("BY") && tail.size() >= 2 && tail.get(tail.size() - 2).equals("PARTITION")
+         ? List.of("RANGE (", "LIST (", "HASH (") : null;
+      return tail.isEmpty() ? List.of("ENGINE", "DEFAULT CHARSET", "COMMENT", "AUTO_INCREMENT", "COLLATE", "PARTITION BY")
+         : tail.getLast().equals("PARTITION") ? List.of("BY") : tail.getLast().equals("DEFAULT") ? List.of("CHARSET", "CHARACTER SET", "COLLATE") : null;
    }
 
    private static List<String> columnAttributes(List<String> words, int from, boolean pg) {
